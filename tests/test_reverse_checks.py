@@ -731,6 +731,42 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "S19 #9：状态根不在时也说「这一行写完它就有了」（一个不会发生的承诺）",
     ),
+    # ---- S20：三条新硬约束（09 §2.1）——每条指向本刀新增的那条验收测试 ----
+    # U16 的 8 MiB 是 `diff_patch` 的**默认**参数，而验收用例显式给了 max_bytes=4096；
+    # 所以「把上限改成巨大值」要打在真正传下去的那一行，才能证明那条测试守的是上限本身，
+    # 而不是恰好记住了 4096 这个数。打在常量定义上，这条测试仍是绿的（等于没锁）。
+    (
+        "postel_studio/gitops/repo.py",
+        "        max_bytes=max_bytes,\n",
+        "        max_bytes=1024 * 1024 * 1024,  # 注入：上限换成 1 GiB\n",
+        _target_test("test_huge_patch_is_read_with_a_byte_cap", file="test_diff"),
+        "S20 #1 / U16：字节上限改成 1 GiB（几百 MB 的 diff 又整份进内存）",
+    ),
+    (
+        "postel_studio/api/gateway.py",
+        (
+            "                    data = await asyncio.to_thread("
+            "dispatch, frame.method, frame.params, providers)\n"
+        ),
+        (
+            "                    data = dispatch(frame.method, frame.params, providers)"
+            "  # 注入：回到事件循环里跑\n"
+        ),
+        _target_test(
+            "test_slow_handler_does_not_freeze_the_event_loop", file="test_gateway_inprocess"
+        ),
+        "S20 #2 / U20：handler 不再丢进线程池（慢方法把 health 一起冻住）",
+    ),
+    (
+        "postel_studio/orchestrator.py",
+        'AUDITED_TOOL_STATUSES: Final = frozenset({"completed", "failed"})',
+        (
+            "AUDITED_TOOL_STATUSES: Final = frozenset("
+            '{"pending", "in_progress", "completed", "failed"})'
+        ),
+        _target_test("test_audit_tool_calls_records_only_terminal_statuses", file="test_dispatch"),
+        "S20 #3：终态过滤放开到全部状态（一条被拒的 push 又先写 ALLOW 再写 DENY）",
+    ),
 )
 
 
