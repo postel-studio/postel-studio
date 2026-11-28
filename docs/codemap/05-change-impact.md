@@ -34,6 +34,7 @@
 | 新增依赖 | `pyproject.toml` + `uv.lock` + **CI 的 `uv sync --frozen`** | CI 装不上 |
 | `scripts/check.sh` 的门禁项 | `CONTRIBUTING.md` 门禁表、`.github/workflows/ci.yml` | 本地与 CI 分叉 |
 | `scripts/gate-codemap.sh` 的判定范围 | 它自己的 `tests/test_gate_codemap.py`、CONTRIBUTING 门禁表 | 门禁悄悄放行（见 06 §门禁） |
+| `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行，代码地图变成假地图（#35） |
 | `gitops/repo.py:run_git()` | `GIT_TERMINAL_PROMPT=0` / 超时 / `shell=False`、`test_bind.py::test_bind_uses_git_in_a_way_that_cannot_prompt` | **05 §3.3 违规 / 网关被 git 挂住** |
 | `gitops/repo.py` 的 `root` 参数 | 变成可选 = 放弃 D4 的允许根 | 子进程会跑在 cwd 上 |
 | `gitops/repo.py:run_git` 的 `decode_errors` 缺省值 | 06 U15、S5 D3.2；`tests/test_diff.py` 的 D10 第 19/20 行 | 非 UTF-8 refname 又回 `INTERNAL`（U15 复发），或 mangled 名字被回传 git |
@@ -116,7 +117,7 @@
 | format | `ruff format --check .` | 是 | |
 | types | `mypy`（strict，`src`+`tests`） | 是 | |
 | test | `pytest --cov` | 是 | 覆盖率下限 **60%**（S2 时实际 76%） |
-| docs | `scripts/gate-docs.py` | 是 | 相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性（S4.5） |
+| docs | `scripts/gate-docs.py` | 是 | 相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性（S4.5）；行内 `file.py:NNN` 落点 + 表格符号↔行（#35） |
 | layers | `scripts/gate-layers.py` | 是 | 只许向下 import；**新模块必须登记层**（S4.5，结掉 U5） |
 | codemap | `scripts/gate-codemap.sh` | 是 | `src/`+`tests/` 变了，`docs/codemap/` 也必须变 |
 | secrets | 正则 + 与 `.env` 逐值比对 | 是 | |
