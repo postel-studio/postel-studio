@@ -17,6 +17,7 @@
   │     api/worktrees.py  工作区编排（S7）        │  不碰 fastapi
   │     api/agents.py     Agent 通道编排（S9）    │  不碰 fastapi
   │     orchestrator.py   派活编排 + EventHub（S10）│  不碰 fastapi、不 import 同层 handler
+  │     diagnostics.py    doctor 的八项自检（S19） │  CLI 面：不碰 api / web
   ├─────────────────────────────────────────────┤
   │ L2  api/server.py     进程生命周期            │  唯一拥有 socket / 信号
   ├─────────────────────────────────────────────┤
@@ -26,6 +27,7 @@
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
   │     agent/acp_client.py ACP 客户端（S9）      │  起 Agent 子进程（第二条子进程线）
   │     agent/registry.py   通道登记（S9）        │  
+  │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
@@ -47,6 +49,11 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 `domain/` / `frames`，但**不 import 任何同层 handler**（D13）：需要 `WorktreeService` 时由
 `app` 装配注入（`WorktreeAcquirer` Protocol），环靠构造消掉——与 §3 的注入纪律同一条路，
 只是这次连「同层」都没有例外。
+
+**S19 加了两个**：`logging.py`（L0，**所有层的下游**——它连 `storage/paths.py` 都不 import，
+目录与文件名由调用方传进来；两个权限常量与 `paths.py` 各一份，靠测试对账防漂）与
+`diagnostics.py`（L3 的 CLI 面：`doctor` 只向下读 `storage/` + `gitops/` + `agent/` +
+`logging`，**不碰任何 `api/*` handler**，也不许把 CLI 逻辑塞进网关）。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -73,6 +80,8 @@ graph TD
     AC["agent/acp_client.py<br/>ACP 客户端（S9）"]
     AR["agent/registry.py<br/>通道登记（S9）"]
     DM["domain/models.py<br/>实体与纯派生"]
+    LOG["logging.py<br/>日志轮转 + 脱敏（S19）"]
+    DOC["diagnostics.py<br/>doctor 自检（S19）"]
 
     CLI -->|"函数内 import<br/>(懒加载)"| SRV
     CLI -->|"函数内 import"| PA
@@ -117,6 +126,13 @@ graph TD
     DB --> PA
     DB --> DM
     PA -.->|"函数内 import<br/>(版本号)"| CLI
+    CLI -->|"函数内 import<br/>(懒加载)"| DOC
+    DOC --> PA
+    DOC --> DB
+    DOC --> GO
+    DOC --> AR
+    DOC --> LOG
+    SRV --> LOG
 ```
 
 | 边 | 为什么存在 | 能不能删 |
@@ -130,6 +146,10 @@ graph TD
 | `app → paths` | `state_root()` 渲染页面 | 否 |
 | `app → assets` | 渲染页面 | 否 |
 | `gateway → frames` | 帧编解码 | 否 |
+| `CLI → diagnostics`（S19，函数内） | 同 `serve`：`version` / `--help` 不该为 doctor 加载 sqlite3 / socket / gitops | **别删** |
+| `diagnostics → paths` / `db` / `gitops` / `agent/registry`（S19） | 八项检查各自要读的那一层（只读） | 否 |
+| `diagnostics → logging`（S19） | 写 `logs/doctor.log` 的那一行 | 否 |
+| `server → logging`（S19） | 轮转文件 handler 与脱敏 formatter | 否 |
 | `paths → __version__`（函数内） | 锁文件要写版本号 | **别删**：版本号只允许一个事实源（包根） |
 | `app → repository`（S3） | 构造 `RepositoryService` 注入网关 | 否 |
 | `app → db`（S3） | 构造 `RepoStore`（`state.db` 在状态根） | 否 |
@@ -209,6 +229,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `agent/acp_client.py`、`agent/registry.py`（S9，L0） | `api` / `web` / `storage` / `domain` / `gitops` |
 | `api/frames.py`（L1，纯数据变换） | 上面全部 + `fastapi` / `starlette` / `uvicorn` / `websockets` / `subprocess` / `sqlite3` |
 | `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表 |
+| `logging.py`（S19，L0） | 任何包内模块（含 `diagnostics`）：它不知道状态根在哪，目录由调用方传 |
+| `diagnostics.py`（S19，CLI 面） | `api`（全部）/ `web` / `orchestrator` / `candidates` + 框架——CLI 不许复用 handler 的判定 |
 | `api/server.py`（L2） | `repository` / `web` / `storage.db` |
 | `api/app.py` | `api/server.py`（反向会成环） |
 | `api/gateway.py` | `api/app.py`（T14：能力靠 `Providers` 注入）/ `api/server.py` / `repository` / `web` / `storage` / `gitops` / `domain` |
