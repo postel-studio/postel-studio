@@ -145,6 +145,48 @@ def test_count_returns_to_zero_after_abrupt_close(kernel: InProcessKernel):
     assert asyncio.run(scenario()) == 0
 
 
+def test_slow_handler_does_not_freeze_the_event_loop(
+    kernel: InProcessKernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S20 / U20：慢 handler 必须在线程池里跑，不能冻住同一进程里的其它请求。
+
+    `agent.capabilities` 最坏 30s、`repo.diff` 实测秒级——它们原来直接在事件循环里跑：
+    点一下「检测 Agent」，别的标签页连 `/api/health` 都回不来。这里把一个方法换成
+    「睡 0.8s」，在它跑着的时候打 health：修之前要等 0.8s，修之后几十毫秒。
+    """
+    import httpx
+
+    from postel_studio.api import gateway as gateway_mod
+
+    original = gateway_mod.dispatch
+
+    def slow(method: str, params: dict[str, object], providers: object) -> object:
+        if method == "repo.list":
+            time.sleep(0.8)
+        return original(method, params, providers)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(gateway_mod, "dispatch", slow)
+
+    async def scenario() -> float:
+        url = f"ws://127.0.0.1:{kernel.port}/gateway/" + "a" * 64
+        async with websockets.connect(f"{url}?ticket={kernel.ticket()}") as ws:
+            await ws.send(
+                json.dumps({"type": "req", "id": "slow-1", "method": "repo.list", "params": {}})
+            )
+            await asyncio.sleep(0.15)  # 让 handler 已经进了 sleep
+            started = time.monotonic()
+            response = await asyncio.to_thread(
+                httpx.get, f"http://127.0.0.1:{kernel.port}/api/health", timeout=5.0
+            )
+            elapsed = time.monotonic() - started
+            assert response.status_code == 200
+            await ws.recv()  # 慢请求最终也回一帧（不要求成功）
+            return elapsed
+
+    elapsed = asyncio.run(scenario())
+    assert elapsed < 0.5, f"慢 handler 冻住了事件循环：health 花了 {elapsed:.2f}s"
+
+
 def test_frame_roundtrip_in_process(kernel: InProcessKernel):
     """进程内也跑一次 A5，确保子进程用例与进程内用例两条路都真的能往返。"""
 
