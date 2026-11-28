@@ -1,7 +1,7 @@
 """包初始化。
 
 `main()` 是 CLI 入口，接受 argv 以便测试直接调用而不必起子进程。
-M1 起提供 `serve` 子命令启动本地后端服务。
+M1 起提供 `serve` 子命令启动本地后端服务；S19 起提供 `doctor` 做只读自检。
 """
 
 from __future__ import annotations
@@ -26,8 +26,18 @@ def main(argv: list[str] | None = None) -> int:
     serve_p.add_argument("--force", action="store_true", help="锁里的内核仍存活时强制接管（慎用）")
 
     sub.add_parser("version", help="显示版本")
+    # S19：只读自检。函数内 import 的理由同 `serve`：`version` / `--help` 不该为它加载
+    # sqlite3 / socket / gitops 那一串。
+    sub.add_parser(
+        "doctor", help="只读自检：状态根 / 内核 / 端口 / 数据库 / 仓库 / git / Agent / 日志 / .env"
+    )
 
     args = parser.parse_args(argv)
+
+    if args.cmd == "doctor":
+        from postel_studio.diagnostics import run
+
+        return run()
 
     if args.cmd == "serve":
         from postel_studio.api.server import LOOPBACK, serve

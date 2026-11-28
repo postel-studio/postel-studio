@@ -6,8 +6,8 @@
 
 | 层 | 模块页 | 源文件 | 行数 | 一句话 |
 |---|---|---|---|---|
-| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 55 | CLI 入口，解析 `serve` / `version` |
-| L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 362 | 状态根、锁、原子写、权限、Bot 记忆空间（S6）、工作区目录（S7） |
+| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 65 | CLI 入口，解析 `serve` / `doctor` / `version` |
+| L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 370 | 状态根、锁、原子写、权限、Bot 记忆空间（S6）、工作区目录（S7）、日志目录（S19） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 478 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 500 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
@@ -16,14 +16,16 @@
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed） |
 | L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
+| L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 880 | `state.db`、schema 迁移（v6）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
-| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 261 | 进程生命周期、信号、日志 |
+| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 327 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 327 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
 | L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 283 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
 | L3 | [worktrees](worktrees.md) | `src/postel_studio/api/worktrees.py` | 300 | `worktree.acquire` / `list` / `release` 的业务编排（复用/回收状态机，**不落库**） |
 | L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 108 | `agent.list` / `agent.capabilities` 的业务编排（只读登记表 vs 真握手） |
+| L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 641 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 504 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 137 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |

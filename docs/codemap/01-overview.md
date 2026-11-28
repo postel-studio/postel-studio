@@ -147,13 +147,13 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `MAX_ID_LENGTH` | 128 | `frames.py:25` | 05 §3.1 |
 | `TICKET_TTL_SECONDS` | 60.0 | `gateway.py:39` | 一次性握手票有效期 |
 | `CLOSE_FRAME_INVALID` | 4002 | `gateway.py:41` | 帧层违规的关闭码 |
-| `GRACE_SECONDS` | 5 | `server.py:55` | uvicorn 优雅关闭上限 |
-| `BUILD_SETTLE_SECONDS` | 0.2 | `server.py:56` | 建设期收到停止信号的等待 |
-| `LISTEN_BACKLOG` | 2048 | `server.py:57` | |
+| `GRACE_SECONDS` | 5 | `server.py:57` | uvicorn 优雅关闭上限 |
+| `BUILD_SETTLE_SECONDS` | 0.2 | `server.py:58` | 建设期收到停止信号的等待 |
+| `LISTEN_BACKLOG` | 2048 | `server.py:59` | |
 | `HEARTBEAT_INTERVAL_MS` | 1000 | `assets.py:43` | 心跳间隔 |
 | `RECONNECT_DELAY_MS` | 500 | `assets.py:44` | 点重连后取票的延迟 |
 | `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:363`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
-| `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:30-31` | 05 §4.1 |
+| `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:36-37` | 05 §4.1 |
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:35` | D5：git 卡住不能拖住网关 |
 | `SCHEMA_VERSION` | 3 | `storage/db.py:32` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots` |
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py:139` | 06 §2.2 的 Bot 名字白名单（进路径前必须过，S6 D3） |
