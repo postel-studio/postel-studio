@@ -28,7 +28,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("version", help="显示版本")
     # S19：只读自检。函数内 import 的理由同 `serve`：`version` / `--help` 不该为它加载
     # sqlite3 / socket / gitops 那一串。
-    sub.add_parser("doctor", help="自检：内核 / 端口 / 状态库 / git / Agent / 日志")
+    sub.add_parser(
+        "doctor", help="只读自检：状态根 / 内核 / 端口 / 数据库 / 仓库 / git / Agent / 日志 / .env"
+    )
 
     args = parser.parse_args(argv)
 

@@ -668,12 +668,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/logging.py",
-        "        path = Path(self.baseFilename)\n"
-        "        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, FILE_MODE)\n"
-        "        os.close(fd)\n"
-        '        if os.name == "posix":\n'
-        "            path.chmod(FILE_MODE)\n"
-        "        return super()._open()\n",
+        "        _touch_private(Path(self.baseFilename))\n        return super()._open()\n",
         "        return super()._open()  # 注入：交给父类，权限回到 umask\n",
         _target_test("test_log_file_and_dir_are_private", file="test_doctor"),
         "S19 #2：轮转 handler 不再收紧 0600 → 日志变成全组可读（0664）",
@@ -713,6 +708,26 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "        with contextlib.closing(state_db.open_state_db(db_path)) as conn:  # 注入\n",
         _target_test("test_repos_check_does_not_migrate", file="test_doctor"),
         "S19 #7：读绑定关系改用 RepoStore 的打开路径（顺手把库迁移了 = 不再只读）",
+    ),
+    (
+        "postel_studio/api/server.py",
+        "        return file_log.prepare_file(logs_dir() / KERNEL_LOG_NAME)\n",
+        "        return file_log.prepare_dir(logs_dir()) / KERNEL_LOG_NAME  # 注入：只建目录\n",
+        _target_test(
+            "test_prepare_kernel_log_gives_up_when_the_file_cannot_be_created",
+            file="test_doctor",
+        ),
+        "S19 #8：只建日志目录不建文件 → dictConfig 抛 ValueError，内核起不来（D4 反面）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "        if not paths.state_root().is_dir():\n",
+        "        if False:  # 注入：两种「不存在」不再区分\n",
+        _target_test(
+            "test_logs_message_does_not_promise_creation_without_a_state_root",
+            file="test_doctor",
+        ),
+        "S19 #9：状态根不在时也说「这一行写完它就有了」（一个不会发生的承诺）",
     ),
 )
 

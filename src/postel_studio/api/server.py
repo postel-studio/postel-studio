@@ -220,15 +220,18 @@ def _install_signal_handlers() -> None:
 def _prepare_kernel_log() -> Path | None:
     """`logs/kernel.log` 的完整路径；建不出来返回 `None`（D4：内核照起，只退化成终端输出）。
 
-    目录 `0700`、文件 `0600` 由 `postel_studio/logging.py` 收紧——这里的 `mkdir` 只管存在性，
-    权限位不能靠它（`umask` 022 下父级是 0755，T38）。
+    **必须在这里把文件真的建出来**，不能只 `mkdir` 父目录：`log_config()` 里的 `file`
+    handler 是在 `uvicorn.Config(...)` 的 `dictConfig` 阶段实例化的，那一步建不出来会抛
+    `ValueError: Unable to configure handler 'file'`——内核带 traceback 退出，正好与 D4
+    相反（实测：预先把 `logs/kernel.log` 建成目录即可复现）。先探一次，失败就走 `None`。
+
+    目录 `0700`、文件 `0600` 也在这里落下——不能靠 `mkdir` 的 mode（`umask` 022 下父级是
+    0755，T38），两者都由 `postel_studio/logging.py` 收紧。
     """
     try:
-        return file_log.prepare_dir(logs_dir()) / KERNEL_LOG_NAME
+        return file_log.prepare_file(logs_dir() / KERNEL_LOG_NAME)
     except OSError as exc:
-        print(
-            f"警告：日志目录不可用（{exc.__class__.__name__}），本次只输出到终端", file=sys.stderr
-        )
+        print(f"警告：日志不可用（{exc.__class__.__name__}），本次只输出到终端", file=sys.stderr)
         return None
 
 

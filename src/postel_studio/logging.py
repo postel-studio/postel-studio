@@ -78,6 +78,26 @@ def prepare_dir(directory: Path) -> Path:
     return directory
 
 
+def _touch_private(path: Path) -> None:
+    """把文件建出来（或收紧已有文件）到 `0600`。父目录得先由 `prepare_dir` 建好。"""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, FILE_MODE)
+    os.close(fd)
+    if os.name == "posix":
+        path.chmod(FILE_MODE)
+
+
+def prepare_file(path: Path) -> Path:
+    """建日志文件并确保 `0600`，返回它。失败抛 `OSError`。
+
+    存在的意义是**在接 handler 之前**回答「这个文件到底建不建得出来」：`serve` 用它做
+    前置探测，建不出来就退回终端输出，而不是让 `dictConfig` 在 `uvicorn.Config` 里抛
+    `ValueError: Unable to configure handler 'file'` 把内核带走（S19 D4）。
+    """
+    prepare_dir(path.parent)
+    _touch_private(path)
+    return path
+
+
 class SecureRotatingFileHandler(RotatingFileHandler):
     """轮转后仍建 `0600` 的轮转文件 handler。
 
@@ -88,11 +108,7 @@ class SecureRotatingFileHandler(RotatingFileHandler):
     """
 
     def _open(self) -> TextIOWrapper[Any]:
-        path = Path(self.baseFilename)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, FILE_MODE)
-        os.close(fd)
-        if os.name == "posix":
-            path.chmod(FILE_MODE)
+        _touch_private(Path(self.baseFilename))
         return super()._open()
 
 

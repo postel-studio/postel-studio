@@ -11,7 +11,7 @@
 | `logs/doctor.log` | 唯一的写入：一行摘要，且仅当状态根已存在 |
 | 状态根本身 | **绝不创建**（不存在就连 `logs/` 也不建，日志只去 stderr） |
 
-八项检查的顺序与判据是规格里的 D1（`docs/design/issues/S19-doctor.md`），改判据先改规格。
+九项检查的顺序与判据是规格里的 D1（`docs/design/issues/S19-doctor.md`），改判据先改规格。
 `fail` 只表示「这台机器上有东西坏了」——内核没跑是 `warn`，否则全新安装第一次跑就报错退出。
 """
 
@@ -73,6 +73,15 @@ def _human_size(size: int) -> str:
     return f"{size / 1024:.0f} KiB" if size >= 1024 else f"{size} B"
 
 
+def _is_busy(exc: sqlite3.Error) -> bool:
+    """写事务把读者挡在门外（`database is locked` / `database is busy`）。
+
+    这是「忙」不是「坏」：两条检查都必须把它报成 `warn` 且**不给**删库建议。
+    """
+    message = str(exc).lower()
+    return "locked" in message or "busy" in message
+
+
 def _read_only(path: Path) -> sqlite3.Connection:
     """以 `mode=ro` 打开状态库。
 
@@ -108,12 +117,23 @@ def check_state() -> Check:
             "把这条路挪走，或把 POSTEL_HOME 指到一个目录",
         )
     mode = _readable_mode(root)
-    if os.name == "posix" and stat.S_IMODE(root.stat().st_mode) & 0o077:
+    bits = stat.S_IMODE(root.stat().st_mode)
+    if os.name == "posix" and bits & 0o077:
         return Check(
             "state",
             "状态根",
             WARN,
             f"{root}（权限 {mode}，组或其他用户可读）",
+            f"chmod 700 {root}",
+        )
+    if os.name == "posix" and (bits & 0o700) != 0o700:
+        # 0500 / 0300 这类「没有组外权限、但自己也不够」的根：D1 的 ok 列要求 `0700`，
+        # 少一个位内核就建不了 state.db / logs（绑定与派活全失败），必须 warning。
+        return Check(
+            "state",
+            "状态根",
+            WARN,
+            f"{root}（权限 {mode}，自己缺读/写/进入权限）",
             f"chmod 700 {root}",
         )
     return Check("state", "状态根", OK, f"{root}（权限 {mode}）")
@@ -237,6 +257,16 @@ def check_db() -> Check:
         with contextlib.closing(_read_only(path)) as conn:
             row = conn.execute("PRAGMA user_version").fetchone()
     except sqlite3.Error as exc:
+        if _is_busy(exc):
+            # 内核正在写（迁移 / 派活）时读者会被挡在锁外。这时**不能**给「删掉 state.db」
+            # 的建议：库是好的，只是忙。D1 的 fail 只留给「真的打不开」。
+            return Check(
+                "db",
+                "数据库",
+                WARN,
+                f"state.db 正被占用（{exc.__class__.__name__}），这次没读到版本",
+                "不用管：等内核空闲再跑一次；不要删 state.db（数据是好的）",
+            )
         return Check(
             "db",
             "数据库",
@@ -295,8 +325,8 @@ def check_repos() -> Check:
 
     这是两条到期未决项的兑付，`doctor` 能做的只是**如实报告**（修它们各自有别的路）：
 
-    - **U13**：绑定的路径是 git **链接工作区**时，左栏的「默认分支」显示的是那条工作区
-      自己的分支，不是主仓库的；
+    - **U13**：绑定的路径是 git **链接工作区**（或子模块）时，`.git` 是文件，左栏的
+      「默认分支」显示的是那条工作区自己的分支，不是主仓库的；
     - **U14**：仓库移动后重绑会留下指向旧路径的行（`repo_id` 是路径哈希，`upsert` 认不回来）。
 
     只读：一次 `SELECT` + 每个 path 一次 `stat` + `worktrees/` 的目录名枚举。
@@ -313,6 +343,16 @@ def check_repos() -> Check:
                 for row in conn.execute("SELECT repo_id, path FROM repos")
             ]
     except sqlite3.Error as exc:
+        if _is_busy(exc):
+            # 与 `check_db` 同一条纪律：忙不是坏。这里若报 fail，一次「内核正在派活」
+            # 就会让 doctor 退出 1，而 D1 的 fail 只留给「真的读不出来」。
+            return Check(
+                "repos",
+                "仓库",
+                WARN,
+                "state.db 正被内核占用，这次没读到绑定关系",
+                "不用管：等内核空闲再跑一次；不要删 state.db",
+            )
         return Check(
             "repos",
             "仓库",
@@ -323,7 +363,9 @@ def check_repos() -> Check:
     if not rows:
         return Check("repos", "仓库", WARN, "一个仓库都没绑", "在页面左栏绑定一个仓库")
     missing = [path for _, path in rows if not Path(path).exists()]
-    linked = [path for _, path in rows if (Path(path) / ".git").is_file()]
+    # `.git` 是**文件**的两种可能：git 链接工作区（`git worktree add`）、子模块。两者绑成
+    # 独立仓库都会让「默认分支 / 提交」指向它自己那一层，所以同一条提醒（U13）。
+    pointers = [path for _, path in rows if (Path(path) / ".git").is_file()]
     orphans = _orphan_worktree_dirs({repo_id for repo_id, _ in rows})
 
     detail = f"{len(rows)} 个已绑定"
@@ -331,9 +373,9 @@ def check_repos() -> Check:
     if missing:
         detail += f"，{len(missing)} 个路径已不存在（{missing[0]}）"
         fixes.append("移动过的仓库重新绑到新路径；旧行删不掉（06 U14），先忽略")
-    if linked:
-        detail += f"，{len(linked)} 个是链接工作区（默认分支显示的是它自己那条）"
-        fixes.append("链接工作区别当独立仓库绑（06 U13）")
+    if pointers:
+        detail += f"，{len(pointers)} 个的 .git 是文件（链接工作区或子模块）"
+        fixes.append("链接工作区别当独立仓库绑（06 U13）；子模块请绑它所在的主仓库")
     if orphans:
         detail += f"，{len(orphans)} 个孤儿工作区目录"
         fixes.append(f"这些目录不再属于任何仓库，可手动删（09 §5 不自动删）：{orphans[0]}")
@@ -437,10 +479,34 @@ def check_agent() -> Check:
 # ---------------------------------------------------------------------------
 
 
+def _log_files(directory: Path) -> tuple[int, int]:
+    """`logs/` 下的文件数与总字节。轮转会在枚举与 `stat` 之间换文件，`OSError` 跳过。"""
+    count = total = 0
+    for path in directory.iterdir():
+        try:
+            if path.is_file():
+                count += 1
+                total += path.stat().st_size
+        except OSError:
+            continue
+    return count, total
+
+
 def check_logs() -> Check:
     """目录在不在、写不写得动。`0600` 的文件权限由 `logging.open_log` 保证，这里只看目录。"""
     directory = paths.logs_dir()
     if not directory.exists():
+        # 两种「不存在」的下一步完全不同（D2：doctor 绝不建状态根）：
+        #   状态根在   → 本次运行结束时 `_log_run` 会建出 logs/，可以承诺「这一行写完就有」；
+        #   状态根不在 → `_log_run` 直接返回，什么都不会建，别给一个不会发生的承诺。
+        if not paths.state_root().is_dir():
+            return Check(
+                "logs",
+                "日志",
+                WARN,
+                f"{directory} 还不存在（状态根还没建）",
+                "跑一次 postel-studio serve：它会建状态根与 logs/（doctor 自己不建）",
+            )
         return Check(
             "logs",
             "日志",
@@ -458,9 +524,8 @@ def check_logs() -> Check:
             f"{directory} 不可写（内核会退化到只写 stderr）",
             f"chmod 700 {directory}",
         )
-    files = sorted(p for p in directory.iterdir() if p.is_file())
-    size = sum(p.stat().st_size for p in files)
-    return Check("logs", "日志", OK, f"{directory}（{len(files)} 个文件，{_human_size(size)}）")
+    count, size = _log_files(directory)
+    return Check("logs", "日志", OK, f"{directory}（{count} 个文件，{_human_size(size)}）")
 
 
 def check_env() -> Check:

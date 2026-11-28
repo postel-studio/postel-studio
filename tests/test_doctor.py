@@ -1,4 +1,4 @@
-"""S19 `doctor` 的验收：八项检查的判据、只读承诺、日志轮转与脱敏。
+"""S19 `doctor` 的验收：九项检查的判据、只读承诺、日志轮转与脱敏。
 
 规格见 `docs/design/issues/S19-doctor.md`（D1…D9）。这里守三件事：
 
@@ -97,12 +97,12 @@ def listening() -> Iterator[socket.socket]:
 
 
 # ---------------------------------------------------------------------------
-# 验收 1 / 2：八项齐全，非 ok 都带修复建议
+# 验收 1 / 2：九项齐全，非 ok 都带修复建议
 # ---------------------------------------------------------------------------
 
 
 def test_every_check_appears_in_output(capsys: pytest.CaptureFixture[str]) -> None:
-    """八项检查一个都不能少：漏一项等于这个命令对那类故障是瞎的。"""
+    """九项检查一个都不能少：漏一项等于这个命令对那类故障是瞎的。"""
     run()
     out = capsys.readouterr().out
     assert f"状态根：{paths.state_root()}" in out
@@ -122,7 +122,7 @@ def test_warn_and_fail_carry_a_fix() -> None:
 
 
 def test_ok_items_do_not_print_a_fix_line() -> None:
-    """正常项不该占两行——十二行输出里塞八条「修复：无」就没人看了。"""
+    """正常项不该占两行——十几行输出里塞九条「修复：无」就没人看了。"""
     out = render([Check("state", "状态根", OK, "在", "写了也不该显示")], Path("/tmp/x"))
     assert "修复：" not in out
 
@@ -225,6 +225,32 @@ def test_kernel_writes_its_log_file(tmp_path: Path) -> None:
         assert "Started server process" in log_file.read_text(encoding="utf-8")
         assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
         assert stat.S_IMODE((home / "logs").stat().st_mode) == 0o700
+
+
+def test_prepare_kernel_log_gives_up_when_the_file_cannot_be_created(
+    state_home: Path,
+) -> None:
+    """D4 的前置探测：文件建不出来必须**当场**返回 `None`，不能留给 `dictConfig`。
+
+    `serve` 原先只 `mkdir` 父目录；`logs/kernel.log` 被别的东西占着（这里是同名目录）时，
+    `uvicorn.Config` 的 `dictConfig` 会抛 `ValueError: Unable to configure handler 'file'`，
+    内核带 traceback 退出——恰好是 D4 承诺的反面。先探一次就没有这个窗口。
+    """
+    from postel_studio.api import server as srv
+
+    (state_home / "logs" / "kernel.log").mkdir(parents=True)
+    assert srv._prepare_kernel_log() is None
+    handlers = srv.log_config(None).get("handlers")
+    assert isinstance(handlers, dict) and "file" not in handlers
+
+
+def test_kernel_starts_even_when_the_log_file_is_unusable(tmp_path: Path) -> None:
+    """集成版：日志文件不可用 → 只打一行警告，内核照常服务（D4）。"""
+    home = tmp_path / "home"
+    (home / "logs" / "kernel.log").mkdir(parents=True)
+    with Kernel(home) as kernel:
+        assert kernel.get("/api/health").status_code == 200
+        assert (home / "logs" / "kernel.log").is_dir(), "我们的探测把占位的目录弄掉了"
 
 
 def test_rotation_keeps_private_modes(tmp_path: Path) -> None:
@@ -338,6 +364,23 @@ def test_state_root_group_readable_is_warn(state_home: Path) -> None:
     assert "chmod 700" in check.fix
 
 
+def test_state_root_without_owner_write_is_warn(state_home: Path) -> None:
+    """`0500` 这类「组外看不到、自己也写不了」的根：D1 的 ok 列要求 `0700`。
+
+    只看 `& 0o077` 会把它判成 ok——但内核在这种根里建不了 `state.db` 与 `logs/`，
+    用户拿到一句「正常」然后绑定失败。
+    """
+    state_home.mkdir(parents=True)
+    state_home.chmod(0o500)
+    try:
+        check = check_state()
+    finally:
+        state_home.chmod(0o700)
+    assert check.status == WARN
+    assert "缺读/写/进入权限" in check.detail
+    assert "chmod 700" in check.fix
+
+
 def test_state_root_not_a_directory_is_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -420,6 +463,43 @@ def test_fails_on_corrupt_db(state_home: Path) -> None:
     check = check_db()
     assert check.status == FAIL
     assert "打不开" in check.detail
+
+
+def test_locked_db_is_warn_and_never_suggests_deleting(
+    state_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """内核正在写库时读者会被锁挡住——这是「忙」，不是「坏」。
+
+    原来这一支走 fail，修复建议是「备份后删掉 state.db」：把一句健康的库当成损坏，
+    而用户很可能真的照做（S19 的判据里 fail 只留给「打不开」）。
+    """
+    _make_v6_db(state_home / "state.db")
+
+    def locked(_path: Path) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr("postel_studio.diagnostics._read_only", locked)
+    check = check_db()
+    assert check.status == WARN
+    assert "被占用" in check.detail
+    assert "备份后删掉" not in check.fix, "把「忙」当成「坏」会劝用户删掉一个健康的库"
+
+
+def test_repos_locked_is_warn_not_fail(state_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """同一条纪律：库被写事务锁住时，「仓库」项也不能报 fail。
+
+    两条检查各自开连接，只修 `check_db` 不够——`check_repos` 一样会在 `database is locked`
+    上 panic 成 fail，doctor 的退出码随之变 1。
+    """
+    _make_v6_db(state_home / "state.db")
+
+    def locked(_path: Path) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr("postel_studio.diagnostics._read_only", locked)
+    check = check_repos()
+    assert check.status == WARN
+    assert "占用" in check.detail
 
 
 def test_db_missing_is_warn(state_home: Path) -> None:
@@ -553,6 +633,22 @@ def test_logs_dir_missing_is_warn(state_home: Path) -> None:
     state_home.mkdir(parents=True)
     check = check_logs()
     assert check.status == WARN
+
+
+def test_logs_message_does_not_promise_creation_without_a_state_root(
+    state_home: Path,
+) -> None:
+    """状态根不在时，`logs/` 不会被建——所以不能说「这一行写完它就有了」（D2）。
+
+    两种「目录不存在」的下一步完全不同：根在 → 本次运行会建；根不在 → 什么都不建。
+    """
+    assert not state_home.exists()
+    check = check_logs()
+    assert check.status == WARN
+    assert "状态根还没建" in check.detail
+    assert "这一行写完" not in check.fix
+    assert run() == 0
+    assert not state_home.exists(), "doctor 建了状态根（logs/ 会跟着被建出来）"
 
 
 def test_logs_path_not_a_directory_is_fail(state_home: Path) -> None:
