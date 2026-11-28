@@ -895,7 +895,7 @@ ACP 的 `initialize` 应答里，`agentCapabilities` 同时存在三种形状（
 | `{}` / `{...}` | 支持（可能带选项） | `命名空间.子键名` |
 | `false` / 缺失 | 不支持 | 不产出 |
 
-**防线**：`agent/acp_client.py:70` `flatten_capabilities`；`test_flags_match_the_measured_response`
+**防线**：`agent/acp_client.py:95` `flatten_capabilities`；`test_flags_match_the_measured_response`
 拿真实应答的九个 flag 做对照；`test_flags_are_derived_not_hardcoded` 用八组形状参数化；
 反向注入 S9 #1（改成返回固定列表）必须让它变红。
 
@@ -908,7 +908,7 @@ ACP 的 `initialize` 应答里，`agentCapabilities` 同时存在三种形状（
 成功路径上返回、忘了 `terminate`，每点一次「检测 Agent」就漏一个进程，而所有断言都是绿的。
 
 **做法**：`initialize` 的 `finally` 里无条件 `stdin.close → terminate → wait(5) → kill → wait`
-（`agent/acp_client.py:144`）。测试让假服务端「答完故意不退」，并让它把自己的 pid 写到文件；
+（`agent/acp_client.py:165`：`finally` 里的 `reap(proc)`）。测试让假服务端「答完故意不退」，并让它把自己的 pid 写到文件；
 断言用 `os.kill(pid, 0)` 抛 `ProcessLookupError`——这条同时证明 `wait` 过（否则 zombie 还占着 pid）。
 
 **通用**：判断「资源释放了」不能看返回值，要看资源本身。进程看 pid，文件看 `exists`，

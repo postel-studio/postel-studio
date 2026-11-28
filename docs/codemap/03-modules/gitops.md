@@ -48,18 +48,18 @@
 | `run_git(args, *, root, decode_errors="strict")` | 163 | **字面数组 + `shell=False` + timeout**；`decode_errors` 原样给 `subprocess.errors`（S5 D3.2） | 全部探测函数 |
 | `_stdout(result)` | 206 | 成功取**整段去空白**的 stdout，否则 `None`（T33 的陷阱源头） | 单值询问（`resolve_commit` 也用它校验形状） |
 | `repo_root(path)` | 213 | `git rev-parse --show-toplevel`（会 discover） | `_bindable_root` 之外的用途小心，见下 |
-| `bare_root(path)` | 248 | 自己就是裸仓库根时返回它 | `_bindable_root`、`is_usable_repo` |
+| `bare_root(path)` | 228 | 自己就是裸仓库根时返回它 | `_bindable_root`、`is_usable_repo` |
 | `is_worktree_root(path)` | 236 | `path/.git` 存在（**不碰 git**，filesystem 检查） | `_bindable_root`、测试 |
 | `is_repo(path)` | 244 | `repo_root or bare_root`（**同上，别单独当判据**） | 暂无生产调用方；给将来的 doctor |
-| `is_usable_repo(path)` | 274 | 绑定路径**现在还能不能当仓库用**（目录在 + 有 `.git` 或裸仓库）：S5 D7 #4 与 S7 共用的一条，T25 的判据 | `api/repository.py` 的 `diff`、`api/worktrees.py` |
-| `origin_url(root)` | 254 | `git config --get remote.origin.url` → `str \| None` | `api/repository.py:bind` |
-| `default_branch(root)` | 268 | `git symbolic-ref --short HEAD` → `str \| None` | 同上 |
-| `list_branches(root)` | 287 | `for-each-ref refs/heads/` → `list[BranchInfo] \| None`（S4 D3；三态见下） | `api/repository.py:branches` |
-| `resolve_commit(root, ref)` | 343 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
-| `_git_output(result)` | 374 | 成功返回**原样** stdout（不 strip；diff 是内容）否则 `None` | `diff_patch` |
-| `diff_stat(root, base, head)` | 383 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \| None`（S5 D5，T36） | `api/repository.py:diff` |
-| `diff_patch(root, base, head)` | 424 | `git … diff <DIFF_FLAGS> <a>...<b>` → 完整 patch → `str \| None`（S5 D1/D4） | 同上 |
-| `GIT_ERRORS` | 449 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
+| `is_usable_repo(path)` | 254 | 绑定路径**现在还能不能当仓库用**（目录在 + 有 `.git` 或裸仓库）：S5 D7 #4 与 S7 共用的一条，T25 的判据 | `api/repository.py` 的 `diff`、`api/worktrees.py` |
+| `origin_url(root)` | 274 | `git config --get remote.origin.url` → `str \| None` | `api/repository.py:bind` |
+| `default_branch(root)` | 288 | `git symbolic-ref --short HEAD` → `str \| None` | 同上 |
+| `list_branches(root)` | 307 | `for-each-ref refs/heads/` → `list[BranchInfo] \| None`（S4 D3；三态见下） | `api/repository.py:branches` |
+| `resolve_commit(root, ref)` | 363 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
+| `_git_output(result)` | 394 | 成功返回**原样** stdout（不 strip；diff 是内容）否则 `None` | `diff_patch` |
+| `diff_stat(root, base, head)` | 403 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \| None`（S5 D5，T36） | `api/repository.py:diff` |
+| `diff_patch(root, base, head)` | 444 | `git … diff <DIFF_FLAGS> <a>...<b>` → 完整 patch → `str \| None`（S5 D1/D4） | 同上 |
+| `GIT_ERRORS` | 469 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
 
 ## 关键决策与理由
 
@@ -245,19 +245,19 @@ S7 是内核第一次往用户仓库里写东西。全部写操作就在这一�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `WORKTREE_TIMEOUT_SECONDS` | 42 | `30.0`：写操作的超时（读是 5 秒——检出整棵树不是毫秒级） | `_run` |
+| `WORKTREE_TIMEOUT_SECONDS` | 46 | `30.0`：写操作的超时（读是 5 秒——检出整棵树不是毫秒级） | `_run` |
 | `BRANCH_PREFIX` / `WORKSPACE_LEAF` | 44–45 | `bot` / `workspace`：S7 的占位分支 `bot/<bot>/workspace` | `api/worktrees.py` |
-| `_PRUNED_PREFIX` | 46 | `prunable`：只比**前缀**，因为后面那半句是本地化文案（实测中文） | `list_worktrees` |
-| `GitRefusedError` | 49 | git 非零退出（"我拒绝"）。**不带 git 的输出**（本地化 + 可能含用户路径） | `api/worktrees.py` |
-| `WorktreeEntry` | 58 | frozen dataclass：`path` / `branch`（短名）/ `head_sha` / `prunable` | `list_worktrees`、服务层 |
-| `_run(args, *, root, timeout=)` | 71 | 写操作的外壳：字面数组 + `shell=False` + `git_env()` + 超时；非零退出抛 `GitRefusedError` | 本模块全部函数 |
-| `list_worktrees(root)` | 105 | `worktree list --porcelain` → `list[WorktreeEntry]`（按字段前缀解析） | 服务层三处 |
-| `add_worktree(root, target, *, branch, start_point, create_branch)` | 136 | 建分支（`-b` + 起点）或检出**已存在**的分支 | 服务层 `acquire` |
-| `remove_worktree(root, target)` | 163 | `worktree remove`，**没有 `--force`** | 服务层 `release` |
-| `prune_worktrees(root)` | 172 | 只清"目录已经没了"的元数据 | 服务层（`prunable` 的两条路径） |
-| `branch_exists(root, branch)` | 180 | 本地分支在不在（决定 `-b` 还是检出） | 服务层 `acquire` |
-| `is_dirty(worktree)` | 189 | `status --porcelain` 非空 = 有会被丢掉的东西（判不出来也按脏处理） | 服务层 `release` 的拒绝翻译 |
-| `GIT_WRITE_ERRORS` | 207 | 三个异常的元组（"能抛什么"的显式清单） | 服务层 |
+| `_PRUNED_PREFIX` | 50 | `prunable`：只比**前缀**，因为后面那半句是本地化文案（实测中文） | `list_worktrees` |
+| `GitRefusedError` | 53 | git 非零退出（"我拒绝"）。**不带 git 的输出**（本地化 + 可能含用户路径） | `api/worktrees.py` |
+| `WorktreeEntry` | 62 | frozen dataclass：`path` / `branch`（短名）/ `head_sha` / `prunable` | `list_worktrees`、服务层 |
+| `_run(args, *, root, timeout=)` | 75 | 写操作的外壳：字面数组 + `shell=False` + `git_env()` + 超时；非零退出抛 `GitRefusedError` | 本模块全部函数 |
+| `list_worktrees(root)` | 109 | `worktree list --porcelain` → `list[WorktreeEntry]`（按字段前缀解析） | 服务层三处 |
+| `add_worktree(root, target, *, branch, start_point, create_branch)` | 140 | 建分支（`-b` + 起点）或检出**已存在**的分支 | 服务层 `acquire` |
+| `remove_worktree(root, target)` | 167 | `worktree remove`，**没有 `--force`** | 服务层 `release` |
+| `prune_worktrees(root)` | 176 | 只清"目录已经没了"的元数据 | 服务层（`prunable` 的两条路径） |
+| `branch_exists(root, branch)` | 184 | 本地分支在不在（决定 `-b` 还是检出） | 服务层 `acquire` |
+| `is_dirty(worktree)` | 193 | `status --porcelain` 非空 = 有会被丢掉的东西（判不出来也按脏处理） | 服务层 `release` 的拒绝翻译 |
+| `GIT_WRITE_ERRORS` | 247 | 三个异常的元组（"能抛什么"的显式清单） | 服务层 |
 
 四条值得记住的理由：
 

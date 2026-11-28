@@ -35,7 +35,7 @@
 | `RepositoryService._require_repo(params)` | 250 | `repoId` 校验 + 查库 → `Repo`（`INVALID_PARAMS` / `REPO_NOT_BOUND` 的落点） | `get` / `branches` / `diff` |
 | `RepositoryService.get(params)` | 265 | 按 `repoId` 取一条（`get` 本身暂无帧方法调用） | 暂无生产调用方 |
 | `RepositoryService.branches(params)` | 269 | `repo.branches`：`repoId` → 允许根 → `gitops.list_branches` → `branch[]`（S4 D1/D5） | `gateway.Providers.repo_branches` |
-| `RepositoryService.diff(params)` | 361 | `repo.diff`：形状校验 → 路径存活 → 解析两个 ref → stat/patch → 截断 + camelCase 载荷（S5 D1–D8） | `gateway.Providers.repo_diff` |
+| `RepositoryService.diff(params)` | 317 | `repo.diff`：形状校验 → 路径存活 → 解析两个 ref → stat/patch → 截断 + camelCase 载荷（S5 D1–D8） | `gateway.Providers.repo_diff` |
 
 ## 关键决策与理由
 
