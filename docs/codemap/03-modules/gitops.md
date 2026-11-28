@@ -67,7 +67,7 @@
 ### 五条硬约束（05 §3.3 / S3 D5），改这个文件时是红线
 
 ```python
-# gitops/repo.py:178-192 —— 字面数组 / 独立路径参数 / 无 shell / 超时 / 严格解码
+# gitops/repo.py:184-193 —— 字面数组 / 独立路径参数 / 无 shell / 超时 / 严格解码
 command = [git_executable(), "-C", str(root), *args]
 subprocess.run(
     command,
