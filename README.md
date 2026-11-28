@@ -14,9 +14,9 @@ branches, checks and pull requests — not chat replies.
 > Status: **M2 shipped** (`v0.2`). A local kernel serves a web workbench where you can bind a
 > repository, dispatch work to a Bot, review its candidate diffs, and approve a candidate.
 > One-command acceptance: `uv run python scripts/accept_m2.py` (`scripts/accept_m1.py` covers M1).
-> Something looks broken? `postel-studio doctor` prints one line per check (kernel, port, state
-> DB, git, agent, logs) with a one-line fix, and exits non-zero only when something is actually
-> broken.
+> Something looks broken? `postel-studio doctor` prints one line per check (state root, kernel,
+> port, DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only
+> when something is actually broken. It is read-only: it never creates the state root.
 
 ## Install
 

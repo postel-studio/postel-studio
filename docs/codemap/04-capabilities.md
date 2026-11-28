@@ -350,7 +350,7 @@
 | S16 | **规格已定（代码中）**：opencode v2 `permissions` 执行前真阻断（L0 只读 / L1 禁 push / L2 只许 origin）+ 审计；U20 顺延 S20 且不再顺延 | `domain/permission.py`、`agent/gate.py`、`orchestrator.py`、`tests/test_permission_gate.py` | 不靠 prompt 约束；不可阻断路径 fail-closed + UI/文档标注 |
 | S17 | 上下文可见 | 记忆注入：`memory/inject.py` 实时读 AGENTS.md/README.md/charter（不复制）+ 预览 `memory.context.preview` + 派活前冲突阻断 | `tests/test_injection.py` |
 | ~~S18~~ | **已完成**：八个面板各有空态；错误码 → 文案单源（`api/errors.py`）+ 帧 message 脱敏；断线分「内核不可达 / 连接断了」；L0 派活同屏给原因；浅/暗两套 token | `api/errors.py`、`web/assets.py`、`tests/test_states.py`、`tools/acceptance/s18_states.mjs` | 补登记 `FRAME_TOO_LARGE`；顺手修 S16 的 `loadAudit` 回调形状；U16 豁免到期改 S20 |
-| ~~S19~~ | **已完成**：`postel-studio doctor` 九项只读自检（状态根/内核/端口/数据库/仓库/git/Agent/日志/`.env`），每项 `ok/warn/fail` + 一句修复建议；日志落 `~/.postel/logs/`（1 MiB × 3、`0600`、凭据脱敏） | `diagnostics.py`、`logging.py`、`storage/paths.py`、`api/server.py`、`tests/test_doctor.py` | `fail` 才影响退出码；U13/U14 兑付成「仓库」那一项；U16 仍到 S20 |
+| ~~S19~~ | **已完成**：`postel-studio doctor` 九项只读自检（状态根/内核/端口/数据库/仓库/git/Agent/日志/`.env`），每项 `ok/warn/fail` + 一句修复建议；日志落 `~/.postel/logs/`（1 MiB × 3、`0600`、凭据脱敏） | `diagnostics.py`、`logging.py`、`storage/paths.py`、`api/server.py`、`tests/test_doctor.py` | `fail` 才影响退出码（库被锁是 `warn`）；日志建不出来只警告、内核照起；U13/U14 兑付成「仓库」那一项；U16 仍到 S20 |
 | S20 | 发版 | 版本号同步 | 见 [entry.md 版本号两个来源](03-modules/entry.md) |
 
 > **规则**：每个 Issue 完成时，本目录必须同步更新（见 [README §维护规则](README.md#维护规则合并前的硬要求)）。

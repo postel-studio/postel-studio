@@ -1,6 +1,6 @@
 # 03 · diagnostics — `src/postel_studio/diagnostics.py`
 
-> 层 L3（CLI 面）· 576 行 · 上游：[模块索引](README.md) · 规格：[S19](../../design/issues/S19-doctor.md) · 相关：[logging](logging.md) · [entry](entry.md) · [paths](paths.md)
+> 层 L3（CLI 面）· 641 行 · 上游：[模块索引](README.md) · 规格：[S19](../../design/issues/S19-doctor.md) · 相关：[logging](logging.md) · [entry](entry.md) · [paths](paths.md)
 
 ## 职责
 
@@ -21,23 +21,25 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | `LOG_NAME` | 49 | `doctor.log` | `_log_run` |
 | `LOOPBACK_HOSTS` | 50 | 允许拨号的三个回环写法（05 §1.1） | `check_port` |
 | `Check` | 54 | `key / title / status / detail / fix` | 全部检查 |
-| `_read_only(path)` | 76 | `file:…?mode=ro` 连接；**所有**读库都走它 | `check_db`、`check_repos` |
-| `check_state()` | 91 | 状态根：在不在、是不是目录、`0700` | `CHECKS` |
-| `check_kernel()` | 127 | 锁里的 pid 是否存活，且与 `server.json` 一致 | `CHECKS` |
-| `check_port()` | 172 | `server.json` 的端口能不能连（只连回环） | `CHECKS` |
-| `check_db()` | 221 | `state.db` 只读打开 + `user_version` + 可写前置条件 | `CHECKS` |
-| `_orphan_worktree_dirs(repo_ids)` | 282 | `worktrees/` 下不属于任何仓库的目录（只读目录名） | `check_repos` |
-| `check_repos()` | 293 | 绑定路径还在不在 / 是不是链接工作区 / 有没有孤儿目录 | `CHECKS` |
-| `check_git()` | 350 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
-| `check_agent()` | 400 | 登记通道的可执行文件在不在 `PATH`（不握手） | `CHECKS` |
-| `check_logs()` | 440 | `logs/` 在不在、写不写得动、多大 | `CHECKS` |
-| `check_env()` | 466 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
-| `CHECKS` | 485 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
-| `render(checks, root)` | 503 | 人读输出（每行带 `ok/warn/fail` 字样，脚本也能 grep） | `run` |
-| `_summary(checks)` | 518 | 一行摘要（`9 项（5 ok / 3 warn / 1 fail）`） | `_log_run` |
-| `_log_run(checks, root)` | 523 | 追加一行到 `logs/doctor.log`；状态根不存在就什么都不做 | `run` |
-| `collect()` | 551 | 跑完九项；单项抛异常时**只**把那一项标 FAIL | `run`、测试 |
-| `run(stream=None)` | 570 | 打印 + 落日志 + 返回退出码（0 / 1） | `__init__.main`、测试 |
+| `_is_busy(exc)` | 76 | 判别 `locked` / `busy`（「忙」不是「坏」） | `check_db`、`check_repos` |
+| `_read_only(path)` | 85 | `file:…?mode=ro` 连接；**所有**读库都走它 | `check_db`、`check_repos` |
+| `_log_files(directory)` | 482 | `logs/` 的文件数与字节数（轮转中 `OSError` 跳过） | `check_logs` |
+| `check_state()` | 100 | 状态根：在不在、是不是目录、`0700`（组外可读 / 自己缺位都算 warn） | `CHECKS` |
+| `check_kernel()` | 147 | 锁里的 pid 是否存活，且与 `server.json` 一致 | `CHECKS` |
+| `check_port()` | 192 | `server.json` 的端口能不能连（只连回环） | `CHECKS` |
+| `check_db()` | 241 | `state.db` 只读打开 + `user_version` + 可写前置条件；**被锁 → warn**（不是坏库） | `CHECKS` |
+| `_orphan_worktree_dirs(repo_ids)` | 312 | `worktrees/` 下不属于任何仓库的目录（只读目录名） | `check_repos` |
+| `check_repos()` | 323 | 绑定路径还在不在 / `.git` 是不是文件（链接工作区或子模块）/ 有没有孤儿目录；**被锁 → warn** | `CHECKS` |
+| `check_git()` | 392 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
+| `check_agent()` | 442 | 登记通道的可执行文件在不在 `PATH`（不握手） | `CHECKS` |
+| `check_logs()` | 495 | `logs/` 在不在、写不写得动、多大（状态根不在时不承诺「会建」） | `CHECKS` |
+| `check_env()` | 531 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
+| `CHECKS` | 550 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
+| `render(checks, root)` | 568 | 人读输出（每行带 `ok/warn/fail` 字样，脚本也能 grep） | `run` |
+| `_summary(checks)` | 583 | 一行摘要（`9 项（5 ok / 3 warn / 1 fail）`） | `_log_run` |
+| `_log_run(checks, root)` | 588 | 追加一行到 `logs/doctor.log`；状态根不存在就什么都不做 | `run` |
+| `collect()` | 616 | 跑完九项；单项抛异常时**只**把那一项标 FAIL | `run`、测试 |
+| `run(stream=None)` | 635 | 打印 + 落日志 + 返回退出码（0 / 1） | `__init__.main`、测试 |
 
 ## 关键决策与理由
 
@@ -61,6 +63,23 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 - 文件与**目录**的 `W_OK`（SQLite 要写 journal / wal，得先在同一个目录里建文件）。
 
 `detail` 里把「schema v6」与「可写 / 不可写」分开写，不合并成一个含糊的「可写」。
+
+### 为什么「库被锁」是 warn，不是「打不开」
+
+`mode=ro` 的读者在 `BEGIN IMMEDIATE` 的写事务外面等待，超过 `timeout=1.0` 就抛
+`OperationalError: database is locked`。这一支原来与「文件不是 SQLite」共用同一句 fail，
+修复建议是「备份后删掉 `state.db`」——把一次**忙**说成**坏**，而用户很可能真照做。
+
+现在按异常文案分开（`_is_busy`）：`locked` / `busy` → `warn` + 「等内核空闲再跑，不要删」；
+其余（`file is not a database`、`unable to open`）仍是 `fail` + 删库重建。
+`check_repos` 也开自己的连接，所以同一条判别在那儿也要用一次——只修 `check_db` 的话，
+一次「内核正在派活」仍会让「仓库」项 fail、退出码变 1。判据写在规格 D1 的 `db` / `repos` 行里。
+
+### 为什么「日志目录不存在」有两种说法
+
+状态根在 → `_log_run` 会在本次运行结束时建出 `logs/`，所以能说「这一行写完它就有了」。
+状态根不在 → `_log_run` 直接返回（D2），**什么都不会建**；同一个承诺在这里就是谎话。
+两句话的下一步也不同：前者不用管，后者要先去跑一次 `serve`。
 
 ### 为什么读库不能用 `RepoStore`
 
@@ -99,7 +118,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 ### 为什么单项异常只标 FAIL
 
 诊断工具自己崩掉是最糟的结果：用户拿不到任何信息，还不知道是环境坏了还是工具坏了。
-`collect()` 捕获每一项的异常并转成 `fail` + 「把这一行贴进 issue」，其余七项照常输出。
+`collect()` 捕获每一项的异常并转成 `fail` + 「把这一行贴进 issue」，其余八项照常输出。
 
 ### 日志为什么直接 `handler.handle(record)`
 
@@ -121,7 +140,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 
 | 守什么 | 在哪 |
 |---|---|
-| 八项齐全、非 ok 都有修复建议 | `tests/test_doctor.py::test_every_check_appears_in_output` / `::test_warn_and_fail_carry_a_fix` |
+| 九项齐全、非 ok 都有修复建议 | `tests/test_doctor.py::test_every_check_appears_in_output` / `::test_warn_and_fail_carry_a_fix` |
 | 只读（`state.db` / `server.json` / `token` 前后一致） | `::test_doctor_is_read_only` |
 | 不建状态根、不碰 `bots/` | `::test_doctor_does_not_create_state_root` / `::test_doctor_does_not_touch_bots_or_worktrees` |
 | 每项的三档判据（含边界矩阵） | `::test_state_root_*` / `::test_*kernel*` / `::test_*db*` / `::test_fails_without_git` / `::test_*agent*` / `::test_logs_*` / `::test_env_*` |
@@ -129,4 +148,4 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | 单项异常不拖垮整条命令 | `::test_check_that_raises_does_not_kill_the_command` |
 | 仓库：路径还在 / 没了 / 链接工作区 / 孤儿目录 / 空表 | `::test_repos_*`（六个用例） |
 | 读库不迁移（`user_version` 不变、mtime 不变） | `::test_repos_check_does_not_migrate` |
-| 反向注入（建状态根 / 掉一项 / 碰 db / 不校验回环 / 改用 `open_state_db`） | `tests/test_reverse_checks.py` 的 S19 #3–#7 |
+| 反向注入（建状态根 / 掉一项 / 碰 db / 不校验回环 / 改用 `open_state_db` / 只建目录不建文件 / 两种「不存在」不区分） | `tests/test_reverse_checks.py` 的 S19 #3–#9 |

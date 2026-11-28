@@ -1,6 +1,6 @@
 # 03 · logging — `src/postel_studio/logging.py`
 
-> 层 L0 · 118 行 · 上游：[模块索引](README.md) · 规格：[S19 D4/D5](../../design/issues/S19-doctor.md) · 相关：[server](server.md) · [diagnostics](diagnostics.md) · [05-security §4.1](../../design/05-security.md)
+> 层 L0 · 134 行 · 上游：[模块索引](README.md) · 规格：[S19 D4/D5](../../design/issues/S19-doctor.md) · 相关：[server](server.md) · [diagnostics](diagnostics.md) · [05-security §4.1](../../design/05-security.md)
 
 ## 职责
 
@@ -25,9 +25,11 @@
 | `_ASSIGNMENT` | 50 | `ticket=` / `token=` / `password=` / `secret=` / `authorization:` 的**取值** | `redact` |
 | `redact(text)` | 55 | 上面三条按序擦；幂等 | `RedactingFormatter`、测试 |
 | `RedactingFormatter` | 62 | `format()` 产物过一遍 `redact()` | `open_log`、`server.log_config`（dictConfig 里用 `()` 指向它） |
-| `prepare_dir(dir)` | 73 | 建目录并收紧 `0700`；失败抛 `OSError` 给调用方决定 | `open_log`、`server._prepare_kernel_log` |
-| `SecureRotatingFileHandler` | 81 | 重写 `_open`：先 `O_CREAT` 0600 再交给父类 | `open_log`、dictConfig 的 `class` |
-| `open_log(path, …)` | 99 | 组装上面几件：目录 0700 + 文件 0600 + 脱敏 formatter | `diagnostics._log_run` |
+| `prepare_dir(dir)` | 73 | 建目录并收紧 `0700`；失败抛 `OSError` 给调用方决定 | `open_log`、`prepare_file` |
+| `_touch_private(path)` | 81 | `O_CREAT` 出文件并 `chmod 0600`（已存在也收紧） | `prepare_file`、`SecureRotatingFileHandler._open` |
+| `prepare_file(path)` | 89 | 目录 `0700` + 文件 `0600`，**在接 handler 之前**验证「建得出来」 | `open_log`、`server._prepare_kernel_log` |
+| `SecureRotatingFileHandler` | 101 | 重写 `_open`：先 `_touch_private` 再交给父类 | `open_log`、dictConfig 的 `class` |
+| `open_log(path, …)` | 115 | 组装上面几件：目录 0700 + 文件 0600 + 脱敏 formatter | `diagnostics._log_run` |
 
 ## 关键决策与理由
 
@@ -38,8 +40,13 @@
 `FileHandler` 自己 `open("a")` 就按 umask 建文件（`umask 022` 的机器上是 `0644`）。只在外面
 `chmod` 一次的话，第一次轮转就把权限丢了，而且「日志泄漏」只在出事那天才暴露。
 
-`_open` 里先 `os.open(..., 0o600)` 建出文件（已存在则 `chmod` 兜底，上一次轮转留下的旧文件
+`_open` 里先 `_touch_private()`（`os.open(..., 0o600)` + `chmod` 兜底，上一次轮转留下的旧文件
 可能是 0644），再 `super()._open()`：父类看到文件已存在，只负责打开，不再创建。
+
+同一段逻辑也是 `prepare_file()`：`serve` 在 `uvicorn.Config` **之前**用它探一次「这个文件到底
+建不建得出来」。不做这一步的话，`dictConfig` 在 `Config.__init__` 里抛
+`ValueError: Unable to configure handler 'file'`，内核带 traceback 退出——一个诊断功能把
+产品弄挂了（S19 D4 明确禁止，`test_kernel_starts_even_when_the_log_file_is_unusable` 守着）。
 
 ### 为什么脱敏挂在 formatter 而不挂在 handler
 
@@ -80,4 +87,5 @@ handler 决定「往哪写」，formatter 决定「这一行长什么样」。�
 | 长度泛化（两段输出逐字节相同） | `::test_redaction_hides_the_length` |
 | 目录 `0700`、文件 `0600`、轮转后仍是 `0600` | `::test_log_file_and_dir_are_private` / `::test_rotation_keeps_private_modes` |
 | 两个权限常量与 `paths.py` 不漂 | `::test_log_modes_match_state_root_modes` |
+| 日志文件建不出来时 `server._prepare_kernel_log()` 返回 `None`（内核据此退化） | `::test_prepare_kernel_log_gives_up_when_the_file_cannot_be_created` |
 | 反向注入（删令牌正则 / 轮转 handler 交回父类） | `tests/test_reverse_checks.py` 的 S19 #1 / #2 |

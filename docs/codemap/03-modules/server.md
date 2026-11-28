@@ -1,6 +1,6 @@
 # 03 · server — `src/postel_studio/api/server.py`
 
-> 层 L2 · 324 行 · 上游：[模块索引](README.md)
+> 层 L2 · 327 行 · 上游：[模块索引](README.md)
 > **这是整个仓库最难的一个文件**。它管进程生死，而进程生死充满竞态。
 
 ## 职责
@@ -25,10 +25,10 @@
 | `log_config(log_file=None)` | 132 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
 | `_install_ws_log_redaction()` | 177 | 给 `uvicorn.error` 挂过滤器 |  |
 | `_configured_log_config(log_file=None)` | 191 | 合体版（把 `log_file` 透传） | `_run` |
-| `_prepare_kernel_log()` | 220 | 建 `logs/`（0700）并返回 `kernel.log` 路径；建不出来只警告（内核照起） | `_run` |
+| `_prepare_kernel_log()` | 220 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
 | `_install_signal_handlers()` | 197 | SIGTERM/SIGINT → 优雅停止 | `_run` |
-| `gateway_path(root)` | 235 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 247 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
+| `gateway_path(root)` | 238 | 由状态根派生 `/gateway/<sha16>` | `_run` |
+| `_run(root, sock)` | 250 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
 
 ## 关键决策与理由
 

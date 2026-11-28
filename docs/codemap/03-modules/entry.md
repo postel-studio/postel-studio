@@ -1,6 +1,6 @@
 # 03 · entry — `src/postel_studio/__init__.py`
 
-> 层 L0 · 63 行 · 上游：[模块索引](README.md)
+> 层 L0 · 65 行 · 上游：[模块索引](README.md)
 
 ## 职责
 

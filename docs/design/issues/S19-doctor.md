@@ -21,7 +21,11 @@
 - `src/postel_studio/diagnostics.py`（新建）
 - `src/postel_studio/logging.py`（新建，轮转与脱敏）
 - `src/postel_studio/__init__.py`（加 `doctor` 子命令）
-- `tests/test_doctor.py`（新建）
+- `src/postel_studio/api/server.py`（`log_config(log_file=None)` + 内核日志装配，D6）
+- `src/postel_studio/storage/paths.py`（`logs_dir()`，状态根布局的事实源）
+- `scripts/gate-layers.py`（登记两个新模块的层与禁止边）
+- `tests/test_doctor.py`（新建）、`tests/test_reverse_checks.py`、`tests/test_server_boot.py`、`tests/test_bind.py`
+- 文档：`docs/codemap/*`、`docs/design/02-architecture.md`、`05-security.md`、`README.md`
 
 ## 测试要求
 
@@ -45,14 +49,14 @@
 
 | # | key | 标题 | `ok` | `warn` | `fail` |
 |---|---|---|---|---|---|
-| 1 | `state` | 状态根 | 存在、是目录、`0700` | 不存在（还没跑过内核）/ 权限含组或其他位 / 不是 `0700` | 路径存在但**不是目录** |
+| 1 | `state` | 状态根 | 存在、是目录、`0700` | 不存在（还没跑过内核）/ 权限含组或其他位 / 自己缺 `rwx`（如 `0500`） | 路径存在但**不是目录** |
 | 2 | `kernel` | 内核 | 锁里的 pid 存活且与 `server.json` 一致 | 没有锁（未运行）/ 陈旧锁（pid 已死）/ 有活 pid 但没有 `server.json` | — |
-| 3 | `port` | 端口 | `server.json` 的端口**能连上** | 没有 `server.json` / `server.json` 坏 | 有 `server.json` 但连不上（内核崩了） |
-| 4 | `db` | 数据库 | 以只读方式打得开、`user_version` ≤ 代码的 `SCHEMA_VERSION`、文件与目录都可写 | `state.db` 还不存在（首次绑定才建）/ 版本比代码旧（下次 `serve` 会迁移） | 打不开（损坏 / 不是 SQLite）/ 版本比代码**新** |
-| 5 | `repos` | 仓库 | 全部绑定路径都在磁盘上、都不是链接工作区、没有孤儿工作区目录 | 一个都没绑 / 有路径已不存在（U14）/ 有链接工作区（U13）/ 有孤儿目录 | 读不出 `repos` 表 |
+| 3 | `port` | 端口 | `server.json` 的端口**能连上** | 没有 `server.json` / `server.json` 坏 | 有 `server.json` 但连不上（内核崩了）/ `host` 不是回环（文件被改过，不拨号） |
+| 4 | `db` | 数据库 | 以只读方式打得开、`user_version` ≤ 代码的 `SCHEMA_VERSION`、文件与目录都可写 | `state.db` 还不存在（首次绑定才建）/ 版本比代码旧（下次 `serve` 会迁移）/ **正被内核占用（locked / busy）** | 打不开（损坏 / 不是 SQLite）/ 版本比代码**新** |
+| 5 | `repos` | 仓库 | 全部绑定路径都在磁盘上、都不是「`.git` 是文件」的路径、没有孤儿工作区目录 | 一个都没绑 / 有路径已不存在（U14）/ 有链接工作区或子模块（U13）/ 有孤儿目录 / **库正被占用** | 读不出 `repos` 表 |
 | 6 | `git` | git | `git --version` 成功 | — | `PATH` 上找不到 / 起不来（超时或非零退出） |
 | 7 | `agent` | Agent | 至少一条登记通道的可执行文件在 `PATH` 上 | 全部不可用 | `POSTEL_ACP_COMMAND` 读不懂（S9 D2 fail-closed：派活必失败） |
-| 8 | `logs` | 日志 | 目录存在且可写 | 目录还不存在（本次运行结束时创建） | 存在但不可写 |
+| 8 | `logs` | 日志 | 目录存在且可写 | 目录还不存在（状态根在 → 本次运行结束时创建；状态根不在 → 不建，也不许承诺会建） | 存在但不可写 |
 | 9 | `env` | `.env` 权限 | 当前目录没有 `.env`，或权限不含组/其他位 | `.env` 对组或其他用户可读 | — |
 
 **为什么内核没跑是 `warn` 而不是 `fail`**：全新安装跑一次 doctor，内核本来就还没起。
@@ -79,6 +83,11 @@
 规格要求「SQLite 可写」，这里答的是**可写的前置条件全部满足**，`detail` 里把两件事分开写，
 不合并成一个含糊的「可写」。
 
+**「锁」不是「坏」**：`mode=ro` 的读连接撞上内核的写事务时，`timeout=1.0` 之后抛
+`database is locked`。这一支报 `warn` 且**不许**建议删库——库是好的，只是忙；把「忙」说成
+「坏」会让用户删掉一份健康的 `state.db`。`db` 与 `repos` 各开一个连接，**两处都要判**：
+只修一处的话，一次「内核正在派活」仍会让另一项 fail、退出码变成 1。
+
 ### D3 退出码：只由 `fail` 决定
 
 | 码 | 含义 |
@@ -103,13 +112,18 @@
   否则「日志泄漏」只会在出事那天才暴露（第一次写得干干净净，轮转一次就变 0644）。
 - 目录建不出来（只读盘 / 权限不对）时：`doctor` 退化到只写 stderr，`serve` 打印一行警告后
   **照常起内核**——诊断能力缺失不该让产品或内核起不来。
+- **这条要求在 `serve` 里必须前置探测文件、不能只 `mkdir` 目录**：`file` handler 是在
+  `uvicorn.Config(...)` 的 `dictConfig` 阶段实例化的，那一步建不出来会抛
+  `ValueError: Unable to configure handler 'file'`，内核带 traceback 退出（实测：把
+  `logs/kernel.log` 预先建成目录即可复现）。所以 `_prepare_kernel_log()` 用
+  `logging.prepare_file()` 真的把文件建一次，失败返回 `None`。
 
 ### D5 脱敏：只擦凭据，不擦路径
 
 `logging.redact(text)`：
 
 - 凭据形态（05 §4.2 的四个 + `github_pat_`）：`ghp_`(30+) / `github_pat_`(20+) /
-  `pypi-`(40+) / `sk-`(20+) / `AKIA`(16 位大写数字) → 替换成定长 `…<REDACTED>`；
+  `pypi-`(40+) / `sk-`(20+) / `AKIA`(16 位大写字母或数字) → 替换成定长 `…<REDACTED>`；
 - 赋值形态：`ticket=` / `token=` / `password=` / `secret=` / `Authorization: Bearer …` 的**取值** → `…<REDACTED>`。
 
 **替换成定长串**是「长度泛化」的落地方式：两个长度不同的令牌脱敏后输出**逐字节相同**，
@@ -155,13 +169,14 @@ Windows 上跳过（权限位语义不同，判了也是假答案）。
 
 | 实体 | 必须覆盖的状态 | 覆盖它的测试 |
 |---|---|---|
-| 状态根 | 不存在 / `0700` / `0755` / **是文件不是目录** | `test_doctor_does_not_create_state_root`、`test_state_root_permissions` |
+| 状态根 | 不存在 / `0700` / `0755` / `0500` / **是文件不是目录** | `test_doctor_does_not_create_state_root`、`test_state_root_permissions`、`test_state_root_without_owner_write_is_warn` |
 | 内核 | 无锁 / 陈旧锁（pid 已死） / 活 pid + `server.json` / 坏锁 JSON | `test_warns_when_kernel_not_running`、`test_reports_alive_kernel` |
 | 端口 | 无 `server.json` / 端口能连 / 端口连不上 / 坏 JSON | `test_fails_when_server_json_port_is_closed` |
-| `state.db` | 不存在 / v6 / 版本比代码新 / 不是 SQLite 文件 | `test_reports_schema_version`、`test_fails_on_newer_schema`、`test_fails_on_corrupt_db` |
+| `state.db` | 不存在 / v6 / 版本比代码新 / 不是 SQLite 文件 / 被写事务锁住 | `test_reports_schema_version`、`test_fails_on_newer_schema`、`test_fails_on_corrupt_db`、`test_locked_db_is_warn_and_never_suggests_deleting` |
 | git | 在 `PATH` / 不在 / 在但执行失败 | `test_fails_without_git` |
 | Agent | 通道可执行 / 不可执行 / 覆盖坏 JSON | `test_warns_without_agent`、`test_fails_on_broken_agent_override` |
-| 日志 | 目录不存在 / 存在 / 不可写 / 轮转 | `test_rotation_keeps_private_modes`、`test_doctor_logs_one_line` |
+| 日志 | 目录不存在（状态根在 / 不在）/ 存在 / 不可写 / 轮转 | `test_rotation_keeps_private_modes`、`test_doctor_logs_one_line`、`test_logs_message_does_not_promise_creation_without_a_state_root` |
+| 内核日志 | 文件可建 / 不可建（同名目录占位） | `test_prepare_kernel_log_gives_up_when_the_file_cannot_be_created`、`test_kernel_starts_even_when_the_log_file_is_unusable` |
 | 绑定关系 | 没库 / 空表 / 路径还在 / 路径没了（U14）/ 链接工作区（U13）/ 孤儿目录 | `test_repos_*` 五个用例 |
 | `user_version` | v1（旧）/ v6（当前）/ v99（更新）/ 不是 SQLite | `test_repos_check_does_not_migrate`、`test_fails_on_newer_schema`、`test_fails_on_corrupt_db` |
 
@@ -171,7 +186,7 @@ Windows 上跳过（权限位语义不同，判了也是假答案）。
 |---|---|
 | 1 · 六类信息都在 | `test_every_check_appears_in_output`（九项标题逐条断言） |
 | 2 · `ok/warn/fail` + 修复建议 | `test_warn_and_fail_carry_a_fix`（非 ok 项必须有 `fix`，且文本里出现「修复：」） |
-| 3 · 日志落 `logs/` 并轮转 | `test_doctor_logs_one_line`、`test_rotation_keeps_private_modes` |
+| 3 · 日志落 `logs/` 并轮转 | `test_doctor_logs_one_line`、`test_rotation_keeps_private_modes`、`test_kernel_writes_its_log_file` |
 | 4 · token 脱敏 + 长度泛化 | `test_credentials_are_redacted`、`test_redaction_hides_the_length` |
 | 5 · 只读 | `test_doctor_is_read_only`（`state.db` / `server.json` / `token` 的 mtime 与 sha256 前后一致）、`test_doctor_does_not_create_state_root` |
 | 6 · 离线 | 代码里没有任何出网调用；`port` 只连 `127.0.0.1`（`test_port_check_only_dials_loopback` 用真 socket 断言） |
@@ -181,7 +196,10 @@ Windows 上跳过（权限位语义不同，判了也是假答案）。
 ```bash
 # 1) 空状态根：不建目录、九项齐全、退出码 0（没有 fail）
 HOME=/tmp/s19probe POSTEL_HOME=/tmp/s19probe/state uv run postel-studio doctor; echo "rc=$?"
-# 期望：9 行 + 摘要；状态根/内核/端口/数据库/仓库/日志为 warn（git 与 Agent 视本机而定）；rc=0
+# 实测（0.1.2）：
+#   ⚠ warn · 日志 — /tmp/s19probe/state/logs 还不存在（状态根还没建）
+#           修复：跑一次 postel-studio serve：它会建状态根与 logs/（doctor 自己不建）
+#   3 项 ok · 6 项 warn · 0 项 fail      rc=0
 ls /tmp/s19probe/state 2>&1        # 期望：No such file or directory（绝不创建）
 
 # 2) 只读证明：跑前跑后哈希一致
@@ -198,7 +216,12 @@ print("unchanged", before == after)
 PY
 # 期望：unchanged True
 
-# 3) 脱敏长度泛化
+# 3) 日志文件不可建时内核照起（D4）
+mkdir -p /tmp/s19bad/state/logs/kernel.log      # 用同名目录占住
+HOME=/tmp/s19bad POSTEL_HOME=/tmp/s19bad/state uv run postel-studio serve --port 0 &
+# 实测：打印「警告：日志不可用（IsADirectoryError），本次只输出到终端」，/api/health 仍 200
+
+# 4) 脱敏长度泛化
 uv run python -c "from postel_studio.logging import redact; print(redact('a ghp_'+'x'*30+' b'), '|', redact('a ghp_'+'y'*40+' b'))"
 # 期望：两段输出逐字节相同（…<REDACTED> 定长）
 ```
@@ -210,14 +233,17 @@ uv run python -c "from postel_studio.logging import redact; print(redact('a ghp_
 
 | 文件 | 预计新增 | 说明 |
 |---|---|---|
-| `diagnostics.py` | ~280（实际 ~560） | 九项检查 + 渲染 + 一行日志；估值偏保守，见下 |
-| `logging.py` | ~120 | `redact` + 定长替换 + 0600 轮转 handler |
-| `__init__.py` | ~8 | `doctor` 子命令（函数内 import，与 `serve` 同款） |
-| `api/server.py` | ~25 | `log_config(log_file=None)` + 装配（D6） |
-| `storage/paths.py` | ~6 | `logs_dir()`（状态根布局的事实源） |
-| 合计 | ~440 / 5 文件（实际 ~700） | 预算内（上限 12 文件 / 1000 行） |
+| `diagnostics.py` | ~280（实际 **+641**） | 九项检查 + 渲染 + 一行日志；估值偏保守，见下 |
+| `logging.py` | ~120（实际 **+134**） | `redact` + 定长替换 + 0600 轮转 handler |
+| `__init__.py` | ~8（实际 **+11 −1**） | `doctor` 子命令（函数内 import，与 `serve` 同款） |
+| `api/server.py` | ~25（实际 **+110 −44**） | `log_config(log_file=None)` + 装配（D6）；**大半是缩进**：整段启动挪进 `try`（EINTR 收口），逻辑只多了「探测日志文件」与两处判空 |
+| `storage/paths.py` | ~6（实际 **+8**） | `logs_dir()`（状态根布局的事实源） |
+| 合计 | ~440 / 5 文件（实际 **+904 −45** / 5 文件） | 预算内（上限 12 文件 / 1000 行），余量 96 行 |
 
-**估值偏差**：`diagnostics.py` 写到 ~560 行，超出 ~280 的估计一倍。超的部分是九项检查各自的
+> 余量只剩 96 行——下一刀若还要往 `diagnostics.py` 加检查，先把 `render` / `_log_run` 拆出去，
+> 或者把检查表按「本机 / 仓库」分组。这一刀不拆的理由见下。
+
+**估值偏差**：`diagnostics.py` 写到 ~620 行，超出 ~280 的估计一倍。超的部分是九项检查各自的
 `ok/warn/fail` 文案与修复建议（每一项三种状态 × 一句话），以及模块头的只读矩阵——
 按 09 §1.5 的口径这属于「预计超了就先拆」的反面案例：总量仍在 1000 行内，
 拆成 `diagnostics/checks.py + render.py` 只会让「加一项检查要改三个文件」，故不拆。

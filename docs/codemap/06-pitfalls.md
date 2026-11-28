@@ -1095,6 +1095,40 @@ InterruptedError)` 当优雅停止；`finally` 里 `app` 可能还是 `None`，�
 再交给父类打开。**别再踩**：任何"库自己会重建文件"的地方（轮转、`NamedTemporaryFile`、
 `mkstemp` 之后 `Path.replace`），权限只在一个时刻收紧是不够的；测一次轮转后的四份文件。
 
+### S19 ❌ 一个「诊断功能」把内核弄挂了：日志 handler 在 `Config()` 里才实例化
+
+`serve` 原来是这么接日志的：
+
+```python
+os.makedirs(logs_dir(), mode=0o700, exist_ok=True)      # 只保证目录
+config = uvicorn.Config(app, log_config=log_config(log_path), ...)
+```
+
+看起来「建不出来就退化」的兜底其实不存在：`file` handler 是在 `uvicorn.Config(...)` 的
+`dictConfig` 阶段实例化的，`logs/kernel.log` 建不出来（同名目录、只读盘、配额满）就抛
+`ValueError: Unable to configure handler 'file'`——**在 `serve` 的 try 里但没人接**，内核带
+traceback 退出 1。一个专门用来「帮你看哪里坏了」的功能，自己成了「内核起不来」的原因。
+
+实测复现只要一行：`mkdir -p ~/.postel/logs/kernel.log`。
+
+**修法**：把「建文件」提到接 handler 之前（`logging.prepare_file()`，真的 `O_CREAT` 一次），
+失败返回 `None`，`log_config(None)` 就退回纯终端输出。**别再踩**：凡是「配置阶段才实例化」
+的东西（logging handler、模板引擎、连接池），「准备好环境」和「声明配置」必须是两步，且在
+声明之前就要能回答「准备好了吗」；只 `mkdir` 父目录不叫准备好。
+
+### S19 ❌ 把「库被锁」当成「库坏了」，修复建议是「删掉 state.db」
+
+`check_db` 原来只有一条 except：`sqlite3.Error` → `fail` + 「备份后删掉 state.db」。
+但内核正在迁移 / 派活时，`mode=ro` 的读者会在 `timeout=1.0` 后拿到
+`database is locked`——**库是好的，只是忙**。用户照建议删掉，丢的是全部绑定关系。
+
+**修法**：按异常文案分开（`_is_busy`），`locked` / `busy` → `warn` + 「等空闲再跑，不要删」；
+其余（`file is not a database` / `unable to open`）才是 `fail` + 删库重建。**每条自己开连接的
+检查都要判一次**——`check_db` 修好后，`check_repos` 仍然会在同一句 `database is locked` 上
+报 fail，退出码照旧是 1。
+**别再踩**：一句「修复建议」的破坏力可能比 bug 本身大；写「删/清空/重置」之前，先确认
+这个分支只覆盖**真的不可恢复**的状态。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

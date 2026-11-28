@@ -17,7 +17,7 @@
   │     api/worktrees.py  工作区编排（S7）        │  不碰 fastapi
   │     api/agents.py     Agent 通道编排（S9）    │  不碰 fastapi
   │     orchestrator.py   派活编排 + EventHub（S10）│  不碰 fastapi、不 import 同层 handler
-  │     diagnostics.py    doctor 的八项自检（S19） │  CLI 面：不碰 api / web
+  │     diagnostics.py    doctor 的九项自检（S19） │  CLI 面：不碰 api / web
   ├─────────────────────────────────────────────┤
   │ L2  api/server.py     进程生命周期            │  唯一拥有 socket / 信号
   ├─────────────────────────────────────────────┤
@@ -147,7 +147,7 @@ graph TD
 | `app → assets` | 渲染页面 | 否 |
 | `gateway → frames` | 帧编解码 | 否 |
 | `CLI → diagnostics`（S19，函数内） | 同 `serve`：`version` / `--help` 不该为 doctor 加载 sqlite3 / socket / gitops | **别删** |
-| `diagnostics → paths` / `db` / `gitops` / `agent/registry`（S19） | 八项检查各自要读的那一层（只读） | 否 |
+| `diagnostics → paths` / `db` / `gitops` / `agent/registry`（S19） | 九项检查各自要读的那一层（只读） | 否 |
 | `diagnostics → logging`（S19） | 写 `logs/doctor.log` 的那一行 | 否 |
 | `server → logging`（S19） | 轮转文件 handler 与脱敏 formatter | 否 |
 | `paths → __version__`（函数内） | 锁文件要写版本号 | **别删**：版本号只允许一个事实源（包根） |
