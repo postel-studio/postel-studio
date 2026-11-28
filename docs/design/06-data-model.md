@@ -55,13 +55,12 @@ Repo ──1:N── Bot ──1:N── Task ──0..1── Candidate
 | `name` | TEXT | `^[a-z][a-z0-9-]{0,31}$` | 白名单校验（见 05 §3.3） |
 | `permission` | TEXT | `L0` / `L1` / `L2` / `L2+` 之一 | **默认 L1**（05 §2.2）。L3/L4 是**认识但不可写入**的值（`NOT_SUPPORTED`），不在 `L0<L1<L2<L2+` 这根梯子上（01 §4；S8 D2） |
 | `agent_kind` | TEXT | 注册表中的通道 id | 不含单个 Agent 特判 |
-| `charter_rev` | INTEGER | 单调递增 | charter 内容哈希的版本号，用于注入缓存失效 |
 | `created_at` | REAL | | |
 
 **不变量**：
 
 - 同一 `repo_id` 下 `name` 唯一。
-- **charter 正文在文件、不落库**（S6 D5）：`<状态根>/bots/<repo_id>/<name>/charter.md` 是内容的事实源；`charter_rev` 列 v3 起存在，**S8 起在创建时写一次**（那一刻的内容哈希），之后不维护——改 charter 的写路径是 S22 的 `charter.set`（06 U17 的第二半）。
+- **charter 正文在文件、不落库**（S6 D5）：`<状态根>/bots/<repo_id>/<name>/charter.md` 是内容的事实源。载荷里的 `charterRev` **一直**按文件内容现场算（`int(sha256(content)[:8], 16)`），DB **不存**它：v3 建过 `charter_rev` 列，但只写一次、从无读路径，已在 **schema v7 删除**（#38 / 06-pitfalls U17②）。所以不存在「DB 里的 rev 过期」这种状态——要读 rev 就读文件。
 - `permission` 变更只能由人发起（Agent 无写权限）。
 - Bot 删除时**不删**记忆目录（保留可审计；由显式清理命令处理）。
 
@@ -235,13 +234,16 @@ local_only ──push──> pushed ──pr──> pr_open ──approve──>
 ## 7. 迁移
 
 - `PRAGMA user_version` 作为 schema 版本。
-- 每个版本一个迁移函数，**只增不减**（不删列，改为停止使用）。
+- 每个版本一个迁移函数，**只增不减**（不删列，改为停止使用）。唯一的例外是 **v7**：它删掉一个**只写一次、从无读路径**的派生死列 `bots.charter_rev`（#38 / U17②）。「不删列」防的是丢用户数据与半迁移；这一列没有可丢的数据，留着反而是下一个人读到过期值的坑——所以删列是把「停止使用」做到底，并配真库迁移测试与反向注入。实现上不用 `ALTER TABLE … DROP COLUMN`（那要 SQLite ≥ 3.35，而 Python ≥ 3.12 不保证系统 libsqlite3 的版本），改用**可重入的表重建**：`CREATE` + `INSERT … SELECT`（显式列名）+ `DROP TABLE` + `RENAME`，事务外关外键以免 `tasks` 的 `ON DELETE CASCADE` 丢子行。
 - 迁移必须可重入：同一版本重复执行不改变状态。
 - 迁移失败时**回滚并保留原库**（先复制备份），不得半迁移。
 
 > **已落地的版本**：v1（S3 `repos`）→ v2（S3.5 `origin_hash` 列）→ v3（S6 `bots`）→
-> **v4（S10 `tasks` + `worktree_leases`，含两个部分唯一索引）**。实现见
-> `storage/db.py` 的 `_MIGRATIONS`；每版一个真库升级测试（v1→v4 全链路）。
+> v4（S10 `tasks` + `worktree_leases`，含两个部分唯一索引）→ v5（S11 `candidates`）→
+> v6（S13 `candidates.reject_reason`）→ **v7（#38：删 `bots.charter_rev`）**。实现见
+> `storage/db.py` 的 `_MIGRATIONS`（历史版本是 SQL 字符串，v7 是**可重入的 Python 迁移函数**：
+> 表重建 + 自管事务/外键 PRAGMA）；每版一个真库升级测试（v1→当前全链路 + 手工建
+> v6 库升 v7）。
 > 注意 sqlite3 的 `Connection` 上下文管理器是**事务边界**不是连接开关：`transition`
 > 忘拿连接会让 UPDATE 的写事务永不提交、堵死其它连接（T44 的实测教训）。
 

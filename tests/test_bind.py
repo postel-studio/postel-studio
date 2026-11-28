@@ -659,7 +659,9 @@ def test_v1_database_upgrades_to_v2_without_rewriting_any_repo_id(tmp_path: Path
     最容易在实现时被"顺手统一"掉。
     """
     # 夹具与生产代码的 v1 必须一致（否则下面的迁移测试跑在一个**不是 v1** 的库上）
-    assert " ".join(_V1_SCHEMA.split()) == " ".join(state_db._MIGRATIONS[0].split())
+    v1_migration = state_db._MIGRATIONS[0]
+    assert isinstance(v1_migration, str), "v1 是历史迁移，必须是 SQL 字符串"
+    assert " ".join(_V1_SCHEMA.split()) == " ".join(v1_migration.split())
     assert len(state_db._MIGRATIONS) == state_db.SCHEMA_VERSION
 
     db_file = tmp_path / "state.db"

@@ -99,9 +99,9 @@
 
 | 项 | 位置 |
 |---|---|
-| WS 访问日志脱敏 | `api/server.py:114` `_WsQueryRedactor` |
-| 内核 logger 挂载 | `api/server.py:132` `log_config()` |
-| token 不进 server.json | `api/server.py:269-282`（只放 `tokenFingerprint`） |
+| WS 访问日志脱敏 | `api/server.py:124` `_WsQueryRedactor` |
+| 内核 logger 挂载 | `api/server.py:142` `log_config()` |
+| token 不进 server.json | `api/server.py:291`（只放 `tokenFingerprint`） |
 | 由谁守住 | `test_gateway.py::test_ticket_never_reaches_kernel_logs`、`::test_page_does_not_carry_the_long_term_token`、`test_server_boot.py::test_server_json_does_not_carry_secrets_or_token` |
 
 ### C11 · 绑定本地仓库（`repo.bind`）—— S3
@@ -130,7 +130,7 @@
 | 前端 | `web/assets.py:1087` `loadRepos()` → `:1001` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
-| 读库 | `storage/db.py:249` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
+| 读库 | `storage/db.py:327` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
 | 由谁守住 | `test_bind.py::test_list_returns_array_payload_with_camel_case_keys`、`::test_data_survives_reopening_the_store` |
 
 ### C13 · 「没连上」与「没有仓库」可区分（D1）
@@ -182,8 +182,8 @@
 | 前端入口 | `web/assets.py` 的 `#bots` / `#charter` 面板：`loadBots()` / `selectBot()` / `loadCharter()`；断连 / 切仓库的收口是 `resetBots()` / `resetCharter()` |
 | DOM 契约 | `#bots[data-state]` / `#charter[data-state]` + `li[data-bot-id]` / `.bot-name` / `.bot-permission` / `.bot-charter-summary` / `#charter-memory` / `#charter-content`（S6 D8） |
 | 方法表 | `api/gateway.py:166` `bot.list` / `api/gateway.py:172` `memory.charter.get` |
-| 业务编排 | `api/bots.py:109` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
-| 数据 | `storage/db.py:372` `BotStore`（v3 的 `bots` 表）；charter **正文在文件**：`storage/paths.py:301` `ensure_memory_space` / `storage/paths.py:320` `read_charter` |
+| 业务编排 | `api/bots.py:110` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
+| 数据 | `storage/db.py:409` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:301` `ensure_memory_space` / `storage/paths.py:320` `read_charter` |
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
@@ -214,8 +214,8 @@
 | 前端入口 | `web/assets.py` 的 `#bot-new` / `#bot-create-form` 与 `#charter-permission`：`openBotCreate()` / `submitBotCreate()` / `submitPermissionChange()` |
 | DOM 契约 | `#bot-create-name` / `#bot-create-permission` / `#bot-create-submit` / `#bot-create-cancel` / `#bot-create-error` / `#charter-permission`（S8 D8）；两个下拉**都只有四个选项**，`L3`/`L4` 连灰掉都不出现 |
 | 方法表 | `api/gateway.py:168` `bot.create` / `api/gateway.py:170` `bot.set_permission` |
-| 业务编排 | `api/bots.py:125` `BotService.create`（七步、先判后写）/ `api/bots.py:159` `BotService.set_permission` |
-| 数据 | `storage/db.py:428` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
+| 业务编排 | `api/bots.py:126` `BotService.create`（七步、先判后写）/ `api/bots.py:159` `BotService.set_permission` |
+| 数据 | `storage/db.py:464` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
 | 安全 | 名字白名单（06 §2.2）在**碰磁盘之前**判；错误文案是常量、不回显输入（05 §4.2）；权限只能由人发起（05 §2.3），而「人」就是这条 WS 入口 |
 | 错误码 | `ALREADY_EXISTS`（**S8 新增**，409，撞名）/ `NOT_SUPPORTED`（L3/L4、`agentKind` 给名字）/ `INVALID_PARAMS` / `REPO_NOT_BOUND` / `INTERNAL` |
 | 由谁守住 | `tests/test_bot_create.py`（真 SQLite + 真文件 + 真 WS 帧，56 个用例）；4 条反向注入（白名单 / 可授予集合 / 默认 L1 / 播种复活） |
@@ -304,7 +304,7 @@
 ### 加一张表 / 加一列（S3 起）
 
 ```
-① storage/db.py           _MIGRATIONS **append** 一段 DDL + SCHEMA_VERSION +1（不改历史条目）
+① storage/db.py           _MIGRATIONS **append** 一段 DDL（或可重入函数步骤）+ SCHEMA_VERSION +1（不改历史条目）
 ② _row_to_repo / 新映射    类型收敛只在这里，别让 sqlite3.Row 漏出去
 ③ 06-data-model §2 的表   snake_case 落盘、camelCase 帧层，转换只在 api/* 的边界
 ④ 写入语义                先写 Clear 的 SQL（UPDATE / INSERT 三步），别用 ON CONFLICT 猜（T26）

@@ -27,7 +27,7 @@ import pytest
 import websockets
 
 from postel_studio.api import frames
-from postel_studio.api.bots import DEFAULT_SUMMARY, BotService, charter_summary
+from postel_studio.api.bots import DEFAULT_SUMMARY, BotService, charter_rev, charter_summary
 from postel_studio.domain.models import (
     BOT_NAME_RE,
     Repo,
@@ -85,8 +85,10 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
     """**D11 第 12 行**：造一个有 `repos` 行的 v2 库 → 升级后 repos 行还在、bots 表可用。"""
     db_path = tmp_path / "state.db"
     conn = sqlite3.connect(db_path)
-    conn.executescript(state_db._MIGRATIONS[0])  # v1：repos
-    conn.executescript(state_db._MIGRATIONS[1])  # v2：origin_hash
+    v1, v2 = state_db._MIGRATIONS[0], state_db._MIGRATIONS[1]
+    assert isinstance(v1, str) and isinstance(v2, str), "v1/v2 是历史迁移，必须是 SQL 字符串"
+    conn.executescript(v1)  # v1：repos
+    conn.executescript(v2)  # v2：origin_hash
     conn.execute(
         "INSERT INTO repos (repo_id, path, origin_url, default_branch, added_at, origin_hash)"
         " VALUES (?, ?, ?, ?, ?, ?)",
@@ -103,15 +105,133 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
         row = opened.execute("SELECT repo_id, path, added_at FROM repos").fetchone()
         assert row is not None
         assert (row[0], row[1], row[2]) == ("deadbeefcafe", str(tmp_path / "repo"), 1.5)
-        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）
+        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）；current schema 里
+        # `charter_rev` 已在 v7 被删（#38 / U17②），所以这里只写剩下的列。
         opened.execute(
-            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind,"
-            " charter_rev, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("deadbeefcafe/builder", "deadbeefcafe", "builder", "L1", None, 0, 2.0),
+            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            ("deadbeefcafe/builder", "deadbeefcafe", "builder", "L1", None, 2.0),
         )
         assert opened.execute("SELECT COUNT(*) FROM bots").fetchone()[0] == 1
     finally:
         opened.close()
+
+
+# ---------------------------------------------------------------------------
+# #38 / U17②：v6 → v7 删掉 `bots.charter_rev`（真库迁移 + 可重入 + 载荷不回归）
+# ---------------------------------------------------------------------------
+
+
+def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
+    state_home: Path,
+) -> None:
+    """**#38 / U17②**：手工建 v6 库（带快照值 + 一条 task）→ migrate → 列没了、数据都在、
+    `charterRev` 仍是现场值。
+
+    为什么必须手工建 v6：新建库只是 v7 的建表结果，证明不了「真实老用户的库」能被迁移。
+    为什么载荷要一起验：删列的唯一风险是误伤 `charterRev`——它必须仍由 charter 内容算出，
+    而不是那个被删掉的旧快照（12345）。
+    为什么必须带一条 task：v7 是**表重建**，`DROP TABLE bots` 在 `foreign_keys=ON` 时会触发
+    `tasks.bot_id` 的 `ON DELETE CASCADE` 把任务删光——任务行还在，才证明事务外关外键那一步
+    真的做了（反向注入 `#38 #1` 就是拆掉它）。
+    """
+    db_path = state_home / "state.db"
+    state_home.mkdir(parents=True, exist_ok=True)
+    content = "# builder\n\n## 职责\n\n审查每一行改动。\n"
+    conn = sqlite3.connect(db_path)
+    for version, migration in enumerate(state_db._MIGRATIONS[:6], start=1):
+        assert isinstance(migration, str), f"v{version} 是历史迁移，必须仍是 SQL 字符串"
+        conn.executescript(migration)
+    assert state_db.SCHEMA_VERSION == 7
+    conn.execute("PRAGMA user_version=6")
+    conn.execute(
+        "INSERT INTO repos (repo_id, path, origin_url, default_branch, added_at, origin_hash)"
+        " VALUES ('deadbeefcafe', ?, NULL, 'main', 1.5, NULL)",
+        (str(state_home / "repo"),),
+    )
+    conn.execute(
+        "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, charter_rev, created_at)"
+        " VALUES ('deadbeefcafe/builder', 'deadbeefcafe', 'builder', 'L2', NULL, 12345, 2.0)"
+    )
+    conn.execute(
+        "INSERT INTO tasks (task_id, bot_id, trigger, prompt, state, created_at)"
+        " VALUES ('task-1', 'deadbeefcafe/builder', 'manual', '审查这一行', 'succeeded', 3.0)"
+    )
+    conn.commit()
+    conn.close()
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == 6
+        v6_columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+    assert "charter_rev" in v6_columns, "夹具坏了：v6 的 bots 表必须有 charter_rev"
+
+    # 迁移在 open_state_db 的连接上跑：同一连接上断言列/数据/外键姿态（表重建的全部风险点）
+    migrated = state_db.open_state_db(db_path)
+    try:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in migrated.execute("PRAGMA table_info(bots)")}
+        assert "charter_rev" not in columns
+        task_rows = migrated.execute("SELECT task_id, bot_id FROM tasks").fetchall()
+        assert [tuple(row) for row in task_rows] == [("task-1", "deadbeefcafe/builder")], (
+            "v7 表重建把 tasks 行（ON DELETE CASCADE 子行）删掉了"
+        )
+        assert int(migrated.execute("PRAGMA foreign_keys").fetchone()[0]) == 1, (
+            "迁移必须把调用方的 foreign_keys 恢复原值（不能永久关掉）"
+        )
+        fk_enforced = False
+        try:
+            migrated.execute(
+                "INSERT INTO tasks (task_id, bot_id, trigger, prompt, state, created_at)"
+                " VALUES ('task-bad', 'no-such-bot', 'manual', 'x', 'queued', 4.0)"
+            )
+        except sqlite3.IntegrityError:
+            fk_enforced = True
+        assert fk_enforced, "迁移之后外键约束失效了"
+    finally:
+        migrated.close()
+
+    # 老行仍可用、其余数据原样（用新连接再读一次，证明落盘状态而不是内存）
+    with state_db.BotStore(db_path) as bots:
+        bot = bots.get("deadbeefcafe/builder")
+        assert bot is not None
+        assert (bot.name, bot.permission, bot.created_at) == ("builder", "L2", 2.0)
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+        rows = raw.execute(
+            "SELECT bot_id, repo_id, name, permission, agent_kind, created_at FROM bots"
+        ).fetchall()
+    assert "charter_rev" not in columns
+    assert rows == [("deadbeefcafe/builder", "deadbeefcafe", "builder", "L2", None, 2.0)]
+
+    # `charterRev` 不回归：来自 charter 文件内容，与那个（已删的）旧快照无关。
+    memory = paths.ensure_memory_space("deadbeefcafe", "builder")
+    paths.atomic_write(memory / paths.CHARTER_FILE, content.encode("utf-8"))
+    repos = state_db.RepoStore(db_path)
+    bots = state_db.BotStore(db_path)
+    try:
+        payloads = BotService(bots, repos).list({"repoId": "deadbeefcafe"})
+    finally:
+        bots.close()
+        repos.close()
+    assert len(payloads) == 1
+    assert payloads[0]["charterRev"] == charter_rev(content)
+    assert payloads[0]["charterRev"] != 12345
+
+    # 可重入：把版本退回 6（模拟 SIGKILL 落在「重建已提交、user_version 未推进」）→ 再开必须成功
+    with sqlite3.connect(db_path) as raw:
+        raw.execute("PRAGMA user_version=6")
+    reopen_error: str | None = None
+    try:
+        with state_db.BotStore(db_path) as reopened:
+            assert reopened.get("deadbeefcafe/builder") is not None
+    except sqlite3.DatabaseError as exc:  # 父类：重跑一个不可重入的迁移步骤会抛错
+        reopen_error = str(exc)
+    # 断言放在 except 之外：注入不可重入的迁移时失败原因落在断言上，而不是二次抛异常
+    assert reopen_error is None, f"v7 迁移不可重入（SIGKILL 落点重开库失败）：{reopen_error}"
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+    assert "charter_rev" not in columns
 
 
 # ---------------------------------------------------------------------------

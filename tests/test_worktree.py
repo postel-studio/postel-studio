@@ -683,7 +683,6 @@ def test_list_returns_one_entry_per_bot(
             name="reviewer",
             permission="L0",
             agent_kind=None,
-            charter_rev=0,
             created_at=1.0,
         )
     )

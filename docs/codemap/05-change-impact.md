@@ -62,7 +62,7 @@
 | `api/repository.py` 的错误文案（`MSG_*`） | 05 §4.2、`test_not_a_repo_message_does_not_echo_any_user_path` | **错误回显用户路径** |
 | `api/repository.py` 的错误码 | 07 §1.3 表（**不许新造**，S3 D6） | 客户端按码分支失配 |
 | `storage/db.py:RepoStore.upsert()` | 06 T26/T32、验收 4、`test_rebinding_*`、**S3.5 D1：规则 1 不许写 `repo_id`**、`test_each_half_of_u9_alone_*` | 重复绑定出现两行 / **仓库加了 remote 就换身份（U9 复发）** |
-| `storage/db.py:_MIGRATIONS` / `SCHEMA_VERSION` / `_COLUMNS` | 06 §7（只增不减、可重入）、升级路径、**真库迁移测试**（v1 手工建库 → migrate → id 未变） | 老用户的库迁移失败 / **历史 `repo_id` 被重写（D3）** |
+| `storage/db.py:_MIGRATIONS` / `SCHEMA_VERSION` / `_COLUMNS` | 06 §7（只增不减 + v7 删死列的例外、可重入）、升级路径、**真库迁移测试**（v1 手工建库 → migrate → id 未变；v6→v7 表重建 + 版本落后重开） | 老用户的库迁移失败 / **历史 `repo_id` 被重写（D3）** / 重建迁移不可重入（SIGKILL 后起不来）或表重建时外键级联删子行 |
 | `paths.py:STATE_DB_FILE` / `state_db_file()` | `storage/db.py`、`01-overview §4` 的状态根表 | 库落到别处（甚至仓库里） |
 | `domain/models.py:normalize_origin` / `repo_id` / `origin_hash` | S3.5 D1/D2、`test_https_and_ssh_origins_share_the_same_repo_id`、**已存在的 repo_id 与 origin_hash** | `repo_id` 一旦依赖 origin 就复发 U9（06 T32）；改 `normalize_origin` 会改 `origin_hash` 但**不该**改 `repo_id` |
 | `api/app.py` 里 `RepoStore()` 的构造位置 | 决定 `state.db` 落在哪个状态根；测试靠 `POSTEL_HOME` | 测试写真实 `~/.postel`（06 T18） |
@@ -72,9 +72,9 @@
 | `api/repository.py` 的 `DEFAULT/MIN/MAX_MAX_CHARS` | 07 §4.6（契约值）、S5 D6；`test_max_chars_rejects_*` / `test_truncation_boundary_both_sides` | 截断边界与契约脱节；调用方以为拿到了它要的长度 |
 | `api/repository.py:diff` 的 `stat`/`patch` 组装 | S5 D5/D6/D8；`test_stat_exact_numbers`、`test_patch_contains_expected_line_kinds` | 字段名漏 camelCase / `stat` 跟着截断变形（等于撒谎） |
 | `gateway.Providers` 的字段（S4 加了 `repo_branches`，S5 加了 `repo_diff`，S6 加了 `bot_list` / `memory_charter_get`） | `app.create_app()`（唯一构造点）+ `test_gateway_inprocess.py` + 07 §2.2/§4.5/§4.7/§4.8 | 启动即崩 / `repo.branches` 回 `UNKNOWN_METHOD` |
-| `api/bots.py:BotService` 的播种 / 摘要 / rev / 错误码 | S6 D1–D6、07 §4.7/§4.8、`tests/test_bot_charter.py`、反向注入 D12 #1~#4 | 载荷多/少字段、摘要规则漂移、`botId` 查不到被报成别的码、或读了过期 `charter_rev` |
+| `api/bots.py:BotService` 的播种 / 摘要 / rev / 错误码 | S6 D1–D6、07 §4.7/§4.8、`tests/test_bot_charter.py`、反向注入 D12 #1~#4 | 载荷多/少字段、摘要规则漂移、`botId` 查不到被报成别的码、或把 `charterRev` 改成从 DB 快照读（v7 已没有那一列） |
 | `storage/paths.py` 的 Bot 记忆空间（`bot_memory_dir` / `ensure_memory_space` / `read_charter`） | S6 D3、05 §4.1（目录 0700 / 文件 0600）、06 T38、`test_ensure_memory_space_*`、D12 #1~#4 | 权限变松 / 覆盖用户编辑的 charter / 名字穿越写出状态根 |
-| `storage/db.py` 的 `bots` 表（v3）/ `BotStore` | 06 §2.2、07 §4.7 的 8 字段、真库 v2→v3 迁移测试 | 老库升级丢 repos 行 / 载荷与列对不上 / 预置播种重复建行 |
+| `storage/db.py` 的 `bots` 表（v3，v7 删 `charter_rev`）/ `BotStore` | 06 §2.2、07 §4.7 的 8 字段、真库 v2→v3 与 v6→v7 迁移测试 | 老库升级丢 repos 行 / 载荷与列对不上 / 预置播种重复建行 / 派生列又长回来 |
 | `assets.py` 的 `#bots[data-state]` / `#charter[data-state]` 状态机与行结构 | S6 D8（DOM 契约）、`node tools/acceptance/s6_bots.mjs`、`test_bot_charter.py` 的页面契约用例 | 断连留旧 charter / 切仓库不清空 / 选中的 Bot 与 repo 脱钩 / charter 进 `innerHTML`（XSS） |
 | `scripts/accept_m1.py` 的步骤与输出格式 | D10 的契约（`PASS S<n>` / `M1 OK`）、`tests/test_accept_m1.py`、README/CONTRIBUTING 的验收命令 | M1 收口静默失效；改格式会让 `test_accept_m1.py` 红 |
 | `scripts/accept_m2.py` 的步骤与输出格式 | S14 的契约（`✓ <step> (<sec>s)` / `M2 OK (10/10 steps)` / `M2 FAILED at <step>` / `SKIP M2:`）、`tests/test_accept_m2.py`、README/CONTRIBUTING 的验收命令 | M2 收口静默失效；改格式会让 `test_accept_m2.py` 红 |

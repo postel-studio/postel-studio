@@ -80,7 +80,6 @@ def stores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             name=name,
             permission=Permission.L1,
             agent_kind=None,
-            charter_rev=0,
             created_at=time.time(),
         )
         bots.insert(bot)
@@ -317,7 +316,6 @@ def test_real_kernel_restart_interrupts_half_done_task(tmp_path: Path) -> None:
                 name=name,
                 permission=Permission.L1,
                 agent_kind=None,
-                charter_rev=0,
                 created_at=time.time(),
             )
         )

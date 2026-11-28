@@ -181,9 +181,9 @@ BOT_PERMISSION_DEFAULT: Final = Permission.L1
 class Bot:
     """一个仓库下的 Bot（06 §2.2）。`bot_id` 是复合主键 `{repo_id}/{name}`。
 
-    `charter_rev` 列先建但 **M1 不维护**（D5：charter 正文的事实源是文件，帧载荷里的
-    `charterRev` 由 `api/bots.py` 现场按内容算）。落库时写**创建那一刻**的值，之后允许过期
-    （S8 D7：U17 的第二半仍在 S22 到期——改 charter 的写路径是 `memory.charter.set`）。
+    **没有 `charter_rev` 字段**（#38 / U17②）：charter 正文的事实源是文件（D5），帧载荷里的
+    `charterRev` 由 `api/bots.py` 现场按内容算；DB 里那个"创建时的快照列"在 schema v7 被删掉了
+    （它只写一次、从无读路径，留着就是让人读到过期值）。所以实体不需要携带它。
     """
 
     bot_id: str
@@ -191,7 +191,6 @@ class Bot:
     name: str
     permission: str
     agent_kind: str | None
-    charter_rev: int
     created_at: float
 
 

@@ -87,7 +87,6 @@ def inbox_env(state_home: Path) -> Iterator[tuple[RepoStore, BotStore, Candidate
             name="builder",
             permission="L1",
             agent_kind=None,
-            charter_rev=1,
             created_at=time.time(),
         )
     )

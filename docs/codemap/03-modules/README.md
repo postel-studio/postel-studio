@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 65 | CLI 入口，解析 `serve` / `doctor` / `version` |
 | L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 370 | 状态根、锁、原子写、权限、Bot 记忆空间（S6）、工作区目录（S7）、日志目录（S19） |
-| L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 478 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
+| L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 477 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 581 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
 | L0 | [agent](agent.md) | `src/postel_studio/agent/acp_client.py` | 484 | ACP over stdio（S9 握手 + S10 会话）：`initialize` / `session/new` / `prompt` / `cancel`、跳过噪声行、无条件回收 |
@@ -17,8 +17,8 @@
 | L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
-| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 880 | `state.db`、schema 迁移（v6）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
-| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 327 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口） |
+| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 955 | `state.db`、schema 迁移（v7）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
+| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 333 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |

@@ -394,7 +394,6 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "                        name='seeded',\n"
         "                        permission='L1',\n"
         "                        agent_kind=None,\n"
-        "                        charter_rev=0,\n"
         "                        created_at=0.0,\n"
         "                    )\n"
         "                )\n"
@@ -766,6 +765,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         _target_test("test_audit_tool_calls_records_only_terminal_statuses", file="test_dispatch"),
         "S20 #3：终态过滤放开到全部状态（一条被拒的 push 又先写 ALLOW 再写 DENY）",
+    ),
+    # ---- #38：两条债务修复各自带一条新硬约束（09 §2.1）----
+    (
+        "postel_studio/storage/db.py",
+        '    foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n'
+        '    conn.execute("PRAGMA foreign_keys=OFF")\n',
+        '    foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n',
+        _target_test(
+            "test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column",
+            file="test_bot_charter",
+        ),
+        "#38 #1 / U17②：v7 表重建不在事务外关外键 → DROP TABLE bots 触发 tasks 的"
+        " ON DELETE CASCADE，任务行被删光（数据丢失）",
+    ),
+    (
+        "postel_studio/api/server.py",
+        "        # 必须在 bind 之前设置；port=0 时它没有副作用（内核分配的端口本来就不会冲突）。\n"
+        "        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n",
+        "        pass  # 注入：去掉 SO_REUSEADDR\n",
+        _target_test(
+            "test_restart_on_same_fixed_port_after_sigkill_with_open_connection",
+            file="test_server_boot",
+        ),
+        "#38 #2 / T3：去掉 listener 的 SO_REUSEADDR → SIGKILL 后同固定端口重启撞 EADDRINUSE",
     ),
 )
 

@@ -62,7 +62,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 - 以 `file:…?mode=ro` 打开并读 `PRAGMA user_version`（真能读出来 = 文件不是垃圾）；
 - 文件与**目录**的 `W_OK`（SQLite 要写 journal / wal，得先在同一个目录里建文件）。
 
-`detail` 里把「schema v6」与「可写 / 不可写」分开写，不合并成一个含糊的「可写」。
+`detail` 里把「schema v{version}」（当前内核认识的是 `SCHEMA_VERSION`，现在是 v7）与「可写 / 不可写」分开写，不合并成一个含糊的「可写」。
 
 ### 为什么「库被锁」是 warn，不是「打不开」
 

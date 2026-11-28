@@ -72,13 +72,23 @@ _STOP = threading.Event()
 
 
 def listen(port: int = 0) -> socket.socket:
-    """分配并监听端口。**只**绑 `127.0.0.1`（05-security §1.1）；`port=0` 由内核挑空闲端口。"""
+    """分配并监听端口。**只**绑 `127.0.0.1`（05-security §1.1）；`port=0` 由内核挑空闲端口。
+
+    `SO_REUSEADDR` 无条件打开，这是 T3 的**实测修复**：内核被 SIGKILL 时，它 accept 过的
+    连接会由内核侧发 FIN，在**服务端口**上留下 FIN_WAIT_2 / TIME_WAIT。新 listener 带
+    SO_REUSEADDR 才能在这个状态下 `bind()` 同一固定端口（不带就 `EADDRINUSE`）；浏览器
+    标签页还开着、连接还没收尾的那一档也一样（实测见 06-pitfalls T3 与
+    `tests/test_server_boot.py::test_restart_on_same_fixed_port_after_sigkill_*`）。
+
+    **不用 `SO_REUSEPORT`**：它允许两个**同时存活**的 listener 绑同一端口（端口劫持面变大），
+    而这里只需要复用**已死**进程留下的 TIME_WAIT——SO_REUSEADDR 足够，且它不允许抢占活端口。
+    """
     if not 0 <= port < 65536:
         raise KernelBootError(ERR_PORT_INVALID, f"--port 必须在 0..65535 之间，收到 {port}")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        if port:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # 必须在 bind 之前设置；port=0 时它没有副作用（内核分配的端口本来就不会冲突）。
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((LOOPBACK, port))  # port=0 → 内核分配；任何情况下都不会绑到 0.0.0.0
         sock.listen(LISTEN_BACKLOG)
     except OSError as exc:

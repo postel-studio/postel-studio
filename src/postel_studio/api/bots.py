@@ -10,8 +10,9 @@
   （`create`），一个 Bot 都没有的仓库就回空数组（U17 的第一半在这里结案）。
 - **S8 D6 先判后写**：`create` 的前五步（repoId / 名字 / 权限 / agentKind / 重名）都不碰磁盘，
   所以被拒绝的请求**什么都没留下**；第六步建记忆空间，第七步落行。
-- **D5 文件是事实源**：`charterRev` 现场按 charter 内容算、摘要按五条规则提取；DB 的
-  `charter_rev` 列只在创建时写一次（U17 的第二半到期 S22 的 `memory.charter.set`）。
+- **D5 文件是事实源**：`charterRev` 现场按 charter 内容算、摘要按五条规则提取；DB **不存**
+  charter 的派生态（schema v7 删掉了 `bots.charter_rev`——#38 / U17②：那个列只写一次、
+  从无读路径，留着就是让人读到过期值）。
 - **D9 路径显示**：`memoryPath` 给**绝对路径**原样，不伪装成 `~`——状态根可被 `POSTEL_HOME`
   覆盖，把临时路径显示成 `~/.postel/...` 是假话。
 """
@@ -133,8 +134,8 @@ class BotService:
             raise _fail(ALREADY_EXISTS, MSG_ALREADY_EXISTS)
         try:
             # 缺什么建什么；已有 charter 绝不覆盖（S6 D3）——所以同名重试是安全的。
+            # 不读正文：落库只需要身份/权限/时间，`charterRev` 由 `_split` 现场算（D5）。
             ensure_memory_space(repo.repo_id, name)
-            content = read_charter(repo.repo_id, name)
         except OSError as exc:  # 权限 / 磁盘满：D6 的 INTERNAL
             raise _fail(INTERNAL, MSG_MEMORY_FAILED) from exc
         try:
@@ -145,7 +146,6 @@ class BotService:
                     name=name,
                     permission=str(permission),
                     agent_kind=None,  # D4：S9 之前没有任何通道被验证过
-                    charter_rev=charter_rev(content),
                     created_at=time.time(),
                 )
             )

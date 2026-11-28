@@ -12,26 +12,26 @@ S8 把 M1 的一处临时形态清掉了：**`bot.list` 不再惰性播种**（�
 第一半）。现在"空仓库列出 `[]`"是正常状态，创建是人的动作。
 
 三处裁决在这里落地：**D6 先判后写**（create 的前五步不碰磁盘）、**D5 文件是事实源**
-（`charterRev` / 摘要现场算，`charter_rev` 列只在创建时写一次）、**D9 绝对路径**
-（`memoryPath` 不伪装成 `~`）。
+（`charterRev` / 摘要现场算；DB **不存** charter 的派生值——v7 已删死列 `charter_rev`，#38）、
+**D9 绝对路径**（`memoryPath` 不伪装成 `~`）。
 
 ## 符号表
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `INVALID_PARAMS` / `INTERNAL` / `NOT_SUPPORTED` / `REPO_NOT_BOUND` | 43-46 | 07 §1.3 的既有码 | 错误映射 |
-| `ALREADY_EXISTS` | 49 | **S8 新增码**：创建撞名（为什么不是 `INVALID_PARAMS` 见下） | `create`、页面 |
-| `MSG_*` 十一个文案 | 52-63 | 可读中文，**不含任何用户输入**（05 §4.2） | 错误映射 |
-| `DEFAULT_SUMMARY` | 66 | `"尚未填写职责"`（D5 第 5 条：空正文不是空串） | `charter_summary` |
-| `SUMMARY_MAX_CHARS` | 67 | `80`（D5 第 4 条：按字符数截断 + `…`） | `charter_summary` |
-| `type BotPayloads` | 71 | `list[dict]` 的类型别名（`list` 方法名会遮蔽泛型，同 `repository.py`） | 注解 |
-| `_COMMENT` / `_EMPHASIS` | 73-74 | 摘要规则的正则：整段 HTML 注释 / 行内强调标记 | `charter_summary` |
-| `_fail(code, message)` | 77 | 抛 `frames.FrameError`（网关翻成 `ok:false` 帧） | 本模块 |
-| `charter_rev(content)` | 82 | D5：`int(sha256(content)[:8], 16)`，随内容变、无状态 | `_split`、`create`、`charter_get` |
-| `charter_summary(content)` | 87 | D5 的摘要五条（跳过标题/空行/注释 → 首段 → 去强调 → 截断 → 默认文案） | `_split` |
-| `BotService` | 109 | 五个帧方法的实现（构造时注入两个 store） | `app.create_app` → `gateway.Providers` |
-| `BotService.list(params)` | 120 | `repoId` → Bot 数组；**纯读**，空仓库回 `[]`（S8 D7） | `bot.list` |
-| `BotService.create(params)` | 125 | 七步：repoId → 名字 → 权限 → agentKind → 重名 → 记忆空间 → 落行（D6） | `bot.create` |
+| `INVALID_PARAMS` / `INTERNAL` / `NOT_SUPPORTED` / `REPO_NOT_BOUND` | 44-47 | 07 §1.3 的既有码 | 错误映射 |
+| `ALREADY_EXISTS` | 50 | **S8 新增码**：创建撞名（为什么不是 `INVALID_PARAMS` 见下） | `create`、页面 |
+| `MSG_*` 十一个文案 | 53-64 | 可读中文，**不含任何用户输入**（05 §4.2） | 错误映射 |
+| `DEFAULT_SUMMARY` | 67 | `"尚未填写职责"`（D5 第 5 条：空正文不是空串） | `charter_summary` |
+| `SUMMARY_MAX_CHARS` | 68 | `80`（D5 第 4 条：按字符数截断 + `…`） | `charter_summary` |
+| `type BotPayloads` | 72 | `list[dict]` 的类型别名（`list` 方法名会遮蔽泛型，同 `repository.py`） | 注解 |
+| `_COMMENT` / `_EMPHASIS` | 74-75 | 摘要规则的正则：整段 HTML 注释 / 行内强调标记 | `charter_summary` |
+| `_fail(code, message)` | 78 | 抛 `frames.FrameError`（网关翻成 `ok:false` 帧） | 本模块 |
+| `charter_rev(content)` | 83 | D5：`int(sha256(content)[:8], 16)`，随内容变、无状态 | `_split`、`charter_get` |
+| `charter_summary(content)` | 88 | D5 的摘要五条（跳过标题/空行/注释 → 首段 → 去强调 → 截断 → 默认文案） | `_split` |
+| `BotService` | 110 | 五个帧方法的实现（构造时注入两个 store） | `app.create_app` → `gateway.Providers` |
+| `BotService.list(params)` | 121 | `repoId` → Bot 数组；**纯读**，空仓库回 `[]`（S8 D7） | `bot.list` |
+| `BotService.create(params)` | 126 | 七步：repoId → 名字 → 权限 → agentKind → 重名 → 记忆空间 → 落行（D6） | `bot.create` |
 | `BotService.set_permission(params)` | 159 | `botId` + 权限 → 改库并回载荷（同值幂等） | `bot.set_permission` |
 | `BotService.charter_get(params)` | 170 | `botId` → `{content, rev}`（读文件，缺目录自愈） | `memory.charter.get` |
 | `BotService.context_preview(params)` | 181 | **S17**：`botId` → 只读来源清单（仓库实时读取 + `conflict` 标记，不抛错） | `memory.context.preview` |
@@ -72,8 +72,9 @@ S6 的惰性播种是 M1 的权宜（没有创建入口，又得让人看见一�
 ### D5：charter 正文的事实源是**文件**，不是 DB
 
 - `charterRev` 与 `charterSummary` 都**现场**从 `charter.md` 算。
-- DB 的 `charter_rev` 列**只在创建时**写一次（S8 起），之后允许过期——U17 的第二半仍在
-  S22（`memory.charter.set`）。没有任何读路径读那一列，它只是给将来自检用的快照。
+- DB **不存**它们：v3 建过 `charter_rev` 列，但只在创建时写一次、**从无读路径**，已在 schema v7
+  删除（#38 / U17②）。所以不存在「DB 里的 rev 过期」这种状态；`create` 连正文都不读，
+  落库只写身份/权限/时间。
 - 摘要是给左栏一行看的：跳过标题/空行/HTML 注释 → 第一个正文段落（多行用空格拼）→
   去掉 `**`/`*`/`_`/`` ` `` → 超过 80 字符截断加 `…` → 没正文回「尚未填写职责」。
 
@@ -97,7 +98,7 @@ S6 的惰性播种是 M1 的权宜（没有创建入口，又得让人看见一�
 | 改摘要规则 | D5 五条 + `test_charter_summary_follows_the_five_rules` + `03-ui-spec §4.3` 的空态文案 |
 | 把 `L3`/`L4` 加进可授予集合 | **别**：这是产品决定（01 §4、05 §2.3）。改了会同时红掉 `test_create_rejects_l3_and_l4` 与两条反向注入 |
 | 让 `bot.list` 再写点什么 | 别：U17 第一半就是为删掉这个才存在的（见上） |
-| 加 `bot.delete` / `charter.set` | 那是后续切片（S22 起）；不要在 S8 的实现里提前长出来 |
+| 加 `bot.delete` / `charter.set` | 那是后续切片（S22 起）；不要在 S8 的实现里提前长出来。`charter.set` 将来要记 rev 就读文件算，**不要**再往 `bots` 表加派生列（v7 刚删了一个，#38） |
 | 在这里 import fastapi / web / 同层 handler | **禁止**：层门禁会拦（`api/worktrees.py` 那次之后，L3 之间也不再允许互 import） |
 
 ## 测试
@@ -118,5 +119,6 @@ S6 的惰性播种是 M1 的权宜（没有创建入口，又得让人看见一�
 | `...::test_ws_bot_create_and_set_permission_frames` | 帧层：两个新方法真的挂在网关上 |
 | `...::test_page_permission_select_lists_exactly_four_levels` | 验收 3（静态：两个下拉都只有四个） |
 | `tests/test_bot_charter.py::test_bot_list_returns_created_bots_and_repeats_identically` | S6 第 1 行在 S8 改写后的版本 |
+| `tests/test_bot_charter.py::test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column` | **#38**：v6 真库升 v7 删掉 `charter_rev`，载荷 `charterRev` 仍是 `charter_rev(content)` |
 | `...::test_ws_bot_frames_match_service` | 真 WS 帧与直调服务层一致（S8 起先建再列） |
 | `tests/test_reverse_checks.py` 的 4 条 S6 注入 + 4 条 S8 注入 | 改播种/白名单/权限/默认值会让它们红 |
