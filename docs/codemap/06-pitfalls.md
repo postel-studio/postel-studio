@@ -19,7 +19,7 @@
 **原因**：信号缺失省动作——`SIGTERM` 缺省是直接终止，**不抛异常**，所以 `finally` 不跑。
 窗口期实测约 15~20ms。
 
-**已修**：`_install_signal_handlers()` 移到写文件之前（`server.py:201-205`），
+**已修**：`_install_signal_handlers()` 移到写文件之前（`server.py:261-262`，紧接 `_BUILDING.set()`；`server.json` 在 269 才写），
 并加了 `_BUILDING`/`_STOP` 处理「装好处理器但 uvicorn 还没接管」的那段。
 
 **别再踩**：这五步的顺序是硬要求，见 [03/server §顺序](03-modules/server.md#顺序是有讲究的五步不能换)。

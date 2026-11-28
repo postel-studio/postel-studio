@@ -13,7 +13,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
-| 打印地址 | `api/server.py:224`（`_run` 里那几行 `print`） |
+| 打印地址 | `api/server.py:286`（`_run` 里那几行 `print`） |
 | 渲染页面 | web/assets.py:2593 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root` |
@@ -23,8 +23,8 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 已有一个内核时再启动 → 退出码 1 + `KERNEL_ALREADY_RUNNING` |
-| 抢锁 | `storage/paths.py:220` `acquire_lock()` |
-| 判定存活 | `storage/paths.py:189` `pid_alive()` |
+| 抢锁 | `storage/paths.py:228` `acquire_lock()` |
+| 判定存活 | `storage/paths.py:197` `pid_alive()` |
 | 由谁守住 | `test_server_boot.py::test_refuses_to_start_when_lock_pid_is_alive`、`::test_overwrites_stale_lock_when_pid_is_dead`、`::test_garbage_lock_is_treated_as_stale` |
 
 ### C3 · 优雅退出且不留残骸
@@ -32,9 +32,9 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | `Ctrl+C` 或 `kill` → 进程退出、三个文件全删 |
-| 信号处理器 | `api/server.py:164` `_install_signal_handlers()` |
-| 收场 | `api/server.py:251`（`_run` 的 `finally`） |
-| 建设期竞态保护 | `api/server.py:66-67` `_BUILDING` / `_STOP` |
+| 信号处理器 | `api/server.py:197` `_install_signal_handlers()` |
+| 收场 | `api/server.py:316`（`_run` 的 `finally`） |
+| 建设期竞态保护 | `api/server.py:70-71` `_BUILDING` / `_STOP` |
 | 由谁守住 | `test_server_boot.py::test_sigterm_deletes_server_json_and_leaves_no_process`、`::test_sigint_...` |
 
 ### C4 · 页面显示连接状态（三态）
@@ -99,9 +99,9 @@
 
 | 项 | 位置 |
 |---|---|
-| WS 访问日志脱敏 | `api/server.py:110` `_WsQueryRedactor` |
-| 内核 logger 挂载 | `api/server.py:128` `log_config()` |
-| token 不进 server.json | `api/server.py:211-218`（只放 `tokenFingerprint`） |
+| WS 访问日志脱敏 | `api/server.py:114` `_WsQueryRedactor` |
+| 内核 logger 挂载 | `api/server.py:132` `log_config()` |
+| token 不进 server.json | `api/server.py:269-282`（只放 `tokenFingerprint`） |
 | 由谁守住 | `test_gateway.py::test_ticket_never_reaches_kernel_logs`、`::test_page_does_not_carry_the_long_term_token`、`test_server_boot.py::test_server_json_does_not_carry_secrets_or_token` |
 
 ### C11 · 绑定本地仓库（`repo.bind`）—— S3
@@ -183,7 +183,7 @@
 | DOM 契约 | `#bots[data-state]` / `#charter[data-state]` + `li[data-bot-id]` / `.bot-name` / `.bot-permission` / `.bot-charter-summary` / `#charter-memory` / `#charter-content`（S6 D8） |
 | 方法表 | `api/gateway.py:166` `bot.list` / `api/gateway.py:172` `memory.charter.get` |
 | 业务编排 | `api/bots.py:109` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
-| 数据 | `storage/db.py:372` `BotStore`（v3 的 `bots` 表）；charter **正文在文件**：`storage/paths.py:293` `ensure_memory_space` / `storage/paths.py:312` `read_charter` |
+| 数据 | `storage/db.py:372` `BotStore`（v3 的 `bots` 表）；charter **正文在文件**：`storage/paths.py:301` `ensure_memory_space` / `storage/paths.py:320` `read_charter` |
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
@@ -200,7 +200,7 @@
 | 方法表 | `api/gateway.py:176` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
 | 业务编排 | `api/worktrees.py:77` `WorktreeService`：复用/修复/创建状态机（D7）、Bot 归属校验、错误码（D6）——**不落库**（D4） |
 | 写面（L0） | `gitops/worktrees.py:140` `add_worktree` / `:167` `remove_worktree` / `:176` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5 |
-| 路径 | `storage/paths.py:335` `worktree_dir()` / `:351` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
+| 路径 | `storage/paths.py:343` `worktree_dir()` / `:359` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
 | 错误码 | `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_BASE_REF`（既有）+ **`WORKTREE_CONFLICT`（S7 新增）** / `ADAPTER_UNAVAILABLE` / `INTERNAL` / `NOT_SUPPORTED`（07 §1.3） |
 | 安全 | 工作区只在状态根下（绝不在用户仓库工作目录里）；**不 `--force`**、不删分支、不 reset；脏工作区回收被拒且文件原样保留（D5） |
 | 由谁守住 | `tests/test_worktree.py` **35 个用例**（真 git + 真 SQLite + 真目录）；反向注入 4 条在 `tests/test_reverse_checks.py`（S7 #1–#4） |
