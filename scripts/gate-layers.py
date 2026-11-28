@@ -95,6 +95,19 @@ LAYERS: dict[str, tuple[str, ...]] = {
     ),
     # S16：执行前裁决层（L1）——只读 L0 的 acp_client / storage / domain，不碰 api / web。
     "agent/gate.py": ("postel_studio.api", "postel_studio.web"),
+    # S19：日志落盘（轮转 + 脱敏）。只认标准库：不知道状态根在哪（目录由调用方传进来），
+    # 也不许碰任何上层——它是所有层的下游，连 diagnostics 都不许反向指过来。
+    "logging.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.gitops",
+        "postel_studio.domain",
+        "postel_studio.agent",
+        "postel_studio.diagnostics",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+    ),
     # ---- L1：纯数据变换，不许 IO / 框架 ----
     # S18：错误码 → 文案的**唯一**来源 + `message` 脱敏。纯数据 + 正则，不许碰任何上层
     # （页面通过 render_index 注入拿表；web 直接 import api 会被门禁拦下）。
@@ -216,6 +229,18 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.api.agents",
         "postel_studio.orchestrator",
         "postel_studio.web",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # S19：`doctor` 的编排层（CLI 面，不经 WS）。与 L3 的 handler 同一款纪律：只向下
+    # （storage/ + gitops/ + agent/ + logging），不碰 api/web——它不许借用任何 handler 的判定，
+    # 也不许为了「复用」把 CLI 逻辑塞进网关。
+    "diagnostics.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
         "fastapi",
         "starlette",
         "uvicorn",

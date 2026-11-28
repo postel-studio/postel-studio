@@ -35,6 +35,7 @@ from typing import Final
 import uvicorn
 
 from postel_studio import __version__
+from postel_studio import logging as file_log
 from postel_studio.api.app import API_VERSION, create_app
 from postel_studio.api.gateway import GATEWAY_PATH
 from postel_studio.storage.paths import (
@@ -43,6 +44,7 @@ from postel_studio.storage.paths import (
     ensure_state_root,
     fingerprint,
     lock_file,
+    logs_dir,
     release_lock,
     remove_server_info,
     remove_token,
@@ -58,6 +60,8 @@ LISTEN_BACKLOG: Final = 2048
 
 ERR_PORT_INVALID: Final = "PORT_INVALID"
 ERR_LISTEN_FAILED: Final = "LISTEN_FAILED"
+# S19 D4：内核日志落这里（轮转与 0600 由 `postel_studio/logging.py` 负责）。
+KERNEL_LOG_NAME: Final = "kernel.log"
 
 # 是否在「建设期」：从装好信号处理器起到 uvicorn 接管信号为止。这个窗口（实测约 15~20ms）
 # 里收到 SIGTERM 不能抛 `KeyboardInterrupt`——那会直接跳出 `serve()`，`finally` 里的收场被
@@ -125,7 +129,7 @@ class _WsQueryRedactor(logging.Filter):
         return True
 
 
-def log_config() -> dict[str, object]:
+def log_config(log_file: Path | None = None) -> dict[str, object]:
     """uvicorn 缺省 logging 配置 + 两处改动（理由见 `_run` 与 `_WsQueryRedactor`）：
 
     1. 把内核自己的 `postel_studio` 挂到 stream handler 上（uvicorn 缺省配置没有 root logger，
@@ -133,11 +137,40 @@ def log_config() -> dict[str, object]:
     2. 给 `uvicorn.error` 挂一个脱敏过滤器（WS 日志会带 ticket）。
 
     只影响这两支，`propagate=False` 防止与 root 重复输出。
+
+    `log_file`（S19 D6）：给路径就再多一个**轮转文件** handler（`logs/kernel.log`，
+    `0600`、1 MiB × 3，见 `postel_studio/logging.py`）。缺省 `None` 与 S1 起的输出逐字节
+    相同——`test_server_boot` 把本函数当纯函数用，凭空多一个 handler 会让测试往真实
+    `$HOME` 写文件（S1 的红线）。
     """
     config: dict[str, object] = copy.deepcopy(dict(uvicorn.config.LOGGING_CONFIG))
     loggers = config.get("loggers")
     assert isinstance(loggers, dict)
     loggers["postel_studio"] = {"handlers": ["default"], "level": "INFO", "propagate": False}
+    if log_file is None:
+        return config
+    handlers = config.get("handlers")
+    formatters = config.get("formatters")
+    assert isinstance(handlers, dict) and isinstance(formatters, dict)
+    # formatter 用 `()` 指向我们的类：`RedactingFormatter.format()` 会先擦凭据再输出（D5）。
+    formatters["redacted"] = {
+        "()": "postel_studio.logging.RedactingFormatter",
+        "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+    }
+    handlers["file"] = {
+        "class": "postel_studio.logging.SecureRotatingFileHandler",
+        "formatter": "redacted",
+        "filename": str(log_file),
+        "maxBytes": file_log.MAX_BYTES,
+        "backupCount": file_log.BACKUP_COUNT,
+        "encoding": "utf-8",
+    }
+    for name in ("postel_studio", "uvicorn.error"):
+        loggers[name] = {
+            "handlers": ["default", "file"],
+            "level": "INFO",
+            "propagate": False,
+        }
     return config
 
 
@@ -155,10 +188,10 @@ def _install_ws_log_redaction() -> None:
         logger.addFilter(_WsQueryRedactor())
 
 
-def _configured_log_config() -> dict[str, object]:
+def _configured_log_config(log_file: Path | None = None) -> dict[str, object]:
     """`log_config()`，并保证脱敏过滤器已挂上（理由见 `_install_ws_log_redaction`）。"""
     _install_ws_log_redaction()
-    return log_config()
+    return log_config(log_file)
 
 
 def _install_signal_handlers() -> None:
@@ -182,6 +215,21 @@ def _install_signal_handlers() -> None:
 
     signal.signal(signal.SIGTERM, _on_stop_signal)
     signal.signal(signal.SIGINT, _on_stop_signal)
+
+
+def _prepare_kernel_log() -> Path | None:
+    """`logs/kernel.log` 的完整路径；建不出来返回 `None`（D4：内核照起，只退化成终端输出）。
+
+    目录 `0700`、文件 `0600` 由 `postel_studio/logging.py` 收紧——这里的 `mkdir` 只管存在性，
+    权限位不能靠它（`umask` 022 下父级是 0755，T38）。
+    """
+    try:
+        return file_log.prepare_dir(logs_dir()) / KERNEL_LOG_NAME
+    except OSError as exc:
+        print(
+            f"警告：日志目录不可用（{exc.__class__.__name__}），本次只输出到终端", file=sys.stderr
+        )
+        return None
 
 
 def gateway_path(root: Path) -> str:
@@ -226,13 +274,14 @@ def _run(root: Path, sock: socket.socket) -> int:
     print(f"  状态根   {root}", flush=True)
     print("Ctrl+C 停止", flush=True)
 
+    log_path = _prepare_kernel_log()
     app = create_app(ws_path, host=host, port=port)
     config = uvicorn.Config(
         app,
         # uvicorn 的缺省 logging 配置里**没有 root logger 项**：不挂流处理器，我们自己模块
         # 的 logger 会一路静默（INFO/WARNING 都不会出现在 stderr）。所以把内核的 logger
         # 显式接到 uvicorn 的 `default` 流处理器上，级别随 `log_level` 一起定。
-        log_config=_configured_log_config(),
+        log_config=_configured_log_config(log_path),
         log_level="info",
         access_log=False,
         lifespan="off",
