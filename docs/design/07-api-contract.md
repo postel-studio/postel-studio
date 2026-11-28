@@ -469,7 +469,9 @@ queued ──worker──▶ running ──stopReason──▶ succeeded | faile
 | `rev` | number | `int(sha256(content.encode("utf-8")).hexdigest()[:8], 16)`——整数、随内容变、无状态 |
 
 **内容的事实源是文件**（`<状态根>/bots/<repoId>/<name>/charter.md`，权限 `0600`），**不落库**
-（06 §8）。DB 的 `bots.charter_rev` 列先建但 M1 不维护（写路径是 S22 的 `charter.set`，06 U17）。
+（06 §8）。`rev` 永远由这次读到的 `content` 现场算，不从 DB 读快照——`bots.charter_rev` 列已在
+schema v7 删除（#38 / 06 U17②）；`memory.charter.set`（S22）尚未实现，`rev` 的并发编辑语义
+（`expectedRev`）随那一刀一起裁决。
 目录缺失时自愈（缺什么建什么）；**已存在的 charter 绝不覆盖**（用户编辑不可丢）。读失败
 （权限 / 磁盘）→ `INTERNAL`。
 
