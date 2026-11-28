@@ -6,9 +6,12 @@
 
 ## 1. 现在系统里有什么
 
-截至 S3（`v0.1.2`），Postel Studio 只有一个进程、一个页面、一条 WebSocket，
-外加**一个 SQLite 文件（`state.db`）**与**只读的 git 子进程**。仍然**没有 Agent、没有任务调度**。
-S3 的主题是「用户绑一个本地仓库，左栏认得它」。
+截至 S20（`v0.2.0`），Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里
+已经有：`state.db`、只读的 git 子进程、按需拉起的 Agent 子进程（ACP，一任务一进程）、
+`~/.postel/logs/` 的轮转日志，以及只读的 `doctor`。
+
+下面的启动顺序图仍是 S3 画的形状：`serve` 的骨架没变（S19 只把整段建设期挪进 `try` 并接了
+日志 handler，S20 让网关的 handler 跑进线程池）。
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -154,7 +157,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `RECONNECT_DELAY_MS` | 500 | `assets.py:50` | 点重连后取票的延迟 |
 | `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:732`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
 | `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:36-37` | 05 §4.1 |
-| `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:37` | D5：git 卡住不能拖住网关 |
+| `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:38` | D5：git 卡住不能拖住网关 |
 | `SCHEMA_VERSION` | 6 | `storage/db.py:44` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason` |
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py:142` | 06 §2.2 的 Bot 名字白名单（进路径前必须过，S6 D3） |
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:67` | S6 D5：charter 摘要按字符截断（加 `…`） |
@@ -183,7 +186,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
   "port": 43813,          // 内核自行分配，每次启动可能不同
   "pid": 12345,
   "apiVersion": "1",      // 破坏性协议变更时递增
-  "version": "0.1.2",
+  "version": "0.2.0",
   "stateRoot": "/home/u/.postel",
   "wsPath": "/gateway/aeddb9231080161f",   // 由状态根 sha256 派生，重启不变（D7）
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体

@@ -15,9 +15,11 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -48,6 +50,14 @@ HEX12 = r"^[0-9a-f]{12}$"
 # 源码树：从**已 import 的包**反推（`…/src/postel_studio/api/repository.py` → `…/src`），
 # 不要从测试文件反推——反向验证在源码**副本**里跑测试，那时测试文件仍在仓库里（实测坑，见 T30）。
 REPO_ROOT_SRC = Path(repository_mod.__file__).resolve().parents[2]
+# 发版时不用改测试：当前版本从唯一的运行时事实源读出来。
+_VERSION_MATCH = re.search(
+    r'^__version__ = "([^"]+)"',
+    (REPO_ROOT_SRC / "postel_studio" / "__init__.py").read_text(encoding="utf-8"),
+    re.M,
+)
+assert _VERSION_MATCH is not None, "包根没有 __version__"
+CURRENT_VERSION = _VERSION_MATCH.group(1)
 
 
 # ---------------------------------------------------------------------------
@@ -961,6 +971,18 @@ def test_bind_uses_git_in_a_way_that_cannot_prompt(
     assert RepositoryService(store).bind({"path": str(repo)})["name"] == "proj"
 
 
+def _smallest_enclosing_function(tree: ast.AST, node: ast.expr) -> ast.FunctionDef:
+    """包含 `node` 的**最内层**函数节点（用于「同一函数里有没有 Timer」这种判定）。"""
+    spans = [
+        candidate
+        for candidate in ast.walk(tree)
+        if isinstance(candidate, ast.FunctionDef)
+        and candidate.lineno <= node.lineno <= (candidate.end_lineno or candidate.lineno)
+    ]
+    assert spans, f"第 {node.lineno} 行不在任何函数里"
+    return min(spans, key=lambda candidate: (candidate.end_lineno or 0) - candidate.lineno)
+
+
 def test_git_subprocess_shell_is_disabled() -> None:
     """05 §3.3 的静态守卫：起 git 的地方必须 `shell=False`、命令最终是字面数组、有 timeout。
 
@@ -985,9 +1007,12 @@ def test_git_subprocess_shell_is_disabled() -> None:
 
     **S19 扩展**：`diagnostics.py` 起 `git --version`（doctor 要回答「git 可用吗」）。它跑的是
     同一套 `subprocess.run` 断言——`shell=False` / `timeout=` / 字面数组 / 无拼接，一条不少。
-    """
-    import ast
 
+    **S20 扩展**：`repo.py` 的 `_run_git_capped` 用 `Popen`（要边读边判字节上限），而 `Popen`
+    **不接受** `timeout=`——超时由同一函数里的 `threading.Timer(GIT_TIMEOUT_SECONDS)` 兜底。
+    守卫对 `Popen` 换一条等价强度的断言：`shell=False` / 字面数组照旧，`timeout=` 换成
+    「同一函数里有 Timer，且间隔是 `*TIMEOUT_SECONDS`」。
+    """
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktrees.py",
@@ -1005,7 +1030,7 @@ def test_git_subprocess_shell_is_disabled() -> None:
                 if isinstance(target, ast.Name):
                     assigned[target.id] = node.value
 
-        calls = [
+        calls: list[ast.Call] = [
             node
             for node in ast.walk(tree)
             if isinstance(node, ast.Call)
@@ -1015,13 +1040,34 @@ def test_git_subprocess_shell_is_disabled() -> None:
         assert calls, f"{source.name}：找不到子进程调用（代码结构变了？）"
 
         for call in calls:
+            if not isinstance(call.func, ast.Attribute):  # 只为让类型收窄；过滤条件已保证
+                continue
             where = f"{source.name} 第 {call.lineno} 行"
             keywords = {kw.arg: kw.value for kw in call.keywords}
             assert "shell" in keywords, f"{where}：必须显式写 shell="
             shell = keywords["shell"]
             assert isinstance(shell, ast.Constant), f"{where}：shell 必须是字面量"
             assert shell.value is False, f"{where}：shell 必须为 False（05 §3.3）"
-            assert "timeout" in keywords, f"{where}：必须有 timeout（D5）"
+            if call.func.attr == "Popen":
+                # Popen 没有 timeout= 参数（超时靠 kill）。要求同一函数里有 Timer 兜底，
+                # 且间隔用的是 `*TIMEOUT_SECONDS` 常量——不是随手写个数字。
+                holder = _smallest_enclosing_function(tree, call)
+                timers = [
+                    item
+                    for item in ast.walk(holder)
+                    if isinstance(item, ast.Call)
+                    and isinstance(item.func, ast.Attribute)
+                    and item.func.attr == "Timer"
+                ]
+                assert timers, f"{where}：Popen 没有 timeout=，同一函数里必须有 threading.Timer"
+                assert any(
+                    timer.args
+                    and isinstance(timer.args[0], ast.Name)
+                    and timer.args[0].id.endswith("TIMEOUT_SECONDS")
+                    for timer in timers
+                ), f"{where}：Timer 的间隔必须是 *TIMEOUT_SECONDS 常量（D5）"
+            else:
+                assert "timeout" in keywords, f"{where}：必须有 timeout（D5）"
 
             # 命令必须是列表：内联列表，或一个被回溯到列表的变量
             assert call.args, f"{where}：没有命令参数"
@@ -1275,9 +1321,10 @@ def clone_with_bumped_version(tmp_path: Path) -> Path:
     shutil.copytree(REPO_ROOT_SRC / "postel_studio", clone_root / "postel_studio")
     init_file = clone_root / "postel_studio" / "__init__.py"
     original = init_file.read_text(encoding="utf-8")
-    assert '__version__ = "0.1.2"' in original
+    match = re.search(r'^__version__ = "([^"]+)"', original, re.M)
+    assert match is not None, "包根没有 __version__"
     init_file.write_text(
-        original.replace('__version__ = "0.1.2"', '__version__ = "9.9.9-CLONE"'),
+        original.replace(f'__version__ = "{match.group(1)}"', '__version__ = "9.9.9-CLONE"'),
         encoding="utf-8",
     )
     return clone_root
@@ -1302,7 +1349,7 @@ def test_kernel_subprocess_ignores_pythonpath_like_gateway_util_does(
     `test_reverse_checks.py` 的**子进程**方式（它在副本的 `src/` 上跑真实 pytest），
     而 `test_webframe_bind_*` 之外的进程内注入只对进程内调用有效。
     """
-    assert _version_seen_by_cli(clone_with_bumped_version, drop_pythonpath=True) == "0.1.2"
+    assert _version_seen_by_cli(clone_with_bumped_version, drop_pythonpath=True) == CURRENT_VERSION
 
 
 # ---------------------------------------------------------------------------

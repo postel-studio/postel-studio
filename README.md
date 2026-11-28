@@ -11,9 +11,14 @@ branches, checks and pull requests — not chat replies.
 - **Pluggable agents**: the product is an agent adapter layer, not another agent kernel.
 - **Local execution first**, optional remote sandbox. Git platform agnostic.
 
-> Status: **M2 shipped** (`v0.2`). A local kernel serves a web workbench where you can bind a
-> repository, dispatch work to a Bot, review its candidate diffs, and approve a candidate.
-> One-command acceptance: `uv run python scripts/accept_m2.py` (`scripts/accept_m1.py` covers M1).
+> Status: **M3 shipped** (`v0.2.0`, the first release meant to be installed). A local kernel
+> serves a web workbench where you can bind a repository, dispatch work to a Bot, review its
+> candidate diffs, and approve a candidate — with crash recovery, a permission gate that blocks
+> `git push` before it runs, visible context injection, readable empty/error states, and a
+> read-only `doctor`.
+> One-command acceptance: `uv run python scripts/accept_m3.py` (M1: `scripts/accept_m1.py`,
+> M2: `scripts/accept_m2.py`; M3 needs `opencode` + a deepseek credential, otherwise it says
+> `SKIP M3` and never pretends to pass).
 > Something looks broken? `postel-studio doctor` prints one line per check (state root, kernel,
 > port, DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only
 > when something is actually broken. It is read-only: it never creates the state root.
@@ -36,7 +41,7 @@ src/postel_studio/
 └── web/               # the single-page workbench (no frontend build chain)
 tests/                 # pytest: real git, real SQLite, real WebSocket frames
 tools/acceptance/      # real-browser acceptance (Chrome + puppeteer-core, not in CI)
-scripts/               # quality gates + M1 end-to-end acceptance
+scripts/               # quality gates + M1/M2/M3 end-to-end acceptance
 docs/                  # design notes, slice specs, code map
 ```
 
@@ -81,6 +86,7 @@ Naming convention: distribution `postel-studio` (hyphen), importable package `po
 bash scripts/check.sh                 # lint + format + types + tests/coverage + secret scan
 uv run python scripts/accept_m1.py    # M1 全链路验收：一条命令复现 S1–S6（exit 0 + M1 OK）
 uv run python scripts/accept_m2.py    # M2 全链路验收：派活→候选→批准（exit 0 + M2 OK，需 opencode + deepseek）
+uv run python scripts/accept_m3.py    # M3 全链路验收：重启恢复/越权拦截/上下文/空态/doctor（exit 0 + M3 OK）
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

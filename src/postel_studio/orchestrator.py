@@ -17,6 +17,7 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Sequence
 from typing import Final, Protocol
 
 from postel_studio.agent import acp_client
@@ -65,6 +66,37 @@ MSG_UNEXPECTED: Final = "任务执行失败"
 
 # 派活需要的最低权限（D4）：任务写工作区 = L1 的授权范围。
 DISPATCH_MIN_PERMISSION: Final = Permission.L1
+
+# S20：只有**终态**的工具调用才写审计。ACP 的 `tool_call_update` 会先发
+# `pending` / `in_progress`、再发 `completed` / `failed`；把「还没裁决」写成 ALLOW，
+# 页面上就会出现「放行了一次被拒绝的 push」（S20 验收实测：同一条 push 先 ALLOW 再 DENY）。
+AUDITED_TOOL_STATUSES: Final = frozenset({"completed", "failed"})
+
+
+def audit_tool_calls(bot: Bot, calls: Sequence[acp_client.ToolCall]) -> int:
+    """把**终态**工具调用写成 `source=agent` 的审计行，返回写了几条（S16 D4 / S20）。
+
+    `tool_call_update` 是流式的：同一次调用会先来 `pending` / `in_progress`、再来
+    `completed` / `failed`。只记后者——前者没有裁决结果，写成 ALLOW 等于替 Agent 猜
+    （S20 验收实测：一条被拒的 push 先留下 ALLOW、再留下 DENY，页面上「放行了一次被拒绝的 push」）。
+    """
+    written = 0
+    for call in calls:
+        if call.status not in AUDITED_TOOL_STATUSES:
+            continue
+        state_paths.append_audit(
+            {
+                "at": time.time(),
+                "botId": bot.bot_id,
+                "permission": bot.permission,
+                "action": "shell",
+                "resource": call.command,
+                "effect": "DENY" if call.status == "failed" else "ALLOW",
+                "source": "agent",
+            }
+        )
+        written += 1
+    return written
 
 
 class WorktreeAcquirer(Protocol):
@@ -345,18 +377,7 @@ class Orchestrator:
             # 让 S10/S11/S14 的既有断言不受上下文前缀影响。
             outcome = session.prompt(prompt if not self._injected_factory else task.prompt)
             if not self._injected_factory:
-                for call in outcome.tool_calls:
-                    state_paths.append_audit(
-                        {
-                            "at": time.time(),
-                            "botId": task.bot_id,
-                            "permission": bot.permission,
-                            "action": "shell",
-                            "resource": call.command,
-                            "effect": "DENY" if call.status == "failed" else "ALLOW",
-                            "source": "agent",
-                        }
-                    )
+                audit_tool_calls(bot, outcome.tool_calls)
             if outcome.stop_reason == "end_turn":
                 final = self._succeed_with_candidate(task, repo_id, path, base_sha)
             else:

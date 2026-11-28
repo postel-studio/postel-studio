@@ -1,6 +1,6 @@
 # 03 · gitops — `src/postel_studio/gitops/`
 
-> 层 L0（**起子进程、碰磁盘**）· 500 + 269 行 · 上游：[模块索引](README.md) · 相关：[05-security §3.3](../../design/05-security.md) · [06-pitfalls T25](../06-pitfalls.md) / [T33](../06-pitfalls.md) / [T34](../06-pitfalls.md) / [T36](../06-pitfalls.md) / [T40](../06-pitfalls.md)
+> 层 L0（**起子进程、碰磁盘**）· 581 + 269 行 · 上游：[模块索引](README.md) · 相关：[05-security §3.3](../../design/05-security.md) · [06-pitfalls T25](../06-pitfalls.md) / [T33](../06-pitfalls.md) / [T34](../06-pitfalls.md) / [T36](../06-pitfalls.md) / [T40](../06-pitfalls.md)
 
 ## 职责
 
@@ -23,50 +23,51 @@
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `__init__.py` | 6 | 包标记（三条硬约束的一句话摘要 + S4 的 `list_branches`） |
-| `repo.py` | 500 | 子进程外壳 + 八个探测函数（S3 的四个、S4 的分支列表、S5 的 ref 解析 / stat / patch）+ **严格解码**（S5 结 U15）+ `git_env()`（S7 让写面共用同一份环境） |
-| `worktrees.py` | 226 | 写面（S7）：`add_worktree` / `remove_worktree` / `prune_worktrees` / `list_worktrees` / `branch_exists` / `is_dirty` + `GitRefusedError` |
+| `repo.py` | 581 | 子进程外壳 + 八个探测函数（S3 的四个、S4 的分支列表、S5 的 ref 解析 / stat / patch）+ **严格解码**（S5 结 U15）+ `git_env()`（S7 让写面共用同一份环境） |
+| `worktrees.py` | 269 | 写面（S7）：`add_worktree` / `remove_worktree` / `prune_worktrees` / `list_worktrees` / `branch_exists` / `is_dirty` + `GitRefusedError` |
 
 ## 符号表（`gitops/repo.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `GIT_TIMEOUT_SECONDS` | 37 | `5.0`：**每个** git 调用的上限（D5） | `run_git`、测试 |
-| `BRANCH_FORMAT` | 42 | `for-each-ref` 的 `--format`：`%00` 分隔四字段（S4 D3） | `list_branches` |
-| `_DROPPED_ENV` | 71 | 不继承的 `GIT_DIR` / `GIT_WORK_TREE` 等 | `_environment` |
-| `DIFF_FLAGS` | 52 | diff 输出的**确定性 flag**：`--no-color` / `--no-ext-diff` / `--no-textconv` / `--no-renames` / `--unified=3`（S5 D4，T34） | `diff_patch` |
-| `STAT_FLAGS` | 62 | 同一组减去 `--unified`（`--numstat` 与它同给会连 patch 一起输出，S5 实测，T36） | `diff_stat` |
-| `_DIFF_CONFIG` | 66 | `-c core.quotePath=false`（必须在 `diff` **子命令之前**） | `diff_stat` / `diff_patch` |
-| `_OBJECT_ID` | 69 | 40/64 位小写 hex 的形状校验（不信 rev-parse 的回显，S5 D2） | `resolve_commit` |
-| `GitUnavailableError` | 81 | git 不存在 / 起不来 → 帧层 `ADAPTER_UNAVAILABLE` | `api/repository.py` |
-| `GitTimeoutError` | 85 | 超时 → 帧层 `INTERNAL`（D6 裁决，S19 再细化） | 同上 |
-| `GitOutputUndecodableError` | 89 | 输出不是合法 UTF-8（strict 解码）→ 帧层 `NOT_SUPPORTED`（**S5 结 U15**，D3.2） | `api/repository.py` |
-| `BranchInfo` | 100 | frozen dataclass：`name` / `sha`（完整 40 位）/ `upstream` / `is_current`（S4 D1/D4） | `list_branches`、`api/repository.py` |
-| `DiffStat` | 118 | frozen dataclass：`files_changed` / `insertions` / `deletions`（S5 D5；纯事实、snake_case） | `diff_stat`、`api/repository.py` |
-| `_environment()` | 131 | 子进程环境：`GIT_TERMINAL_PROMPT=0` + `GIT_CONFIG_NOSYSTEM=1` + `GIT_OPTIONAL_LOCKS=0` | `run_git`、测试 |
-| `git_env()` | 141 | `_environment()` 的公开别名：**写面**（`gitops/worktrees.py`）也用它，环境只有一份（S7 D5） | `gitops/worktrees.py` |
-| `git_executable()` | 151 | `shutil.which("git")`，找不到抛 `GitUnavailableError` | `run_git` |
-| `run_git(args, *, root, decode_errors="strict")` | 163 | **字面数组 + `shell=False` + timeout**；`decode_errors` 原样给 `subprocess.errors`（S5 D3.2） | 全部探测函数 |
-| `_stdout(result)` | 206 | 成功取**整段去空白**的 stdout，否则 `None`（T33 的陷阱源头） | 单值询问（`resolve_commit` 也用它校验形状） |
-| `repo_root(path)` | 213 | `git rev-parse --show-toplevel`（会 discover） | `_bindable_root` 之外的用途小心，见下 |
-| `bare_root(path)` | 228 | 自己就是裸仓库根时返回它 | `_bindable_root`、`is_usable_repo` |
-| `is_worktree_root(path)` | 236 | `path/.git` 存在（**不碰 git**，filesystem 检查） | `_bindable_root`、测试 |
-| `is_repo(path)` | 244 | `repo_root or bare_root`（**同上，别单独当判据**） | 暂无生产调用方；给将来的 doctor |
-| `is_usable_repo(path)` | 254 | 绑定路径**现在还能不能当仓库用**（目录在 + 有 `.git` 或裸仓库）：S5 D7 #4 与 S7 共用的一条，T25 的判据 | `api/repository.py` 的 `diff`、`api/worktrees.py` |
-| `origin_url(root)` | 274 | `git config --get remote.origin.url` → `str \| None` | `api/repository.py:bind` |
-| `default_branch(root)` | 288 | `git symbolic-ref --short HEAD` → `str \| None` | 同上 |
-| `list_branches(root)` | 307 | `for-each-ref refs/heads/` → `list[BranchInfo] \| None`（S4 D3；三态见下） | `api/repository.py:branches` |
-| `resolve_commit(root, ref)` | 363 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
-| `_git_output(result)` | 394 | 成功返回**原样** stdout（不 strip；diff 是内容）否则 `None` | `diff_patch` |
-| `diff_stat(root, base, head)` | 403 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \| None`（S5 D5，T36） | `api/repository.py:diff` |
-| `diff_patch(root, base, head)` | 444 | `git … diff <DIFF_FLAGS> <a>...<b>` → 完整 patch → `str \| None`（S5 D1/D4） | 同上 |
-| `GIT_ERRORS` | 469 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
+| `GIT_TIMEOUT_SECONDS` | 38 | `5.0`：**每个** git 调用的上限（D5） | `run_git`、测试 |
+| `BRANCH_FORMAT` | 43 | `for-each-ref` 的 `--format`：`%00` 分隔四字段（S4 D3） | `list_branches` |
+| `_DROPPED_ENV` | 72 | 不继承的 `GIT_DIR` / `GIT_WORK_TREE` 等 | `_environment` |
+| `DIFF_FLAGS` | 53 | diff 输出的**确定性 flag**：`--no-color` / `--no-ext-diff` / `--no-textconv` / `--no-renames` / `--unified=3`（S5 D4，T34） | `diff_patch` |
+| `STAT_FLAGS` | 63 | 同一组减去 `--unified`（`--numstat` 与它同给会连 patch 一起输出，S5 实测，T36） | `diff_stat` |
+| `_DIFF_CONFIG` | 67 | `-c core.quotePath=false`（必须在 `diff` **子命令之前**） | `diff_stat` / `diff_patch` |
+| `_OBJECT_ID` | 70 | 40/64 位小写 hex 的形状校验（不信 rev-parse 的回显，S5 D2） | `resolve_commit` |
+| `GitUnavailableError` | 82 | git 不存在 / 起不来 → 帧层 `ADAPTER_UNAVAILABLE` | `api/repository.py` |
+| `GitTimeoutError` | 86 | 超时 → 帧层 `INTERNAL`（D6 裁决，S19 再细化） | 同上 |
+| `GitOutputUndecodableError` | 90 | 输出不是合法 UTF-8（strict 解码）→ 帧层 `NOT_SUPPORTED`（**S5 结 U15**，D3.2） | `api/repository.py` |
+| `BranchInfo` | 101 | frozen dataclass：`name` / `sha`（完整 40 位）/ `upstream` / `is_current`（S4 D1/D4） | `list_branches`、`api/repository.py` |
+| `DiffStat` | 119 | frozen dataclass：`files_changed` / `insertions` / `deletions`（S5 D5；纯事实、snake_case） | `diff_stat`、`api/repository.py` |
+| `_environment()` | 132 | 子进程环境：`GIT_TERMINAL_PROMPT=0` + `GIT_CONFIG_NOSYSTEM=1` + `GIT_OPTIONAL_LOCKS=0` | `run_git`、测试 |
+| `git_env()` | 142 | `_environment()` 的公开别名：**写面**（`gitops/worktrees.py`）也用它，环境只有一份（S7 D5） | `gitops/worktrees.py` |
+| `git_executable()` | 152 | `shutil.which("git")`，找不到抛 `GitUnavailableError` | `run_git` |
+| `run_git(args, *, root, decode_errors="strict")` | 164 | **字面数组 + `shell=False` + timeout**；`decode_errors` 原样给 `subprocess.errors`（S5 D3.2） | 全部探测函数 |
+| `_stdout(result)` | 207 | 成功取**整段去空白**的 stdout，否则 `None`（T33 的陷阱源头） | 单值询问（`resolve_commit` 也用它校验形状） |
+| `repo_root(path)` | 214 | `git rev-parse --show-toplevel`（会 discover） | `_bindable_root` 之外的用途小心，见下 |
+| `bare_root(path)` | 229 | 自己就是裸仓库根时返回它 | `_bindable_root`、`is_usable_repo` |
+| `is_worktree_root(path)` | 237 | `path/.git` 存在（**不碰 git**，filesystem 检查） | `_bindable_root`、测试 |
+| `is_repo(path)` | 245 | `repo_root or bare_root`（**同上，别单独当判据**） | 暂无生产调用方；给将来的 doctor |
+| `is_usable_repo(path)` | 255 | 绑定路径**现在还能不能当仓库用**（目录在 + 有 `.git` 或裸仓库）：S5 D7 #4 与 S7 共用的一条，T25 的判据 | `api/repository.py` 的 `diff`、`api/worktrees.py` |
+| `origin_url(root)` | 275 | `git config --get remote.origin.url` → `str \ | None` | `api/repository.py:bind` |
+| `default_branch(root)` | 289 | `git symbolic-ref --short HEAD` → `str \ | None` | 同上 |
+| `list_branches(root)` | 308 | `for-each-ref refs/heads/` → `list[BranchInfo] \ | None`（S4 D3；三态见下） | `api/repository.py:branches` |
+| `resolve_commit(root, ref)` | 364 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
+| `DIFF_MAX_BYTES` | 398 | **S20/U16**：diff 的**内核侧**字节上限 8 MiB（与回给客户端的 `maxChars` 是两件事） | `diff_patch` |
+| `_run_git_capped(command, *, decode_errors, max_bytes)` | 402 | 读 stdout 到上限就杀 git，返回已读部分；截断时退出码归 0（截断是我们的决定） | `diff_patch` |
+| `diff_stat(root, base, head)` | 477 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \ | None`（S5 D5，T36） | `api/repository.py:diff` |
+| `diff_patch(root, base, head, *, max_bytes)` | 518 | `git … diff <DIFF_FLAGS> <a>...<b>` → patch（**最多读 8 MiB**）→ `str \| None`（S5 D1/D4 + S20/U16） | 同上 |
+| `GIT_ERRORS` | 549 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
 
 ## 关键决策与理由
 
 ### 五条硬约束（05 §3.3 / S3 D5），改这个文件时是红线
 
 ```python
-# gitops/repo.py:178-192 —— 字面数组 / 独立路径参数 / 无 shell / 超时 / 严格解码
+# gitops/repo.py:184-193 —— 字面数组 / 独立路径参数 / 无 shell / 超时 / 严格解码
 command = [git_executable(), "-C", str(root), *args]
 subprocess.run(
     command,

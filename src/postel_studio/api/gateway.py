@@ -309,7 +309,13 @@ def install(
                     )
                     continue
                 try:
-                    data = dispatch(frame.method, frame.params, providers)
+                    # S20 / U20：handler 里有 git 子进程（`repo.diff` 实测到秒级）与 Agent
+                    # 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**
+                    # 连接——点一下「检测 Agent」，别的标签页连 health 都回不来。
+                    # 丢到线程池：本连接的请求仍按序（这里 await），其它协程照常转。
+                    # store 层早就为此准备好了（`check_same_thread=False` + 每 store 一把锁，
+                    # 见 `storage/db.py` 的 `open_state_db`）。
+                    data = await asyncio.to_thread(dispatch, frame.method, frame.params, providers)
                 except frames.FrameError as exc:  # 含 UNKNOWN_METHOD
                     await send_frame(frames.encode_error(frame.id, exc.code, exc.message))
                     continue

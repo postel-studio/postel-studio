@@ -978,3 +978,32 @@ def test_page_never_uses_inner_html() -> None:
     diff 是**不可信文本**（文件名可以是 `<script>`），进 DOM 一律 `textContent`。
     """
     assert "innerHTML" not in assets.INDEX_HTML
+
+
+# ---------------------------------------------------------------------------
+# S20 / U16：diff 的内核侧字节上限（内存有界，客户端仍看到截断的 patch）
+# ---------------------------------------------------------------------------
+
+
+def test_huge_patch_is_read_with_a_byte_cap(
+    repo_factory: Callable[..., Path],
+) -> None:
+    """8 MiB 上限的缩小版：超限时返回**已读部分**（`str`），不是 `None`。
+
+    U16 的老问题：`diff_patch` 先 `run_git` 把完整 stdout 收进内存，再由边界 `[:maxChars]`
+    截断——几百 MB 的 diff 会先整份进内存。修法是最多读 `max_bytes`，超了就杀 git 并返回
+    已读部分；边界层照旧按字符截断（`truncated` 标记由它给）。
+    """
+    repo = repo_factory("huge")
+    body = "".join(f"line {index:05d} " + "x" * 80 + "\n" for index in range(2000))
+    (repo / "big.txt").write_text(body, encoding="utf-8")
+    _commit(repo, "big")
+
+    full = gitops.diff_patch(repo, "HEAD~1", "HEAD")
+    assert isinstance(full, str) and len(full) > 100_000, "夹具没造出足够大的 patch"
+
+    capped = gitops.diff_patch(repo, "HEAD~1", "HEAD", max_bytes=4096)
+    assert isinstance(capped, str), "超限必须返回已读部分，而不是当成「问不出来」"
+    assert capped.startswith("diff --git"), capped[:80]
+    assert len(capped) <= 4096, f"读超了上限：{len(capped)} 字节"
+    assert len(capped) < len(full)

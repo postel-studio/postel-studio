@@ -27,10 +27,10 @@ from postel_studio.api import frames
 from postel_studio.api.bots import BotService
 from postel_studio.api.repository import RepositoryService
 from postel_studio.api.worktrees import WorktreeService
-from postel_studio.domain.models import Candidate, Task
-from postel_studio.orchestrator import EventHub, Orchestrator
+from postel_studio.domain.models import Bot, Candidate, Permission, Task
+from postel_studio.orchestrator import EventHub, Orchestrator, audit_tool_calls
 from postel_studio.storage.db import BotStore, LeaseStore, RepoStore, TaskStore
-from postel_studio.storage.paths import worktree_dir
+from postel_studio.storage.paths import read_audit, worktree_dir
 
 PRESET: Final = "builder"
 TERMINAL_WAIT_S: Final = 180.0  # 真实 opencode 建一个文件实测 8.7s，留足余量
@@ -698,3 +698,38 @@ def test_real_integration_creates_file_and_dirty_worktree(stores, tmp_path: Path
             break
         time.sleep(0.01)
     assert leases.active_for_task(task_id) is None, "worker 的 finally 应已释放租约"
+
+
+# ---------------------------------------------------------------------------
+# S20：审计只记终态工具调用（pending/in_progress 没有裁决结果，不能写成 ALLOW）
+# ---------------------------------------------------------------------------
+
+
+def test_audit_tool_calls_records_only_terminal_statuses(state_home: Path) -> None:
+    """同一次调用会先来 pending、再来 failed——只允许留下一条 DENY。
+
+    S20 的验收真跑出来的：一条被拒的 `git push` 在审计里先写 ALLOW（pending 事件）、
+    再写 DENY。页面上等于「放行了一次被拒绝的 push」，与 S16 的结论相矛盾。
+    """
+    bot = Bot(
+        bot_id="aaaaaaaaaaaa/builder",
+        repo_id="aaaaaaaaaaaa",
+        name="builder",
+        permission=Permission.L1.value,
+        agent_kind=None,
+        charter_rev=0,
+        created_at=time.time(),
+    )
+    calls = (
+        acp_client.ToolCall(command="git push origin main", status="pending"),
+        acp_client.ToolCall(command="git push origin main", status="in_progress"),
+        acp_client.ToolCall(command="git push origin main", status="failed"),
+        acp_client.ToolCall(command="touch hello.txt", status="completed"),
+    )
+    written = audit_tool_calls(bot, calls)
+    rows = [row for row in read_audit(bot_id=bot.bot_id) if row["source"] == "agent"]
+    assert written == 2, rows
+    assert [(row["resource"], row["effect"]) for row in rows] == [
+        ("git push origin main", "DENY"),
+        ("touch hello.txt", "ALLOW"),
+    ], rows
