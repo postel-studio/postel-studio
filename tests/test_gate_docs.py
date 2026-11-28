@@ -58,7 +58,11 @@ def tree(tmp_path: Path) -> Path:
     _write(root / "src" / "x.py", "MAX_THING: Final = 1\n\n}\n")
     _write(root / "src" / "postel_studio" / "web" / "assets.py", ASSETS)
     _write(root / "docs" / "codemap" / "03-modules" / "README.md", MODULE_INDEX)
-    _write(root / "docs" / "codemap" / "03-modules" / "x.md", "# 模块页\n")
+    _write(
+        root / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 1 | 测试 |\n",
+    )
     _write(root / "docs" / "b.md", "# 目标页\n\n## 第一节\n\n内容\n")
     _write(
         root / "docs" / "a.md",
@@ -260,6 +264,54 @@ def test_non_symbol_table_with_a_ref_is_not_checked(tree: Path) -> None:
     _write(
         tree / "docs" / "a.md",
         "# 甲\n\n| 说明 | 值 | 位置 |\n|---|---|---|\n| `OTHER_NAME` | 1 | `x.py:1` |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_module_symbol_table_drift_is_reported(tree: Path) -> None:
+    """模块页的 `| 符号 | 行 |` 表（文件写在小节标题里）漂到别的行 → 红，并给出真实行。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 2 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "符号表行号不对" in result.stdout, result.stdout
+    assert "实际在第 1 行" in result.stdout, result.stdout
+
+
+def test_module_symbol_table_range_is_allowed(tree: Path) -> None:
+    """`| 符号 | N-M |` 是代码块的形状：符号出现在区间内任意一行即可。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 1-3 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_module_symbol_table_without_a_file_heading_is_skipped(tree: Path) -> None:
+    """标题没写 `.py` 就不知道是哪份源码：跳过并计数，不失败（误报的门禁会被绕过）。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n| `MAX_THING` | 99 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "模块符号跳过 1" in result.stdout, result.stdout
+
+
+def test_module_symbol_table_ambiguous_heading_is_skipped(tree: Path) -> None:
+    """同名多份（两个 `util.py`）= 歧义：跳过，不猜。"""
+    _write(tree / "src" / "postel_studio" / "a" / "util.py", "A = 1\n")
+    _write(tree / "src" / "postel_studio" / "b" / "util.py", "B = 1\n")
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`util.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `A` | 1 | 测试 |\n",
     )
     result = _run(tree)
     assert result.returncode == 0, result.stdout + result.stderr
