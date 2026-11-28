@@ -43,7 +43,6 @@ def main() -> int:
                 name=bot_id.split("/")[-1],
                 permission=Permission.L1,
                 agent_kind=None,
-                charter_rev=0,
                 created_at=now,
             )
         )

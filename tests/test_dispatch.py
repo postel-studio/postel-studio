@@ -717,7 +717,6 @@ def test_audit_tool_calls_records_only_terminal_statuses(state_home: Path) -> No
         name="builder",
         permission=Permission.L1.value,
         agent_kind=None,
-        charter_rev=0,
         created_at=time.time(),
     )
     calls = (

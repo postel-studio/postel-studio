@@ -27,7 +27,7 @@ import pytest
 import websockets
 
 from postel_studio.api import frames
-from postel_studio.api.bots import DEFAULT_SUMMARY, BotService, charter_summary
+from postel_studio.api.bots import DEFAULT_SUMMARY, BotService, charter_rev, charter_summary
 from postel_studio.domain.models import (
     BOT_NAME_RE,
     Repo,
@@ -85,8 +85,10 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
     """**D11 第 12 行**：造一个有 `repos` 行的 v2 库 → 升级后 repos 行还在、bots 表可用。"""
     db_path = tmp_path / "state.db"
     conn = sqlite3.connect(db_path)
-    conn.executescript(state_db._MIGRATIONS[0])  # v1：repos
-    conn.executescript(state_db._MIGRATIONS[1])  # v2：origin_hash
+    v1, v2 = state_db._MIGRATIONS[0], state_db._MIGRATIONS[1]
+    assert isinstance(v1, str) and isinstance(v2, str), "v1/v2 是历史迁移，必须是 SQL 字符串"
+    conn.executescript(v1)  # v1：repos
+    conn.executescript(v2)  # v2：origin_hash
     conn.execute(
         "INSERT INTO repos (repo_id, path, origin_url, default_branch, added_at, origin_hash)"
         " VALUES (?, ?, ?, ?, ?, ?)",
@@ -103,15 +105,100 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
         row = opened.execute("SELECT repo_id, path, added_at FROM repos").fetchone()
         assert row is not None
         assert (row[0], row[1], row[2]) == ("deadbeefcafe", str(tmp_path / "repo"), 1.5)
-        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）
+        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）；current schema 里
+        # `charter_rev` 已在 v7 被删（#38 / U17②），所以这里只写剩下的列。
         opened.execute(
-            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind,"
-            " charter_rev, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ("deadbeefcafe/builder", "deadbeefcafe", "builder", "L1", None, 0, 2.0),
+            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            ("deadbeefcafe/builder", "deadbeefcafe", "builder", "L1", None, 2.0),
         )
         assert opened.execute("SELECT COUNT(*) FROM bots").fetchone()[0] == 1
     finally:
         opened.close()
+
+
+# ---------------------------------------------------------------------------
+# #38 / U17②：v6 → v7 删掉 `bots.charter_rev`（真库迁移 + 可重入 + 载荷不回归）
+# ---------------------------------------------------------------------------
+
+
+def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
+    state_home: Path,
+) -> None:
+    """**#38 / U17②**：手工建 v6 库（带快照值）→ migrate → 列没了、行还在、`charterRev` 仍是现场值。
+
+    为什么必须手工建 v6：新建库只是 v7 的建表结果，证明不了「真实老用户的库」能被删列。
+    为什么载荷要一起验：删列的唯一风险是误伤 `charterRev`——它必须仍由 charter 内容算出，
+    而不是那个被删掉的旧快照（12345）。
+    """
+    db_path = state_home / "state.db"
+    state_home.mkdir(parents=True, exist_ok=True)
+    content = "# builder\n\n## 职责\n\n审查每一行改动。\n"
+    conn = sqlite3.connect(db_path)
+    for version, migration in enumerate(state_db._MIGRATIONS[:6], start=1):
+        assert isinstance(migration, str), f"v{version} 是历史迁移，必须仍是 SQL 字符串"
+        conn.executescript(migration)
+    assert state_db.SCHEMA_VERSION == 7
+    conn.execute("PRAGMA user_version=6")
+    conn.execute(
+        "INSERT INTO repos (repo_id, path, origin_url, default_branch, added_at, origin_hash)"
+        " VALUES ('deadbeefcafe', ?, NULL, 'main', 1.5, NULL)",
+        (str(state_home / "repo"),),
+    )
+    conn.execute(
+        "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, charter_rev, created_at)"
+        " VALUES ('deadbeefcafe/builder', 'deadbeefcafe', 'builder', 'L2', NULL, 12345, 2.0)"
+    )
+    conn.commit()
+    conn.close()
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == 6
+        v6_columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+    assert "charter_rev" in v6_columns, "夹具坏了：v6 的 bots 表必须有 charter_rev"
+
+    # 老行仍可用、列被删、其余数据一个字节没动
+    with state_db.BotStore(db_path) as bots:
+        bot = bots.get("deadbeefcafe/builder")
+        assert bot is not None
+        assert (bot.name, bot.permission, bot.created_at) == ("builder", "L2", 2.0)
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+        rows = raw.execute(
+            "SELECT bot_id, repo_id, name, permission, agent_kind, created_at FROM bots"
+        ).fetchall()
+    assert "charter_rev" not in columns
+    assert rows == [("deadbeefcafe/builder", "deadbeefcafe", "builder", "L2", None, 2.0)]
+
+    # `charterRev` 不回归：来自 charter 文件内容，与那个（已删的）旧快照无关。
+    memory = paths.ensure_memory_space("deadbeefcafe", "builder")
+    paths.atomic_write(memory / paths.CHARTER_FILE, content.encode("utf-8"))
+    repos = state_db.RepoStore(db_path)
+    bots = state_db.BotStore(db_path)
+    try:
+        payloads = BotService(bots, repos).list({"repoId": "deadbeefcafe"})
+    finally:
+        bots.close()
+        repos.close()
+    assert len(payloads) == 1
+    assert payloads[0]["charterRev"] == charter_rev(content)
+    assert payloads[0]["charterRev"] != 12345
+
+    # 可重入：把版本退回 6（模拟 SIGKILL 落在「删列已提交、user_version 未推进」）→ 再开必须成功
+    with sqlite3.connect(db_path) as raw:
+        raw.execute("PRAGMA user_version=6")
+    reopen_error: str | None = None
+    try:
+        with state_db.BotStore(db_path) as reopened:
+            assert reopened.get("deadbeefcafe/builder") is not None
+    except sqlite3.DatabaseError as exc:  # 父类：重跑删列会撞 no such column
+        reopen_error = str(exc)
+    # 断言放在 except 之外：注入「无条件删列」时失败原因落在断言上，而不是二次抛异常
+    assert reopen_error is None, f"v7 迁移不可重入（SIGKILL 落点重开库失败）：{reopen_error}"
+    with sqlite3.connect(db_path) as raw:
+        assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+    assert "charter_rev" not in columns
 
 
 # ---------------------------------------------------------------------------

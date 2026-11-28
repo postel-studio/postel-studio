@@ -330,7 +330,6 @@ def seed_interrupted(home: Path, repo: Path, remote: Path) -> tuple[str, str, st
                     name=name,
                     permission=Permission.L1.value,
                     agent_kind=None,
-                    charter_rev=0,
                     created_at=time.time(),
                 )
             )

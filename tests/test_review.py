@@ -1,6 +1,6 @@
 """S13 的验收：批准/拒绝状态机、理由落库、事件、权限提示、无合并入口。
 
-用真 state.db（v6 迁移）+ 真实 `CandidateStore.transition`；页面断言读实际加载模块的
+用真 state.db（当前 schema 迁移）+ 真实 `CandidateStore.transition`；页面断言读实际加载模块的
 源码（反向注入前置 PYTHONPATH 到 src 副本，硬编码 REPO_ROOT 会打不中）。
 """
 
@@ -65,7 +65,6 @@ def review_env(
             name="builder",
             permission="L2",
             agent_kind=None,
-            charter_rev=1,
             created_at=time.time(),
         )
     )

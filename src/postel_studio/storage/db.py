@@ -19,7 +19,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Final
@@ -41,7 +41,35 @@ from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
 # （06 §2.3 / §2.5，S7 裁决的"到期一起建"）；v5 = S11 加 `candidates`
 # （06 §2.4：`tasks.candidate_id` 列已在 v4 建好，只需补表）；
 # v6 = S13 给 `candidates` 加 `reject_reason` 列（拒绝理由落库，D2）。
-SCHEMA_VERSION: Final = 6
+# v7 = 结 #38 / U17②：删掉 `bots.charter_rev` 这个死列。它是 v3 建表时的派生死快照
+# （D5：charter 正文的事实源是 `charter.md`，载荷的 `charterRev` 一直现场按内容算），
+# v3–v6 只在创建时写过一次、**没有任何读路径**。留着一个会过期、又没人读的列就是下一个人
+# 读到旧值的坑；删掉比"维护它"（S22 的 `charter.set`，本刀不实现）更小更安全。
+# 06 §7 的「只增不减」针对的是**丢掉用户数据**；这一列只存派生的创建时快照，没有可丢的数据，
+# 所以这是 §7 的一次显式例外，理由记在 06 §7 与 06-pitfalls U17②。
+SCHEMA_VERSION: Final = 7
+
+# 迁移步骤：历史版本逐字保留为 SQL 字符串；需要"先看状态再决定"的版本（v7）是 Python 函数，
+# 因为 SQLite 没有 `ALTER TABLE … DROP COLUMN IF EXISTS`，无条件的删列在 SIGKILL 后重跑会
+# 撞 `no such column`——而迁移**必须可重入**（06 §7）。
+type Migration = str | Callable[[sqlite3.Connection], None]
+
+
+def _drop_bots_charter_rev(conn: sqlite3.Connection) -> None:
+    """v7：删掉 `bots.charter_rev`（U17②）。**可重入**：列已不在就什么都不做。
+
+    为什么先查 `PRAGMA table_info` 而不是无条件 `DROP COLUMN`：内核 SIGKILL 可能落在
+    「删列已提交」与「`user_version` 推进」之间（与 S17 修过的 `table already exists`
+    flake 是同一个落点）。下一任连接会带着旧版本号重跑这一步；无条件删列会抛
+    `no such column: charter_rev` 让内核起不来。先看再删是**幂等**的。
+
+    SQLite ≥ 3.35（2021-03）才有 `DROP COLUMN`；本仓库要求 Python ≥ 3.12，其支持的平台
+    （含 CI 的 Ubuntu 与 CPython 自带 sqlite）都在此之上。
+    """
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")}
+    if "charter_rev" in columns:
+        conn.execute("ALTER TABLE bots DROP COLUMN charter_rev")
+
 
 # ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
@@ -49,7 +77,7 @@ SCHEMA_VERSION: Final = 6
 
 # v1：只有 repos（06-data-model §2.1）。`repo_id` 是主键，`path` 唯一（同一路径不能绑两次），
 # `default_branch` / `origin_url` 允许 NULL（裸仓库的 HEAD 可能探测不到；没有 origin 是常态）。
-_MIGRATIONS: Final[tuple[str, ...]] = (
+_MIGRATIONS: Final[tuple[Migration, ...]] = (
     """
     CREATE TABLE repos (
         repo_id        TEXT PRIMARY KEY,
@@ -70,6 +98,7 @@ _MIGRATIONS: Final[tuple[str, ...]] = (
     # v3（S6 D7）：**只加 `bots` 表，不动 `repos`**。`charter_rev` 先建列但 M1 不维护它
     # （D5：charter 正文的事实源是文件；写路径是 S22 的 charter.set）。外键照 06 §2.2：
     # Bot 随仓库删除级联（记忆目录不删，保留可审计——06 §2.2 的不变量）。
+    # **S22 从未实现，这一列在 v7 被删**（#38 / U17②）：见 `_drop_bots_charter_rev`。
     """
     CREATE TABLE bots (
         bot_id      TEXT PRIMARY KEY,
@@ -141,6 +170,9 @@ _MIGRATIONS: Final[tuple[str, ...]] = (
     """
     ALTER TABLE candidates ADD COLUMN reject_reason TEXT;
     """,
+    # v7（#38 / U17②）：删掉 `bots.charter_rev` 死列。**函数式**迁移（可重入，理由见
+    # `_drop_bots_charter_rev`）；历史条目一个都没改。
+    _drop_bots_charter_rev,
 )
 
 
@@ -177,9 +209,13 @@ def migrate(conn: sqlite3.Connection, *, path_for_chmod: Path | None = None) -> 
         _chmod(path_for_chmod, 0o600)
     current = int(conn.execute("PRAGMA user_version").fetchone()[0])
     for version in range(current, len(_MIGRATIONS)):
+        step = _MIGRATIONS[version]
         with conn:  # 一个 with = 一个事务：迁移失败整体回滚，不会留下半张表
             try:
-                conn.executescript(_MIGRATIONS[version])
+                if isinstance(step, str):
+                    conn.executescript(step)
+                else:  # v7+ 的 Python 迁移步骤自己保证可重入（SQLite 没有 DROP COLUMN IF EXISTS）
+                    step(conn)
             except sqlite3.OperationalError as exc:
                 # 内核 SIGKILL 落在 executescript（隐式 commit）与 user_version 写入之间，
                 # 会让下一任连接看到「这一步的对象已在、版本号还停在这一步」。对象已存在
@@ -366,7 +402,8 @@ def open_store(path: Path | None = None) -> Iterator[RepoStore]:
 
 
 # `bots` 的列清单只写一份（同 `_COLUMNS` 的理由：一处改、处处一致）。
-_BOT_COLUMNS: Final = "bot_id, repo_id, name, permission, agent_kind, charter_rev, created_at"
+# v7（#38）删掉了 `charter_rev`：它不是身份、不是状态，只是创建时的派生死快照。
+_BOT_COLUMNS: Final = "bot_id, repo_id, name, permission, agent_kind, created_at"
 
 
 class BotStore:
@@ -412,14 +449,13 @@ class BotStore:
         """插入一个新 Bot 并返回落库后的记录（成功返回入参；失败抛异常）。"""
         with self._lock, self._conn:
             self._conn.execute(
-                f"INSERT INTO bots ({_BOT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO bots ({_BOT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     bot.bot_id,
                     bot.repo_id,
                     bot.name,
                     bot.permission,
                     bot.agent_kind,
-                    bot.charter_rev,
                     bot.created_at,
                 ),
             )
@@ -428,8 +464,8 @@ class BotStore:
     def set_permission(self, bot_id: str, permission: str) -> Bot | None:
         """改一个 Bot 的权限并返回落库后的记录；`bot_id` 不存在返回 `None`（S8 D1）。
 
-        只动 `permission` 一列：`bot_id` / `repo_id` / `name` 是身份，`charter_rev` 属于 charter
-        的写路径（S22）。"行不存在"由**调用方**翻成码——store 不认识 07 §1.3。
+        只动 `permission` 一列：`bot_id` / `repo_id` / `name` 是身份；charter 正文在文件里，
+        这里一个字节都不碰（D5）。"行不存在"由**调用方**翻成码——store 不认识 07 §1.3。
 
         `rowcount` 在 SQLite 里是"匹配到的行数"，不是"值真的变了"：写成同一个值也返回 1。
         调用方自己在写之前挡掉 no-op（`api/bots.py` 的做法），这里不做无谓的判断。
@@ -448,10 +484,8 @@ class BotStore:
 
 def _row_to_bot(row: sqlite3.Row) -> Bot:
     """`sqlite3.Row` → `Bot`。类型收敛集中在这里，别处不再直接碰 Row。"""
-    raw_rev = row["charter_rev"]
     raw_created = row["created_at"]
     raw_agent = row["agent_kind"]
-    assert isinstance(raw_rev, int) and not isinstance(raw_rev, bool)
     assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
     return Bot(
         bot_id=str(row["bot_id"]),
@@ -459,7 +493,6 @@ def _row_to_bot(row: sqlite3.Row) -> Bot:
         name=str(row["name"]),
         permission=str(row["permission"]),
         agent_kind=str(raw_agent) if isinstance(raw_agent, str) else None,
-        charter_rev=raw_rev,
         created_at=float(raw_created),
     )
 
