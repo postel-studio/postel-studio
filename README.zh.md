@@ -1,8 +1,11 @@
 # Postel Studio
 
 > 以仓库为第一视图的 Agent 工作台。
-> 状态：**M1 已交付**（`v0.1`）：本地内核 + 工作台页面，能绑仓库、看分支、看 diff、读 Bot 的 charter。
-> 下一步 M2（给 Bot 派活 → 审它的候选 diff）。一条命令验收：`uv run python scripts/accept_m1.py`。
+> 状态：**M3 已交付**（`v0.2.0`，第一个面向安装的版本）：本地内核 + 工作台页面，能绑仓库、
+> 给 Bot 派活、审它的候选 diff 并批准；带崩溃恢复、执行前的越权拦截（`git push` 根本不会跑）、
+> 可见的上下文注入、可读的空态/错误态，以及只读的 `postel-studio doctor`。
+> 一条命令验收：`uv run python scripts/accept_m3.py`（M1/M2 见 `scripts/accept_m1.py` /
+> `accept_m2.py`；M3 需要 `opencode` + deepseek 凭据，缺了会说 `SKIP M3`，绝不假装通过）。
 > 切片总数为 20（见 [任务拆解](docs/design/04-task-breakdown.md)）。
 
 不是又一个 AI IDE，也不是又一个 Git 客户端，而是 **Agent 时代的 Git 工作台**：
