@@ -29,6 +29,9 @@ AUDIT_FILE: Final = "audit.jsonl"
 # S3 起内核持有用户数据（绑定关系）。**只**放在状态根里，绝不写进用户仓库；
 # 文件名的事实源在这里（db.py 只是消费者），免得两处各拼一次路径。
 STATE_DB_FILE: Final = "state.db"
+# S19：内核与 doctor 的轮转日志。目录名的事实源仍在这里（落盘细节在 `postel_studio/logging.py`），
+# 调用方拿 `logs_dir()`，不自己拼 `state_root() / "logs"`。
+LOGS_DIR: Final = "logs"
 
 DIR_MODE: Final = 0o700
 FILE_MODE: Final = 0o600
@@ -64,6 +67,11 @@ def server_file() -> Path:
 def state_db_file() -> Path:
     """`state.db`：仓库绑定关系等内核状态（S3 起，06-data-model §1）。**不创建**。"""
     return state_root() / STATE_DB_FILE
+
+
+def logs_dir() -> Path:
+    """`<状态根>/logs`：轮转日志目录（S19 D4）。**不创建**——`doctor` 不许建状态根。"""
+    return state_root() / LOGS_DIR
 
 
 def lock_file() -> Path:

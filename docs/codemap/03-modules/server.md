@@ -1,6 +1,6 @@
 # 03 · server — `src/postel_studio/api/server.py`
 
-> 层 L2 · 256 行 · 上游：[模块索引](README.md)
+> 层 L2 · 327 行 · 上游：[模块索引](README.md)
 > **这是整个仓库最难的一个文件**。它管进程生死，而进程生死充满竞态。
 
 ## 职责
@@ -12,21 +12,23 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `LOOPBACK` | 54 | `"127.0.0.1"`，硬约束 | `__init__.main()` |
-| `GRACE_SECONDS` `5` | 55 | uvicorn 优雅关闭上限 | |
-| `BUILD_SETTLE_SECONDS` `0.2` | 56 | 建设期收信号的等待 | |
-| `LISTEN_BACKLOG` `2048` | 57 | | |
-| `ERR_PORT_INVALID` / `ERR_LISTEN_FAILED` | 59-60 | 稳定码 | 测试 |
-| `_BUILDING` / `_STOP` | 66-67 | 两个 `threading.Event`，见下 | |
-| `listen(port=0)` | 70 | 绑 loopback 并监听，返回已监听 socket | `serve`、测试 |
-| `serve(port=0, force=False)` | 86 | 前台常驻，返回退出码 | CLI |
-| `_WsQueryRedactor` | 110 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
-| `log_config()` | 128 | uvicorn 日志配置 + 挂内核 logger | 测试、`_configured_log_config` |
-| `_install_ws_log_redaction()` | 144 | 给 `uvicorn.error` 挂过滤器 | |
-| `_configured_log_config()` | 158 | 合体版 | `_run` |
-| `_install_signal_handlers()` | 164 | SIGTERM/SIGINT → 优雅停止 | `_run` |
-| `gateway_path(root)` | 187 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 199 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store | `serve` |
+| `LOOPBACK` | 56 | `"127.0.0.1"`，硬约束 | `__init__.main()` |
+| `GRACE_SECONDS` `5` | 57 | uvicorn 优雅关闭上限 |  |
+| `BUILD_SETTLE_SECONDS` `0.2` | 58 | 建设期收信号的等待 |  |
+| `LISTEN_BACKLOG` `2048` | 59 |  |  |
+| `ERR_PORT_INVALID` / `ERR_LISTEN_FAILED` | 61/62 | 稳定码 | 测试 |
+| `_BUILDING` / `_STOP` | 70/71 | 两个 `threading.Event`，见下 |  |
+| `listen(port=0)` | 74 | 绑 loopback 并监听，返回已监听 socket | `serve`、测试 |
+| `serve(port=0, force=False)` | 90 | 前台常驻，返回退出码 | CLI |
+| `_WsQueryRedactor` | 114 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
+| `KERNEL_LOG_NAME` | 64 | `kernel.log`（S19 D4） | `_prepare_kernel_log` |
+| `log_config(log_file=None)` | 132 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
+| `_install_ws_log_redaction()` | 177 | 给 `uvicorn.error` 挂过滤器 |  |
+| `_configured_log_config(log_file=None)` | 191 | 合体版（把 `log_file` 透传） | `_run` |
+| `_prepare_kernel_log()` | 220 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
+| `_install_signal_handlers()` | 197 | SIGTERM/SIGINT → 优雅停止 | `_run` |
+| `gateway_path(root)` | 238 | 由状态根派生 `/gateway/<sha16>` | `_run` |
+| `_run(root, sock)` | 250 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
 
 ## 关键决策与理由
 
@@ -123,6 +125,53 @@ INFO: 127.0.0.1:51234 - "WebSocket /gateway/xxx?ticket=d9f3b91abf...  [accepted]
 2. 只能在 `dictConfig` 执行完之后对 logger 对象 `addFilter`。
 
 见 [06-pitfalls §安全](../06-pitfalls.md#安全)。
+
+### 建设期的 `InterruptedError`：`try` 必须盖住整段启动（S19 修）
+
+建设期（`_BUILDING` 为真）收到 SIGTERM 时，处理器只 `_STOP.set()`、**不抛异常**——但
+**被打断的 syscall 自己会抛** `InterruptedError`。`create_app()` → `RepoStore()` →
+`migrate()` → `_chmod(state.db)` 这条链上就有一处 `chmod`，PEP 475 的自动重试不覆盖它：
+
+```text
+File "src/postel_studio/storage/paths.py", line 43, in _chmod
+    path.chmod(mode)
+InterruptedError: [Errno 4] Interrupted system call: '/tmp/xxx/state.db'
+```
+
+修之前：**「刚启动就 Ctrl+C」偶发退出码 1**（本机约 1/3），`finally` 没跑、盘上留下
+`server.json` 与令牌——`test_server_boot` 的两条信号用例因此抖动（在 S18 的代码上同样复现，
+不是 S19 引入的）。
+
+修法：把 `write_token` 到 `server.run` **整段**放进 `try`，`except (KeyboardInterrupt,
+InterruptedError)` 一律按「优雅停止」处理；`finally` 里的 `app` 可能还没建出来，所以先判
+`None`。回归测试：`test_interrupted_startup_exits_zero_and_cleans_up`（把 `create_app`
+换成「抛 EINTR」，不依赖时序）。
+
+### 日志落盘：默认不接，给了路径才接（S19 D6）
+
+内核从 S1 起只往 stdout/stderr 写；常驻进程出问题时用户只能翻那个终端。S19 加了
+`logs/kernel.log`，但**默认关着**：
+
+```python
+def log_config(log_file: Path | None = None) -> dict[str, object]:
+    ...
+    if log_file is None:
+        return config  # 与 S1 起逐字节相同
+```
+
+理由：`log_config()` 在测试里被当纯函数用（`test_server_boot`）。无条件多一个文件 handler，
+那些测试就会往**真实 `$HOME`** 写文件——S1 的红线（测试绝不碰 `~/.postel`）。
+
+给了路径时加的三样东西：
+
+| 键 | 值 | 为什么 |
+|---|---|---|
+| `formatters["redacted"]` | `{"()": "postel_studio.logging.RedactingFormatter"}` | 脱敏挂在 formatter 上，文件与终端都覆盖（`_WsQueryRedactor` 只管 WS 查询串） |
+| `handlers["file"]` | `class: SecureRotatingFileHandler`，1 MiB × 3 | 轮转出的新文件仍是 `0600`（父类会按 umask 建） |
+| `postel_studio` / `uvicorn.error` 的 handlers | `["default", "file"]` | 内核自己的日志 + uvicorn 的启动/关闭行 |
+
+目录由 `_prepare_kernel_log()` 建（`0700`），**建不出来只打一行警告**：诊断能力缺失不该让
+内核起不来（同 D4）。`dictConfig` 不负责 `mkdir`，所以这一步必须在 `uvicorn.Config` 之前。
 
 ### `gateway_path()` 为什么是「稳定」而不是「随机」
 

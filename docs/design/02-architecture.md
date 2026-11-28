@@ -117,6 +117,7 @@ capabilities() -> { flags: {...}, unsupported: [...] }
 | worktree | `~/.postel/worktrees/` | 真正的文件，人可直接查看 |
 | Bot 记忆 | `~/.postel/bots/` | 与仓库完全分离 |
 | 服务器地址 | `~/.postel/server.json` | 供客户端发现端口，权限 600 |
+| 日志 | `~/.postel/logs/` | `kernel.log` / `doctor.log`，1 MiB × 3 轮转（S19） |
 
 ## 8. 范围外（MVP 不做）
 

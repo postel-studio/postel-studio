@@ -11,7 +11,7 @@
 - S10 的 `tasks.candidate_id` 列**先建、恒 NULL**（S11 才有值）——建表时就把列占住，S11 不用再迁移。
 - 用**标准库 `sqlite3`**，不引入 ORM / 迁移框架（S3 DoD：不新增依赖）。
 
-文件名的事实源在 `storage/paths.py:28/61`（`STATE_DB_FILE` / `state_db_file()`），本模块只是消费者。
+文件名的事实源在 `storage/paths.py:31/67`（`STATE_DB_FILE` / `state_db_file()`），本模块只是消费者。
 
 ## 符号表
 

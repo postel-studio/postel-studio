@@ -982,12 +982,16 @@ def test_git_subprocess_shell_is_disabled() -> None:
     **S9 扩展**：ACP 客户端（`agent/acp_client.py`）是第三条子进程线，但它用 `Popen`（长连接），
     `timeout=` 参数不存在（超时在读循环的 deadline 上）。所以对它跑一套**等价强度**但适配
     `Popen` 的断言（见下面的 `popen_sources`）；「全项目只有这几处起子进程」的白名单同时扩大。
+
+    **S19 扩展**：`diagnostics.py` 起 `git --version`（doctor 要回答「git 可用吗」）。它跑的是
+    同一套 `subprocess.run` 断言——`shell=False` / `timeout=` / 字面数组 / 无拼接，一条不少。
     """
     import ast
 
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktrees.py",
+        REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
     ]
 
     for source in sources:
@@ -1072,7 +1076,7 @@ def test_git_subprocess_shell_is_disabled() -> None:
         if path not in allowed and "subprocess" in path.read_text(encoding="utf-8")
     ]
     assert offenders == [], (
-        f"除了 gitops/{'、'.join(s.name for s in sources)} 与 agent/{popen_sources[0].name} "
+        f"除了 {'、'.join(s.name for s in sources)} 与 agent/{popen_sources[0].name} "
         f"还有别处起子进程：{offenders}"
     )
 

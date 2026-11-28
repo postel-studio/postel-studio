@@ -281,6 +281,38 @@ def test_overwrites_stale_lock_when_pid_is_dead(home: Path):
     assert not (home / SERVER_NAME).exists()
 
 
+def test_interrupted_startup_exits_zero_and_cleans_up(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S19 修的老洞：建设期被打断的 syscall 不能让内核带 traceback 退出。
+
+    真实的触发是「刚启动就 SIGTERM」：信号处理器只记账不抛异常，但被打断的 `chmod`
+    （`create_app` → `migrate` → `_chmod(state.db)`）会抛 `InterruptedError`——PEP 475 的
+    自动重试不覆盖它。修之前：退出码 1 + 盘上留下 `server.json` 与令牌。
+
+    这里用真实的 `_run()` + 真实的 socket，只把 `create_app` 换成「抛 EINTR」，
+    这样不依赖时序、也不真的给 pytest 装信号处理器。
+    """
+    from postel_studio.api import server as srv
+
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(srv, "_install_signal_handlers", lambda: None)
+
+    def interrupted(*_args: object, **_kwargs: object) -> None:
+        raise InterruptedError(4, "Interrupted system call")
+
+    monkeypatch.setattr(srv, "create_app", interrupted)
+    sock = srv.listen(0)
+    try:
+        assert srv._run(home, sock) == 0
+    finally:
+        srv._BUILDING.clear()
+        sock.close()
+
+    assert not (home / SERVER_NAME).exists(), "被打断的启动留下了 server.json"
+    assert not (home / "token").exists(), "被打断的启动留下了令牌"
+
+
 def test_garbage_lock_is_treated_as_stale(home: Path):
     """坏锁（非 JSON）不得让内核永远起不来。"""
     home.mkdir(parents=True, exist_ok=True)

@@ -1,17 +1,19 @@
 # 03 · entry — `src/postel_studio/__init__.py`
 
-> 层 L0 · 55 行 · 上游：[模块索引](README.md)
+> 层 L0 · 65 行 · 上游：[模块索引](README.md)
 
 ## 职责
 
-CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`，把 `version` 直接打印。
+CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`、`doctor` 交给 `diagnostics.py`，
+`version` 直接打印。
 
 ## 符号表
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `__version__` | 12 | **版本号的唯一事实源** | `server.py`、`app.py`、`paths.py`、`test_server_boot.py` |
-| `main(argv)` | 15 | CLI 入口，返回退出码 | `pyproject.toml` 的 `[project.scripts]`、`test_smoke.py` |
+| `main(argv)` | 15 | CLI 入口，返回退出码 | `pyproject.toml` 的 `[project.scripts]`、`test_smoke.py`、`test_doctor.py` |
+| `doctor` 子命令 | 31 | **S19**：函数内 import `diagnostics.run`，返回它的退出码 | `test_doctor.py::test_cli_subcommand_is_wired` |
 | `LOOPBACK` | — | 从 `server.py` 导入（函数内） | — |
 
 ## 关键决策与理由
@@ -43,9 +45,12 @@ CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`，把 `version` �
 
 | 码 | 场景 |
 |---|---|
-| `0` | 正常（含 `version`、`--help`） |
-| `1` | `KERNEL_ALREADY_RUNNING` / `LISTEN_FAILED` / `PORT_INVALID` |
+| `0` | 正常（含 `version`、`--help`、`doctor` 没有 fail 项） |
+| `1` | `KERNEL_ALREADY_RUNNING` / `LISTEN_FAILED` / `PORT_INVALID`；`doctor` 至少一项 fail |
 | `2` | `HOST_NOT_ALLOWED`（参数类错误，argparse 也走 2） |
+
+`doctor` 的 `warn` **不影响**退出码（S19 D3）：内核没跑是全新安装的常态，
+`doctor && …` 不该在健康机器上断掉。
 
 见 [07-api-contract §1.3](../../design/07-api-contract.md)。
 
@@ -53,7 +58,7 @@ CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`，把 `version` �
 
 | 如果你要… | 还要改 |
 |---|---|
-| 加子命令 | `test_smoke.py`；`README.md` 的用法段 |
+| 加子命令 | `test_smoke.py`；`README.md` 的用法段；退出码表（若它有新码） |
 | 改版本号 | **只改这里**；`pyproject.toml` 的 `version` 另有一份（`uv_build` 从 pyproject 取），两处需同步 —— 见下 |
 | 改退出码 | `07-api-contract §1.3` 的表 + `test_smoke.py` |
 
