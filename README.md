@@ -19,15 +19,44 @@ branches, checks and pull requests — not chat replies.
 > One-command acceptance: `uv run python scripts/accept_m3.py` (M1: `scripts/accept_m1.py`,
 > M2: `scripts/accept_m2.py`; M3 needs `opencode` + a deepseek credential, otherwise it says
 > `SKIP M3` and never pretends to pass).
-> Something looks broken? `postel-studio doctor` prints one line per check (state root, kernel,
-> port, DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only
-> when something is actually broken. It is read-only: it never creates the state root.
 
 ## Install
 
+No clone needed: `uvx` installs the published package into an ephemeral environment and runs it.
+
 ```bash
-pip install postel-studio
+uvx postel-studio serve
 ```
+
+Prefer a persistent install? Let `uv` put the same command on your `PATH` once:
+
+```bash
+uv tool install postel-studio
+postel-studio serve
+```
+
+No `uv` on the machine? `pip install postel-studio`, then `postel-studio serve` is the fallback.
+(A repository checkout plus `uv sync` is the Development path below — that is for contributing,
+not for installing.)
+
+The kernel listens on `127.0.0.1` only and picks a free port by default (`--port 0`; pass
+`--port 7777` to pin one). On `v0.2.0` it prints:
+
+```text
+Postel Studio 内核 v0.2.0 已启动
+  地址     http://127.0.0.1:40905
+  健康检查 http://127.0.0.1:40905/api/health
+  状态根   /home/you/.postel
+Ctrl+C 停止
+```
+
+Open the `地址` (address) line in a browser — that is the workbench: bind a repository in the left
+column, then dispatch work to a Bot. `Ctrl+C` stops the kernel; state lives in `$POSTEL_HOME`
+(default `~/.postel`).
+
+Something looks broken? `postel-studio doctor` prints one line per check (state root, kernel, port,
+DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only when
+something is actually broken. It is read-only: it never creates the state root.
 
 ## Layout
 
