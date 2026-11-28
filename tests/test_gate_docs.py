@@ -49,15 +49,26 @@ def _write(path: Path, text: str) -> None:
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
-    """一棵**能通过**的最小文档树：两页 md（含链接 + 锚点 + 行号引用 + 行数表 + 页面 id）。"""
+    """一棵**能通过**的最小文档树：两页 md（含链接 + 锚点 + 行号引用 + 行数表 + 页面 id）。
+
+    `src/x.py` 的三行是刻意造的形状：**第 1 行有符号、第 2 行是空行、第 3 行只有一个 `}`**——
+    内联行号检查的三类"必须变红"的落点都靠它（见下面的用例）。
+    """
     root = tmp_path / "repo"
-    _write(root / "src" / "x.py", "line1\nline2\nline3\n")
+    _write(root / "src" / "x.py", "MAX_THING: Final = 1\n\n}\n")
     _write(root / "src" / "postel_studio" / "web" / "assets.py", ASSETS)
     _write(root / "docs" / "codemap" / "03-modules" / "README.md", MODULE_INDEX)
-    _write(root / "docs" / "codemap" / "03-modules" / "x.md", "# 模块页\n")
+    _write(
+        root / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 1 | 测试 |\n",
+    )
     _write(root / "docs" / "b.md", "# 目标页\n\n## 第一节\n\n内容\n")
     _write(
-        root / "docs" / "a.md", "# 甲\n\n[去乙](b.md#第一节) · [精确行](b.md#L3) · [整文件](b.md)\n"
+        root / "docs" / "a.md",
+        "# 甲\n\n[去乙](b.md#第一节) · [精确行](b.md#L3) · [整文件](b.md)\n"
+        "\n行内引用 `x.py:1`。\n"
+        "\n| 常量 | 值 | 位置 |\n|---|---|---|\n| `MAX_THING` | 1 | `x.py:1` | 测试 |\n",
     )
     return root
 
@@ -174,6 +185,136 @@ def test_root_without_docs_is_usage_error(tmp_path: Path) -> None:
     result = _run(tmp_path)
     assert result.returncode == 2
     assert "docs" in result.stderr
+
+
+def test_inline_ref_to_missing_file_is_reported(tree: Path) -> None:
+    """#35 同类：正文里的 `file.py:NNN` 指向不存在的文件必须变红（此前完全无人校验）。"""
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `nope.py:1`。\n")
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "内联引用指向不存在的文件" in result.stdout, result.stdout
+    assert "nope.py" in result.stdout
+
+
+def test_inline_ref_out_of_range_is_reported(tree: Path) -> None:
+    """`x.py` 只有 3 行，`x.py:99` 必须变红（和 markdown 链接的 `#L99` 同一类漂移）。"""
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `x.py:99`。\n")
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "内联行号越界" in result.stdout, result.stdout
+
+
+def test_inline_ref_to_blank_line_is_reported(tree: Path) -> None:
+    """真事故（#35 T42）：行号漂到空行上，读者按它翻到一片空白。"""
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `x.py:2`。\n")
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "内联行号指向空行" in result.stdout, result.stdout
+
+
+def test_inline_ref_to_punctuation_line_is_reported(tree: Path) -> None:
+    """真事故（#35 T43）：行号漂到一个 `}` 上——有内容、但不是一段可引用的代码。"""
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `x.py:3`。\n")
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "内联行号指向标点行" in result.stdout, result.stdout
+
+
+def test_inline_ref_range_allows_blank_and_punctuation_inside(tree: Path) -> None:
+    """范围引用只校验边界：区间里出现空行 / 标点行是正常的（那是一段代码的形状）。"""
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `x.py:1-3`。\n")
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_ambiguous_inline_ref_is_skipped_not_reported(tree: Path) -> None:
+    """同名多份（两个 `util.py`）= 解析歧义：跳过并计数，不报错——误报的门禁会被绕过。"""
+    _write(tree / "src" / "postel_studio" / "a" / "util.py", "A = 1\n")
+    _write(tree / "src" / "postel_studio" / "b" / "util.py", "B = 1\n")
+    _write(tree / "docs" / "a.md", "# 甲\n\n行内引用 `util.py:1`。\n")
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "内联行号跳过 1" in result.stdout, result.stdout
+
+
+def test_table_symbol_not_on_the_referenced_line_is_reported(tree: Path) -> None:
+    """表格的「符号 ↔ 行号」关系是能机械校验的：写 `MAX_THING` 却指到没有它的行 → 红。"""
+    _write(
+        tree / "docs" / "a.md",
+        "# 甲\n\n| 常量 | 值 | 位置 |\n|---|---|---|\n| `MAX_THING` | 1 | `x.py:2` | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "符号 `MAX_THING` 不在引用行上" in result.stdout, result.stdout
+
+
+def test_inline_ref_inside_a_fenced_block_is_not_scanned(tree: Path) -> None:
+    """围栏里的 `file.py:NNN` 是命令/示例的一部分，不是引用（误报会逼人绕过门禁）。"""
+    _write(
+        tree / "docs" / "a.md",
+        "# 甲\n\n```text\n见 `x.py:99`\n```\n\n[去乙](b.md)\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_non_symbol_table_with_a_ref_is_not_checked(tree: Path) -> None:
+    """首列不是「常量/符号」的表不校验符号↔行：那里的 `file.py:NNN` 不承诺"符号就在这一行"，
+    硬判会误报，而误报的门禁会被绕过（见 test_inline_code_is_not_treated_as_a_link 的同一纪律）。"""
+    _write(
+        tree / "docs" / "a.md",
+        "# 甲\n\n| 说明 | 值 | 位置 |\n|---|---|---|\n| `OTHER_NAME` | 1 | `x.py:1` |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_module_symbol_table_drift_is_reported(tree: Path) -> None:
+    """模块页的 `| 符号 | 行 |` 表（文件写在小节标题里）漂到别的行 → 红，并给出真实行。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 2 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "符号表行号不对" in result.stdout, result.stdout
+    assert "实际在第 1 行" in result.stdout, result.stdout
+
+
+def test_module_symbol_table_range_is_allowed(tree: Path) -> None:
+    """`| 符号 | N-M |` 是代码块的形状：符号出现在区间内任意一行即可。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`x.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `MAX_THING` | 1-3 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_module_symbol_table_without_a_file_heading_is_skipped(tree: Path) -> None:
+    """标题没写 `.py` 就不知道是哪份源码：跳过并计数，不失败（误报的门禁会被绕过）。"""
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n| `MAX_THING` | 99 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "模块符号跳过 1" in result.stdout, result.stdout
+
+
+def test_module_symbol_table_ambiguous_heading_is_skipped(tree: Path) -> None:
+    """同名多份（两个 `util.py`）= 歧义：跳过，不猜。"""
+    _write(tree / "src" / "postel_studio" / "a" / "util.py", "A = 1\n")
+    _write(tree / "src" / "postel_studio" / "b" / "util.py", "B = 1\n")
+    _write(
+        tree / "docs" / "codemap" / "03-modules" / "x.md",
+        "# 模块页\n\n## 符号表（`util.py`）\n\n| 符号 | 行 | 做什么 |\n|---|---|---|\n"
+        "| `A` | 1 | 测试 |\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_real_repository_is_clean() -> None:
