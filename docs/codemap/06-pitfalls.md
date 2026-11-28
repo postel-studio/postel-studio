@@ -1069,6 +1069,22 @@ assert secret not in out  # ← 令牌正则有没有生效？测不出来
 **别再踩**：一条脱敏测试必须有一个**不依赖其它规则**的样例；反向注入是唯一能发现"测试被
 另一条规则挡住"的手段——正着跑一万遍都是绿的。
 
+### S19 ❌ 「刚启动就 Ctrl+C」偶发退出码 1 且留下 `server.json`（S1 起就有的老洞）
+
+`test_server_boot` 的两条信号用例本机约 1/3 概率变红，换到 S18 的代码上同样复现——
+说明不是新代码引入的，而是**建设期**的一个真洞：
+
+信号处理器在 `_BUILDING` 期只 `_STOP.set()`、不抛异常（这是对的），但**被打断的 syscall
+自己会抛** `InterruptedError`。启动链上 `create_app` → `migrate` → `_chmod(state.db)` 有一处
+`chmod`，PEP 475 的自动重试不覆盖它。于是 traceback 一路逃到顶：退出码 1，`try/finally`
+（那时只盖住了 `server.run`）没跑，盘上留下 `server.json` 与令牌。
+
+**修法**：把 `write_token` 到 `server.run` **整段**放进 `try`，`except (KeyboardInterrupt,
+InterruptedError)` 当优雅停止；`finally` 里 `app` 可能还是 `None`，先判空。
+**别再踩**：信号处理的"只记账"只解决了"处理器要不要抛"，没解决"内核态返回 EINTR"——
+凡是会在信号窗口里跑 `chmod` / `fsync` / `wait` 这类不可重启 syscall 的启动路径，都要有
+一层 `InterruptedError` 兜底，并且**用一个不依赖时序的测试**盖住（把被测函数换成"抛 EINTR"）。
+
 ### S19 ❌ `RotatingFileHandler` 第一次就把日志写成 `0664`
 
 直觉是「建 handler 之后 `chmod 600` 一次就行」。实测（`umask 002`）三份文件全是 `0664`：

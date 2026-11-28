@@ -245,66 +245,80 @@ def gateway_path(root: Path) -> str:
 
 
 def _run(root: Path, sock: socket.socket) -> int:
+    """写完 `server.json` → 起 uvicorn → 收场。**整个建设期都在 `try` 里**（见下）。
+
+    S19 修的一个老洞：建设期（`_BUILDING` 为真）收到 SIGTERM 时，处理器只记账、不抛异常，
+    但**被打断的 syscall 仍会抛 `InterruptedError`**（PEP 475 的自动重试不覆盖 `chmod`
+    这类调用）。`create_app()` 里的 `migrate` 会 `chmod(state.db)`，于是「刚启动就 Ctrl+C」
+    时不时带着 traceback 退出码 1，而且 `finally` 没跑、盘上留下 `server.json` 与锁——
+    测试里表现为 `test_sigterm_*` / `test_garbage_lock_*` 偶发红（在本机约 1/3）。
+    把 `write_token` 到 `server.run` 整段放进 `try`，按「优雅停止」处理：退出码 0、清理照跑。
+    """
     host, port = sock.getsockname()[:2]
     _install_signal_handlers()
     _BUILDING.set()
     token = secrets.token_hex(32)
-    token_file = write_token(token)
-    ws_path = gateway_path(root)
-    write_server_info(
-        {
-            "host": host,
-            "port": port,
-            "pid": os.getpid(),
-            "apiVersion": API_VERSION,
-            "version": __version__,
-            "stateRoot": str(root),
-            "wsPath": ws_path,
-            # 令牌本体**不进** server.json（05-security §1.1 要求写明文令牌；S1 还没有
-            # WebSocket 客户端可发 Bearer，写进去只会多一处长期凭据）。这里只放指纹，
-            # 供退出时判断「这份 server.json 是不是我写的」。详见交付说明的偏离项。
-            "tokenFingerprint": fingerprint(token),
-        }
-    )
-
-    url = f"http://{host}:{port}"
-    print(f"Postel Studio 内核 v{__version__} 已启动", flush=True)
-    print(f"  地址     {url}", flush=True)
-    print(f"  健康检查 {url}/api/health", flush=True)
-    print(f"  状态根   {root}", flush=True)
-    print("Ctrl+C 停止", flush=True)
-
-    log_path = _prepare_kernel_log()
-    app = create_app(ws_path, host=host, port=port)
-    config = uvicorn.Config(
-        app,
-        # uvicorn 的缺省 logging 配置里**没有 root logger 项**：不挂流处理器，我们自己模块
-        # 的 logger 会一路静默（INFO/WARNING 都不会出现在 stderr）。所以把内核的 logger
-        # 显式接到 uvicorn 的 `default` 流处理器上，级别随 `log_level` 一起定。
-        log_config=_configured_log_config(log_path),
-        log_level="info",
-        access_log=False,
-        lifespan="off",
-        timeout_graceful_shutdown=GRACE_SECONDS,
-    )
-    server = uvicorn.Server(config)
+    token_file: Path | None = None
+    app = None
     try:
+        token_file = write_token(token)
+        ws_path = gateway_path(root)
+        write_server_info(
+            {
+                "host": host,
+                "port": port,
+                "pid": os.getpid(),
+                "apiVersion": API_VERSION,
+                "version": __version__,
+                "stateRoot": str(root),
+                "wsPath": ws_path,
+                # 令牌本体**不进** server.json（05-security §1.1 要求写明文令牌；S1 还没有
+                # WebSocket 客户端可发 Bearer，写进去只会多一处长期凭据）。这里只放指纹，
+                # 供退出时判断「这份 server.json 是不是我写的」。详见交付说明的偏离项。
+                "tokenFingerprint": fingerprint(token),
+            }
+        )
+
+        url = f"http://{host}:{port}"
+        print(f"Postel Studio 内核 v{__version__} 已启动", flush=True)
+        print(f"  地址     {url}", flush=True)
+        print(f"  健康检查 {url}/api/health", flush=True)
+        print(f"  状态根   {root}", flush=True)
+        print("Ctrl+C 停止", flush=True)
+
+        log_path = _prepare_kernel_log()
+        app = create_app(ws_path, host=host, port=port)
+        config = uvicorn.Config(
+            app,
+            # uvicorn 的缺省 logging 配置里**没有 root logger 项**：不挂流处理器，我们自己模块
+            # 的 logger 会一路静默（INFO/WARNING 都不会出现在 stderr）。所以把内核的 logger
+            # 显式接到 uvicorn 的 `default` 流处理器上，级别随 `log_level` 一起定。
+            log_config=_configured_log_config(log_path),
+            log_level="info",
+            access_log=False,
+            lifespan="off",
+            timeout_graceful_shutdown=GRACE_SECONDS,
+        )
+        server = uvicorn.Server(config)
         if _STOP.is_set():
             # 建设期收到过停止请求：等 uvicorn 建好再让它收摊（见 _BUILDING 的注释）
             time.sleep(BUILD_SETTLE_SECONDS)
             server.should_exit = True
         _BUILDING.clear()
         server.run(sockets=[sock])
-    except KeyboardInterrupt:  # pragma: no cover - 个别平台的退出路径
+    except (KeyboardInterrupt, InterruptedError):
+        # 建设期/运行期收到停止信号：Ctrl+C、SIGTERM，以及被信号打断的 syscall（EINTR）。
+        # 三种都当「优雅停止」——带着 traceback 退出 1 会让 `serve` 看起来像崩了。
         pass
     finally:
         # U10（S15 收口）：等 worker 收场、关掉所有 store 连接，再清监听 socket 与凭据文件。
-        close = getattr(app.state, "close_stores", None)
+        close = getattr(app.state, "close_stores", None) if app is not None else None
         if callable(close):
             close()
         sock.close()
         with contextlib.suppress(OSError):
             remove_server_info()  # 它描述的是「谁在听」，自己停了就不再成立
-        remove_token(token_file)  # 令牌随进程退出失效
+        if token_file is not None:
+            remove_token(token_file)  # 令牌随进程退出失效
         print(f"内核已退出，{server_file()} 已清理", flush=True)
     return 0

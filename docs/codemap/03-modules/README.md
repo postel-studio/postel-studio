@@ -18,7 +18,7 @@
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 118 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 880 | `state.db`、schema 迁移（v6）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
-| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 310 | 进程生命周期、信号、日志（含 S19 的轮转文件 handler） |
+| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 324 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 327 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |

@@ -1,6 +1,6 @@
 # 03 · server — `src/postel_studio/api/server.py`
 
-> 层 L2 · 310 行 · 上游：[模块索引](README.md)
+> 层 L2 · 324 行 · 上游：[模块索引](README.md)
 > **这是整个仓库最难的一个文件**。它管进程生死，而进程生死充满竞态。
 
 ## 职责
@@ -28,7 +28,7 @@
 | `_prepare_kernel_log()` | 220 | 建 `logs/`（0700）并返回 `kernel.log` 路径；建不出来只警告（内核照起） | `_run` |
 | `_install_signal_handlers()` | 197 | SIGTERM/SIGINT → 优雅停止 | `_run` |
 | `gateway_path(root)` | 235 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 247 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store | `serve` |
+| `_run(root, sock)` | 247 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
 
 ## 关键决策与理由
 
@@ -125,6 +125,27 @@ INFO: 127.0.0.1:51234 - "WebSocket /gateway/xxx?ticket=d9f3b91abf...  [accepted]
 2. 只能在 `dictConfig` 执行完之后对 logger 对象 `addFilter`。
 
 见 [06-pitfalls §安全](../06-pitfalls.md#安全)。
+
+### 建设期的 `InterruptedError`：`try` 必须盖住整段启动（S19 修）
+
+建设期（`_BUILDING` 为真）收到 SIGTERM 时，处理器只 `_STOP.set()`、**不抛异常**——但
+**被打断的 syscall 自己会抛** `InterruptedError`。`create_app()` → `RepoStore()` →
+`migrate()` → `_chmod(state.db)` 这条链上就有一处 `chmod`，PEP 475 的自动重试不覆盖它：
+
+```text
+File "src/postel_studio/storage/paths.py", line 43, in _chmod
+    path.chmod(mode)
+InterruptedError: [Errno 4] Interrupted system call: '/tmp/xxx/state.db'
+```
+
+修之前：**「刚启动就 Ctrl+C」偶发退出码 1**（本机约 1/3），`finally` 没跑、盘上留下
+`server.json` 与令牌——`test_server_boot` 的两条信号用例因此抖动（在 S18 的代码上同样复现，
+不是 S19 引入的）。
+
+修法：把 `write_token` 到 `server.run` **整段**放进 `try`，`except (KeyboardInterrupt,
+InterruptedError)` 一律按「优雅停止」处理；`finally` 里的 `app` 可能还没建出来，所以先判
+`None`。回归测试：`test_interrupted_startup_exits_zero_and_cleans_up`（把 `create_app`
+换成「抛 EINTR」，不依赖时序）。
 
 ### 日志落盘：默认不接，给了路径才接（S19 D6）
 
