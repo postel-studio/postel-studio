@@ -658,6 +658,62 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_declares_light_theme", file="test_states"),
         "S18 #6：浅色主题被摘掉（只剩暗色一套 token）",
     ),
+    # ---- S19：doctor 与日志的六条硬约束 ----
+    (
+        "postel_studio/logging.py",
+        "    text = _TOKEN.sub(REDACTED, text)\n",
+        "    text = text  # 注入：令牌形态不再擦\n",
+        _target_test("test_credentials_are_redacted", file="test_doctor"),
+        "S19 #1：日志里不再擦令牌形态（凭据原样落盘）",
+    ),
+    (
+        "postel_studio/logging.py",
+        "        path = Path(self.baseFilename)\n"
+        "        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, FILE_MODE)\n"
+        "        os.close(fd)\n"
+        '        if os.name == "posix":\n'
+        "            path.chmod(FILE_MODE)\n"
+        "        return super()._open()\n",
+        "        return super()._open()  # 注入：交给父类，权限回到 umask\n",
+        _target_test("test_log_file_and_dir_are_private", file="test_doctor"),
+        "S19 #2：轮转 handler 不再收紧 0600 → 日志变成全组可读（0664）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "    if not root.is_dir():\n        return\n    try:\n",
+        "    paths.ensure_state_root()  # 注入：自检顺手建了状态根\n"
+        "    if not root.is_dir():\n        return\n    try:\n",
+        _target_test("test_doctor_does_not_create_state_root", file="test_doctor"),
+        "S19 #3：doctor 建了状态根（「跑一下看看」变成副作用）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "    check_git,\n",
+        "",
+        _target_test("test_every_check_appears_in_output", file="test_doctor"),
+        "S19 #4：git 检查从 CHECKS 里掉了（那类故障对 doctor 变成瞎的）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "    checks = collect()\n",
+        "    paths.state_db_file().touch()  # 注入：自检碰了用户数据库\n    checks = collect()\n",
+        _target_test("test_doctor_is_read_only", file="test_doctor"),
+        "S19 #5：doctor 碰了 state.db（mtime 变了，只读承诺失效）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "    if host not in LOOPBACK_HOSTS:\n",
+        "    if False:  # 注入：不再校验回环\n",
+        _target_test("test_port_check_only_dials_loopback", file="test_doctor"),
+        "S19 #6：按 server.json 的 host 拨号（可被改写文件引去连任意地址）",
+    ),
+    (
+        "postel_studio/diagnostics.py",
+        "        with contextlib.closing(_read_only(db_path)) as conn:\n",
+        "        with contextlib.closing(state_db.open_state_db(db_path)) as conn:  # 注入\n",
+        _target_test("test_repos_check_does_not_migrate", file="test_doctor"),
+        "S19 #7：读绑定关系改用 RepoStore 的打开路径（顺手把库迁移了 = 不再只读）",
+    ),
 )
 
 
