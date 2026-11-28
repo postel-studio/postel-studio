@@ -177,6 +177,7 @@
 | AI Provider key | `.env` 或系统凭据管理器 | 同上 |
 | 内核连接令牌 | `~/.postel/token`（独立文件） | **`0600`，进程退出即删除**；`server.json` 只放 `tokenFingerprint`（sha256） |
 | Bot 记忆中的内容 | `~/.postel/bots/` | `0700` 目录 |
+| 内核 / 自检日志 | `~/.postel/logs/`（S19） | 目录 `0700`、文件 `0600`；1 MiB × 3 轮转，**轮转后的新文件也是 `0600`**；行内凭据擦成定长 `…<REDACTED>` |
 
 - **凭据绝不进入**：SQLite、日志、UI 帧、错误消息、Git 提交历史、Agent 的环境变量（见 §4.3）。
 - `.env` 权限检查：启动时若发现 `.env` 组/其他可读，`doctor` 必须报警。
@@ -184,6 +185,7 @@
 ### 4.2 脱敏
 
 - 日志：正则 `(ghp_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{40,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})` 替换为 `…<REDACTED>`；同时做**长度泛化**（长度也隐藏，防暴力还原）。
+  S19 落地在 `postel_studio/logging.py::redact()`：替换串**定长**，所以长度不可推断；再加 `Bearer <值>` 与 `ticket=` / `token=` / `password=` 的取值。日志**保留**路径与堆栈（排障需要），帧才擦它们（`api/errors.message_safe`）。
 - 错误响应：**不回显**任何输入值，只回显错误码与字段名。S18 起 `frames.encode_error` 还会
   过一遍 `api/errors.message_safe`：绝对路径 → `<路径>`、堆栈尾巴删除、凭据取值 → `<凭据>`。
   页面只按码映射（`api/errors.ERROR_TEXT` 注入），`message` 永远不直接显示。
