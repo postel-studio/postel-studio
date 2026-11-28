@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import signal
@@ -22,7 +23,12 @@ import pytest
 from postel_studio import __version__
 from postel_studio.api.app import API_VERSION, health
 from postel_studio.api.server import listen
-from postel_studio.storage.paths import ERR_ALREADY_RUNNING, acquire_lock, pid_alive
+from postel_studio.storage.paths import (
+    ERR_ALREADY_RUNNING,
+    KernelBootError,
+    acquire_lock,
+    pid_alive,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # 用与用户相同的控制台入口（`postel-studio`），而不是 `python -m`——更贴近用户路径。
@@ -383,6 +389,159 @@ def test_pid_alive_rejects_non_positive_values():
     """`kill(-1, 0)` 会扩成「信号发给所有进程」，必须挡在门外。"""
     assert not pid_alive(0)
     assert not pid_alive(-1)
+
+
+# ---------------------------------------------------------------------------
+# 3b. T3（#38）：SIGKILL 之后同一个**固定端口**必须能立刻重启
+#
+# 旧内核被 SIGKILL 时，它 accept 过的连接由内核侧发 FIN，在服务端口上留下
+# FIN_WAIT_2（浏览器标签页还开着、连接没收尾）或 TIME_WAIT（对端随后 close）。
+# 新 listener 的 `SO_REUSEADDR` 是能不能 bind 同一端口的**唯一**开关——所以每条用例都先把
+# 「不带它时 bind 撞 EADDRINUSE」当控制断言，证明这一档阻断真的在这台机器上存在。
+# 实测记录与为什么不用 SO_REUSEPORT：06-pitfalls T3。
+# ---------------------------------------------------------------------------
+
+# 子进程用**真的** `listen(0)` 挑端口、accept 一条连接，然后睡到被 SIGKILL。
+# 只写两个 marker 文件（避免 parent 解析 stdout 的时序问题），端口由内核分配（无找空闲端口的竞态）。
+_CHILD_LISTENER = (
+    "import sys\n"
+    "import time\n"
+    "from pathlib import Path\n"
+    "from postel_studio.api.server import listen\n"
+    "\n"
+    "marker = Path(sys.argv[1])\n"
+    "sock = listen(0)\n"
+    "(marker / 'port').write_text(str(sock.getsockname()[1]), encoding='utf-8')\n"
+    "sock.accept()\n"
+    "(marker / 'accepted').write_text('1', encoding='utf-8')\n"
+    "time.sleep(120)\n"
+)
+
+
+def _wait_for_marker(proc: subprocess.Popen[str], marker: Path, timeout: float = 15.0) -> str:
+    """等子进程写出 marker；子进程提前退出时带上它的 stderr 失败（不干等超时）。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if marker.exists():
+            text = marker.read_text(encoding="utf-8")
+            if text:
+                return text
+        if proc.poll() is not None:
+            stderr = proc.stderr.read() if proc.stderr is not None else ""
+            raise AssertionError(f"listener 子进程提前退出 rc={proc.returncode}：{stderr[-800:]}")
+        time.sleep(0.02)
+    raise TimeoutError(f"{marker.name} 在 {timeout}s 内没有出现")
+
+
+def _kill_listener_after_accepting(tmp_path: Path) -> tuple[int, socket.socket]:
+    """真 listener → 真客户端连上并被 accept → SIGKILL。返回 (固定端口, 仍握着的客户端)。"""
+    marker = tmp_path / "t3"
+    marker.mkdir()
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _CHILD_LISTENER, str(marker)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        port = int(_wait_for_marker(proc, marker / "port"))
+        client = socket.create_connection(("127.0.0.1", port), timeout=5)
+        assert _wait_for_marker(proc, marker / "accepted") == "1"
+        proc.send_signal(signal.SIGKILL)
+        proc.wait(timeout=10)
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)
+        raise
+    return port, client
+
+
+def _control_bind_is_blocked(port: int) -> None:
+    """控制断言：**不带** SO_REUSEADDR 的 bind 必须被旧连接挡住（否则这一档不可复现）。"""
+    blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        blocker.bind(("127.0.0.1", port))
+    except OSError as exc:
+        assert exc.errno == errno.EADDRINUSE, f"阻塞原因不是 EADDRINUSE：{exc}"
+    else:
+        blocker.close()
+        pytest.skip(
+            "kernel left no conflicting socket on the service port; "
+            "T3 is not reproducible on this platform/kernel"
+        )
+    finally:
+        blocker.close()
+
+
+def _restart_on_fixed_port(port: int) -> None:
+    """走真的内核路径（`listen()` 带 SO_REUSEADDR）重启同一固定端口。"""
+    reused: socket.socket | None = None
+    error: KernelBootError | None = None
+    try:
+        reused = listen(port)
+    except KernelBootError as exc:  # 反向注入去掉 SO_REUSEADDR 时走到这里
+        error = exc
+    # 断言放在 except 之外：失败原因必须落在断言上，而不是把异常再抛一遍
+    assert error is None, f"SIGKILL 之后同一固定端口无法重启（T3 回归）：{error}"
+    assert reused is not None
+    try:
+        assert reused.getsockname()[1] == port
+    finally:
+        reused.close()
+
+
+def _wait_for_time_wait(port: int, timeout: float = 5.0) -> bool:
+    """等旧连接落入 TIME_WAIT（`/proc/net/tcp` 状态 06，本地端口 = port）。Linux only。"""
+    table = Path("/proc/net/tcp")
+    if not table.exists():
+        return False
+    wanted = f":{port:04X}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for line in table.read_text(encoding="utf-8").splitlines()[1:]:
+            fields = line.split()
+            if len(fields) > 3 and fields[1].endswith(wanted) and fields[3] == "06":
+                return True
+        time.sleep(0.02)
+    return False
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux",
+    reason="T3 的 SO_REUSEADDR/TIME_WAIT 行为在 Linux 上实测；其它平台未验证（显式跳过）",
+)
+def test_restart_on_same_fixed_port_after_sigkill_with_open_connection(tmp_path: Path) -> None:
+    """T3（#38）：标签页仍开着（旧连接 FIN_WAIT_2 / 客户端 CLOSE_WAIT）→ 同端口重启成功。"""
+    port, client = _kill_listener_after_accepting(tmp_path)
+    try:
+        client.settimeout(5.0)
+        assert client.recv(1) == b"", "被 SIGKILL 的旧内核没有发 FIN；用例前置不成立"
+        _control_bind_is_blocked(port)  # 阻断真的存在 —— 不是 SO_REUSEADDR 白送的
+        _restart_on_fixed_port(port)
+    finally:
+        client.close()
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux",
+    reason="T3 的 SO_REUSEADDR/TIME_WAIT 行为在 Linux 上实测；其它平台未验证（显式跳过）",
+)
+def test_restart_on_same_fixed_port_after_sigkill_when_old_connection_closes(
+    tmp_path: Path,
+) -> None:
+    """T3（#38）：旧连接收到 FIN 后对端 close → 服务端口进 TIME_WAIT → 同端口重启成功。"""
+    port, client = _kill_listener_after_accepting(tmp_path)
+    try:
+        client.settimeout(5.0)
+        assert client.recv(1) == b"", "被 SIGKILL 的旧内核没有发 FIN；用例前置不成立"
+        client.close()  # 对端 FIN → 旧连接的主动关闭方（旧内核）进 TIME_WAIT
+        if not _wait_for_time_wait(port):
+            pytest.skip("TIME_WAIT 未在 /proc/net/tcp 出现：这台机器复现不了 T3 的这一档")
+        _restart_on_fixed_port(port)
+    finally:
+        client.close()
 
 
 # ---------------------------------------------------------------------------
