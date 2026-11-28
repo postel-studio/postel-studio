@@ -211,13 +211,13 @@ bash scripts/check.sh build; echo "rc=$?"
 
 ## 预算
 
-`src/` 实际 **4 文件 +135 −27**（上限 12 文件 / 1000 行）：
+`src/` 实际 **4 文件 +131 −23**（上限 12 文件 / 1000 行）：
 
 | 文件 | 改动 | 为什么 |
 |---|---|---|
 | `__init__.py` | +1 −1 | 版本号 `0.2.0` |
 | `api/gateway.py` | +7 −1 | U20：`await asyncio.to_thread(dispatch, …)` + 注释 |
-| `gitops/repo.py` | +94 −13 | U16：`DIFF_MAX_BYTES` + `_run_git_capped`（删掉因此失效的 `_git_output`） |
+| `gitops/repo.py` | +90 −9 | U16：`DIFF_MAX_BYTES` + `_run_git_capped`（删掉因此失效的 `_git_output`） |
 | `orchestrator.py` | +33 −12 | S20：`AUDITED_TOOL_STATUSES` + `audit_tool_calls()`（只记终态） |
 
 新增的 `scripts/accept_m3.py`（~430 行）与 `tests/test_accept_m3.py`（~150 行）不计入
