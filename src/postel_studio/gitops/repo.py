@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -391,13 +392,86 @@ def resolve_commit(root: Path, ref: str) -> str | None:
     return sha if sha is not None and _OBJECT_ID.fullmatch(sha) else None
 
 
-def _git_output(result: subprocess.CompletedProcess[str]) -> str | None:
-    """成功则返回**原样** stdout（不 strip），非零退出 → `None`。
+# S20 / U16：diff 的**内核侧**字节上限（与回给客户端的 `maxChars` 是两件事）。
+# 8 MiB 足够装下任何正常人会看的 patch（客户端只拿前 100k 字符），又不会让一个
+# 几百 MB 的 diff 先整份进内存再截断。
+DIFF_MAX_BYTES: Final = 8 * 1024 * 1024
+_READ_CHUNK: Final = 64 * 1024
 
-    diff 的输出是**内容**：首尾空白（补丁的行首空格）有意义，不能用 `_stdout` 的整段 strip
-    （`_stdout` 是给"取一个名字/一个 sha"这类单值询问用的）。
+
+def _run_git_capped(
+    args: Sequence[str], *, root: Path, decode_errors: str, max_bytes: int
+) -> tuple[str, int]:
+    """跑一条只读 git 命令，stdout **最多读 `max_bytes`**；超了就杀进程、返回已读部分。
+
+    命令由本函数拼（与 `run_git` 同一条 `[git, -C, root, *args]`）：调用方只给参数，
+    05 §3.3 的「字面数组、无拼接」守卫因此只需看这一处。
+
+    返回 `(解码后的文本, 退出码)`。被上限截断时退出码归 **0**：截断是我们的决定，不是
+    git 的失败（否则调用方会把它当成"问不出来"，用户看到的是「diff 不可用」而不是
+    一段截断的 patch —— 后者才是 S5 已经承诺的行为）。
+
+    stderr 直接丢弃：diff 的错误（无共同祖先等）只通过退出码表达，`message` 里从不带
+    git 的原文（05 §4.2）；把它接进管道反而多一个「写满 64 KiB 缓冲区互相等」的死锁面。
     """
-    return result.stdout if result.returncode == 0 else None
+    command = [git_executable(), "-C", str(root), *args]
+    try:
+        proc = subprocess.Popen(
+            command,
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            env=_environment(),
+        )
+    except FileNotFoundError:  # 探测与执行之间 git 被卸掉（或 which 给了坏路径）
+        raise GitUnavailableError("找不到 git 命令") from None
+    except OSError as exc:
+        raise GitUnavailableError("git 命令无法启动") from exc
+
+    fired = threading.Event()
+
+    def _on_timeout() -> None:
+        fired.set()
+        proc.kill()
+
+    timer = threading.Timer(GIT_TIMEOUT_SECONDS, _on_timeout)
+    timer.start()
+    chunks: list[bytes] = []
+    total = 0
+    truncated = False
+    try:
+        assert proc.stdout is not None
+        while True:
+            chunk = proc.stdout.read(_READ_CHUNK)
+            if not chunk:
+                break
+            if total + len(chunk) > max_bytes:
+                chunks.append(chunk[: max_bytes - total])
+                truncated = True
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    finally:
+        if truncated:
+            proc.kill()
+        try:
+            code = proc.wait(timeout=GIT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:  # 理论上不可达（timer 会杀它）
+            proc.kill()
+            code = proc.wait()
+        timer.cancel()
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+    if fired.is_set() and not truncated:
+        raise GitTimeoutError(f"git 超时（>{GIT_TIMEOUT_SECONDS}s）")
+    raw = b"".join(chunks)
+    try:
+        text = raw.decode("utf-8", errors=decode_errors)
+    except UnicodeDecodeError:  # strict 模式下读到非 UTF-8 字节（U15）
+        raise GitOutputUndecodableError("git 输出不是合法 UTF-8") from None
+    return text, 0 if truncated else code
 
 
 def diff_stat(root: Path, base: str, head: str) -> DiffStat | None:
@@ -441,7 +515,7 @@ def diff_stat(root: Path, base: str, head: str) -> DiffStat | None:
     return DiffStat(files_changed=files, insertions=insertions, deletions=deletions)
 
 
-def diff_patch(root: Path, base: str, head: str) -> str | None:
+def diff_patch(root: Path, base: str, head: str, *, max_bytes: int = DIFF_MAX_BYTES) -> str | None:
     """`base...head` 的完整 patch 文本（S5 D1/D4）：**三点**语义，flag 全部钉死。
 
     | 返回 | 含义 |
@@ -456,14 +530,20 @@ def diff_patch(root: Path, base: str, head: str) -> str | None:
     replace 得到 `-�� latin1 bad` / `+�� latin1 bad2`，可正常显示。
 
     返回**原样** stdout（不 strip）：空差异就是 `""`，截断判断（D6）按字符数在边界层做，
-    L0 不替调用方决定上限。
+    L0 不替调用方决定**字符**上限。
+
+    S20 / U16：但 L0 必须替调用方决定**字节**上限。旧实现先 `run_git` 把完整 stdout 收进
+    内存、再由边界 `[:maxChars]` 截断——一个几百 MB 的 diff 会先整份进内存（05 §3.3 的
+    豁免项，到期 S20）。现在最多读 `max_bytes`（默认 8 MiB），超了就杀 git 并返回已读部分：
+    客户端看到的仍是「截断的 patch + truncated 标记」，内核不再有内存尖峰。
     """
-    result = run_git(
+    text, code = _run_git_capped(
         [*_DIFF_CONFIG, "diff", *DIFF_FLAGS, f"{base}...{head}"],
         root=root,
         decode_errors="replace",
+        max_bytes=max_bytes,
     )
-    return _git_output(result)
+    return text if code == 0 else None
 
 
 GIT_ERRORS: Final[tuple[type[Exception], ...]] = (
@@ -475,6 +555,7 @@ GIT_ERRORS: Final[tuple[type[Exception], ...]] = (
 __all__ = [
     "BRANCH_FORMAT",
     "DIFF_FLAGS",
+    "DIFF_MAX_BYTES",
     "GIT_ERRORS",
     "GIT_TIMEOUT_SECONDS",
     "STAT_FLAGS",

@@ -90,8 +90,10 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/gitops/repo.py",
-        "            shell=False,",  # 带缩进：只命中 run_git 里的那处调用
-        "            shell=True,",
+        # S20：repo.py 多了第二个子进程调用（`_run_git_capped` 的 Popen，同样是 12 空格缩进），
+        # 所以锚点要带上 `return subprocess.run(`，只命中 run_git 那一处。
+        "        return subprocess.run(\n            command,\n            shell=False,\n",
+        "        return subprocess.run(\n            command,\n            shell=True,\n",
         _target_test("test_git_subprocess_shell_is_disabled"),
         "把 shell=False 改成 True（05 §3.3 禁止）",
     ),
