@@ -19,7 +19,7 @@
 |---|---|---|---|
 | `SCHEMA_VERSION` | 50 | `7`（v1 = S3 初始、v2 = S3.5 `origin_hash`、v3 = S6 `bots`、v4 = S10 `tasks` + `worktree_leases`、v5 = S11 `candidates`、v6 = S13 `candidates.reject_reason`、**v7 = #38 删 `bots.charter_rev`**） | `migrate`、测试 |
 | `Migration`（type alias） | 54 | 迁移步骤类型：历史版本是 SQL 字符串；需要「先看状态再决定」的版本（v7）是函数 | 内部、测试 |
-| `_drop_bots_charter_rev(conn)` | 57 | **v7**：先查 `PRAGMA table_info(bots)` 再 `ALTER TABLE … DROP COLUMN`（可重入；SQLite 没有 `DROP COLUMN IF EXISTS`） | `_MIGRATIONS` |
+| `_drop_bots_charter_rev(conn)` | 57 | **v7**：可重入的**表重建**删掉 `bots.charter_rev`（`CREATE bots_v7` + 显式列 `INSERT … SELECT` + `DROP TABLE` + `RENAME`；`PRAGMA foreign_keys=OFF` 在**事务外**，否则 `tasks.bot_id` 的 `ON DELETE CASCADE` 会把子行删光；COMMIT 前 `PRAGMA foreign_key_check`；列已不在 → 直接返回） | `_MIGRATIONS` |
 | `_MIGRATIONS` | 122 | 迁移步骤元组，**索引 = 版本号**，只往后 append | `migrate` |
 | `_COLUMNS` | 223 | 读路径的列清单（**只写一份**，四处 SELECT 共用） | `list` / `get` / `upsert` |
 | `state_db_path()` | 226 | `state.db` 的路径（不创建） | `RepoStore.path`、测试 |
@@ -145,7 +145,7 @@ CREATE UNIQUE INDEX leases_active_per_bot ON worktree_leases (bot_id) WHERE rele
 = 提交/回滚事务）。**通用**：sqlite3 的 `Connection` 上下文管理器管事务，不管连接的
 生命周期；手写锁管并发，也**替代不了**事务边界。
 
-**v2 迁移的措辞**：`_MIGRATIONS` 只 append 一条 `ALTER TABLE`（v7 的删列是函数式步骤，同理只 append）。**不要**在这里加
+**v2 迁移的措辞**：`_MIGRATIONS` 只 append 一条 `ALTER TABLE`（v7 的表重建是函数式步骤，同理只 append）。**不要**在这里加
 `UPDATE repos SET repo_id = …`——D3 明确不重写历史 id（详见 08 §3）。
 
 ### `upsert` 不用单条 `INSERT … ON CONFLICT`（**被推翻的方案**）
@@ -173,7 +173,8 @@ id 变成 URL 哈希了，但库里仍是路径哈希，**界面与本刀算出�
 ### `PRAGMA user_version` 迁移：只增不减、可重入
 
 06 §7 的约定。`_MIGRATIONS` 是元组，新增一版就是往尾部 append 一段 DDL（或一个**可重入的**
-Python 迁移函数，如 v7 的删列——SQLite 没有 `DROP COLUMN IF EXISTS`）；**不要改历史条目**
+Python 迁移函数，如 v7 的表重建——它自己管事务与连接级 PRAGMA：`BEGIN IMMEDIATE`、事务外
+`foreign_keys=OFF`）；**不要改历史条目**
 （已有用户的库不会重跑旧版本，改了等于对老库撒谎）。函数式步骤**必须自己幂等**，并自己管事务/连接级 PRAGMA（如 v7 的 `BEGIN IMMEDIATE` +
 `PRAGMA foreign_keys`）：`migrate()` 的「对象已存在」兜底只覆盖 SQL 步骤，函数步骤重复执行
 不能抛错（SIGKILL 可能落在步骤提交与 `user_version` 推进之间）。
@@ -226,7 +227,7 @@ Python 迁移函数，如 v7 的删列——SQLite 没有 `DROP COLUMN IF EXISTS
 | `tests/test_bind.py::test_list_returns_array_payload_with_camel_case_keys` | 落盘 `snake_case` / 帧层 `camelCase` |
 | `tests/test_bot_charter.py::test_v2_database_upgrades_to_v3_and_keeps_repos` | S6 D11 #12：真库 v2→v3，repos 行原样 |
 | `tests/test_bot_charter.py::test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column` | **#38**：手工建 v6 库（带 `charter_rev=12345` 与一条 task）→ migrate → 列没了、bot 行原样、**task 行还在**（证明事务外关了外键）、`foreign_keys` 恢复为 ON 且仍生效、载荷 `charterRev` 仍 == `charter_rev(content)`；版本退回 6 再开（SIGKILL 落点）必须仍成功 |
-| `tests/test_reverse_checks.py` 的 `#38 #1` | 反向锁：v7 迁移改成无条件删列 → 上面那条必须红（可重入被拆） |
+| `tests/test_reverse_checks.py` 的 `#38 #1` | 反向锁：拆掉事务外关外键（`PRAGMA foreign_keys=OFF`）→ 上面那条必须红（`tasks` 的 CASCADE 子行被删光，数据丢失） |
 | `tests/test_dispatch.py::test_illegal_transitions_are_refused` | S10 D6：状态机表拒绝非法迁移 |
 | `tests/test_dispatch.py::test_taskstore_transition_loses_race_returns_none` | T44 的镜像：transition 原子、竞态输家拿 `None` |
 | `tests/test_dispatch.py::test_restart_marks_running_and_queued_interrupted` | D7：重启把遗留活跃任务标 `interrupted` |
