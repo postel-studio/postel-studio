@@ -24,7 +24,7 @@ WebSocket 网关：**认证 → 接受 → 分派 → 回帧**。
 | `install(app, path, tickets, providers, hub=None)` | 222 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
 | `handler` 内的 `pump()` | 256 | **S10**：每连接的事件泵 task——从队列取 evt、经 `send_lock` 发出 | `handler` |
 | `handler` 内的 `send_frame()` | 262 | **S10**：经 `send_lock` 发一帧（res 与 evt 串行化，两个协程并发写同一条 WS 不保证原子） | `handler` |
-| `_ACTIVE` / `_ACTIVE_LOCK` | 80-81 | 活动连接表（模块级） | 内部 |
+| `_ACTIVE` / `_ACTIVE_LOCK` | 80/81 | 活动连接表（模块级） | 内部 |
 
 ## 关键决策与理由
 
@@ -124,6 +124,19 @@ finally:
 **不是全局的**——02b §2.2 的「检测丢帧」语义就是单连接内。
 
 `system.health` 与 `system.echo` **共用同一个计数器**，不另造。
+
+### handler 跑在线程池里（S20 / U20）
+
+`handler` 拿到一帧后不再直接 `dispatch(...)`，而是
+`await asyncio.to_thread(dispatch, method, params, providers)`。理由：方法表里有真 git
+子进程（`repo.diff` 秒级）与 Agent 握手（`agent.capabilities` 最坏 30s），在事件循环里跑会
+冻住**所有**连接——点一下「检测 Agent」，别的标签页连 `/api/health` 都回不来（U20 的实测
+症状：最长卡 40 秒）。
+
+为什么安全：`open_state_db` 从 S3 起就是 `check_same_thread=False` + 每个 store 一把锁
+（`storage/db.py` 的注释写着「网关每个请求都可能在线程池里跑」），审计是 `O_APPEND` 单次写；
+本连接的请求仍按序（这里 `await`），其它协程照常转。回归测试：
+`test_gateway_inprocess.py::test_slow_handler_does_not_freeze_the_event_loop`（修前红、修后绿）。
 
 ### `dispatch()` 现在有 23 个分支（不含 `system.echo`；含则为 24），但每一行都是**转手**（S10/S15/S16）
 

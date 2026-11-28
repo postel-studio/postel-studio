@@ -347,11 +347,11 @@
 | S13 | 批准/拒绝 | 审核状态机 | |
 | ~~S14~~ | **已完成**：派活→候选→批准一条命令真跑（真 Agent / 真内核 / 真 git） | `scripts/accept_m2.py`、`tests/test_accept_m2.py`；无 `src/` 改动 | 新增 M2 收口；沿用 U21 快照方案（S13 已收口） |
 | S15 | **规格已定（代码中）**：后端恢复在 S10 已落地；S15 补 UI `interrupted` 态 + 重跑按钮、真重启端到端测试；U10 收口、U1/U20 顺延 | `web/assets.py`、`api/server.py`、`tests/test_recovery.py`、`tools/acceptance/s15_recovery.mjs` | 后端零重写（预算纪律）；U20 顺延 S16 与权限门一并裁决 |
-| S16 | **规格已定（代码中）**：opencode v2 `permissions` 执行前真阻断（L0 只读 / L1 禁 push / L2 只许 origin）+ 审计；U20 顺延 S20 且不再顺延 | `domain/permission.py`、`agent/gate.py`、`orchestrator.py`、`tests/test_permission_gate.py` | 不靠 prompt 约束；不可阻断路径 fail-closed + UI/文档标注 |
+| S16 | **规格已定（代码中）**：opencode v2 `permissions` 执行前真阻断（L0 只读 / L1 禁 push / L2 只许 origin）+ 审计；**U20 已在 S20 收口**（handler 跑线程池） | `domain/permission.py`、`agent/gate.py`、`orchestrator.py`、`tests/test_permission_gate.py` | 不靠 prompt 约束；不可阻断路径 fail-closed + UI/文档标注；S20 起审计只记终态工具调用 |
 | S17 | 上下文可见 | 记忆注入：`memory/inject.py` 实时读 AGENTS.md/README.md/charter（不复制）+ 预览 `memory.context.preview` + 派活前冲突阻断 | `tests/test_injection.py` |
 | ~~S18~~ | **已完成**：八个面板各有空态；错误码 → 文案单源（`api/errors.py`）+ 帧 message 脱敏；断线分「内核不可达 / 连接断了」；L0 派活同屏给原因；浅/暗两套 token | `api/errors.py`、`web/assets.py`、`tests/test_states.py`、`tools/acceptance/s18_states.mjs` | 补登记 `FRAME_TOO_LARGE`；顺手修 S16 的 `loadAudit` 回调形状；U16 豁免到期改 S20 |
 | ~~S19~~ | **已完成**：`postel-studio doctor` 九项只读自检（状态根/内核/端口/数据库/仓库/git/Agent/日志/`.env`），每项 `ok/warn/fail` + 一句修复建议；日志落 `~/.postel/logs/`（1 MiB × 3、`0600`、凭据脱敏） | `diagnostics.py`、`logging.py`、`storage/paths.py`、`api/server.py`、`tests/test_doctor.py` | `fail` 才影响退出码（库被锁是 `warn`）；日志建不出来只警告、内核照起；U13/U14 兑付成「仓库」那一项；U16 仍到 S20 |
-| S20 | 发版 | 版本号同步 | 见 [entry.md 版本号两个来源](03-modules/entry.md) |
+| ~~S20~~ | **已完成**：`scripts/accept_m3.py` 一条命令复现五项（重启恢复/越权拦截/上下文可见/空态错误态/doctor）；版本 `0.2.0`（`pyproject` ↔ `__init__` 由测试对账）；顺手收口 U16（diff 内核侧 8 MiB 字节上限）与 U20（handler 跑线程池） | `scripts/accept_m3.py`、`tests/test_accept_m3.py`、`gitops/repo.py`、`api/gateway.py` | tag 与 PyPI 发布是不可逆外部动作，留给人工确认（`publish.yml` 由 tag 触发） |
 
 > **规则**：每个 Issue 完成时，本目录必须同步更新（见 [README §维护规则](README.md#维护规则合并前的硬要求)）。
 

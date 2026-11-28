@@ -157,7 +157,7 @@
 - **禁止** `shell=True`、`os.system`、字符串拼接命令、展开 `~` / `$VAR` / 通配符。
 - 分支名必须白名单校验：`^[a-z0-9][a-z0-9._/-]{0,200}$`，且不得以 `-` 开头（防被当选项），不得含 `..`（防路径穿越）。
 - Bot 名同样白名单：`^[a-z][a-z0-9-]{0,31}$`。
-- **已知豁免（S18 / U16）**：`repo.diff` 先把完整 patch 读进内存再截断，只有 5s 超时、没有字节上限。几百 MB 的 diff 会造成内存尖峰并拖慢同一进程里的网关请求。到期 **S20**，届时裁决流式读或硬上限（见 [06-pitfalls U16](../codemap/06-pitfalls.md)）。
+- **U16 已收口（S20）**：`repo.diff` 不再把完整 patch 读进内存。`gitops.diff_patch` 最多读 **8 MiB**（`DIFF_MAX_BYTES`），超了就杀 git 并返回已读部分；边界层照旧按字符截断（`maxChars`），所以客户端看到的仍是「截断的 patch + `truncated` 标记」。实测：2000 行的大 patch 用 4 KiB 上限读，返回前缀而不是报错（`tests/test_diff.py::test_huge_patch_is_read_with_a_byte_cap`；见 [06-pitfalls U16](../codemap/06-pitfalls.md)）。
 
 ### 3.4 注入防护
 
