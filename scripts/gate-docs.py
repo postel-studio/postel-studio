@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""文档门禁：相对链接、锚点、行号引用、模块行数表、页面 id 一致性。
+"""文档门禁：相对链接、锚点、行号引用、模块行数表、模块符号表、页面 id 一致性。
 
 **为什么需要它**（S4.5 引入）：这些错误**不会**让 ruff / mypy / pytest 变红，只能靠人眼发现，
 而它们每一刀都在发生：
@@ -17,7 +17,8 @@
 
 - 文字内容对不对（06-pitfalls U8：内容质量没有机械判据，靠 review）；
 - 行内引用的**语义**：`a.py:NNN` 落在非空、非标点的真实行上就算过；"这一行是不是你真正
-  想引的那段代码"仍靠 review（能机械校验的只有表格里「符号 ↔ 行」这一种关系）；
+  想引的那段代码"仍靠 review（能机械校验的只有两种关系：表格里「符号 ↔ 行」，以及模块页
+  符号表里「符号出现在该行」——后者不区分「定义」与「引用」）；
 - 跨仓库外链是否可达（网络不该进门禁）。
 
 用法：
@@ -46,6 +47,13 @@ SYMBOL_CELL = re.compile(r"^`([A-Za-z_][A-Za-z0-9_]*)(?:\([^`]*\))?`$")
 # 只由标点组成的行（`}` / `""",` / `);`）——指向它的行号引用只可能是漂移
 PUNCT_ONLY = re.compile(r"^[^\w]*$")
 PUNCT_LINE_MAX = 6
+# 模块页（03-modules）的符号表：`| 符号 | 行 | … |`，文件写在页内的小节标题里
+MODULES_DIR = Path("docs/codemap/03-modules")
+SYMBOL_TABLE_HEADER = "符号"
+LINE_CELL = re.compile(r"^(\d+)(?:-(\d+))?$")
+HEADING_PY_BACKTICKS = re.compile(r"`([A-Za-z0-9_./-]+\.py)`")
+HEADING_PY_TOKEN = re.compile(r"([A-Za-z0-9_./-]+\.py)")
+IDENT_PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # 模块索引表的行：| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 197 | … |
 MODULE_ROW = re.compile(
     r"^\|\s*L\d\s*\|\s*\[[^\]]+\]\(([^)]+)\)\s*\|\s*`([^`]+)`\s*\|\s*(\d+)\s*\|"
@@ -265,7 +273,7 @@ def check_symbol_refs(root: Path, report: Report) -> None:
 
     只对**表头首列声明了「常量」/「符号」**的表生效：别的表首列也可能是标识符（值、开关名），
     但那里的 `file.py:NNN` 不承诺"符号就在这一行"——按它判断会误报，而误报的门禁会被绕过。
-    模块页的符号表（`| 符号 | 行 |`，文件写在**小节标题**里）是另一种形状，本检查刻意不碰。
+    模块页那种「`| 符号 | 行 |` + 文件写在小节标题里」的表由 `check_module_symbol_tables` 负责。
     """
     for md in markdown_files(root):
         rows = _outside_fences(md)
@@ -305,6 +313,106 @@ def check_symbol_refs(root: Path, report: Report) -> None:
                             f"符号 `{name}` 不在引用行上：{match.group(0)} 实际是 "
                             f"{body[start - 1].strip()[:60]!r}",
                         )
+
+
+def _symbol_component(symbol: str) -> str | None:
+    """`run_git(...)` → `run_git`；`ReplicaRepo.save()` → `save`；认不出回 `None`。
+
+    只取**最后一段标识符**：类方法在表里写成 `Class.method`，源码那一行只有 `def method`，
+    按整串匹配会永远失败。认不出的（DOM id、`（局部）…` 这类注释行、范围）整行跳过并计数。
+    """
+    raw = symbol.split("(")[0].strip().rstrip("`").strip()
+    raw = raw.split(".")[-1].strip("`")
+    match = IDENT_PART.fullmatch(raw)
+    return match.group(0) if match else None
+
+
+def _first_line_with(path: Path, name: str, body: list[str]) -> int | None:
+    """这个符号**定义**在第几行（给失败信息用，不参与判定）。
+
+    优先 `def` / `class` / `async def`，其次从第 0 列开始的 `name:` / `name =`（模块级常量与
+    类型别名；带缩进的同名字段是 dataclass 字段，不能先命中），最后任意首次出现。
+    找不到回 `None`（表里写了一个源码里不存在的名字）。
+    """
+    escaped = re.escape(name)
+    definition = re.compile(rf"\s*(?:async def|def|class)\s+{escaped}\b")
+    for index, line in enumerate(body, start=1):
+        if definition.search(line):
+            return index
+    assignment = re.compile(rf"^{escaped}\s*[:=]")
+    for index, line in enumerate(body, start=1):
+        if assignment.search(line):
+            return index
+    mention = re.compile(rf"(?<![A-Za-z0-9_]){escaped}(?![A-Za-z0-9_])")
+    for index, line in enumerate(body, start=1):
+        if mention.search(line):
+            return index
+    return None
+
+
+def check_module_symbol_tables(root: Path, report: Report) -> None:
+    """`03-modules/*.md` 的 `| 符号 | 行 |` 表：那一行必须真的出现这个符号。
+
+    文件从**页内最近的带 `.py` 的标题**取（`## 符号表（`gitops/repo.py`）`），因此一页可以
+    有多张表、各指向不同文件。判定刻意**只看「符号是否出现在那一行」**，不做 AST 定义匹配：
+    表里混着常量、类、方法、DOM id，按定义匹配会有大量合法例外（02-layers §3 的教训：
+    误报的门禁会被绕过）。行号写成 `N-M` 时，符号出现在区间内任意一行即可（那是代码块的形状）。
+
+    解析不出文件的表（标题没写 `.py` / 同名多份）**跳过并计数**，不失败。
+    """
+    module_dir = root / MODULES_DIR
+    if not module_dir.is_dir():
+        return
+    cache: dict[Path, list[str]] = {}
+    for md in sorted(module_dir.glob("*.md")):
+        rows = _outside_fences(md)
+        current: Path | None = None
+        header: list[str] | None = None
+        for index, (line_no, line) in enumerate(rows):
+            if HEADING.match(line):
+                match = HEADING_PY_BACKTICKS.search(line) or HEADING_PY_TOKEN.search(line)
+                if match is not None:
+                    current, _ = _resolve_inline_ref(root, match.group(1))
+                header = None
+                continue
+            stripped = line.strip()
+            if not stripped.startswith("|"):
+                header = None
+                continue
+            cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+            if _is_table_separator(cells):
+                previous = rows[index - 1][1] if index else ""
+                header = [cell.strip() for cell in previous.strip().strip("|").split("|")]
+                continue
+            if header is None or not header or header[0] != SYMBOL_TABLE_HEADER:
+                continue
+            if len(cells) < 2:
+                continue
+            line_cell = LINE_CELL.match(cells[1])
+            name = _symbol_component(cells[0])
+            report.count("模块符号行")
+            if line_cell is None or name is None or current is None:
+                report.count("模块符号跳过")
+                continue
+            body = cache.setdefault(current, current.read_text(encoding="utf-8").splitlines())
+            start = int(line_cell.group(1))
+            end = int(line_cell.group(2)) if line_cell.group(2) else start
+            if not (1 <= start <= end <= len(body)):
+                report.fail(
+                    f"{md.relative_to(root)}:{line_no}",
+                    f"符号表行号越界：`{cells[0]}` 指向 {cells[1]}（{current.name} 共 "
+                    f"{len(body)} 行）",
+                )
+                continue
+            mention = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])")
+            if any(mention.search(body[i - 1]) for i in range(start, end + 1)):
+                continue
+            actual = _first_line_with(current, name, body)
+            where = f"实际在第 {actual} 行" if actual is not None else "该文件里找不到这个符号"
+            report.fail(
+                f"{md.relative_to(root)}:{line_no}",
+                f"符号表行号不对：`{cells[0]}` 说第 {cells[1]} 行，{where}",
+            )
 
 
 def check_module_table(root: Path, report: Report) -> None:
@@ -368,6 +476,7 @@ def run(root: Path) -> int:
         check_links(md, report)
     check_inline_refs(root, report)
     check_symbol_refs(root, report)
+    check_module_symbol_tables(root, report)
     check_module_table(root, report)
     check_assets_ids(root, report)
     return report.emit()
