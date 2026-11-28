@@ -3,6 +3,54 @@
 - **里程碑** M3 · **预计** 2h · **依赖** S15~S19 · **优先级** P2
 - **用户路径**：跑一次全量验收 → 全部通过 → 打 tag → 自动发布到 PyPI → 可安装运行
 
+## 0. 规格顺序（09 §1.1 的返工补记，**本刀有违规**）
+
+**规格必须是分支的第一个 commit（09 §1.1）。本刀没有做到。** 审查在
+`5427934` 上实测：分支第一个 commit 是 `chore(release)`，完整规格直到第 6 个
+commit（`9f81afd`）才落盘；base `5212018` 上只有 34 行的占位。门禁全绿也看不见提交顺序，
+只有这条审查能抓到。
+
+09 §2.4 规定返工**追加 commit**、不许 rebase 掉审查历史，所以顺序无法追溯改写。
+本文件所在的**追加 commit 就是本刀的规格 commit of record**：它把违规、判据和下面的
+可执行证据一起固化，并补上一道以后每刀都能跑的机械守卫 `scripts/check-spec-first.py`
+（单测 `tests/test_spec_first.py` 用合成仓库复现「合规」与「S20 形状」两种分支）。
+PR 体指向这个 commit；**不要**把 §1.1 的自检勾成无保留的通过。
+
+```bash
+# 证据 1：违规本身（命令与输出都粘自 5427934 的实际运行）
+git log --reverse --format='%h %s' 5212018..5427934
+# 期望：第一行不是 docs(s20)
+90c0aec chore(release): bump to 0.2.0 and stop hard-coding the version in tests
+4a5a6d5 fix(gateway): run handlers off the event loop (U20)
+b4d2e2b fix(diff): cap the patch read at 8 MiB (U16)
+981a7cf fix(audit): record only terminal tool calls, not pending ones
+fae3383 feat(s20): one command that reproduces M3 end to end
+9f81afd docs(s20): acceptance contract, codemap and the two closed debts
+6f12786 chore(release): sync uv.lock to 0.2.0
+5427934 docs(s20): sync the budget numbers after the U16 refactor
+```
+
+```bash
+# 证据 2：守卫把同样的形状判为违规（rc=1 才是期望）
+python scripts/check-spec-first.py --base 5212018 --head 5427934; echo "rc=$?"
+# 期望（实测尾部）：
+# first commit: 90c0aec0c7 chore(release): bump to 0.2.0 ...
+# spec files in first commit: none
+# ❌ 09 §1.1: the first commit must be `docs(sN): …` ...
+# rc=1
+```
+
+```bash
+# 证据 3：守卫自己也被测过（合成仓库，三种形状）
+uv run python -m pytest -q tests/test_spec_first.py
+# 期望：3 passed
+```
+
+以后每刀**推分支前**跑一次 `python scripts/check-spec-first.py`（base 默认 `origin/main`）；
+合规分支输出 `✅ 09 §1.1 spec-first OK` 且 rc=0。这条守卫不进 `check.sh all`：
+CI 的 checkout 可能是 merge commit / shallow clone，历史形态不可控，
+把它做成需要人手跑的显式命令才不会变成假绿（06-pitfalls T23）。
+
 ## 背景
 
 M3 的收尾：把可上线性的每一项串成一次可复现的验收，并且真的发一个版本出去。
@@ -207,6 +255,24 @@ print(postel_studio.__version__, tomllib.loads(pathlib.Path('pyproject.toml').re
 # 4) 打包冒烟（发布工作流那一步的本地等价）
 bash scripts/check.sh build; echo "rc=$?"
 # 期望：0.2.0 / ✅ build
+
+# 5) 09 §2.1：三条新硬约束各有一条反向注入
+uv run python -m pytest -q tests/test_reverse_checks.py -k S20
+# 期望：3 passed, 89 deselected
+
+# 6) 贴出注入后目标测试变红的原始输出（-s + 环境变量，不是抄 /tmp）
+REVERSE_SHOW_RED=1 uv run python -m pytest -q -s tests/test_reverse_checks.py -k S20
+# 期望三段 `--- injected: S20 #n ---`，各自末尾是：
+#   FAILED tests/test_diff.py::test_huge_patch_is_read_with_a_byte_cap
+#         AssertionError: 读超了上限：186122 字节
+#   FAILED tests/test_gateway_inprocess.py::test_slow_handler_does_not_freeze_the_event_loop
+#         AssertionError: 慢 handler 冻住了事件循环：health 花了 0.65s
+#   FAILED tests/test_dispatch.py::test_audit_tool_calls_records_only_terminal_statuses
+#         assert 4 == 2
+
+# 7) 文档门禁（#36 的新检查，本刀已把触及的符号表逐行重算）
+uv run python scripts/gate-docs.py
+# 期望：✅ 文档门禁通过（md 文件 66 / 内联行号 90 / 模块符号行 369 / 行数表 25 / …）
 ```
 
 ## 预算

@@ -1101,6 +1101,10 @@ def test_injected_defect_turns_the_target_test_red(
     try:
         result = _run_target_test(patched_source, test_node)
         _assert_red_for_the_right_reason(result, test_node, description)
+        if os.environ.get("REVERSE_SHOW_RED") == "1":
+            # 09 §3.4：自报要能贴原始输出。加 -s 跑即可把「注入后那条测试怎么红的」印出来，
+            # 规格与 PR 体里的红输出因此是可复现的，而不是从 /tmp 里抄的。
+            print(f"\n--- injected: {description} ---\n{result.stdout[-1200:]}")
     finally:
         _restore_patches(patched_source, pristine)
 
