@@ -49,26 +49,68 @@ from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
 # 所以这是 §7 的一次显式例外，理由记在 06 §7 与 06-pitfalls U17②。
 SCHEMA_VERSION: Final = 7
 
-# 迁移步骤：历史版本逐字保留为 SQL 字符串；需要"先看状态再决定"的版本（v7）是 Python 函数，
-# 因为 SQLite 没有 `ALTER TABLE … DROP COLUMN IF EXISTS`，无条件的删列在 SIGKILL 后重跑会
-# 撞 `no such column`——而迁移**必须可重入**（06 §7）。
+# 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
+# 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
 type Migration = str | Callable[[sqlite3.Connection], None]
 
 
 def _drop_bots_charter_rev(conn: sqlite3.Connection) -> None:
     """v7：删掉 `bots.charter_rev`（U17②）。**可重入**：列已不在就什么都不做。
 
-    为什么先查 `PRAGMA table_info` 而不是无条件 `DROP COLUMN`：内核 SIGKILL 可能落在
-    「删列已提交」与「`user_version` 推进」之间（与 S17 修过的 `table already exists`
-    flake 是同一个落点）。下一任连接会带着旧版本号重跑这一步；无条件删列会抛
-    `no such column: charter_rev` 让内核起不来。先看再删是**幂等**的。
+    为什么不用 `ALTER TABLE bots DROP COLUMN`：那要 **SQLite ≥ 3.35**，而本仓库只要求
+    Python ≥ 3.12——Linux 的 CPython 链接的是**系统** libsqlite3（Debian 11 = 3.34、
+    Ubuntu 20.04 = 3.31），在那类机器上删列会抛错，内核直接起不来。这里改用**表重建**
+    （`CREATE` + `INSERT … SELECT` + `DROP TABLE` + `RENAME`），这几条语句在 Python 3.12
+    支持的所有 SQLite（≥ 3.15.2）上都成立，没有版本边界。
 
-    SQLite ≥ 3.35（2021-03）才有 `DROP COLUMN`；本仓库要求 Python ≥ 3.12，其支持的平台
-    （含 CI 的 Ubuntu 与 CPython 自带 sqlite）都在此之上。
+    表重建有两个必须处理的坑：
+
+    1. **外键**：`DROP TABLE bots` 在 `foreign_keys=ON` 时会先跑隐式 DELETE，
+       `tasks.bot_id` 的 `ON DELETE CASCADE` 会把任务行一起删光。所以事务外先
+       `PRAGMA foreign_keys=OFF`，重建 + `PRAGMA foreign_key_check` 通过后再恢复原值。
+    2. **显式列名**：`INSERT … SELECT *` 会把要删的 `charter_rev` 也带过来（列数对不上）。
+       复制必须写全列名，这也是新表与旧表的唯一差异。
+
+    可重入：`PRAGMA table_info` 先看列在不在；不在就返回（SIGKILL 落在「重建已提交」与
+    「`user_version` 推进」之间时，下一任连接会带旧版本号重跑这一步）。
     """
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")}
-    if "charter_rev" in columns:
-        conn.execute("ALTER TABLE bots DROP COLUMN charter_rev")
+    if "charter_rev" not in columns:
+        return
+    foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                """
+                CREATE TABLE bots_v7 (
+                    bot_id      TEXT PRIMARY KEY,
+                    repo_id     TEXT NOT NULL REFERENCES repos(repo_id) ON DELETE CASCADE,
+                    name        TEXT NOT NULL,
+                    permission  TEXT NOT NULL DEFAULT 'L1',
+                    agent_kind  TEXT,
+                    created_at  REAL NOT NULL,
+                    UNIQUE (repo_id, name)
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO bots_v7"
+                " (bot_id, repo_id, name, permission, agent_kind, created_at)"
+                " SELECT bot_id, repo_id, name, permission, agent_kind, created_at FROM bots"
+            )
+            conn.execute("DROP TABLE bots")
+            conn.execute("ALTER TABLE bots_v7 RENAME TO bots")
+            violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:  # 重建前后数据必须仍然自洽；不自洽就整体回滚
+                raise sqlite3.IntegrityError(f"v7 表重建后外键校验失败：{violations[:3]}")
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.execute(f"PRAGMA foreign_keys={foreign_keys}")
 
 
 # ---------------------------------------------------------------------------

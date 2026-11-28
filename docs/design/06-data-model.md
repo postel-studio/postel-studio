@@ -234,7 +234,7 @@ local_only ──push──> pushed ──pr──> pr_open ──approve──>
 ## 7. 迁移
 
 - `PRAGMA user_version` 作为 schema 版本。
-- 每个版本一个迁移函数，**只增不减**（不删列，改为停止使用）。唯一的例外是 **v7**：它删掉一个**只写一次、从无读路径**的派生死列 `bots.charter_rev`（#38 / U17②）。「不删列」防的是丢用户数据与半迁移；这一列没有可丢的数据，留着反而是下一个人读到过期值的坑——所以删列是把「停止使用」做到底，并配真库迁移测试与反向注入。
+- 每个版本一个迁移函数，**只增不减**（不删列，改为停止使用）。唯一的例外是 **v7**：它删掉一个**只写一次、从无读路径**的派生死列 `bots.charter_rev`（#38 / U17②）。「不删列」防的是丢用户数据与半迁移；这一列没有可丢的数据，留着反而是下一个人读到过期值的坑——所以删列是把「停止使用」做到底，并配真库迁移测试与反向注入。实现上不用 `ALTER TABLE … DROP COLUMN`（那要 SQLite ≥ 3.35，而 Python ≥ 3.12 不保证系统 libsqlite3 的版本），改用**可重入的表重建**：`CREATE` + `INSERT … SELECT`（显式列名）+ `DROP TABLE` + `RENAME`，事务外关外键以免 `tasks` 的 `ON DELETE CASCADE` 丢子行。
 - 迁移必须可重入：同一版本重复执行不改变状态。
 - 迁移失败时**回滚并保留原库**（先复制备份），不得半迁移。
 
@@ -242,7 +242,7 @@ local_only ──push──> pushed ──pr──> pr_open ──approve──>
 > v4（S10 `tasks` + `worktree_leases`，含两个部分唯一索引）→ v5（S11 `candidates`）→
 > v6（S13 `candidates.reject_reason`）→ **v7（#38：删 `bots.charter_rev`）**。实现见
 > `storage/db.py` 的 `_MIGRATIONS`（历史版本是 SQL 字符串，v7 是**可重入的 Python 迁移函数**：
-> SQLite 没有 `DROP COLUMN IF EXISTS`）；每版一个真库升级测试（v1→当前全链路 + 手工建
+> 表重建 + 自管事务/外键 PRAGMA）；每版一个真库升级测试（v1→当前全链路 + 手工建
 > v6 库升 v7）。
 > 注意 sqlite3 的 `Connection` 上下文管理器是**事务边界**不是连接开关：`transition`
 > 忘拿连接会让 UPDATE 的写事务永不提交、堵死其它连接（T44 的实测教训）。

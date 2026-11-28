@@ -125,11 +125,15 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
 def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
     state_home: Path,
 ) -> None:
-    """**#38 / U17②**：手工建 v6 库（带快照值）→ migrate → 列没了、行还在、`charterRev` 仍是现场值。
+    """**#38 / U17②**：手工建 v6 库（带快照值 + 一条 task）→ migrate → 列没了、数据都在、
+    `charterRev` 仍是现场值。
 
-    为什么必须手工建 v6：新建库只是 v7 的建表结果，证明不了「真实老用户的库」能被删列。
+    为什么必须手工建 v6：新建库只是 v7 的建表结果，证明不了「真实老用户的库」能被迁移。
     为什么载荷要一起验：删列的唯一风险是误伤 `charterRev`——它必须仍由 charter 内容算出，
     而不是那个被删掉的旧快照（12345）。
+    为什么必须带一条 task：v7 是**表重建**，`DROP TABLE bots` 在 `foreign_keys=ON` 时会触发
+    `tasks.bot_id` 的 `ON DELETE CASCADE` 把任务删光——任务行还在，才证明事务外关外键那一步
+    真的做了（反向注入 `#38 #1` 就是拆掉它）。
     """
     db_path = state_home / "state.db"
     state_home.mkdir(parents=True, exist_ok=True)
@@ -149,6 +153,10 @@ def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
         "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, charter_rev, created_at)"
         " VALUES ('deadbeefcafe/builder', 'deadbeefcafe', 'builder', 'L2', NULL, 12345, 2.0)"
     )
+    conn.execute(
+        "INSERT INTO tasks (task_id, bot_id, trigger, prompt, state, created_at)"
+        " VALUES ('task-1', 'deadbeefcafe/builder', 'manual', '审查这一行', 'succeeded', 3.0)"
+    )
     conn.commit()
     conn.close()
     with sqlite3.connect(db_path) as raw:
@@ -156,7 +164,32 @@ def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
         v6_columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
     assert "charter_rev" in v6_columns, "夹具坏了：v6 的 bots 表必须有 charter_rev"
 
-    # 老行仍可用、列被删、其余数据一个字节没动
+    # 迁移在 open_state_db 的连接上跑：同一连接上断言列/数据/外键姿态（表重建的全部风险点）
+    migrated = state_db.open_state_db(db_path)
+    try:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
+        columns = {str(row[1]) for row in migrated.execute("PRAGMA table_info(bots)")}
+        assert "charter_rev" not in columns
+        task_rows = migrated.execute("SELECT task_id, bot_id FROM tasks").fetchall()
+        assert [tuple(row) for row in task_rows] == [("task-1", "deadbeefcafe/builder")], (
+            "v7 表重建把 tasks 行（ON DELETE CASCADE 子行）删掉了"
+        )
+        assert int(migrated.execute("PRAGMA foreign_keys").fetchone()[0]) == 1, (
+            "迁移必须把调用方的 foreign_keys 恢复原值（不能永久关掉）"
+        )
+        fk_enforced = False
+        try:
+            migrated.execute(
+                "INSERT INTO tasks (task_id, bot_id, trigger, prompt, state, created_at)"
+                " VALUES ('task-bad', 'no-such-bot', 'manual', 'x', 'queued', 4.0)"
+            )
+        except sqlite3.IntegrityError:
+            fk_enforced = True
+        assert fk_enforced, "迁移之后外键约束失效了"
+    finally:
+        migrated.close()
+
+    # 老行仍可用、其余数据原样（用新连接再读一次，证明落盘状态而不是内存）
     with state_db.BotStore(db_path) as bots:
         bot = bots.get("deadbeefcafe/builder")
         assert bot is not None
@@ -184,16 +217,16 @@ def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
     assert payloads[0]["charterRev"] == charter_rev(content)
     assert payloads[0]["charterRev"] != 12345
 
-    # 可重入：把版本退回 6（模拟 SIGKILL 落在「删列已提交、user_version 未推进」）→ 再开必须成功
+    # 可重入：把版本退回 6（模拟 SIGKILL 落在「重建已提交、user_version 未推进」）→ 再开必须成功
     with sqlite3.connect(db_path) as raw:
         raw.execute("PRAGMA user_version=6")
     reopen_error: str | None = None
     try:
         with state_db.BotStore(db_path) as reopened:
             assert reopened.get("deadbeefcafe/builder") is not None
-    except sqlite3.DatabaseError as exc:  # 父类：重跑删列会撞 no such column
+    except sqlite3.DatabaseError as exc:  # 父类：重跑一个不可重入的迁移步骤会抛错
         reopen_error = str(exc)
-    # 断言放在 except 之外：注入「无条件删列」时失败原因落在断言上，而不是二次抛异常
+    # 断言放在 except 之外：注入不可重入的迁移时失败原因落在断言上，而不是二次抛异常
     assert reopen_error is None, f"v7 迁移不可重入（SIGKILL 落点重开库失败）：{reopen_error}"
     with sqlite3.connect(db_path) as raw:
         assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION

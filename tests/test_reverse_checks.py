@@ -769,16 +769,15 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # ---- #38：两条债务修复各自带一条新硬约束（09 §2.1）----
     (
         "postel_studio/storage/db.py",
-        '    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")}\n'
-        '    if "charter_rev" in columns:\n'
-        '        conn.execute("ALTER TABLE bots DROP COLUMN charter_rev")',
-        '    conn.execute("ALTER TABLE bots DROP COLUMN charter_rev")',
+        '    foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n'
+        '    conn.execute("PRAGMA foreign_keys=OFF")\n',
+        '    foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n',
         _target_test(
             "test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column",
             file="test_bot_charter",
         ),
-        "#38 #1 / U17②：v7 迁移不再「先看再删」→ SIGKILL 落在删列与版本推进之间后重开库撞"
-        " no such column（迁移必须可重入，06 §7）",
+        "#38 #1 / U17②：v7 表重建不在事务外关外键 → DROP TABLE bots 触发 tasks 的"
+        " ON DELETE CASCADE，任务行被删光（数据丢失）",
     ),
     (
         "postel_studio/api/server.py",
