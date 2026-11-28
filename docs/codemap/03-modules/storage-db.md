@@ -1,6 +1,6 @@
 # 03 · storage-db — `src/postel_studio/storage/db.py`
 
-> 层 L0（**碰磁盘**）· 880 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1/§7](../../design/06-data-model.md) · [05-security §4.1](../../design/05-security.md)
+> 层 L0（**碰磁盘**）· 913 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1/§7](../../design/06-data-model.md) · [05-security §4.1](../../design/05-security.md)
 
 ## 职责
 
@@ -17,45 +17,47 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `SCHEMA_VERSION` | 44 | `6`（v1 = S3 初始、v2 = S3.5 `origin_hash`、v3 = S6 `bots`、v4 = S10 `tasks` + `worktree_leases`、v5 = S11 `candidates`、v6 = S13 `candidates.reject_reason`） | `migrate`、测试 |
-| `_MIGRATIONS` | 52 | 迁移 DDL 元组，**索引 = 版本号**，只往后 append | `migrate` |
-| `_COLUMNS` | 149 | 读路径的列清单（**只写一份**，四处 SELECT 共用） | `list` / `get` / `upsert` |
-| `state_db_path()` | 152 | `state.db` 的路径（不创建） | `RepoStore.path`、测试 |
-| `_connect(path)` | 157 | 打开连接 + `row_factory` + `foreign_keys=ON` + `journal_mode=WAL` | `open_state_db` |
-| `migrate(conn, *, path_for_chmod)` | 170 | 按 `PRAGMA user_version` 逐版升级，每版一个事务；顺手收紧 `0600`；**S17 幂等修复**：对象已存在但版本落后时推进版本继续（SIGKILL 落在 executescript 与版本写入之间的 flake） | `open_state_db` |
-| `open_state_db(path=None)` | 202 | 建目录 → 打开 → 迁移；失败关连接再抛 | `RepoStore` |
-| `RepoStore` | 218 | `repos` 表的读写门面（带锁） | `api/app.py`、`api/repository.py` |
-| `RepoStore.__init__(path=None)` | 226 | 打开库；`path=None` 表示用状态根 | `app.create_app` |
-| `RepoStore.path`（property） | 232 | 这份 store 打开的库文件路径（只读） | 测试 |
-| `RepoStore.close()` / `__enter__` / `__exit__` | 237/242/245 | 关闭；`with` 支持 | 测试、将来的 server 收场 |
-| `RepoStore.list()` | 249 | 全部仓库，`ORDER BY added_at, repo_id`（**输出确定**） | `repo.list` |
-| `RepoStore.get(repo_id)` | 257 | 按 id 取，没有给 `None` | `repo.get`（S4 入口） |
-| `RepoStore.upsert(repo)` | 267 | 绑定写库：同路径**不产生第二行**，且**不改写已有 `repo_id`**；返回落库后的记录 | `repo.bind` |
-| `_row_to_repo(row)` | 339 | `sqlite3.Row` → `Repo`，类型收敛只在这一处 | 内部 |
-| `open_store(path=None)` | 359 | `with` 版工厂（异常路径也关连接） | 暂无生产调用方（测试与将来的 CLI） |
-| `_BOT_COLUMNS` | 369 | `bots` 的列清单（同 `_COLUMNS` 的理由：只写一份） | `BotStore` |
-| `BotStore` | 372 | `bots` 表的读写门面（带锁）：`list_for_repo` / `get` / `insert` / `set_permission`（S8） | `api/app.py`、`api/bots.py` |
-| `BotStore.list_for_repo(repo_id)` | 394 | 某仓库全部 Bot，`ORDER BY created_at, bot_id`（确定性） | `bot.list` |
-| `BotStore.get(bot_id)` | 403 | 按复合主键取，没有给 `None` | `memory.charter.get`、`orchestrator._channel_for` |
-| `BotStore.insert(bot)` | 411 | 插入一行；重复主键抛 `IntegrityError`（**不静默覆盖**） | `api/bots.py:create`（S8 起；S6 的播种已删） |
-| `BotStore.set_permission(bot_id, permission)` | 428 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
-| `_row_to_bot(row)` | 449 | `sqlite3.Row` → `Bot`（类型收敛只在这一处） | 内部 |
-| `TaskStore` | 476 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
-| `TaskStore.insert(task)` | 499 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
-| `TaskStore.get(task_id)` | 521 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
-| `TaskStore.active_for_bot(bot_id)` | 529 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
-| `TaskStore.latest_for_bot(bot_id)` | 539 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
-| `TaskStore.transition(task_id, state, error_code=None)` | 552 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
-| `TaskStore.mark_interrupted()` | 596 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
-| `LeaseStore` | 613 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` | `orchestrator._run` |
-| `LeaseStore.insert(lease)` | 636 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._run` |
-| `LeaseStore.active_for_task(task_id)` | 651 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
-| `LeaseStore.release(task_id)` | 661 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
-| `_row_to_task(row)` / `_row_to_lease(row)` | 672/698 | `sqlite3.Row` → `Task` / `WorktreeLease`（类型收敛只在这一处） | 内部 |
+| `SCHEMA_VERSION` | 50 | `7`（v1 = S3 初始、v2 = S3.5 `origin_hash`、v3 = S6 `bots`、v4 = S10 `tasks` + `worktree_leases`、v5 = S11 `candidates`、v6 = S13 `candidates.reject_reason`、**v7 = #38 删 `bots.charter_rev`**） | `migrate`、测试 |
+| `Migration`（type alias） | 55 | 迁移步骤类型：历史版本是 SQL 字符串；需要「先看状态再决定」的版本（v7）是函数 | 内部、测试 |
+| `_drop_bots_charter_rev(conn)` | 58 | **v7**：先查 `PRAGMA table_info(bots)` 再 `ALTER TABLE … DROP COLUMN`（可重入；SQLite 没有 `DROP COLUMN IF EXISTS`） | `_MIGRATIONS` |
+| `_MIGRATIONS` | 80 | 迁移步骤元组，**索引 = 版本号**，只往后 append | `migrate` |
+| `_COLUMNS` | 181 | 读路径的列清单（**只写一份**，四处 SELECT 共用） | `list` / `get` / `upsert` |
+| `state_db_path()` | 184 | `state.db` 的路径（不创建） | `RepoStore.path`、测试 |
+| `_connect(path)` | 189 | 打开连接 + `row_factory` + `foreign_keys=ON` + `journal_mode=WAL` | `open_state_db` |
+| `migrate(conn, *, path_for_chmod)` | 202 | 按 `PRAGMA user_version` 逐版升级，每版一个事务；SQL 步骤走 `executescript`、函数步骤直接调用；顺手收紧 `0600`；**S17 幂等修复**：对象已存在但版本落后时推进版本继续（SIGKILL 落在 executescript 与版本写入之间的 flake） | `open_state_db` |
+| `open_state_db(path=None)` | 238 | 建目录 → 打开 → 迁移；失败关连接再抛 | `RepoStore` |
+| `RepoStore` | 254 | `repos` 表的读写门面（带锁） | `api/app.py`、`api/repository.py` |
+| `RepoStore.__init__(path=None)` | 262 | 打开库；`path=None` 表示用状态根 | `app.create_app` |
+| `RepoStore.path`（property） | 268 | 这份 store 打开的库文件路径（只读） | 测试 |
+| `RepoStore.close()` / `__enter__` / `__exit__` | 273/278/281 | 关闭；`with` 支持 | 测试、server 收场 |
+| `RepoStore.list()` | 285 | 全部仓库，`ORDER BY added_at, repo_id`（**输出确定**） | `repo.list` |
+| `RepoStore.get(repo_id)` | 293 | 按 id 取，没有给 `None` | `repo.get`（S4 入口） |
+| `RepoStore.upsert(repo)` | 303 | 绑定写库：同路径**不产生第二行**，且**不改写已有 `repo_id`**；返回落库后的记录 | `repo.bind` |
+| `_row_to_repo(row)` | 375 | `sqlite3.Row` → `Repo`，类型收敛只在这一处 | 内部 |
+| `open_store(path=None)` | 395 | `with` 版工厂（异常路径也关连接） | 暂无生产调用方（测试与将来的 CLI） |
+| `_BOT_COLUMNS` | 406 | `bots` 的列清单（同 `_COLUMNS` 的理由：只写一份）。**v7 起不含 `charter_rev`** | `BotStore` |
+| `BotStore` | 409 | `bots` 表的读写门面（带锁）：`list_for_repo` / `get` / `insert` / `set_permission`（S8） | `api/app.py`、`api/bots.py` |
+| `BotStore.list_for_repo(repo_id)` | 431 | 某仓库全部 Bot，`ORDER BY created_at, bot_id`（确定性） | `bot.list` |
+| `BotStore.get(bot_id)` | 440 | 按复合主键取，没有给 `None` | `memory.charter.get`、`orchestrator._channel_for` |
+| `BotStore.insert(bot)` | 448 | 插入一行；重复主键抛 `IntegrityError`（**不静默覆盖**） | `api/bots.py:create`（S8 起；S6 的播种已删） |
+| `BotStore.set_permission(bot_id, permission)` | 464 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
+| `_row_to_bot(row)` | 485 | `sqlite3.Row` → `Bot`（类型收敛只在这一处） | 内部 |
+| `TaskStore` | 509 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
+| `TaskStore.insert(task)` | 532 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
+| `TaskStore.get(task_id)` | 554 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
+| `TaskStore.active_for_bot(bot_id)` | 562 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
+| `TaskStore.latest_for_bot(bot_id)` | 572 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
+| `TaskStore.transition(task_id, state, error_code=None)` | 585 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
+| `TaskStore.mark_interrupted()` | 629 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
+| `LeaseStore` | 646 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` | `orchestrator._run` |
+| `LeaseStore.insert(lease)` | 669 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._run` |
+| `LeaseStore.active_for_task(task_id)` | 684 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
+| `LeaseStore.release(task_id)` | 694 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
+| `_row_to_task(row)` / `_row_to_lease(row)` | 705/731 | `sqlite3.Row` → `Task` / `WorktreeLease`（类型收敛只在这一处） | 内部 |
 
 ## 关键决策与理由
 
-### schema 演进：v1 → v2（S3.5）→ v3（S6）→ v4（S10）
+### schema 演进：v1 → v2（S3.5）→ v3（S6）→ v4（S10）→ v5（S11）→ v6（S13）→ v7（#38）
 
 ```sql
 -- v1（S3）
@@ -84,14 +86,16 @@ CREATE TABLE bots (
     name        TEXT NOT NULL,
     permission  TEXT NOT NULL DEFAULT 'L1',
     agent_kind  TEXT,                      -- NULL = 未选择（M1 就是 NULL）
-    charter_rev INTEGER NOT NULL DEFAULT 0,-- 先建列；M1 不维护（D5，S22 才写）
+    charter_rev INTEGER NOT NULL DEFAULT 0,-- v3 先建列；**v7 已删**（#38，D5 文件才是事实源）
     created_at  REAL NOT NULL,
     UNIQUE (repo_id, name)
 );
 ```
 
-- `charter_rev` **M1 不维护**：charter 正文的事实源是文件（D5），载荷里的 `charterRev` 现场
-  由 `api/bots.py` 按内容算；这一列只记播种那一刻的值（U17，到期 S22）。
+- `charter_rev` 是 v3 的**派生死快照**：charter 正文的事实源是文件（D5），载荷里的 `charterRev`
+  一直由 `api/bots.py` 现场按内容算。它只在创建时写过一次、**从无读路径**，所以在
+  **v7 被删掉**（#38 / 06-pitfalls U17②）——留着一个会过期又没人读的列，只会让下一个读到它的人
+  拿到旧值。上一行 DDL 保留 v3 的历史原样，方便对照老库。
 - `UNIQUE (repo_id, name)` 是 06 §2.2「同一 repo 下 name 唯一」的落点；`bot_id` 是复合主键，
   **天然按仓库隔离**。
 - 迁移只 `CREATE TABLE`，老库（v2）升级后 `repos` 数据原样还在（D11 #12 的真库测试）。
@@ -141,7 +145,7 @@ CREATE UNIQUE INDEX leases_active_per_bot ON worktree_leases (bot_id) WHERE rele
 = 提交/回滚事务）。**通用**：sqlite3 的 `Connection` 上下文管理器管事务，不管连接的
 生命周期；手写锁管并发，也**替代不了**事务边界。
 
-**v2 迁移的措辞**：`_MIGRATIONS` 只 append 一条 `ALTER TABLE`。**不要**在这里加
+**v2 迁移的措辞**：`_MIGRATIONS` 只 append 一条 `ALTER TABLE`（v7 的删列是函数式步骤，同理只 append）。**不要**在这里加
 `UPDATE repos SET repo_id = …`——D3 明确不重写历史 id（详见 08 §3）。
 
 ### `upsert` 不用单条 `INSERT … ON CONFLICT`（**被推翻的方案**）
@@ -168,8 +172,11 @@ id 变成 URL 哈希了，但库里仍是路径哈希，**界面与本刀算出�
 
 ### `PRAGMA user_version` 迁移：只增不减、可重入
 
-06 §7 的约定。`_MIGRATIONS` 是元组，新增一版就是往尾部 append 一段 DDL；**不要改历史条目**
-（已有用户的库不会重跑旧版本，改了等于对老库撒谎）。
+06 §7 的约定。`_MIGRATIONS` 是元组，新增一版就是往尾部 append 一段 DDL（或一个**可重入的**
+Python 迁移函数，如 v7 的删列——SQLite 没有 `DROP COLUMN IF EXISTS`）；**不要改历史条目**
+（已有用户的库不会重跑旧版本，改了等于对老库撒谎）。函数式步骤**必须自己幂等**：
+`migrate()` 的「对象已存在」兜底只覆盖 SQL 步骤，函数步骤重复执行不能抛错（SIGKILL 可能落在
+步骤提交与 `user_version` 推进之间）。
 
 ### 并发：一把 `threading.Lock` + `check_same_thread=False`
 
@@ -193,8 +200,8 @@ id 变成 URL 哈希了，但库里仍是路径哈希，**界面与本刀算出�
 
 | 如果你要… | 还波及 |
 |---|---|
-| 加表 / 改列 | `_MIGRATIONS` **append** 一版 + `SCHEMA_VERSION` +1 + `_COLUMNS`（若新列要读）；**必须**补一条"手工建旧库 → migrate → 断言数据未变"的真库测试（v2/v3/v4 就是这么测的） |
-| 改 `bots` 表 | `api/bots.py` 的 8 字段载荷 + `tests/test_bot_charter.py` + 06 §2.2；`charter_rev` 的写路径属于 S22 |
+| 加表 / 改列 | `_MIGRATIONS` **append** 一版 + `SCHEMA_VERSION` +1 + `_COLUMNS`（若新列要读）；**必须**补一条"手工建旧库 → migrate → 断言数据未变"的真库测试（v2/v3/v4/v6→v7 就是这么测的）。删列/重建这类 SQLite 没有 `IF EXISTS` 的步骤写成**可重入函数**，并配「版本落后时重开库」用例 |
+| 改 `bots` 表 | `api/bots.py` 的 8 字段载荷 + `tests/test_bot_charter.py` + 06 §2.2；**不要**再往表里放 charter 的派生值（`charterRev` 现场算，D5） |
 | 改 `tasks` / `worktree_leases` | 06 §2.3 / §2.5 + `orchestrator.py` + `tests/test_dispatch.py`；状态机的事实源在 `domain/models.py` 的 `TASK_TRANSITIONS` |
 | 改 `upsert` 的冲突规则 | 验收 4（重复绑定一行）+ `test_rebinding_*` + `test_double_bind_is_idempotent_row_and_id` |
 | 把 `repo_id` 加回规则 1 的 `SET` | **禁止**（S3.5 D1 / U9）；反向锁是 `test_each_half_of_u9_alone_*` + 组合注入 |
@@ -218,6 +225,8 @@ id 变成 URL 哈希了，但库里仍是路径哈希，**界面与本刀算出�
 | `tests/test_bind.py::test_bind_writes_nothing_into_the_user_repository` | 只写状态根 |
 | `tests/test_bind.py::test_list_returns_array_payload_with_camel_case_keys` | 落盘 `snake_case` / 帧层 `camelCase` |
 | `tests/test_bot_charter.py::test_v2_database_upgrades_to_v3_and_keeps_repos` | S6 D11 #12：真库 v2→v3，repos 行原样 |
+| `tests/test_bot_charter.py::test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column` | **#38**：手工建 v6 库 → migrate → `charter_rev` 列没了、bot 行原样、载荷 `charterRev` 仍 == `charter_rev(content)`；版本退回 6 再开（SIGKILL 落点）必须仍成功 |
+| `tests/test_reverse_checks.py` 的 `#38 #1` | 反向锁：v7 迁移改成无条件删列 → 上面那条必须红（可重入被拆） |
 | `tests/test_dispatch.py::test_illegal_transitions_are_refused` | S10 D6：状态机表拒绝非法迁移 |
 | `tests/test_dispatch.py::test_taskstore_transition_loses_race_returns_none` | T44 的镜像：transition 原子、竞态输家拿 `None` |
 | `tests/test_dispatch.py::test_restart_marks_running_and_queued_interrupted` | D7：重启把遗留活跃任务标 `interrupted` |
@@ -254,3 +263,21 @@ ALTER TABLE candidates ADD COLUMN reject_reason TEXT;
 `UPDATE … SET review_state = ?, reject_reason = ? WHERE candidate_id = ? AND review_state = ?`，
 与 `TaskStore.transition` 同一纪律（T44：锁 + 连接一起拿）；竞态输家回 `None`，
 不覆盖赢家写入的理由。
+
+### v7（#38）：删掉死列 `bots.charter_rev`
+
+```python
+def _drop_bots_charter_rev(conn: sqlite3.Connection) -> None:
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")}
+    if "charter_rev" in columns:
+        conn.execute("ALTER TABLE bots DROP COLUMN charter_rev")
+```
+
+- **为什么是第一个函数式迁移**：SQLite 没有 `ALTER TABLE … DROP COLUMN IF EXISTS`，而无条件删列
+  在「删列已提交、`user_version` 还没推进」的 SIGKILL 落点重跑会抛 `no such column` 让内核起不来。
+  先查 `PRAGMA table_info` 再删 → 重复执行是 no-op（06 §7 可重入的硬要求）。
+- **为什么删而不是维护**：见 06 §7 的例外说明与 06-pitfalls U17②。一句话：这一列只写一次、
+  从无读路径，D5 的文件事实源已经让 `charterRev` 随时可算；实现 S22 的 `charter.set` 去维护它，
+  等于在没有编辑 UI 时先开写接口，且维护的仍是第二事实源。
+- **SQLite 版本**：`DROP COLUMN` 需要 SQLite ≥ 3.35（2021-03）。本仓库要求 Python ≥ 3.12，
+  其支持的平台（Ubuntu CI、CPython 自带 sqlite）都满足；本机实测 3.53.1。

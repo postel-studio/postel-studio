@@ -39,11 +39,11 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `_PERMISSION_LADDER` | 170 | 阶梯顺序的**唯一**事实源（`rank` 与 `covers` 都读它） | 本模块 |
 | `UNASSIGNABLE_PERMISSIONS` | 174 | `{"L3","L4"}`：**认识但不可写入**的两个名字（`NOT_SUPPORTED`） | `api/bots.py:_permission` |
 | `BOT_PERMISSION_DEFAULT` | 177 | `Permission.L1`：新建 Bot 的默认级别（05 §2.2；不再是一句字符串） | `api/bots.py:create` |
-| `Bot` | 181 | frozen dataclass：`bot_id` / `repo_id` / `name` / `permission` / `agent_kind` / `charter_rev` / `created_at` | `storage/db.py`、`api/bots.py` |
-| `bot_name_ok(name)` | 198 | 名字白名单判定（**纯函数**）；进路径前必须过它（D3） | `storage/paths.py:bot_memory_dir`、`api/bots.py:_require_name` |
-| `bot_id(repo_id, name)` | 203 | 复合主键 `{repo_id}/{name}`——**唯一的拼接处**（06 §2.2） | `api/bots.py`、`api/worktrees.py`、测试 |
-| `permission_parse(value)` | 208 | 入站值 → `Permission`；不是那四个就 `None`（**不抛**）。`L3`/`L4` 也走 `None` | `permission_covers`、`api/bots.py:_permission` |
-| `permission_covers(held, needed)` | 224 | 阶梯包含关系（`L2` ⊨ `L1`）；任一端解析不出 → `False`（失败即收紧） | S16 的权限门、测试 |
+| `Bot` | 181 | frozen dataclass：`bot_id` / `repo_id` / `name` / `permission` / `agent_kind` / `created_at`（**没有** `charter_rev`：v7 已删派生列，#38） | `storage/db.py`、`api/bots.py` |
+| `bot_name_ok(name)` | 197 | 名字白名单判定（**纯函数**）；进路径前必须过它（D3） | `storage/paths.py:bot_memory_dir`、`api/bots.py:_require_name` |
+| `bot_id(repo_id, name)` | 202 | 复合主键 `{repo_id}/{name}`——**唯一的拼接处**（06 §2.2） | `api/bots.py`、`api/worktrees.py`、测试 |
+| `permission_parse(value)` | 207 | 入站值 → `Permission`；不是那四个就 `None`（**不抛**）。`L3`/`L4` 也走 `None` | `permission_covers`、`api/bots.py:_permission` |
+| `permission_covers(held, needed)` | 223 | 阶梯包含关系（`L2` ⊨ `L1`）；任一端解析不出 → `False`（失败即收紧） | S16 的权限门、测试 |
 
 | `REF_NAME_MAX_LENGTH` | 244 | `200`：入站 ref 名的长度上限（S5 D3.1）——**S7 从 `api/repository.py` 搬来** | `ref_name_ok` |
 | `ref_name_ok(value)` | 249 | 入站 ref 名的六条形状（S5 D3.1，**纯判定不抛**）——**S7 搬来** | `api/repository._require_ref`、`api/worktrees._base_ref`、`orchestrator.dispatch`（S10 校验 `baseRef`） |
@@ -118,8 +118,9 @@ S3 的算法是"有 origin 用 URL 哈希、没有才用路径"。后果实测�
 `bot_name_ok()` 就是白名单正则。三者都不碰 IO，所以名字规则（`../x`、`Builder`、33 字符
 必须被拒）可以在 L0 用一行断言钉死，不用建数据库。
 
-**`charter_rev` 在实体里，但 M1 不拿它当事实源**：D5 规定 charter 正文的事实源是文件，
-帧载荷里的 `charterRev` 由 `api/bots.py` 现场算；DB 里这一列只记播种那一刻的值（U17）。
+**实体里没有 `charter_rev`**（#38 / U17②）：D5 规定 charter 正文的事实源是文件，帧载荷里的
+`charterRev` 由 `api/bots.py` 现场算；DB 里曾有一个「创建时快照」列，只写一次、从无读路径，
+已在 schema v7 删除——所以实体也不需要携带它。
 
 ### 任务状态机与 ULID（S10 D6）
 

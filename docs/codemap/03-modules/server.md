@@ -1,6 +1,6 @@
 # 03 · server — `src/postel_studio/api/server.py`
 
-> 层 L2 · 327 行 · 上游：[模块索引](README.md)
+> 层 L2 · 337 行 · 上游：[模块索引](README.md)
 > **这是整个仓库最难的一个文件**。它管进程生死，而进程生死充满竞态。
 
 ## 职责
@@ -18,17 +18,17 @@
 | `LISTEN_BACKLOG` `2048` | 59 |  |  |
 | `ERR_PORT_INVALID` / `ERR_LISTEN_FAILED` | 61/62 | 稳定码 | 测试 |
 | `_BUILDING` / `_STOP` | 70/71 | 两个 `threading.Event`，见下 |  |
-| `listen(port=0)` | 74 | 绑 loopback 并监听，返回已监听 socket | `serve`、测试 |
-| `serve(port=0, force=False)` | 90 | 前台常驻，返回退出码 | CLI |
-| `_WsQueryRedactor` | 114 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
+| `listen(port=0)` | 74 | 绑 loopback 并监听；**无条件**设 `SO_REUSEADDR`（T3 / #38：SIGKILL 后同固定端口可复用），返回已监听 socket | `serve`、测试 |
+| `serve(port=0, force=False)` | 100 | 前台常驻，返回退出码 | CLI |
+| `_WsQueryRedactor` | 124 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
 | `KERNEL_LOG_NAME` | 64 | `kernel.log`（S19 D4） | `_prepare_kernel_log` |
-| `log_config(log_file=None)` | 132 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
-| `_install_ws_log_redaction()` | 177 | 给 `uvicorn.error` 挂过滤器 |  |
-| `_configured_log_config(log_file=None)` | 191 | 合体版（把 `log_file` 透传） | `_run` |
-| `_prepare_kernel_log()` | 220 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
-| `_install_signal_handlers()` | 197 | SIGTERM/SIGINT → 优雅停止 | `_run` |
-| `gateway_path(root)` | 238 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 250 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
+| `log_config(log_file=None)` | 142 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
+| `_install_ws_log_redaction()` | 187 | 给 `uvicorn.error` 挂过滤器 |  |
+| `_configured_log_config(log_file=None)` | 201 | 合体版（把 `log_file` 透传） | `_run` |
+| `_prepare_kernel_log()` | 230 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
+| `_install_signal_handlers()` | 207 | SIGTERM/SIGINT → 优雅停止 | `_run` |
+| `gateway_path(root)` | 248 | 由状态根派生 `/gateway/<sha16>` | `_run` |
+| `_run(root, sock)` | 260 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
 
 ## 关键决策与理由
 
@@ -207,18 +207,23 @@ S2 初版每次启动随机生成 `/gateway/<random>`。审核时实测：
 | `test_stdout_prints_clickable_loopback_url` | 打印可点地址 |
 | `test_server_json_mode_is_600_and_state_root_is_700` | 权限 |
 | `test_executable_port_refuses_busy_port` | `LISTEN_FAILED` |
+| `test_restart_on_same_fixed_port_after_sigkill_with_open_connection` | **#38 / T3**：标签页还开着（旧连接 FIN-WAIT-2）→ 同固定端口重启成功；控制断言证明不带 `SO_REUSEADDR` 会 `EADDRINUSE` |
+| `test_restart_on_same_fixed_port_after_sigkill_when_old_connection_closes` | **#38 / T3**：旧连接进 TIME-WAIT → 同固定端口重启成功（`/proc/net/tcp` 等状态出现，出现不了显式跳过） |
 | `test_rejects_host_other_than_loopback` | `HOST_NOT_ALLOWED` |
 | `test_listen_binds_loopback_and_accepts_kernel_assigned_port` | 只绑 loopback |
 | `test_ws_path_survives_restart_and_differs_per_state_root` | D7 稳定 wsPath |
 | `test_ticket_never_reaches_kernel_logs` | ticket 不进日志（R2） |
 
-## 已知限制
+### 固定端口在 SIGKILL 后可复用（T3 / #38：原「已知限制」已修）
 
-**SIGKILL 后同端口重启会失败。** 浏览器标签页开着时，内核被强杀会在**服务端口**留下
-`TIME_WAIT`，`SO_REUSEADDR` 与 `SO_REUSEPORT` 都救不了（实测存活 >300s）。
-SIGTERM（正常停止）下可复用。**这是本文件的已知限制，不是 bug，本刀不修。**
+旧记录说「SIGKILL 后同端口重启必被 TIME_WAIT 挡住，`SO_REUSEADDR` 也救不了」。**#38 用真
+socket 复测推翻了它**：新 listener **带** `SO_REUSEADDR` 时，服务端口上只剩 FIN_WAIT_2
+（标签页还开着）或 TIME_WAIT（对端随后 close）都能 `bind()` 成功；**不带**才撞
+`EADDRINUSE`。`listen()` 因此在 `bind()` 之前无条件
+`setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)`（`port=0` 时无副作用）。
 
-> 完整实测数据（含等待 3s/10s/30s 全部失败的记录）写在
-> `docs/design/issues/S2-connection-state.md` 的「补记：SIGKILL 后的同端口重启会被 TIME_WAIT 挡住」一节。
-> 该节在 PR #4 的 `docs/s2-api-registration` 分支上，**尚未合入 main**；合入后此处的交叉引用即成立。
-> 摘要见 [06-pitfalls T3](../06-pitfalls.md)（已同步记录，本仓库内可查）。
+**不用 `SO_REUSEPORT`**：它允许两个**同时存活**的 listener 绑同一端口（端口被抢占/劫持的
+面变大），而这里只需要复用**已死**进程留下的半关闭连接。回归测试是
+`test_restart_on_same_fixed_port_after_sigkill_*`（见上表），反向注入是
+`tests/test_reverse_checks.py` 的 `#38 #2`。实测数据与结论全文见
+[06-pitfalls T3](../06-pitfalls.md)。
