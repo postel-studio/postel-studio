@@ -11,6 +11,42 @@
 不是又一个 AI IDE，也不是又一个 Git 客户端，而是 **Agent 时代的 Git 工作台**：
 人在仓库全景里派活、看 diff、做验收，Bot 在仓库里常驻、认领工作、产出候选变更。
 
+## 安装
+
+不用 clone：`uvx` 把发布到 PyPI 的包装进临时环境直接跑。
+
+```bash
+uvx postel-studio serve
+```
+
+想要常驻命令，用 `uv` 装一次工具：
+
+```bash
+uv tool install postel-studio
+postel-studio serve
+```
+
+机器上没有 `uv`？`pip install postel-studio` 再 `postel-studio serve` 是兜底。（clone 仓库 +
+`uv sync` 是下面「开发」那一节的贡献路径，不是安装路径。）
+
+内核只监听 `127.0.0.1`，默认自动挑空闲端口（`--port 0`；想固定就传 `--port 7777`），`v0.2.0`
+启动后会打印：
+
+```text
+Postel Studio 内核 v0.2.0 已启动
+  地址     http://127.0.0.1:40905
+  健康检查 http://127.0.0.1:40905/api/health
+  状态根   /home/you/.postel
+Ctrl+C 停止
+```
+
+浏览器打开 `地址` 那一行就是工作台：左栏绑定仓库，然后给 Bot 派活。`Ctrl+C` 停内核；状态存在
+`$POSTEL_HOME`（缺省 `~/.postel`）。
+
+哪里看着不对，跑 `postel-studio doctor`：逐项打印 状态根 / 内核 / 端口 / 数据库 / 已绑仓库 /
+git / Agent / 日志 / `.env`，每项带一行修法，只有真的坏了才退出非零；它只读，绝不会替你创建
+状态根。
+
 ## 设计文档
 
 设计先于实现，全部在 [`docs/design/`](docs/design/)：
