@@ -419,8 +419,10 @@ wiring of this service is a later slice; the factory exists so that wiring is on
 ## 7. Executable evidence
 
 > Every number below is pasted from a real run (09 §3.4), not remembered. Run from the worktree root
-> on branch `feat/g02-github-auth-read` **rebased onto `main` = `a1a4f0d` (D02 schema v9)** — the
-> numbers were re-collected after the rebase, not carried over from the pre-rebase run.
+> on branch `feat/g02-github-auth-read` **rebased onto `main` = `db8247a` (D02 schema v9 + R02 provider
+> seam)** — the numbers were re-collected after that rebase, not carried over from an earlier run.
+> `head` below is the commit the evidence commands ran against (the evidence commit itself is the
+> tip after this doc-only refresh).
 
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
@@ -428,8 +430,8 @@ python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 4d17f14143c873dd95bcc78005f92d915b9fa920
-first commit: d6b65b44b1 docs(g02): spec for GitHub auth, vault and read adapter
+base: db8247aad498e361e900cff9823d1644569e7b9e  head: fc51fcf5844133965c18e4308bb955a6a785da1c
+first commit: 049e1008b4 docs(g02): spec for GitHub auth, vault and read adapter
 spec files in first commit: ['docs/design/issues/G02-github-auth-read.md']
 ✅ 09 §1.1 spec-first OK
 rc=0
@@ -444,7 +446,7 @@ uv run python -m pytest --no-cov tests/test_security_redact.py tests/test_securi
 ```
 
 ```text
-145 passed in 51.98s
+145 passed in 52.05s
 ```
 
 ```bash
@@ -453,7 +455,7 @@ uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G02 or G01 or 
 ```
 
 ```text
-10 passed, 100 deselected in 3.45s
+10 passed, 105 deselected in 3.39s
 ```
 
 ```bash
@@ -465,7 +467,7 @@ POSTEL_GITHUB_LIVE=1 POSTEL_GITHUB_LIVE_CREDENTIALS=$HOME/.git-credentials \
 ```
 
 ```text
-1 passed in 3.77s
+1 passed in 3.72s
 ```
 
 **What the live run actually did** (default `POSTEL_GITHUB_LIVE_REPO=postel-studio/postel-studio`,
@@ -486,20 +488,20 @@ bash scripts/check.sh all; echo "rc=$?"
 All checks passed!
 ✅ lint
 === format ===
-202 files already formatted
+213 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 107 source files
+Success: no issues found in 117 source files
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 88.66%
-1119 passed, 1 skipped in 238.67s (0:03:58)
+Required test coverage of 60.0% reached. Total coverage: 89.35%
+1244 passed, 1 skipped in 238.84s (0:03:58)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 85 / 内联行号 94 / 模块符号行 600 / 模块符号跳过 68 / 符号行 15 / 行数表 42 / 链接 433 / 页面 id 1）
+✅ 文档门禁通过（md 文件 86 / 内联行号 94 / 模块符号行 668 / 模块符号跳过 93 / 符号行 15 / 行数表 45 / 链接 447 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（53 个模块，53 条登记）
+✅ 层依赖门禁通过（56 个模块，56 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
@@ -513,12 +515,12 @@ rc=0
 ```
 
 ```bash
-# 6) layer gate alone (the 10 new G02 registrations next to G01's 5)
+# 6) layer gate alone (the 10 new G02 registrations next to G01's 5 and R02's)
 uv run python scripts/gate-layers.py
 ```
 
 ```text
-✅ 层依赖门禁通过（53 个模块，53 条登记）
+✅ 层依赖门禁通过（56 个模块，56 条登记）
 ```
 
 ```bash
