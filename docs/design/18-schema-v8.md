@@ -173,6 +173,27 @@ the contract table in the same slice. Caps: page size ≤ 100, message body ≤ 
 Acceptance: v7 fixture upgrades with bots/tasks/candidates intact; a downgrade attempt refuses
 cleanly (`diagnostics.py` already guards newer schema); re-running v8 is a no-op.
 
+### 6.1 Amendment (D02, 2026-11-30): one step per slice, append-only
+
+Steps 1–7 above are the **D01** step (v7 → v8) and stay as written: a database that ran it is
+history and the step is never edited again. The wave-1 lead's ruling on D01 Q2 is that the
+remaining M4 schema slices **append new versions** instead of extending `_MIGRATIONS[7]`:
+
+| Slice | Version | Objects |
+|---|---|---|
+| D01 (merged) | **v8** | §3.1 conversation/runtime tables + `tasks.thread_id` |
+| D02 | **v9** | §2.1 `repos` remote/review columns, §2.3 `candidates → submissions`, §3.2 worktrees/workstreams/submissions/review; backup `<state.db>.v8.bak` |
+| D03 | **v10** | §2.2 `bots` rebuild + tombstones, §3.3 remote/identity tables |
+
+**Final M4 schema version is 10.** Each appended step repeats the same contract as v8: its own
+`BEGIN IMMEDIATE` transaction (function step), a re-entrant postcondition, a previous-version
+backup written first (`.v8.bak` for v9, `.v9.bak` for v10) that is never overwritten, structural
+FK validation plus `PRAGMA foreign_key_check`, and one `audit_log` migration report. Append-only
+means: never rewrite or reorder a merged step, never reuse a version number, and never edit the
+DDL or constraints of an older step — a later slice that needs a different shape adds a new step.
+Slice-specific rulings for v9 live in
+[D02-repo-schema](issues/D02-repo-schema.md).
+
 ## 7. Tests
 
 - Migration: v7 fixture → v8; bot names deduped deterministically; candidate state mapping;

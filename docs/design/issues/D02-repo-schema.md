@@ -27,7 +27,7 @@ integration preconditions.
 
 D01's Q2 asked where D02/D03 objects land (extend `_MIGRATIONS[7]` vs append). The wave-1 lead
 decided **append**: D01 = v8, D02 = v9, D03 = v10, final M4 schema version = 10; every step is
-append-only from now on ([18 §6](../18-schema-v8.md#6-migration-plan), amended by this slice). The
+append-only from now on ([18 §6](../18-schema-v8.md#6-migration-plan-v7--v8), amended by this slice). The
 v8 step is history and is **not** edited (ruling D2).
 
 ## 2. Acceptance criteria

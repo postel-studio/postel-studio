@@ -158,7 +158,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:732`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
 | `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:36-37` | 05 §4.1 |
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:38` | D5：git 卡住不能拖住网关 |
-| `SCHEMA_VERSION` | 8 | `storage/db.py:55` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删 `bots.charter_rev`，**v8 = D01 会话/运行时十二张表 + `tasks.thread_id`（函数式迁移：先备份 v7 库、失败整体回滚）** |
+| `SCHEMA_VERSION` | 9 | `storage/db.py:59` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删 `bots.charter_rev`，v8 = D01 会话/运行时十二张表 + `tasks.thread_id`，**v9 = D02 `repos` 八列 + 仓库/工作区/工作流/提交/评审六表 + `candidates → submissions`（函数式迁移：先备份前一版本库、失败整体回滚）** |
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py:142` | 06 §2.2 的 Bot 名字白名单（进路径前必须过，S6 D3） |
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:68` | S6 D5：charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py:25` | 06 §2.1 / 07 §4.1 |
