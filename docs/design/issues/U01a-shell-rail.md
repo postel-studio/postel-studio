@@ -66,10 +66,14 @@ Row markup is the prototype's (`postel-studio-proto-v3.html:1036-1075`, `:961-96
 - Group row: `button.cgroup[data-group-id]` with `.gav` (two stacked `.rkb-av`).
 - Repo row: `button.crepo[data-repo-id]` with `.gav` (bots of that repo, by `originRepoId`) or a
   single `.rt` tile with the repo's initial when the repo has no bots.
-- Folder header is a real `<button>` (native focus, Enter/Space free) with `aria-expanded`.
+- Every rail row is a **native `<button type="button">`** (the prototype uses buttons too, `:867`):
+  focus, `Enter` and `Space` come from the platform instead of a hand-rolled `keydown`. The folder
+  header is a `<button>` with `aria-expanded`.
 
-`#bots-list`, `#groups-list`, `#repos-list` carry `data-state`; **visibility is decided by CSS**
-(`#bots-list[data-state="loading"] { display:none }` …), JS only writes the attribute (T8).
+The **section wrapper** (`#sec-bots` / `#sec-groups` / `#sec-repos`) carries `data-state`;
+`#bots-list` / `#groups-list` / `#repos-list` are plain containers of rows. **Visibility is decided by
+CSS** (`.rail-sec[data-state="loading"] .rail-list { display:none }` …), JS only writes the attribute
+(T8) — the same shape as `#branches[data-state=…]`.
 
 ### D2 · Main pane: one `data-view`, CSS decides
 
@@ -134,7 +138,8 @@ Collapse is a class toggle on the `.bot-folder` element (`classList.toggle("clos
 
 Each list gets `data-state ∈ {loading, ready, empty, error, disconnected}`:
 
-| state | what is shown | what must **never** be shown |
+`#sec-*[data-state]` drives everything; the state/empty/error nodes are hidden by default and
+only the matching state shows one of them. | state | what is shown | what must **never** be shown |
 |---|---|---|
 | `loading` | 「正在加载…」 | empty copy |
 | `ready` | rows | state/empty/error copy |
