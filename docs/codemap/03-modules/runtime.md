@@ -654,6 +654,12 @@ usage 在 round 边界提交一次（`turn.done.usage` = 本轮，`usage` = 累�
 - **本页符号表的行号是门禁校验的**：改 `loop.py` / `contract.py` / `openai_chat.py` 后按行号回填
   本页（`scripts/gate-docs.py` 要求符号真的出现在所标行）。
 
+- **改 `_turn_loop` 的 tool/ask 分支缩进 = 同步检查反向注入的锚点**：`tests/test_reverse_checks.py`
+  的 R03/R05 注入点用「缩进敏感的整段文本」定位（`\n` + 精确前导空格）。R07 用 `try:` 把
+  `for call in calls` 包起来之后，R05 #2 的锚点整体 +4 空格、它注入的 `_execute` 调用也要多带
+  `cancellation` 参数（否则注入会红在 `TypeError` 上，`_RUNTIME_BREAKAGES` 会把那次「红」判成无效）。
+  改这一块的缩进后先跑 `uv run pytest tests/test_reverse_checks.py -k "R03 or R05 or R07"`。
+
 - **改中断语义 = 同时改 R07 规格 D1/D2 与反向注入 R07 #1**：in-flight 取消只有一个实现点
   （`_race_cancellation`），新增 await 时先问「它会不会阻塞一个 turn」，会就包进来。注意取消的是
   **await**：`ToolRegistry` 的 handler 跑在线程池里，取消只会让 loop 立刻结束，子进程/线程会跑到自己的

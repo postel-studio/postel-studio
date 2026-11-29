@@ -1196,14 +1196,16 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
         "postel_studio/runtime/loop.py",
         (
-            '                        if decision is not None and decision.decision == "allow":\n'
-            "                            if _confirmed(self._gate, ask, tool_call):"
+            "                            if decision is not None and decision.decision"
+            ' == "allow":\n'
+            "                                if _confirmed(self._gate, ask, tool_call):"
         ),
         (
-            '                        if decision is not None and decision.decision == "allow":\n'
-            "                            await self._execute(tool_call)"
+            "                            if decision is not None and decision.decision"
+            ' == "allow":\n'
+            "                                await self._execute(tool_call, cancellation)"
             "  # 注入：resume 先多执行一次\n"
-            "                            if _confirmed(self._gate, ask, tool_call):"
+            "                                if _confirmed(self._gate, ask, tool_call):"
         ),
         _target_test(
             "test_ask_parks_and_allow_resumes_exactly_once",
