@@ -6,11 +6,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import os
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -23,6 +25,7 @@ import pytest
 from postel_studio import __version__
 from postel_studio.api.app import API_VERSION, health
 from postel_studio.api.server import listen
+from postel_studio.storage.db import SCHEMA_VERSION
 from postel_studio.storage.paths import (
     ERR_ALREADY_RUNNING,
     KernelBootError,
@@ -317,6 +320,142 @@ def test_interrupted_startup_exits_zero_and_cleans_up(
 
     assert not (home / SERVER_NAME).exists(), "被打断的启动留下了 server.json"
     assert not (home / "token").exists(), "被打断的启动留下了令牌"
+
+
+# ---------------------------------------------------------------------------
+# 3c. C01：就绪标记（server.json）必须晚于 state.db 迁移
+#
+# 客户端把 server.json 当「内核已可用」的唯一信号（02b §2.1）；`gateway_util.Kernel`、
+# 页面和 CLI 一看见它就开始读写库。修复前 `_run` 的顺序是
+#   write_token + write_server_info → create_app()（迁移在后者里）
+# 于是存在「标记已在、schema 还是 v0」的窗口：`test_recovery.py::`
+# `test_real_kernel_restart_interrupts_half_done_task` 恰在这个窗口里 SIGKILL 第一任内核，
+# 下一任内核读到半套 schema —— CI 实测 `no such table: worktree_leases`（见 06-pitfalls T53）。
+# ---------------------------------------------------------------------------
+
+
+def _db_user_version(db_path: Path) -> int:
+    """读 `state.db` 的 `PRAGMA user_version`（只读；库可能正被内核持有）。"""
+    conn = sqlite3.connect(db_path)
+    try:
+        return int(conn.execute("PRAGMA user_version").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def _db_table_names(db_path: Path) -> set[str]:
+    conn = sqlite3.connect(db_path)
+    try:
+        return {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+    finally:
+        conn.close()
+
+
+def test_readiness_marker_waits_for_schema_migration(home: Path) -> None:
+    """C01：`server.json` 只能在 `state.db` 迁移**提交**之后发布（确定性复现窗口）。
+
+    确定性来自一把**外部写锁**：测试先 `BEGIN IMMEDIATE` 拿住 `state.db`，内核的迁移因此
+    可以开始、但提交不了。「令牌已写 + 标记已出现」于是等价于「标记早于迁移提交」——不靠
+    kill 的时机、也不靠概率（修复前这条用例**必定**红：标记紧跟令牌就写出来了）。
+
+    释放写锁后还要证明另一半：迁移继续完成、内核正常就绪、库是当前 schema——写锁不能让
+    内核永远起不来，修复也不能把「不发布标记」做成「从不发布标记」。
+    """
+    home.mkdir(parents=True, exist_ok=True)
+    db_path = home / "state.db"
+    blocker = sqlite3.connect(db_path)
+    proc: subprocess.Popen[str] | None = None
+    try:
+        # 先在测试进程里把库设成 WAL（内核 `_connect` 也会设），再拿写锁。
+        blocker.execute("PRAGMA journal_mode=WAL")
+        blocker.execute("BEGIN IMMEDIATE")  # 迁移能读、不能提交
+        proc = _spawn(home, "serve", "--port", "0")
+        # 令牌是建设期的第一步（两个版本的实现都在 create_app 之前写它）：它出现 = 窗口已打开。
+        deadline = time.monotonic() + BOOT_TIMEOUT
+        while not (home / "token").exists():
+            assert proc.poll() is None, f"内核在写令牌之前就退出了：{proc.returncode}"
+            assert time.monotonic() < deadline, f"{BOOT_TIMEOUT}s 内没等到内核写 token"
+            time.sleep(0.01)
+        # 修复前 write_server_info 紧跟 write_token（毫秒级）；给足 0.5s 再判定「提前发布」。
+        marker_deadline = time.monotonic() + 0.5
+        while time.monotonic() < marker_deadline and not (home / SERVER_NAME).exists():
+            time.sleep(0.01)
+        published_before_migration = (home / SERVER_NAME).exists()
+        # 写锁还在我们手里 → 库一定没迁移过。标记若存在，只可能是迁移之前写的。
+        version_while_locked = int(blocker.execute("PRAGMA user_version").fetchone()[0])
+        assert version_while_locked < SCHEMA_VERSION, (
+            f"前置条件不成立：测试进程握着写锁，state.db 却已是 v{version_while_locked}"
+        )
+        assert not published_before_migration, (
+            "server.json 先于 state.db 迁移发布（C01）：客户端在这条窗口里 SIGKILL 内核，"
+            "下一任内核会读到半套 schema（CI 实测 no such table: worktree_leases）"
+        )
+    finally:
+        with contextlib.suppress(sqlite3.Error):
+            blocker.rollback()
+        blocker.close()
+    try:
+        # 释放写锁后：迁移必须完成、内核必须就绪、库必须是当前版本。
+        info = _wait_for_server(home, proc.pid)
+        assert info["pid"] == proc.pid
+        assert _db_user_version(db_path) == SCHEMA_VERSION
+        assert {"repos", "worktree_leases"} <= _db_table_names(db_path)
+        assert _stop(proc) == 0
+    finally:
+        if proc.poll() is None:  # pragma: no cover - 只在实现回归时触发
+            proc.kill()
+            proc.wait(timeout=EXIT_TIMEOUT)
+    assert not (home / SERVER_NAME).exists()
+
+
+def test_readiness_marker_is_published_after_create_app(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C01 的**顺序契约**（进程内、可被反向注入）：`create_app()`（含迁移）早于标记。
+
+    与 `test_readiness_marker_waits_for_schema_migration` 互补：那条从外部证明「迁移没提交
+    就看不到标记」，这条把两次调用的先后钉死，并在**每次调用处**读一次 `PRAGMA user_version`。
+    任何「先写标记、再迁移」的改法都会让顺序或版本对上不去。
+
+    反向注入：`tests/test_reverse_checks.py` 的 C01 条目把这两段换回旧顺序，本用例必须红。
+    """
+    from postel_studio.api import server as srv
+    from postel_studio.api.app import create_app as real_create_app
+
+    home.mkdir(parents=True, exist_ok=True)
+    db_path = home / "state.db"
+    observed: list[tuple[str, int]] = []
+
+    def spy_create_app(ws_path: str, *, host: str = "127.0.0.1", port: int = 0) -> object:
+        app = real_create_app(ws_path, host=host, port=port)
+        observed.append(("create_app", _db_user_version(db_path)))
+        return app
+
+    def spy_write_server_info(info: dict[str, object]) -> None:
+        observed.append(("marker", _db_user_version(db_path)))
+
+    monkeypatch.setattr(srv, "_install_signal_handlers", lambda: None)
+    monkeypatch.setattr(srv, "_prepare_kernel_log", lambda: None)
+    monkeypatch.setattr(srv, "create_app", spy_create_app)
+    monkeypatch.setattr(srv, "write_server_info", spy_write_server_info)
+    monkeypatch.setattr("uvicorn.Server.run", lambda self, sockets=None: None)
+    srv._STOP.clear()
+    sock = srv.listen(0)
+    try:
+        assert srv._run(home, sock) == 0
+    finally:
+        srv._BUILDING.clear()
+        sock.close()
+
+    assert [step for step, _version in observed] == ["create_app", "marker"], (
+        f"就绪标记必须是 `create_app()`（内含 schema 迁移）之后的一步（C01），实际顺序：{observed}"
+    )
+    assert [version for _step, version in observed] == [SCHEMA_VERSION, SCHEMA_VERSION], (
+        f"发布就绪标记时 state.db 必须已是当前版本（{SCHEMA_VERSION}），实际：{observed}"
+    )
 
 
 def test_garbage_lock_is_treated_as_stale(home: Path):
