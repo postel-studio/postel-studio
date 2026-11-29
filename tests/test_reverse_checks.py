@@ -1273,6 +1273,31 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C01：就绪标记恢复成「先发布、后迁移」（窗口回来：标记已在、schema 还是 v0）",
     ),
+    # ---- G07：跨适配器 conformance runner 必须抓得住"适配器说谎" ----
+    # 假适配器声称 post_comment 成功，却不再把评论存进 dataset：返回的 Comment 读不回来。
+    # conformance 的 write_honesty:post_comment 因此变红（"claims it but never posts"）。
+    (
+        "postel_studio/remote/fake.py",
+        "        existing.append(comment)\n        return comment",
+        "        return comment  # G07 注入：声称发帖成功，但从不存储（说谎的适配器）",
+        _target_test("test_fake_adapter_passes_the_conformance_suite", file="test_conformance"),
+        "G07 #1 / D11：" + "假适配器不再存储它声称创建成功的评论 → conformance runner 必须变红",
+    ),
+    # 假适配器在读出路径把 marker 转义：raw body 不再是逐字节原文（marker 被改写）。
+    # conformance 的 raw_body_preservation 因此变红（marker-mutating adapter）。
+    (
+        "postel_studio/remote/fake.py",
+        "        return tuple(self._dataset.comments.get(number, ()))",
+        "        return tuple(\n"
+        "            replace(\n"
+        "                comment,\n"
+        '                raw_body=comment.raw_body.replace("<postel-", "&lt;postel-"),\n'
+        "            )\n"
+        "            for comment in self._dataset.comments.get(number, ())\n"
+        "        )  # G07 注入：raw body 被 HTML 转义（marker-mutating 适配器）",
+        _target_test("test_fake_adapter_passes_the_conformance_suite", file="test_conformance"),
+        "G07 #2 / D9：list_comments 把 marker 转义后再返回（逐字节原文被破坏）",
+    ),
 )
 
 
