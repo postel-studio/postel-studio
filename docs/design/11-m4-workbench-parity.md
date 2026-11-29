@@ -161,16 +161,18 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
 - **Default view is chat-first** (Rakazo's shape): the rail lists **Bots and group chats**, the
   main area shows the selected conversation, and a right panel carries that conversation's
   details. Bots are **global**; they are not bound to a repo.
-- **Repos are secondary**: the folder icon at the top of the rail toggles a repo list; choosing a
-  repo opens the GitHub-shaped repo view (Code / Issues / Pull requests / Actions / Projects /
-  Security and quality / Insights — **no Bot tab**). Choosing a Bot or group returns to the chat
-  view.
+- **Repos are chats too**: a repo entry sits in the same rail after Bots and groups, with stacked
+  Bot avatars and a preview. Opening it shows the repo's conversation (the same chat interface),
+  plus a repo-info panel whose "打开仓库视图" opens the GitHub-shaped pages (Code / Issues /
+  Pull requests / Actions / Projects / Security and quality / Insights — **no Bot tab**).
+- **`+` opens a menu**, Rakazo style: 新建 Bot / 导入智能体 / 新建群聊 / 添加仓库. A repo is added
+  with a name, local path and optional upstream; groups have no repo binding.
 - **Workstreams still bind a Bot to a repo at work time**: a Bot is allocated a workstream branch
   in a repo, and its Workspace tab shows that checkout. The repo remains the space that owns code,
   branches, workstreams and submissions.
-- **Group chats**: the `+` in the rail creates a group — name, 2–10 members, member filter, and an
-  optional **仓库群聊** binding that gives the group a repo context. Groups appear in the rail with
-  stacked avatars and open a multi-Bot thread.
+- **Group chats**: 新建群聊 creates a group — name, 2–10 members and a member filter. Groups
+  appear in the rail with stacked avatars and open a multi-Bot thread. There is no separate
+  "repo group" concept: a repo already is a group chat plus repo context.
 - Right-sidebar toggles stay per surface: the Bot conversation header collapses the details panel;
   the Code branch row collapses About.
 
@@ -184,9 +186,10 @@ work, and submission / review-round events from the maintainer appear in the sam
 
 ### 7.3 Bot conversation and group chat
 
-**Bot view** — header: avatar, name, status chip, permission, runtime/model, workstream branch;
-body: turn stream with user/Bot messages, tool cards, diff cards, submission/approval cards and
-policy chips; footer: one Rakazo-style composer pill (`+`, input, send/stop). Right panel tabs:
+**Bot view** — the same chat interface as a group: a centered pill (avatar, name, status) instead
+of a header row; body: turn stream with user/Bot messages, tool cards, diff cards,
+submission/approval cards and policy chips; footer: one composer pill (`+`, input, send/stop).
+Right panel tabs:
 
 | Tab | Content | Data source |
 |---|---|---|
@@ -322,7 +325,8 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D13 | Shell ownership | the global rail lists **repos only**; Bots are repo members |
 | D14 | Bot tab | the repo gets a **Bot tab before Code, and it is the default landing tab**; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events; the former right-column team panel is removed, and the seven reference tab names stay verbatim after Bot |
 | D18 | Chat-first shell | Bots and groups live in the global rail; the default view is the chat; repos are a secondary rail list and open the GitHub-shaped view without a Bot tab |
-| D19 | Group chats | groups are first-class conversations: 2–10 Bots, a member filter, a centered group header, and an optional **repo binding** (仓库群聊) that supplies repo context |
+| D19 | Group chats | groups are first-class conversations: 2–10 Bots, a member filter, a centered group header; **no repo binding** (revised) |
+| D20 | Repo = chat + repo context | a repo is added from the `+` menu (新建 Bot / 导入智能体 / 新建群聊 / 添加仓库) and lives in the rail as a chat entry: opening it shows the chat interface, and its info panel opens the GitHub-shaped repo view; the Bot conversation uses the same chat interface as a group |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |
