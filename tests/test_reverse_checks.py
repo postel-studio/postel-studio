@@ -790,6 +790,53 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "#38 #2 / T3：去掉 listener 的 SO_REUSEADDR → SIGKILL 后同固定端口重启撞 EADDRINUSE",
     ),
+    # ---- R01：runtime 契约的三条硬约束 + 事件联合的封闭性（09 §2.1）----
+    # 这几条守的不是「stub 能跑」，而是「契约真的在管实现」：
+    #   取消会被吞掉 / id 不再传播 / 联合静默少一个变体 / 未知事件被当成已知事件解码。
+    (
+        "postel_studio/runtime/stub.py",
+        "            for event in self._script(request):\n"
+        "                yield event\n"
+        "                if token.is_set():\n"
+        "                    yield _cancelled(request)\n"
+        "                    return\n",
+        "            for event in self._script(request):\n                yield event\n",
+        _target_test("test_abort_terminates_the_iteration", file="test_runtime_stub"),
+        "R01 #1：stub 在事件之间不再检查 abort token（取消被吞掉，一路跑到 run.done）",
+    ),
+    (
+        "postel_studio/runtime/stub.py",
+        "            RunStartedEvent(\n"
+        "                run_id=run_id,\n"
+        "                thread_id=thread_id,\n"
+        "                bot_id=request.bot_id,\n",
+        "            RunStartedEvent(\n"
+        "                run_id=run_id,\n"
+        '                thread_id="injected-wrong-thread",\n'
+        "                bot_id=request.bot_id,\n",
+        _target_test("test_ids_are_propagated_to_every_event", file="test_runtime_stub"),
+        "R01 #2：run.started 写死错误的 thread_id（id 不再从请求传播到事件）",
+    ),
+    (
+        "postel_studio/runtime/events.py",
+        '    "checkpoint": CheckpointEvent,\n',
+        "",
+        _target_test("test_union_covers_every_documented_event_type", file="test_runtime_events"),
+        "R01 #3：checkpoint 从 EVENT_TYPES 里掉出去（联合静默少一个变体，消费者只能答「未知」）",
+    ),
+    (
+        "postel_studio/runtime/events.py",
+        '        raise EventDecodeError(f"unknown event type: {kind!r}")\n',
+        "        return RunStartedEvent(\n"
+        '            run_id=str(payload.get("run_id", "")),\n'
+        '            thread_id=str(payload.get("thread_id", "")),\n'
+        '            bot_id="",\n'
+        '            provider="",\n'
+        '            model="",\n'
+        "        )\n",
+        _target_test("test_unknown_event_type_is_rejected", file="test_runtime_events"),
+        "R01 #4：未知 type 静默降级成 run.started（伪造事件进 transcript）",
+    ),
 )
 
 
