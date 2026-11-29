@@ -216,9 +216,9 @@ Every number below is pasted from the command that produced it (09 §3.4).
 
 ```console
 $ uv run pytest tests/test_scheduler_runs.py
-27 passed in 0.34s
+27 passed in 0.61s
 $ uv run pytest tests/test_scheduler_cancel_loop.py tests/test_scheduler_purity.py
-6 passed in 0.10s
+6 passed in 0.08s
 ```
 
 `test_scheduler_runs.py` = the boundary matrix (§3 B1–B25); `test_scheduler_cancel_loop.py` = the
@@ -280,7 +280,7 @@ FAILED tests/test_scheduler_runs.py::test_restart_marks_every_state_exactly_once
 The same command without injection: `2 passed` (the injector runner and its copy checks). Injecting
 either defect while *not* running that test leaves the rest of the suite untouched — the injections
 are appended to `tests/test_reverse_checks.py`'s `INJECTIONS`, so the existing parametrised runner
-executes them; no entry was edited or removed (`len(INJECTIONS)` 128 → 130, the 9 composite
+executes them; no entry was edited or removed (`len(INJECTIONS)` 130 → 132, the 9 composite
 entries untouched).
 
 ### 5.5 Full local gate (`bash scripts/check.sh all`)
@@ -291,21 +291,21 @@ $ bash scripts/check.sh all
 All checks passed!
 ✅ lint
 === format ===
-277 files already formatted
+287 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 166 source files
+Success: no issues found in 174 source files
 ✅ types
 === test ===
 ...
 src/postel_studio/scheduler/runs.py              239     29     74     19    84%   ...
 src/postel_studio/storage/run_queue.py           226     24     50     15    85%   ...
 ...
-Required test coverage of 60.0% reached. Total coverage: 90.54%
-1850 passed, 1 skipped in 269.65s (0:04:29)
+Required test coverage of 60.0% reached. Total coverage: 90.55%
+1869 passed, 1 skipped in 274.88s (0:04:34)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 101 / 内联行号 95 / 模块符号行 1057 / 模块符号跳过 162 / 符号行 15 / 行数表 72 / 链接 552 / 页面 id 1）
+✅ 文档门禁通过（md 文件 103 / 内联行号 95 / 模块符号行 1057 / 模块符号跳过 162 / 符号行 15 / 行数表 72 / 链接 565 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（83 个模块，83 条登记）
@@ -319,8 +319,8 @@ Required test coverage of 60.0% reached. Total coverage: 90.54%
 质量门禁全部通过
 ```
 
-The 33 new tests are part of that `1850 passed` (previous tip count was 1817 + 33 = 1850; the one
-skip is the pre-existing real-model/opencode gate).
+The 33 new tests are part of that `1869 passed` (G07's merged tip count was 1836 + 33 = 1869; the
+one skip is the pre-existing real-model/opencode gate). This gate was re-run on the rebased tip.
 
 ### 5.6 Packaging smoke (`build` is intentionally outside `all`)
 
@@ -336,10 +336,10 @@ $ bash scripts/check.sh build
 
 ```console
 $ git log --oneline --reverse origin/main..HEAD
-6ef839f docs(r08): spec for the single-process run scheduler
-cd082ab feat(r08): single-process run scheduler with a transactional claim
-b2c5a2c test(r08): prove claim, restart, cancel and resume on real SQLite
-1863fc2 test(r08): add the no-double-dispatch and no-fake-running reverse injections
+02e21a1 docs(r08): spec for the single-process run scheduler
+b00176c feat(r08): single-process run scheduler with a transactional claim
+a419917 test(r08): prove claim, restart, cancel and resume on real SQLite
+7439cbd test(r08): add the no-double-dispatch and no-fake-running reverse injections
 ```
 
 The spec (acceptance, rulings, boundary matrix) landed as the branch's first commit, before any
