@@ -85,6 +85,22 @@ _PRP_LEAF_FORBIDDEN: tuple[str, ...] = (
     "pathlib",
 )
 
+# R02：runtime 里除 wire adapter 外的文件都**不许** import 网络栈，也不许 import 唯一的 IO
+# 模块（`openai_chat`）。网络能力因此只存在于一个登记过的文件里——这是 R02 D8「wire 适配器
+# 是唯一 IO 边界」的机械版本（`tests/test_runtime_purity.py` 是第二道锁）。
+_RUNTIME_PURE_FORBIDDEN: tuple[str, ...] = (
+    *_RUNTIME_FORBIDDEN,
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "websockets",
+    "postel_studio.runtime.openai_chat",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -119,12 +135,18 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.agent",
     ),
-    # ---- R01：原生 runtime 契约（L0，纯数据；新模块必须登记）----
-    "runtime/__init__.py": _RUNTIME_FORBIDDEN,
-    "runtime/contract.py": _RUNTIME_FORBIDDEN,
-    "runtime/events.py": _RUNTIME_FORBIDDEN,
-    "runtime/providers.py": _RUNTIME_FORBIDDEN,
-    "runtime/stub.py": _RUNTIME_FORBIDDEN,
+    # ---- R01/R02：原生 runtime（L0；R01 纯契约，R02 provider seam）----
+    # 纯模块：不认识任何上层，也不许自己起子进程、碰 SQLite、框架或网络（R02 D8）。
+    "runtime/__init__.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/contract.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/events.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/providers.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/registry.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/fake.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/stub.py": _RUNTIME_PURE_FORBIDDEN,
+    # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
+    # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
+    "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,
     # ---- G01：PRP（远端兼容层）----
     # 这一刀是 **IO 自由的叶子包**：types/errors 连包内模块都不 import（禁止前缀就是
     # `postel_studio` 本身），pagination 只允许往下碰 remote.errors，adapter/fake 再往下一层。

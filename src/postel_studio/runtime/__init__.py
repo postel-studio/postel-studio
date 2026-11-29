@@ -1,8 +1,12 @@
-"""Native agent runtime: typed contracts and the event union (R01, doc 16).
+"""Native agent runtime: typed contracts, event union and the provider seam (R01, R02; doc 16).
 
-The package is **pure** (R01 D9): no IO, network, process spawning, database access or framework
-imports. Providers, run stores, tool registries and approval gates are injected by callers in
-later slices (R02+); this package only freezes the seam they will meet.
+The package is **pure** (R01 D9, R02 D8): no IO, network, process spawning, database access or
+framework imports. Providers, run stores, tool registries and approval gates are injected by
+callers in later slices (R03+); this package only freezes the seam they will meet.
+
+The one wire adapter, :mod:`postel_studio.runtime.openai_chat`, is deliberately **not** re-exported
+here: importing this package must not pull the HTTP stack, and the composition root imports the
+adapter explicitly.
 """
 
 from postel_studio.runtime.contract import (
@@ -52,7 +56,39 @@ from postel_studio.runtime.events import (
     event_from_dict,
     event_to_dict,
 )
-from postel_studio.runtime.providers import ProviderCapabilities
+from postel_studio.runtime.fake import (
+    DEFAULT_CAPABILITIES,
+    FAKE_PROVIDER,
+    FakeProvider,
+    canonical_script,
+    empty_stream_script,
+    error_script,
+    parallel_tool_call_script,
+    partial_then_error_script,
+    tool_call_script,
+)
+from postel_studio.runtime.providers import (
+    AssembledToolCall,
+    FinishChunk,
+    ModelProvider,
+    ProviderCapabilities,
+    ProviderChunk,
+    ProviderError,
+    ProviderErrorCode,
+    ProviderRequest,
+    TextChunk,
+    ThinkingChunk,
+    ToolCallChunk,
+    UsageChunk,
+    assemble_tool_calls,
+    normalise_finish_reason,
+)
+from postel_studio.runtime.registry import (
+    ModelCost,
+    ModelDescriptor,
+    ProviderRegistry,
+    UnknownModelError,
+)
 from postel_studio.runtime.stub import (
     STUB_ERROR_CODE,
     STUB_ERROR_MESSAGE,
@@ -61,7 +97,9 @@ from postel_studio.runtime.stub import (
 )
 
 __all__ = [
+    "DEFAULT_CAPABILITIES",
     "EVENT_TYPES",
+    "FAKE_PROVIDER",
     "PROVIDER_ERROR_CODES",
     "STUB_ERROR_CODE",
     "STUB_ERROR_MESSAGE",
@@ -72,15 +110,26 @@ __all__ = [
     "ApprovalPolicy",
     "ApprovalRule",
     "AskEvent",
+    "AssembledToolCall",
     "CheckpointEvent",
     "EventDecodeError",
+    "FakeProvider",
+    "FinishChunk",
     "FinishReason",
     "Limits",
     "McpSessionRef",
     "Message",
     "MessageRole",
+    "ModelCost",
+    "ModelDescriptor",
+    "ModelProvider",
     "ModelRef",
     "ProviderCapabilities",
+    "ProviderChunk",
+    "ProviderError",
+    "ProviderErrorCode",
+    "ProviderRegistry",
+    "ProviderRequest",
     "Risk",
     "RunCancelledEvent",
     "RunDoneEvent",
@@ -94,9 +143,12 @@ __all__ = [
     "StubTerminal",
     "SubagentDoneEvent",
     "SubagentStartedEvent",
+    "TextChunk",
     "TextDeltaEvent",
     "TextDoneEvent",
+    "ThinkingChunk",
     "ThinkingDeltaEvent",
+    "ToolCallChunk",
     "ToolDescriptor",
     "ToolDoneEvent",
     "ToolStartedEvent",
@@ -104,9 +156,19 @@ __all__ = [
     "ToolUpdatedEvent",
     "TurnDoneEvent",
     "TurnStartedEvent",
+    "UnknownModelError",
     "Usage",
+    "UsageChunk",
     "UsageEvent",
     "WorkspaceRef",
+    "assemble_tool_calls",
+    "canonical_script",
+    "empty_stream_script",
+    "error_script",
     "event_from_dict",
     "event_to_dict",
+    "normalise_finish_reason",
+    "parallel_tool_call_script",
+    "partial_then_error_script",
+    "tool_call_script",
 ]
