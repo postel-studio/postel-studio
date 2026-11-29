@@ -1,0 +1,722 @@
+"""D04 run orchestration: build a spec, drive the runtime, persist + publish every event.
+
+The seam (spec D11): `api/app.py` injects a :class:`RunFactory`; with `None` a send still persists
+the message and a `queued` run, and the executor fails that run **honestly** with
+`ADAPTER_UNAVAILABLE` ("no model provider is configured"). A01 routes the native provider through
+this same seam; R05 injects the approval decision sink; R06 replaces the state binding.
+
+Ordering rules (spec D19, the reason the event mapper is not a one-liner):
+
+1. **persist before publish** — every runtime event is written to `events` (per-thread `seq`
+   assigned by the store) *before* the mapped topic is published. Reverse check D04 #2 swaps these.
+2. **exactly one terminal state** — the loop that consumes the iterator yields at most one terminal
+   runtime event; the executor maps it to one run transition, and a stream that ends without a
+   terminal is a bug reported as `failed` + `INTERNAL` (never silently "done").
+3. **no publish after terminal** — after the terminal transition the executor only writes the
+   session/usage rows; it publishes nothing more.
+
+Cancellation is cooperative and thread-safe: `cancel` calls `runtime.abort` on the loop that is
+iterating (a direct call from the gateway thread would touch another thread's event loop), the run
+stays `running` until `run.cancelled` arrives, which is the same shape as M3's `task.cancel`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Protocol, cast
+
+from postel_studio.api import frames
+from postel_studio.api.protocol_errors import guarded
+from postel_studio.api.protocol_payload import message_payload, run_payload, session_payload
+from postel_studio.api.protocol_store import (
+    ProtocolStore,
+    RunRow,
+    SettingsStore,
+    StoreStateError,
+    new_message_id,
+)
+from postel_studio.domain import protocol
+from postel_studio.domain.protocol import RUN_ACTIVE
+from postel_studio.domain.state import BotIdentity, provider_for_new_run
+from postel_studio.runtime.contract import (
+    AgentRuntime,
+    Limits,
+    Message,
+    MessageRole,
+    RunRequest,
+)
+from postel_studio.runtime.events import (
+    AgentRuntimeEvent,
+    AskEvent,
+    RunCancelledEvent,
+    RunDoneEvent,
+    RunErrorEvent,
+    RunStartedEvent,
+    TextDeltaEvent,
+    TextDoneEvent,
+    ToolDoneEvent,
+    ToolStartedEvent,
+    ToolUpdatedEvent,
+    UsageEvent,
+    event_to_dict,
+)
+from postel_studio.storage.db import BotStore
+from postel_studio.storage.paths import bot_memory_dir_for_id, ensure_memory_space_for_id
+
+logger = logging.getLogger(__name__)
+
+#: Provider/runtime codes used in `errorCode` (doc 16 §4's normalised namespace, not 07 §1.3).
+ADAPTER_UNAVAILABLE: Final = "ADAPTER_UNAVAILABLE"
+INTERNAL: Final = "INTERNAL"
+INVALID_PARAMS: Final = "INVALID_PARAMS"
+NOT_SUPPORTED: Final = "NOT_SUPPORTED"
+RUN_BUSY: Final = "RUN_BUSY"
+
+MSG_RUN_NOT_FOUND: Final = "找不到这个运行"
+MSG_RUN_ENDED: Final = "运行已结束，不能再取消"
+MSG_RUN_BUSY: Final = "这个 Bot 已有运行中的任务，等它结束再试"
+MSG_NO_USER_MESSAGE: Final = "这个会话里没有可重试的用户消息"
+MSG_NO_PROVIDER: Final = "没有配置模型提供方（由 A01 负责接线）"
+MSG_NO_MODEL: Final = "没有配置默认模型"
+MSG_APPROVAL_NOT_WIRED: Final = "审批决策将在 R05 合入后接线"
+MSG_APPROVAL_INVALID: Final = "decision 必须是 allow 或 deny"
+
+#: Defaults for one run (doc 16 §1/§3). R08's scheduler will override per Bot; D04 uses the M1
+#: numbers so a run cannot loop or spend forever.
+DEFAULT_LIMITS: Final = Limits(
+    max_turns=50,
+    max_tokens=100_000,
+    wall_clock_seconds=600.0,
+    max_tool_output_bytes=protocol.TOOL_OUTPUT_MAX_BYTES,
+    max_subagent_depth=1,
+)
+
+#: How much history one run may replay (a run is not a memory dump; R06 compacts the rest).
+HISTORY_LIMIT: Final = 100
+
+
+class EventPublisher(Protocol):
+    """The publish side of the event hub (S10 D11); `EventHub` satisfies it structurally."""
+
+    def publish(self, topic: str, data: dict[str, object]) -> None:
+        """Publish one topic payload to the subscribed connections."""
+        ...
+
+
+class NullPublisher:
+    """No hub wired (unit tests / old wiring): events are persisted but nobody hears them."""
+
+    def publish(self, topic: str, data: dict[str, object]) -> None:
+        return
+
+
+@dataclass(frozen=True, slots=True)
+class RunSpec:
+    """Everything a :class:`RunFactory` needs to build one run (spec D11).
+
+    It is a plain data object on purpose: tests inspect it to prove the resolved provider/model,
+    history, workspace and approval mode are the ones the Bot/settings actually said.
+    """
+
+    run_id: str
+    thread_id: str
+    bot_id: str
+    bot_name: str
+    permission: str
+    approval_mode: str
+    provider: str
+    model: str
+    system_prompt: str
+    history: tuple[Message, ...]
+    workspace_path: str
+    workspace_branch: str
+
+
+class RunFactory(Protocol):
+    """Injected by the composition root (A01 in production; tests inject fakes)."""
+
+    def build(self, spec: RunSpec) -> tuple[AgentRuntime, RunRequest]:
+        """Construct the runtime and its request for one run (may raise; the run then fails)."""
+        ...
+
+
+class _RunFailureError(Exception):
+    """A run that cannot start; `code` is a stable code for `runs.error_code`."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def _fail(code: str, message: str) -> frames.FrameError:
+    return frames.FrameError(code, message)
+
+
+@guarded
+class RunsService:
+    """`run.*` + `session.get`: the executor, the cancel/retry paths and the event mapper."""
+
+    def __init__(
+        self,
+        store: ProtocolStore,
+        bots: BotStore,
+        settings: SettingsStore,
+        *,
+        publisher: EventPublisher | None = None,
+        factory: RunFactory | None = None,
+        spawn: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None:
+        self._store = store
+        self._bots = bots
+        self._settings = settings
+        self._publisher: EventPublisher = publisher or NullPublisher()
+        self._factory = factory
+        self._spawn = spawn or _spawn_thread
+        self._active: dict[str, tuple[asyncio.AbstractEventLoop, AgentRuntime]] = {}
+        self._lock = threading.Lock()
+
+    # -- public RPC methods --------------------------------------------------------------------
+    def status(self, params: dict[str, object]) -> dict[str, object]:
+        """`run.status {runId}` → the run payload."""
+        run = self._require_run(params)
+        return run_payload(run, self._store.usage_for_run(run.run_id))
+
+    def cancel(self, params: dict[str, object]) -> dict[str, object]:
+        """`run.cancel {runId}`: queued → cancelled now; running → cooperative abort."""
+        run = self._require_run(params)
+        if run.state in protocol.RUN_TERMINAL:
+            raise _fail(INVALID_PARAMS, MSG_RUN_ENDED)
+        updated = self._cancel(run)
+        return run_payload(updated or run, self._store.usage_for_run(run.run_id))
+
+    def retry(self, params: dict[str, object]) -> dict[str, object]:
+        """`run.retry {runId}` → a new queued run from the thread's last user message.
+
+        No prompt column is added: the transcript is the source of truth (R06 owns it), so the
+        retried prompt is the newest `user` message at or before the original run's `created_at`.
+        """
+        run = self._require_run(params)
+        active = self._store.active_run_for_bot(run.bot_id)
+        if active is not None:
+            raise _fail(RUN_BUSY, MSG_RUN_BUSY)
+        message = self._store.last_user_message_at_or_before(run.thread_id, run.created_at)
+        if message is None:
+            raise _fail(INVALID_PARAMS, MSG_NO_USER_MESSAGE)
+        try:
+            new_run = self._store.insert_run(
+                run.thread_id,
+                run.bot_id,
+                origin="user",
+                provider=run.provider,
+                model=run.model,
+            )
+        except (
+            Exception
+        ) as exc:  # IntegrityError from runs_active_per_bot is the only realistic one
+            raise _fail(RUN_BUSY, MSG_RUN_BUSY) from exc
+        self._publish(
+            "run.updated",
+            {"runId": new_run.run_id, "threadId": new_run.thread_id, "state": new_run.state},
+        )
+        self._spawn(lambda: self.execute(new_run.run_id))
+        return {"run": run_payload(new_run, None)}
+
+    def approve(self, params: dict[str, object]) -> dict[str, object]:
+        """`run.approve` — **registered but not wired until R05** (spec D9).
+
+        Parameters are validated so a client can ship the call now, but nothing is mutated: there is
+        no approval gate to resume a parked run, and pretending to decide would be fake success.
+        """
+        run = self._require_run(params)
+        approval_id = protocol.require_id(params, "approvalId")
+        decision = params.get("decision")
+        if not isinstance(decision, str) or decision not in protocol.APPROVAL_DECISIONS:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_INVALID)
+        _ = (run, approval_id)
+        raise _fail(NOT_SUPPORTED, MSG_APPROVAL_NOT_WIRED)
+
+    def session_get(self, params: dict[str, object]) -> dict[str, object] | None:
+        """`session.get {threadId, botId?}` → the newest session row, or `null` (no fake row)."""
+        thread_id = protocol.require_id(params, "threadId")
+        bot_id = protocol.optional_id(params, "botId")
+        row = self._store.get_session_for_thread(thread_id, bot_id)
+        return None if row is None else session_payload(row)
+
+    # -- used by the thread methods ------------------------------------------------------------
+    def send(self, params: dict[str, object]) -> dict[str, object]:
+        """`thread.send` (spec D7): persist the user message + queued run, start the executor.
+
+        The Bot is the thread's `botId`, or the explicit `botId` for a group/repo thread (validated
+        by `ThreadsService` before it gets here). Busy is checked here *and* backed by the
+        `runs_active_per_bot` partial unique index; the index is the data-level truth.
+        """
+        thread_id = protocol.require_id(params, "threadId")
+        body = protocol.require_text(params, "body", max_chars=protocol.MESSAGE_MAX_CHARS)
+        mentions = (
+            protocol.require_list_of_ids(params, "mentions", max_items=protocol.MENTIONS_MAX)
+            if params.get("mentions") is not None
+            else None
+        )
+        thread = self._store.get_thread(thread_id)
+        if thread is None:
+            raise _fail(INVALID_PARAMS, "找不到这个会话")
+        bot_id = self._responding_bot(params, thread)
+        bot = self._bots.get_global(bot_id)
+        if bot is None or bot.deleted:
+            raise _fail(INVALID_PARAMS, "找不到这个 Bot")
+        if self._store.active_run_for_bot(bot_id) is not None:
+            raise _fail(RUN_BUSY, MSG_RUN_BUSY)
+        message = self._store.insert_message(
+            thread_id,
+            role="user",
+            author_kind="user",
+            bot_id=None,
+            body=body,
+            content=None if mentions is None else {"mentions": mentions},
+        )
+        self._publish(
+            "thread.message.created", {"threadId": thread_id, "message": message_payload(message)}
+        )
+        try:
+            run = self._store.insert_run(
+                thread_id, bot_id, origin="user", provider=bot.provider, model=bot.model
+            )
+        except StoreStateError:
+            raise
+        except Exception as exc:  # sqlite3.IntegrityError from runs_active_per_bot
+            raise _fail(RUN_BUSY, MSG_RUN_BUSY) from exc
+        self._publish(
+            "run.updated", {"runId": run.run_id, "threadId": thread_id, "state": run.state}
+        )
+        self._spawn(lambda: self.execute(run.run_id))
+        return {"message": message_payload(message), "run": run_payload(run, None)}
+
+    def interrupt_thread(self, params: dict[str, object]) -> dict[str, object]:
+        """`thread.interrupt {threadId}`: cancel the thread's active run (idempotent)."""
+        thread_id = protocol.require_id(params, "threadId")
+        thread = self._store.get_thread(thread_id)
+        if thread is None:
+            raise _fail(INVALID_PARAMS, "找不到这个会话")
+        latest = self._store.latest_run_for_thread(thread_id)
+        if latest is None or latest.state not in RUN_ACTIVE:
+            return {"threadId": thread_id, "runId": None, "interrupted": False}
+        updated = self._cancel(latest)
+        return {
+            "threadId": thread_id,
+            "runId": latest.run_id,
+            "interrupted": updated is not None and updated.state in {"cancelled"},
+        }
+
+    def cancel_for_bot(self, bot_id: str) -> list[str]:
+        """Cancel a Bot's active run (used by `bot.delete`); returns the run ids it touched."""
+        run = self._store.active_run_for_bot(bot_id)
+        if run is None:
+            return []
+        self._cancel(run)
+        return [run.run_id]
+
+    # -- the executor --------------------------------------------------------------------------
+    def execute(self, run_id: str) -> None:
+        """Run one queued run to a terminal state (called on a worker thread, never the loop)."""
+        run = self._store.get_run(run_id)
+        if run is None or run.state != "queued":
+            return
+        try:
+            running = self._store.transition_run(run_id, "running", started_at=time.time())
+        except StoreStateError:  # cancelled before the worker woke up
+            return
+        if running is None:
+            return
+        self._store.ensure_session(run.thread_id, run.bot_id)
+        self._store.set_session_state(run.thread_id, run.bot_id, "active")
+        self._publish(
+            "workspace.updated",
+            {
+                "threadId": run.thread_id,
+                "runId": run.run_id,
+                "path": self._workspace_path(run.bot_id),
+                "branch": "memory",
+            },
+        )
+        try:
+            spec = self._spec_for(running)
+            if self._factory is None:
+                raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)
+            runtime, request = self._factory.build(spec)
+        except _RunFailureError as exc:
+            self._fail_run(running, exc.code, exc.message)
+            return
+        except Exception:
+            logger.exception("run %s: the run factory failed", run_id)
+            self._fail_run(running, ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)
+            return
+        try:
+            asyncio.run(self._drive(running, runtime, request))
+        except Exception:
+            logger.exception("run %s: the executor crashed", run_id)
+            self._fail_run(running, INTERNAL, "运行失败，请查看启动内核的终端")
+
+    async def _drive(self, run: RunRow, runtime: AgentRuntime, request: RunRequest) -> None:
+        loop = asyncio.get_running_loop()
+        with self._lock:
+            self._active[run.run_id] = (loop, runtime)
+        accumulated: list[str] = []
+        saw_text = False
+        terminal: AgentRuntimeEvent | None = None
+        usage: UsageEvent | None = None
+        assistant_id = new_message_id()
+        try:
+            async for event in runtime.run(request):
+                # D19 rule 1: the event row exists before the topic is published (reverse D04 #2).
+                self._store.append_event(
+                    run.thread_id,
+                    run_id=run.run_id,
+                    event_type=event.type,
+                    payload=event_to_dict(event),
+                )
+                if isinstance(event, TextDeltaEvent):
+                    accumulated.append(event.delta)
+                    saw_text = True
+                    self._publish(
+                        "thread.message.delta",
+                        {
+                            "threadId": run.thread_id,
+                            "runId": run.run_id,
+                            "messageId": assistant_id,
+                            "delta": event.delta,
+                        },
+                    )
+                elif isinstance(event, TextDoneEvent):
+                    saw_text = True
+                    if not accumulated and event.text:
+                        accumulated.append(event.text)
+                elif isinstance(event, RunStartedEvent):
+                    self._publish(
+                        "run.started",
+                        {
+                            "runId": run.run_id,
+                            "threadId": run.thread_id,
+                            "botId": run.bot_id,
+                            "state": "running",
+                            "provider": event.provider,
+                            "model": event.model,
+                            "createdAt": run.created_at,
+                        },
+                    )
+                elif isinstance(event, ToolStartedEvent):
+                    self._store.record_tool_call(
+                        run.run_id,
+                        call_id=event.call_id,
+                        name=event.name,
+                        input_json=dict(event.input),
+                        state=event.state,
+                    )
+                    self._publish(
+                        "agent.tool.started",
+                        {
+                            "threadId": run.thread_id,
+                            "runId": run.run_id,
+                            "callId": event.call_id,
+                            "name": event.name,
+                            "state": event.state,
+                            "input": event.input,
+                        },
+                    )
+                elif isinstance(event, ToolUpdatedEvent):
+                    output, _ = protocol.bounded_bytes(event.output)
+                    self._publish(
+                        "agent.tool.updated",
+                        {
+                            "threadId": run.thread_id,
+                            "runId": run.run_id,
+                            "callId": event.call_id,
+                            "name": event.name,
+                            "state": event.state,
+                            "output": output,
+                        },
+                    )
+                elif isinstance(event, ToolDoneEvent):
+                    self._store.finish_tool_call(
+                        run.run_id,
+                        call_id=event.call_id,
+                        state=event.state,
+                        result=event.result,
+                        output_bytes=len(str(event.result).encode("utf-8")) if event.result else 0,
+                    )
+                    self._publish(
+                        "agent.tool.done",
+                        {
+                            "threadId": run.thread_id,
+                            "runId": run.run_id,
+                            "callId": event.call_id,
+                            "name": event.name,
+                            "state": event.state,
+                            "result": event.result,
+                        },
+                    )
+                elif isinstance(event, AskEvent):
+                    approval_id = self._store.insert_approval(
+                        run.run_id, call_id=event.call_id, mode=request.approval_policy.mode
+                    )
+                    self._publish(
+                        "approval.requested",
+                        {
+                            "threadId": run.thread_id,
+                            "runId": run.run_id,
+                            "approvalId": approval_id,
+                            "callId": event.call_id,
+                            "question": event.question,
+                            "tool": event.tool,
+                            "risk": event.risk,
+                        },
+                    )
+                elif isinstance(event, UsageEvent):
+                    usage = event
+                if isinstance(event, (RunDoneEvent, RunErrorEvent, RunCancelledEvent)):
+                    terminal = event
+        finally:
+            with self._lock:
+                self._active.pop(run.run_id, None)
+        if terminal is None:
+            logger.error("run %s ended without a terminal event", run.run_id)
+            self._finish(
+                run,
+                "failed",
+                INTERNAL,
+                accumulated,
+                saw_text,
+                usage,
+                "运行没有正确结束",
+                assistant_id,
+            )
+            return
+        if isinstance(terminal, RunDoneEvent):
+            self._finish(run, "done", None, accumulated, saw_text, usage, None, assistant_id)
+        elif isinstance(terminal, RunCancelledEvent):
+            self._finish(run, "cancelled", None, accumulated, saw_text, usage, None, assistant_id)
+        else:
+            error = cast(RunErrorEvent, terminal)
+            self._finish(
+                run, "failed", error.code, accumulated, saw_text, usage, error.message, assistant_id
+            )
+
+    # -- internals -----------------------------------------------------------------------------
+    def _finish(
+        self,
+        run: RunRow,
+        state: str,
+        error_code: str | None,
+        accumulated: Sequence[str],
+        saw_text: bool,
+        usage: UsageEvent | None,
+        message: str | None,
+        assistant_id: str,
+    ) -> None:
+        """Write the assistant message (if any), the terminal transition and the session/usage rows.
+
+        Publishes exactly one terminal `run.updated`; nothing after it. `message` is logged, never
+        put on the wire (05 §4.2).
+        """
+        if message is not None:
+            logger.warning("run %s ended as %s: %s", run.run_id, state, message)
+        if saw_text:
+            text = "".join(accumulated)
+            assistant = self._store.insert_message(
+                run.thread_id,
+                role="assistant",
+                author_kind="bot",
+                bot_id=run.bot_id,
+                body=text,
+                message_id=assistant_id,
+            )
+            self._publish(
+                "thread.message.done",
+                {
+                    "threadId": run.thread_id,
+                    "runId": run.run_id,
+                    "message": message_payload(assistant),
+                },
+            )
+        if usage is not None:
+            self._store.add_usage(
+                run.run_id,
+                prompt_tokens=usage.prompt_tokens,
+                completion_tokens=usage.completion_tokens,
+                cached_tokens=usage.cached_tokens,
+            )
+        try:
+            finished = self._store.transition_run(
+                run.run_id,
+                state,
+                error_code=error_code,
+                finished_at=time.time(),
+            )
+        except StoreStateError:
+            logger.exception("run %s: illegal terminal transition to %s", run.run_id, state)
+            finished = self._store.get_run(run.run_id)
+        self._store.set_session_state(run.thread_id, run.bot_id, "idle")
+        if finished is not None:
+            payload: dict[str, object] = {
+                "runId": finished.run_id,
+                "threadId": finished.thread_id,
+                "state": finished.state,
+            }
+            if finished.error_code is not None:
+                payload["errorCode"] = finished.error_code
+            self._publish("run.updated", payload)
+
+    def _fail_run(self, run: RunRow, code: str, message: str) -> None:
+        """A run that never reached the runtime: persist one `run.error` event, then fail it."""
+        logger.warning("run %s failed before the runtime: %s", run.run_id, message)
+        self._store.append_event(
+            run.thread_id,
+            run_id=run.run_id,
+            event_type="run.error",
+            payload={
+                "type": "run.error",
+                "run_id": run.run_id,
+                "thread_id": run.thread_id,
+                "code": code,
+                "message": message,
+            },
+        )
+        self._finish(run, "failed", code, [], False, None, None, new_message_id())
+
+    def _cancel(self, run: RunRow) -> RunRow | None:
+        """Cancel one run: queued synchronously, running via the runtime's cooperative abort."""
+        if run.state == "queued":
+            try:
+                return self._store.transition_run(run.run_id, "cancelled", finished_at=time.time())
+            except StoreStateError:
+                return None
+        with self._lock:
+            active = self._active.get(run.run_id)
+        if active is not None:
+            loop, runtime = active
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(runtime.abort(run.run_id)))
+        return None
+
+    def _spec_for(self, run: RunRow) -> RunSpec:
+        """Resolve the Bot, provider/model, history and workspace for one run.
+
+        Fails *before* the runtime starts when the provider/model is not configured: the honest
+        answer is `ADAPTER_UNAVAILABLE`, not an invented model or a fabricated answer.
+        """
+        thread = self._store.get_thread(run.thread_id)
+        if thread is None:
+            raise _RunFailureError(INTERNAL, "会话不存在")
+        bot = self._bots.get_global(run.bot_id)
+        if bot is None or bot.deleted:
+            raise _RunFailureError(INVALID_PARAMS, "Bot 已删除")
+        settings = self._settings.read()
+        try:
+            provider, model = provider_for_new_run(
+                bot.provider,
+                bot.model,
+                configured_provider=str(settings.default_provider or ""),
+                configured_model=settings.default_model,
+            )
+        except ValueError:
+            raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER) from None
+        if not model:
+            raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_MODEL)
+        workspace = ensure_memory_space_for_id(bot.bot_id, bot.name)
+        history = self._history(run.thread_id)
+        return RunSpec(
+            run_id=run.run_id,
+            thread_id=run.thread_id,
+            bot_id=bot.bot_id,
+            bot_name=bot.name,
+            permission=bot.permission,
+            approval_mode=bot.approval_mode,
+            provider=provider,
+            model=model,
+            system_prompt=self._system_prompt(bot, workspace),
+            history=history,
+            workspace_path=str(workspace),
+            workspace_branch="memory",
+        )
+
+    def _history(self, thread_id: str) -> tuple[Message, ...]:
+        rows, _ = self._store.list_messages_before(thread_id, before_seq=None, limit=HISTORY_LIMIT)
+        messages: list[Message] = []
+        for row in rows:
+            if row.role not in ("user", "assistant", "system"):
+                continue
+            role = cast(MessageRole, row.role)
+            messages.append(Message(role=role, content=row.body))
+        return tuple(messages)
+
+    @staticmethod
+    def _system_prompt(bot: BotIdentity, workspace: Path) -> str:
+        """The Bot's charter plus a static frame. Full context injection is R06/A01; this is real
+        (the file's text), never an invented persona."""
+        charter = ""
+        try:
+            charter = (workspace / "charter.md").read_text(encoding="utf-8")
+        except (FileNotFoundError, OSError):
+            charter = ""
+        return (
+            f"You are {bot.name}, a Postel Studio Bot. Answer in the user's language.\n\n{charter}"
+        )
+
+    @staticmethod
+    def _workspace_path(bot_id: str) -> str:
+        try:
+            return str(bot_memory_dir_for_id(bot_id))
+        except ValueError:
+            return ""
+
+    def _responding_bot(self, params: Mapping[str, object], thread: object) -> str:
+        """Which Bot answers: the thread's own for a bot thread, the explicit one otherwise."""
+        kind = getattr(thread, "kind", "")
+        if kind == "bot":
+            bot_id = getattr(thread, "bot_id", None)
+            assert isinstance(bot_id, str)
+            return bot_id
+        return protocol.require_id(params, "botId")
+
+    def _require_run(self, params: dict[str, object]) -> RunRow:
+        run_id = protocol.require_id(params, "runId")
+        run = self._store.get_run(run_id)
+        if run is None:
+            raise _fail(INVALID_PARAMS, MSG_RUN_NOT_FOUND)
+        return run
+
+    def _publish(self, topic: str, data: dict[str, object]) -> None:
+        try:
+            self._publisher.publish(topic, data)
+        except Exception:  # a broken hub must not fail the run (events are persisted already)
+            logger.exception("event publish failed: %s", topic)
+
+
+def _spawn_thread(target: Callable[[], None]) -> None:
+    """Default executor launch: one daemon thread per run (the gateway loop never blocks)."""
+    thread = threading.Thread(target=target, name="d04-run", daemon=True)
+    thread.start()
+
+
+__all__ = [
+    "ADAPTER_UNAVAILABLE",
+    "DEFAULT_LIMITS",
+    "HISTORY_LIMIT",
+    "INTERNAL",
+    "MSG_APPROVAL_NOT_WIRED",
+    "MSG_NO_MODEL",
+    "MSG_NO_PROVIDER",
+    "MSG_RUN_BUSY",
+    "MSG_RUN_ENDED",
+    "MSG_RUN_NOT_FOUND",
+    "EventPublisher",
+    "NullPublisher",
+    "RunFactory",
+    "RunSpec",
+    "RunsService",
+]

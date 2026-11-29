@@ -124,6 +124,10 @@ class RepoReadAdapter(Protocol):
         self, state: IssueState | None = None, page: Cursor | None = None
     ) -> Page[Issue]: ...
 
+    # D04 addition: one PRP read op = one method (`remote.pr.get`); declared here so the service
+    # never calls an adapter method it has not documented.
+    def get_pull_request(self, number: int) -> PullRequest: ...
+
 
 class _WriteSurface(Protocol):
     """The three capability-gated PRP writes (D10). Reached only after the capability gate passes.
@@ -292,6 +296,45 @@ class RepoService:
         if bound is None:
             raise _fail(REPO_NOT_BOUND, field="repoId")
         return bound
+
+    # -- D04 additions (one PRP op = one method; remote.pr.get needs one PR, not a page walk) -----
+    def get_pull_request(self, repo_id: str, number: int) -> PullRequest:
+        """One pull request by its number (D04's `remote.pr.get`; G01's `getPullRequest`)."""
+        if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
+            raise _fail(INVALID_PARAMS, field="number")
+        bound = self.get(repo_id)
+        adapter = self._read_adapter(bound)
+        try:
+            return adapter.get_pull_request(number)
+        except RemoteError as exc:
+            raise self._adapter_error(exc, op="remote.pr.get") from exc
+
+    def update(
+        self,
+        repo_id: str,
+        *,
+        review_policy: ReviewPolicy | str | None = None,
+        protected_paths: tuple[str, ...] | None = None,
+    ) -> BoundRepo:
+        """Write the user-managed binding columns (D04's `repo.update`; V01 Q3's update path).
+
+        Only values passed explicitly are written: `RepoBindingStore.bind` preserves the stored
+        policy/paths otherwise, which is what makes a rebind non-destructive (V01 D5/D8).
+        """
+        if not isinstance(repo_id, str) or not repo_id:
+            raise _fail(INVALID_PARAMS, field="repoId")
+        bound = self.get(repo_id)
+        policy = _coerce_review_policy(review_policy) if review_policy is not None else None
+        try:
+            updated, _ = self._store.bind(
+                bound.repo,
+                binding=bound.binding,
+                review_policy=policy,
+                protected_paths=protected_paths,
+            )
+        except RepoBindingError:
+            raise _fail(INTERNAL, field="repoId") from None
+        return updated
 
     def unbind(self, repo_id: str) -> UnbindOutcome:
         """Delete the binding row only (V01 D6); refuse while child rows reference it.

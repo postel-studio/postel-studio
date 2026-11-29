@@ -35,7 +35,7 @@ from fastapi import FastAPI, WebSocket
 from starlette.websockets import WebSocketDisconnect
 from uvicorn.protocols.utils import ClientDisconnected as ClientDisconnect
 
-from postel_studio.api import frames
+from postel_studio.api import errors, frames
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,9 @@ CLOSE_FRAME_INVALID: Final = 4002
 # S10 D11：订阅是**连接级**方法（02b §2.3），需要当前连接的队列与事件循环，
 # 所以在 WS 处理器里特判，不进 `dispatch()`，也不是 Provider。
 SUBSCRIBE_METHOD: Final = "subscribe"
+# D04（spec D18）：`thread.subscribe` 与 `subscribe` 同类——它改的是**这条连接**的订阅集合，
+# 需要连接的队列/循环/订阅句柄，所以同样在 WS 处理器里特判、不进 `dispatch()`。
+THREAD_SUBSCRIBE_METHOD: Final = "thread.subscribe"
 
 
 class TicketRegistry:
@@ -90,6 +93,11 @@ class ConnectionState:
         return self.seq
 
 
+def _unregistered_provider(params: dict[str, object]) -> object:
+    """Default for a D04 provider that was not injected: a registered "no such method"."""
+    raise frames.FrameError(frames.UNKNOWN_METHOD, "未知方法")
+
+
 @dataclass(frozen=True)
 class Providers:
     """从 `app` 侧注入的能力（消环用：`app` import 本模块，本模块不得反向 import `app`）。
@@ -126,6 +134,53 @@ class Providers:
     candidate_list: Callable[[dict[str, object]], list[dict[str, object]]]
     candidate_approve: Callable[[dict[str, object]], dict[str, object]]
     candidate_reject: Callable[[dict[str, object]], dict[str, object]]
+    # ---- D04 RPC core (spec §3). Same `dict → dict/list` contract as every other provider.
+    # They default to a registered refusal so a test/embedding that builds the S10-era
+    # `Providers(...)` keeps working: an un-injected D04 method answers UNKNOWN_METHOD.
+    # ----
+    bot_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    bot_update: Callable[[dict[str, object]], object] = _unregistered_provider
+    bot_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    folder_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    folder_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    folder_rename: Callable[[dict[str, object]], object] = _unregistered_provider
+    folder_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_update: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_members_add: Callable[[dict[str, object]], object] = _unregistered_provider
+    group_members_remove: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_messages: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_read: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_send: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_interrupt: Callable[[dict[str, object]], object] = _unregistered_provider
+    thread_subscribe: Callable[[dict[str, object]], object] = _unregistered_provider
+    run_status: Callable[[dict[str, object]], object] = _unregistered_provider
+    run_cancel: Callable[[dict[str, object]], object] = _unregistered_provider
+    run_retry: Callable[[dict[str, object]], object] = _unregistered_provider
+    run_approve: Callable[[dict[str, object]], object] = _unregistered_provider
+    session_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    model_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    settings_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    settings_set: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_tree: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_readme: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_commits: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_update: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_unbind: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_account_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_account_connect: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_account_disconnect: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_pr_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_pr_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_pr_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_comment_post: Callable[[dict[str, object]], object] = _unregistered_provider
 
 
 class EventHubLike(Protocol):
@@ -199,6 +254,92 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.candidate_approve(params)
     if method == "candidate.reject":  # S13 / 07 §2.5：拒绝（理由持久化）
         return providers.candidate_reject(params)
+    # ---- D04 RPC core (spec §3 D1). Deferred groups (worktree/workstream/submission/review,
+    # spec D2/§4) are deliberately **not** here: an unbuilt service must not get a placeholder. ----
+    if method == "bot.get":
+        return providers.bot_get(params)
+    if method == "bot.update":
+        return providers.bot_update(params)
+    if method == "bot.delete":
+        return providers.bot_delete(params)
+    if method == "folder.list":
+        return providers.folder_list(params)
+    if method == "folder.create":
+        return providers.folder_create(params)
+    if method == "folder.rename":
+        return providers.folder_rename(params)
+    if method == "folder.delete":
+        return providers.folder_delete(params)
+    if method == "group.list":
+        return providers.group_list(params)
+    if method == "group.get":
+        return providers.group_get(params)
+    if method == "group.create":
+        return providers.group_create(params)
+    if method == "group.update":
+        return providers.group_update(params)
+    if method == "group.delete":
+        return providers.group_delete(params)
+    if method == "group.members.add":
+        return providers.group_members_add(params)
+    if method == "group.members.remove":
+        return providers.group_members_remove(params)
+    if method == "thread.list":
+        return providers.thread_list(params)
+    if method == "thread.get":
+        return providers.thread_get(params)
+    if method == "thread.create":
+        return providers.thread_create(params)
+    if method == "thread.messages":
+        return providers.thread_messages(params)
+    if method == "thread.read":
+        return providers.thread_read(params)
+    if method == "thread.send":
+        return providers.thread_send(params)
+    if method == "thread.interrupt":
+        return providers.thread_interrupt(params)
+    if method == "run.status":
+        return providers.run_status(params)
+    if method == "run.cancel":
+        return providers.run_cancel(params)
+    if method == "run.retry":
+        return providers.run_retry(params)
+    if method == "run.approve":
+        return providers.run_approve(params)
+    if method == "session.get":
+        return providers.session_get(params)
+    if method == "model.list":
+        return providers.model_list(params)
+    if method == "settings.get":
+        return providers.settings_get(params)
+    if method == "settings.set":
+        return providers.settings_set(params)
+    if method == "repo.get":
+        return providers.repo_get(params)
+    if method == "repo.tree":
+        return providers.repo_tree(params)
+    if method == "repo.readme":
+        return providers.repo_readme(params)
+    if method == "repo.commits":
+        return providers.repo_commits(params)
+    if method == "repo.update":
+        return providers.repo_update(params)
+    if method == "repo.unbind":
+        return providers.repo_unbind(params)
+    if method == "remote.account.list":
+        return providers.remote_account_list(params)
+    if method == "remote.account.connect":
+        return providers.remote_account_connect(params)
+    if method == "remote.account.disconnect":
+        return providers.remote_account_disconnect(params)
+    if method == "remote.pr.list":
+        return providers.remote_pr_list(params)
+    if method == "remote.pr.get":
+        return providers.remote_pr_get(params)
+    if method == "remote.pr.create":
+        return providers.remote_pr_create(params)
+    if method == "remote.comment.post":
+        return providers.remote_comment_post(params)
     raise frames.FrameError(frames.UNKNOWN_METHOD, f"未知方法：{method}")
 
 
@@ -217,6 +358,22 @@ def _topics_of(params: dict[str, object]) -> frozenset[str] | None:
             return None
         topics.add(item)
     return frozenset(topics)
+
+
+def _documented_error(exc: Exception) -> tuple[str, str] | None:
+    """A raised exception carrying a **registered** code/message → forward it verbatim.
+
+    The D04 protocol validators (`domain.protocol.ProtocolError`) and the D04 store
+    (`protocol_store.StoreStateError`) are pure modules that cannot import the frame layer, so they
+    refuse by carrying `code` + `message`. Forwarding is restricted to codes already registered in
+    `07 §1.3` (`api/errors.ERROR_TEXT`): an exception with an unregistered code still becomes
+    `INTERNAL`, so this is not a way to invent codes.
+    """
+    code = getattr(exc, "code", None)
+    message = getattr(exc, "message", None)
+    if isinstance(code, str) and isinstance(message, str) and code in errors.DOCUMENTED_CODES:
+        return code, message
+    return None
 
 
 def install(
@@ -308,6 +465,52 @@ def install(
                         )
                     )
                     continue
+                if frame.method == THREAD_SUBSCRIBE_METHOD:  # 连接级方法（spec D18）
+                    if hub is None:
+                        await send_frame(
+                            frames.encode_error(frame.id, frames.UNKNOWN_METHOD, "未知方法")
+                        )
+                        continue
+                    try:
+                        raw_info = await asyncio.to_thread(providers.thread_subscribe, frame.params)
+                        info: dict[str, object] = raw_info if isinstance(raw_info, dict) else {}
+                    except frames.FrameError as exc:
+                        await send_frame(frames.encode_error(frame.id, exc.code, exc.message))
+                        continue
+                    except Exception as exc:  # typed refusals from the pure protocol layer
+                        documented = _documented_error(exc)
+                        if documented is None:
+                            logger.exception("thread.subscribe 执行失败")
+                            await send_frame(
+                                frames.encode_error(frame.id, frames.INTERNAL, "内部错误")
+                            )
+                            continue
+                        await send_frame(
+                            frames.encode_error(frame.id, documented[0], documented[1])
+                        )
+                        continue
+                    raw_topics = info.get("topics")
+                    topics = (
+                        frozenset(
+                            str(topic)
+                            for topic in raw_topics
+                            if isinstance(topic, str) and topic in frames.KNOWN_TOPICS
+                        )
+                        if isinstance(raw_topics, list)
+                        else frozenset()
+                    )
+                    if sub_handle is None:
+                        sub_handle = hub.subscribe(topics, queue, loop)
+                    else:  # 连接级：整体替换（与 subscribe 一致）
+                        hub.replace(sub_handle, topics)
+                    await send_frame(
+                        frames.encode_response(
+                            frame.id,
+                            seq=state.take_seq(),
+                            data={"threadId": info.get("threadId"), "topics": sorted(topics)},
+                        )
+                    )
+                    continue
                 try:
                     # S20 / U20：handler 里有 git 子进程（`repo.diff` 实测到秒级）与 Agent
                     # 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**
@@ -319,7 +522,13 @@ def install(
                 except frames.FrameError as exc:  # 含 UNKNOWN_METHOD
                     await send_frame(frames.encode_error(frame.id, exc.code, exc.message))
                     continue
-                except Exception:  # 未预期错误：回稳定码，细节只进本地日志（05 §4.2）
+                except Exception as exc:  # 未预期错误：回稳定码，细节只进本地日志（05 §4.2）
+                    documented = _documented_error(exc)
+                    if documented is not None:  # D04 纯协议层/状态层带码的拒绝
+                        await send_frame(
+                            frames.encode_error(frame.id, documented[0], documented[1])
+                        )
+                        continue
                     logger.exception("方法 %s 执行失败", frame.method)
                     await send_frame(frames.encode_error(frame.id, frames.INTERNAL, "内部错误"))
                     continue

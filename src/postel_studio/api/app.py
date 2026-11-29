@@ -20,21 +20,39 @@ from postel_studio import __version__
 from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
 from postel_studio.api.bots import BotService
+from postel_studio.api.protocol_rpc import (
+    BotsService,
+    FoldersService,
+    GroupsService,
+    ModelsService,
+    SettingsService,
+    ThreadsService,
+)
+from postel_studio.api.protocol_store import ProtocolStore, SettingsStore
+from postel_studio.api.remote_rpc import RemoteAccountsService, RemoteService
+from postel_studio.api.repo_rpc import RepoRpc
 from postel_studio.api.repository import RepositoryService
+from postel_studio.api.runs import RunFactory, RunsService
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
 from postel_studio.orchestrator import EventHub, Orchestrator
+from postel_studio.remote.github import ACCOUNT_FILE, GITHUB_DIR, GitHubService
+from postel_studio.remote.github.service import open_github_service
+from postel_studio.repo_service import RepoService
 from postel_studio.runner import NativeSessionFactory, ProviderConfig
 from postel_studio.runtime.contract import ModelRef
 from postel_studio.runtime.providers import ModelProvider
+from postel_studio.runtime.registry import ProviderRegistry
 from postel_studio.storage.db import (
     BotStore,
     CandidateStore,
     LeaseStore,
+    RemoteAccountStore,
     RepoStore,
     TaskStore,
 )
 from postel_studio.storage.paths import state_root
+from postel_studio.storage.repo_bindings import RepoBindingStore
 from postel_studio.web.assets import render_index
 
 API_VERSION: Final = "1"
@@ -57,6 +75,10 @@ def create_app(
     host: str = "127.0.0.1",
     port: int = 0,
     provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
+    run_factory: RunFactory | None = None,
+    spawn: Callable[[Callable[[], None]], None] | None = None,
+    github_factory: Callable[[str, str], GitHubService] | None = None,
+    provider_registry: ProviderRegistry | None = None,
 ) -> FastAPI:
     """构造内核的 HTTP 应用。
 
@@ -96,6 +118,56 @@ def create_app(
     orchestrator = Orchestrator(
         bot_store, tasks, leases, worktrees, candidates, hub, session_factory=runtime
     )
+    # ---- D04 RPC core (spec §3). A01's native runtime is also the production run factory for
+    # chat runs; R06/R08 will absorb the D04 state binding and the scheduler. ----
+    protocol_store = ProtocolStore()
+    settings_store = SettingsStore()
+    binding_store = RepoBindingStore()
+    gh_factory: Callable[[str, str], GitHubService] = github_factory or (
+        lambda owner, name: open_github_service(owner, name)
+    )
+    repo_read = RepoService(binding_store, github_adapter_factory=gh_factory)
+    remote_accounts_store = RemoteAccountStore()
+    # D04a's mirror migration: the shipped G02 `account.json` shows up in `remote_accounts` on
+    # startup without a reconnect. A corrupt file is a warning (fail closed = no DB write).
+    with contextlib.suppress(Exception):
+        remote_accounts_store.migrate_legacy_github_account(
+            state_root() / GITHUB_DIR / ACCOUNT_FILE
+        )
+    # The repo-independent auth surface of G02: connect/status/disconnect never touch the API path,
+    # so the owner/name are unused (reads always build a per-repo service through `gh_factory`).
+    account_service = gh_factory("postel", "account")
+    runs = RunsService(
+        protocol_store,
+        bot_store,
+        settings_store,
+        publisher=hub,
+        factory=run_factory,
+        spawn=spawn,
+    )
+
+    def cancel_bot_work(bot_id: str) -> list[str]:
+        """Stop a deleted Bot's in-flight work (D04 spec D3): M3 task first, then native run."""
+        cancelled: list[str] = []
+        active_task = tasks.active_for_bot(bot_id)
+        if active_task is not None:
+            with contextlib.suppress(Exception):
+                orchestrator.cancel({"taskId": active_task.task_id})
+                cancelled.append(active_task.task_id)
+        cancelled.extend(runs.cancel_for_bot(bot_id))
+        return cancelled
+
+    d04_bots = BotsService(protocol_store, bot_store, store, bots, cancel_for_bot=cancel_bot_work)
+    folders = FoldersService(protocol_store)
+    groups = GroupsService(protocol_store, bot_store)
+    threads = ThreadsService(protocol_store, bot_store, store)
+    models = ModelsService(provider_registry or ProviderRegistry.from_mappings([]))
+    settings = SettingsService(settings_store)
+    d04_repos = RepoRpc(repo_read, repositories)
+    remote_accounts = RemoteAccountsService(
+        remote_accounts_store, protocol_store, account_service, hub
+    )
+    remote = RemoteService(repo_read, hub)
 
     def close_stores() -> None:
         """U10（S15 收口）：进程退出时关闭所有 store 连接 + 等 worker 收场。
@@ -104,7 +176,16 @@ def create_app(
         每个 close 幂等，单个失败不阻断其余连接回收。
         """
         orchestrator.wait_idle(timeout=10.0)
-        for item in (tasks, leases, candidate_store, bot_store, store):
+        for item in (
+            tasks,
+            leases,
+            candidate_store,
+            bot_store,
+            store,
+            protocol_store,
+            binding_store,
+            remote_accounts_store,
+        ):
             with contextlib.suppress(Exception):
                 item.close()
 
@@ -147,12 +228,12 @@ def create_app(
         tickets,
         gateway.Providers(
             health=health,
-            repo_bind=repositories.bind,
+            repo_bind=d04_repos.bind,  # D04: local delegates to M3; github goes through V01
             repo_list=repositories.list,
             repo_branches=repositories.branches,  # S4
             repo_diff=repositories.diff,  # S5
-            bot_list=bots.list,  # S6
-            bot_create=bots.create,  # S8
+            bot_list=d04_bots.list,  # S6 载荷（repoId）；D04 全局名册（无 repoId）
+            bot_create=d04_bots.create,  # S8 载荷（repoId）；D04 全局创建（无 repoId）
             bot_set_permission=bots.set_permission,  # S8
             memory_charter_get=bots.charter_get,  # S6
             memory_context_preview=bots.context_preview,  # S17
@@ -169,6 +250,50 @@ def create_app(
             candidate_list=candidates.list,  # S11
             candidate_approve=candidates.approve,  # S13
             candidate_reject=candidates.reject,  # S13
+            # ---- D04 RPC core ----
+            bot_get=d04_bots.get,
+            bot_update=d04_bots.update,
+            bot_delete=d04_bots.delete,
+            folder_list=folders.list,
+            folder_create=folders.create,
+            folder_rename=folders.rename,
+            folder_delete=folders.delete,
+            group_list=groups.list,
+            group_get=groups.get,
+            group_create=groups.create,
+            group_update=groups.update,
+            group_delete=groups.delete,
+            group_members_add=groups.add_members,
+            group_members_remove=groups.remove_members,
+            thread_list=threads.list,
+            thread_get=threads.get,
+            thread_create=threads.create,
+            thread_messages=threads.messages,
+            thread_read=threads.read,
+            thread_send=runs.send,
+            thread_interrupt=runs.interrupt_thread,
+            thread_subscribe=threads.subscribe,
+            run_status=runs.status,
+            run_cancel=runs.cancel,
+            run_retry=runs.retry,
+            run_approve=runs.approve,
+            session_get=runs.session_get,
+            model_list=models.list,
+            settings_get=settings.get,
+            settings_set=settings.set,
+            repo_get=d04_repos.get,
+            repo_tree=d04_repos.tree,
+            repo_readme=d04_repos.readme,
+            repo_commits=d04_repos.commits,
+            repo_update=d04_repos.update,
+            repo_unbind=d04_repos.unbind,
+            remote_account_list=remote_accounts.list,
+            remote_account_connect=remote_accounts.connect,
+            remote_account_disconnect=remote_accounts.disconnect,
+            remote_pr_list=remote.pr_list,
+            remote_pr_get=remote.pr_get,
+            remote_pr_create=remote.pr_create,
+            remote_comment_post=remote.comment_post,
         ),
         hub=hub,  # S10 D11：subscribe / evt 泵的数据源
     )
