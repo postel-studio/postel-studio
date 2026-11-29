@@ -313,38 +313,96 @@ new error code (D7 only projects existing ones) and no page.
 
 ## 7. Executable evidence
 
-> Every number is pasted from the command (09 §3.4). The commands below are part of the contract;
-> their real output was filled in after implementation.
+> Every number below is pasted from a real run (09 §3.4), not remembered. Commands are stable; run
+> them from the worktree root.
 
 ```bash
 # 1) 09 §1.1: the slice's first commit is its spec
 git log --reverse --format='%h %s' origin/main..HEAD | head -3
-# expected: first line is `docs(g01): …` and `git show --stat <first>` lists this file
+```
 
+```text
+e0810da docs(g01): spec for PRP types, adapter interface and fake adapter
+```
+
+```bash
 # 2) contract tests (the core of this slice)
-uv run python -m pytest -q tests/test_remote_types.py tests/test_remote_errors.py \
+uv run python -m pytest --no-cov tests/test_remote_types.py tests/test_remote_errors.py \
   tests/test_remote_pagination.py tests/test_remote_contract.py
-# expected: all green (counts below)
+```
 
-# 3) every operation / every error kind is covered (reflection assertions, not a hand list)
-uv run python -m pytest -q tests/test_remote_contract.py -k "every_adapter_op or every_error_kind"
-# expected: 2 passed
+```text
+149 passed in 0.10s
+```
 
+```bash
+# 3) every operation / every error kind is covered (reflection + parametrised scenarios)
+uv run python -m pytest --no-cov tests/test_remote_contract.py \
+  -k "every_adapter_op or every_error_kind or every_kind_has"
+```
+
+```text
+9 passed, 72 deselected in 0.02s
+```
+
+```bash
 # 4) offline and deterministic
-uv run python -m pytest -q tests/test_remote_contract.py -k "no_io_imports or identical_results"
-# expected: 2 passed
+uv run python -m pytest --no-cov tests/test_remote_contract.py \
+  -k "no_io_imports or identical_results or nothing_outside or import_nothing"
+```
 
-# 5) 09 §2.1: three reverse injections
-uv run python -m pytest -q tests/test_reverse_checks.py -k "G01"
-# expected: 3 passed, <n> deselected
+```text
+4 passed, 77 deselected in 0.04s
+```
 
+```bash
+# 5) 09 §2.1: three reverse injections (marker pass-through, capability gate, cursor binding)
+uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G01"
+```
+
+```text
+3 passed, 94 deselected in 0.52s
+```
+
+```bash
 # 6) full gate
 bash scripts/check.sh all; echo "rc=$?"
-# expected: tail `质量门禁全部通过`, rc=0 (raw tail pasted in the PR body)
+```
 
+```text
+=== lint ===
+✅ lint
+=== format ===
+✅ format
+=== types ===
+✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 88.20%
+858 passed in 127.05s (0:02:07)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 78 / 内联行号 92 / 模块符号行 433 / 模块符号跳过 55 / 符号行 15 / 行数表 30 / 链接 373 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（38 个模块，38 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+✅ secrets
+
+质量门禁全部通过
+rc=0
+```
+
+```bash
 # 7) layer gate alone (the 5 registrations of the new package)
 uv run python scripts/gate-layers.py
-# expected: ✅ 层依赖门禁通过（<n> 个模块，<n> 条登记）
+```
+
+```text
+✅ 层依赖门禁通过（38 个模块，38 条登记）
 ```
 
 ## Budget
