@@ -31,6 +31,7 @@
   │     remote/github/adapter.py GitHub 读适配器（G02）│  不 import 网络，Transport 注入
   │     remote/github/errors.py 状态→7 类错误（G02）│  纯映射，不碰网络
   │     remote/local.py  离线本地 git 适配器（G06）│  remote/ 唯一的子进程例外：只跑本地只读 git
+  │     scheduler/runs.py 单进程 run 调度（R08）   │  策略层：claim/状态机/重启恢复；不碰 SQLite
   ├─────────────────────────────────────────────┤
   │ L0  markers/*.py     标记序列化/解析/信任/墓碑渲染（G05）│  纯契约（store.py 是唯一的存储边界）
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
@@ -38,6 +39,7 @@
   │     gitops/worktree_provider.py 工作区生命周期（V02）│  acquire/release/reset + dirty/WIP
   │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
+  │     storage/run_queue.py runs 队列 SQL（R08） │  runs 的唯一写入口：claim/CAS/恢复/审计
   │     storage/repo_bindings.py repos 远端列（V01）│  复用 RepoStore 写基础身份
   │     storage/worktree_store.py worktrees 行（V02）│  自有连接；只写 v9 worktrees 表
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
@@ -185,6 +187,22 @@ Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIM
 `sqlite3`/`pathlib`/`os`，禁上层/网络/子进程）。方向是 `storage/run_store → runtime`（要 seam 的
 值对象与事件编解码），**runtime 不反向 import storage**——D01 的 v8 表是冻结历史，所以新实现
 单独成文件而不是改 `storage/db.py`（与 V01 的 `repo_bindings.py` 同一条先例）。
+**R08 加了两个文件**：`scheduler/runs.py`（L1 策略层：七状态机、事务 claim、restart→interrupted、
+每种状态的 cancel、resume from checkpoint）与 `storage/run_queue.py`（L0：R08 的 `runs` 队列 SQL 写入口：claim/CAS/恢复/审计）。
+分界是**可执行**的：`scripts/gate-layers.py` 的 `_SCHEDULER_FORBIDDEN` 让 `scheduler/` 连 `sqlite3`
+都不许 import，SQL 只在 `storage/run_queue.py`；`tests/test_scheduler_purity.py` 是第二把锁（AST +
+策略层里不许出现 SQL 关键字）。`scheduler → storage/run_queue` 是向下边；`scheduler` 对 runtime
+只 import `contract.RunOrigin` 这个类型，`abort` 与派发器都由组合根注入（不在本层 import
+`loop`/`approvals` 实现）。`storage/run_queue.py` 与 `storage/db.py` 同为 L0，唯一的跨表读是
+`bots.deleted_at`——「Bot 已删除的排队 run 不得派发」的唯一守卫。
+
+> **R06 合入后的已知接缝**：`storage/run_store.py`（R06）也会写 `runs`（`start_run` /
+> `finish_run` / `save_checkpoint`），与本层的 `run_queue` 是**两个 run 写入者**。两边对
+> `RunState` 的词表已经统一（R08 直接 import `runtime/store.py` 的 `RunState` /
+> `ACTIVE_RUN_STATES` / `TERMINAL_RUN_STATES`），但 run 生命周期仍应由调度器收敛；
+> A01 组合根接上后把 R06 的 `start_run`/`finish_run` 改成委托本层就是收口动作（见
+> [scheduler.md](03-modules/scheduler.md) 的「R06 合入后的接缝」）。在那之前没有运行路径
+> 同时用两者（A01 未接），所以这是**待收口的接缝**，不是活的双写。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -216,6 +234,8 @@ graph TD
     RSV["repo_service.py<br/>仓库读服务（V01）"]
     STR["storage/repo_bindings.py<br/>repos 远端列（V01）"]
     DMR["domain/repos.py<br/>仓库域词汇（V01）"]
+    SCH["scheduler/runs.py<br/>单进程 run 调度（R08）"]
+    RQ["storage/run_queue.py<br/>runs 队列 SQL（R08）"]
 
     CLI -->|"函数内 import<br/>(懒加载)"| SRV
     CLI -->|"函数内 import"| PA
@@ -280,6 +300,10 @@ graph TD
     RST -->|"复用连接/迁移"| DB
     RST -->|"状态根下 transcripts/"| PA
     RST -->|"seam 值对象 + 事件编解码"| RTS
+    SCH --> RQ
+    RQ --> DB
+    RQ --> DM
+    SCH -->|"仅类型：RunOrigin"| RT["runtime/contract.py<br/>RunRequest 类型（R01）"]
 ```
 
 | 边 | 为什么存在 | 能不能删 |
@@ -345,6 +369,9 @@ graph TD
 | `markers/* → 标准库/同包`（G05，L0 纯） | 标记方言、序列化、解析、信任判定、三态渲染；五个纯文件不认识其它 `postel_studio` 包 | 否 |
 | `markers/store.py → storage.db`（G05，L1） | 唯一的存储边界：读 `remote_comment_refs` 的 trust 位与 `bots` 的墓碑身份；写 ref 一行 | 否 |
 | **`markers → remote/api/web/...`** | **不存在，也不许有**（G05 D1）：标记是应用域契约；PRP 的正文必须保持逐字节透明（G01/G02/G04） | — |
+| `scheduler → storage/run_queue + domain/state`（R08） | run 生命周期编排（claim/cancel/恢复/恢复）；SQL 全在 `storage/run_queue.py` | 否 |
+| `storage/run_queue → storage/db + storage/paths + domain/models`（R08） | 复用 `open_state_db`、状态库路径、ULID；`runs` 的唯一写入口 | 否 |
+| `scheduler → runtime.contract`（R08） | 只取 `RunOrigin` 类型；`abort`/派发器由组合根注入，不 import loop/approvals 实现 | 否 |
 | `remote/github/errors → remote.errors + security.redact`（G02） | 7 类错误 + 边界脱敏；adapter 与 OAuth 共用 | 否 |
 | `remote/github/adapter → remote.{adapter,errors,pagination,types}`（G02） | PRP 类型、错误、cursor 契约 | 否 |
 | `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
@@ -417,6 +444,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `api/agents.py`（S9/A01，L3） | `web` + 同层其它 handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees`） |
 | `candidates.py`（S11，L3） | `web` + 同层**全部** handler（含 `orchestrator`）——`CandidateMaker` Protocol 注入（D13） |
 | `orchestrator.py`（S10，L3） | `web` + 同层**全部** handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees` / `agents`）——`WorktreeService` 靠 `WorktreeAcquirer` Protocol 注入（D13） |
+| `scheduler/*.py`（R08，L1 策略层） | `api` / `web` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` / `memory` / `remote` / `security` + `sqlite3` / `subprocess`——SQL 只在 `storage/run_queue.py`（`_SCHEDULER_FORBIDDEN`）；`tests/test_scheduler_purity.py` 还禁止策略层出现 SQL 关键字 |
+| `storage/run_queue.py`（R08，L0，`runs` 唯一写入口） | `api` / `web` / `gitops` / `runtime` / `agent` / `orchestrator` / `candidates` / `diagnostics` / `memory` / `remote` / `security` + `subprocess`（`_RUN_QUEUE_FORBIDDEN`） |
 | `remote/types.py`、`remote/errors.py`（G01，L0） | **任何** `postel_studio` 包（含 remote 自己）+ 框架 + IO 模块——纯数据才能被一行断言验证 |
 | `remote/pagination.py`、`remote/adapter.py`、`remote/fake.py`（G01，L0/L1） | `postel_studio` 的其它包（`api` / `web` / `storage` / `gitops` / `domain` / `agent` / …）+ 框架 + IO 模块；只许向下依赖 `remote.{types,errors,pagination}` |
 | `security/redact.py`（G02，L0） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3`/`socket`/`pathlib`/`os`/`io`——纯正则才能被一行断言验证 |
