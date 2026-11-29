@@ -347,8 +347,8 @@ remote adapter choice.
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 128 collected cases on the rebased base —
-G04 added three next to ours — 131 after this slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 130 collected cases on the rebased base —
+G04/R04 added theirs next to ours — 133 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -429,31 +429,35 @@ uv run python scripts/gate-layers.py
 
 ```text
 $ python3 scripts/check-spec-first.py --base origin/main
-base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 9246fcf00db91b166efb408db40f7987dea85c54
-first commit: 9f6146ccdf docs(v01): repo bind/list + code read service over PRP adapters
+base: 931336fe8891bfe493da175d87dc2edd553cffc1  head: 43be2015b64388046d11309ecd605c8e2db8af6d
+first commit: a1f6fda19f docs(v01): repo bind/list + code read service over PRP adapters
 spec files in first commit: ['docs/design/issues/V01-repo-read.md']
 ✅ 09 §1.1 spec-first OK
 
 $ uv run pytest tests/test_repo_service.py
 .....................................                                    [100%]
-37 passed in 6.68s
+37 passed in 6.92s
 
 $ uv run pytest tests/test_reverse_checks.py -k V01
 ...                                                                      [100%]
-3 passed, 128 deselected in 1.76s
+3 passed, 130 deselected in 1.80s
 $ uv run pytest tests/test_reverse_checks.py --collect-only -q | tail -1
-tests/test_reverse_checks.py: 131
+tests/test_reverse_checks.py: 133
 
 $ uv run python scripts/gate-layers.py
-✅ 层依赖门禁通过（62 个模块，62 条登记）
+✅ 层依赖门禁通过（71 个模块，71 条登记）
 
 $ bash scripts/check.sh all
 (...)
-1526 passed, 1 skipped in 261.63s (0:04:21)
-Required test coverage of 60.0% reached. Total coverage: 90.08%
+1603 passed, 1 skipped in 260.37s (0:04:20)
+Required test coverage of 60.0% reached. Total coverage: 90.20%
 ✅ lint / format / types / test / docs / layers / codemap / secrets
 质量门禁全部通过
 ```
+
+The guard's `head` is the branch tip at evidence time (before this evidence commit; 09 §2.4 forbids
+rebasing to hide the extra commit). The full-gate run was executed on the rebased head with
+`origin/main = 931336f` (G04 + R04 merged); its raw tail is also pasted in the PR body (09 §3.4).
 
 The full-gate run was executed on the rebased head (origin/main = `bd35edf`, G04 merged); its raw
 tail is also pasted in the PR body (09 §3.4). Note the rebase moved the spec commit's hash
