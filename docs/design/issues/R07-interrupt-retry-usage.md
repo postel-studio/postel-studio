@@ -220,31 +220,190 @@ the implementation/evidence commits that follow, with numbers pasted from the re
 
 ### 5.1 Retry policy and retry-path tests
 
-_To be filled by the implementation evidence commit._
+```bash
+uv run pytest tests/test_runtime_retry.py --no-cov -o addopts="--strict-markers --strict-config" -q
+```
+```text
+27 passed in 0.05s
+```
+
+Covers: 429 / network / raw-timeout retry→success, exhaustion surfacing the normalised provider
+error, the non-retryable codes (auth / context / invalid) and a seam-violating provider surfaced
+immediately, a mid-stream failure and a post-tool failure **never** retried, retried-attempt usage
+not double counted, the exact jittered-exponential delay list via the injected sleep recorder,
+policy construction validation, and the idempotent / non-idempotent / exhausted / returned-error /
+unknown / denied tool-retry matrix.
 
 ### 5.2 Usage accounting tests
 
-_To be filled by the implementation evidence commit._
+```bash
+uv run pytest tests/test_runtime_usage.py --no-cov -o addopts="--strict-markers --strict-config" -q
+```
+```text
+14 passed in 0.04s
+```
+
+Covers: cumulative `usage` vs the round's `turn.done.usage`, cost arithmetic from the injected
+`ModelCost` (input / output / cached price, cached fallback to the input price, no cost → `None`),
+cross-round accumulation without double counting, and the accrued-usage snapshot on the three
+error exits (finish `error`, `tool_calls` with no call, seam violation) plus the interrupt exit.
 
 ### 5.3 Interrupt tests (in-flight provider/tool/park/backoff)
 
-_To be filled by the implementation evidence commit._
+```bash
+uv run pytest tests/test_runtime_interrupt.py --no-cov -o addopts="--strict-markers --strict-config" -q
+```
+```text
+10 passed in 0.06s
+```
 
-### 5.4 A live abort trace (script, not a test)
+Covers: abort before the first token, mid-stream, during a tool, during the retry backoff, while
+parked, after `tool.done` (next round) and between two parallel calls; the provider async generator
+is closed; a parked ask is closed and no longer answerable; a real `exec.run` child process is
+interrupted and the run ends immediately.
 
-_To be filled by the implementation evidence commit._
+Combined coverage of the two touched/new loop modules (all loop-driving suites):
+
+```bash
+uv run pytest tests/test_runtime_retry.py tests/test_runtime_usage.py tests/test_runtime_interrupt.py \
+  tests/test_runtime_loop.py tests/test_runtime_approvals_loop.py tests/test_runtime_tools_loop.py \
+  tests/test_runtime_loop_wire.py --cov=postel_studio.runtime.loop --cov=postel_studio.runtime.retry \
+  --cov-report=term-missing -q
+```
+```text
+Name                                 Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------
+src/postel_studio/runtime/loop.py      439     11    142      4    97%   439, 720-724, 870->exit, 892->897, 895-896, 916, 919-920
+src/postel_studio/runtime/retry.py      44      0     16      0   100%
+--------------------------------------------------------------------------------
+TOTAL                                 483     11    158      4    98%
+Required test coverage of 60.0% reached. Total coverage: 97.66%
+```
+
+The remaining `loop.py` misses are defensive branches carried over from R03/R05 — an outer task
+cancellation wrapper, the R05 gate-raises-while-describing/confirming paths, and the
+`assemble_tool_calls`-failure usage snapshot — not R07's interrupt/retry paths.
+
+### 5.4 A live abort/retry/usage trace (script, not a test)
+
+```bash
+PYTHONPATH=".:src" uv run python /tmp/r07_trace.py
+```
+```text
+in-flight provider abort: ['run.started', 'turn.started', 'run.cancelled'] | requests=1 closed=True elapsed=0.1ms
+mid-stream abort:          ['run.started', 'turn.started', 'text.delta', 'run.cancelled'] | closed=True
+tool abort:                ['run.started', 'turn.started', 'text.done', 'turn.done', 'tool.started', 'run.cancelled'] | calls=1 cancelled=True requests=1
+parked abort:              ['run.started', 'turn.started', 'text.done', 'turn.done', 'ask', 'run.cancelled'] | pending=() file=False late_decision=UnknownApprovalError
+real exec.run abort:       ['run.started', 'turn.started', 'text.done', 'turn.done', 'tool.started', 'run.cancelled'] | loop_elapsed_after_abort=0.0ms
+retry -> success:          ['run.started', 'turn.started', 'thinking.delta', 'text.delta', 'text.delta', 'text.done', 'usage', 'turn.done', 'run.done'] | attempts=2 delays=[0.5] terminal=run.done:stop
+retry exhausted:           ['run.started', 'turn.started', 'run.error'] | attempts=3 delays=[0.5, 1.0] code=provider_network
+retry after tool (never):  ['run.started', 'turn.started', 'text.done', 'turn.done', 'tool.started', 'tool.done', 'turn.started', 'run.error'] | attempts=2 delays=[] code=provider_rate_limit
+usage:                     events=[(1000, 100, 0.0045), (1500, 150, 0.00675)] terminal=run.done
+usage on error terminal:   usage=[(100, 10, 0.00045), (100, 10, 0.00045)] tail=['turn.started', 'usage', 'run.error'] code=provider_rate_limit
+```
+
+The trace drives the shipped `LoopRuntime`: the in-flight abort returns in **0.1ms** with one
+`run.cancelled` and the provider generator closed; the parked abort leaves `pending=()` and a late
+decision is `UnknownApprovalError`; the real `exec.run` child process is interrupted with the run
+ending in **0.0ms** (the child itself is R04's named gap, §7); the 429 retry sleeps exactly the 0.5s
+first backoff; exhaustion sleeps `[0.5, 1.0]` and ends `run.error(provider_network)`; a failure
+after a tool executed has `delays=[]` and two attempts only; usage is cumulative
+`(1000,100,0.0045) → (1500,150,0.00675)` at 3/15 USD per Mtok; and the error terminal is preceded by
+the accrued-usage snapshot.
 
 ### 5.5 Reverse checks
 
-_To be filled by the implementation evidence commit._
+```bash
+uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q -k "R07"
+uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q
+```
+```text
+2 passed, 143 deselected in 1.74s
+145 passed in 54.79s
+```
+
+Red evidence with `REVERSE_SHOW_RED=1`:
+
+```text
+--- injected: R07 #1：abort 不再打断 in-flight provider 调用（要等它自己结束，一个 turn 内结束失守） ---
+>               raise TimeoutError from exc_val
+E               TimeoutError
+FAILED tests/test_runtime_interrupt.py::test_interrupt_ends_within_one_turn_with_one_terminal
+--- injected: R07 #2：工具执行后仍重试 provider 失败（retry after a tool call 失守） ---
+>       assert len(provider.requests) == 2, "a retry happened after a tool executed"
+E       AssertionError: a retry happened after a tool executed
+E       assert 3 == 2
+FAILED tests/test_runtime_retry.py::test_retry_is_disabled_after_a_tool_call_executed
+```
+
+Both injected defects turn exactly their named test red for the right reason (an assertion /
+`wait_for` timeout, not a `TypeError`-style runtime breakage). The R05 #2 injection's anchor was
+re-indented (+4 spaces) and its injected call updated to R07's `_execute(call, cancellation)`
+signature when R07 wrapped the tool batch in a `try:` — same defect, same target test, append-only
+preserved. All earlier injections (R01–R05, G- and C-lane) still pass in the full run above.
 
 ### 5.6 Full gate (`bash scripts/check.sh all`)
 
-_To be filled by the implementation evidence commit._
+The branch was rebased onto the then-current `origin/main` (`d75dc76`) after G07 merged; the whole
+gate was re-run **on the rebased tree** — the numbers below are the ones this PR ships.
+
+```text
+=== lint ===
+All checks passed!
+✅ lint
+
+=== format ===
+284 files already formatted
+✅ format
+
+=== types ===
+Success: no issues found in 172 source files
+✅ types
+
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 90.98%
+1887 passed, 1 skipped in 278.55s (0:04:38)
+✅ test
+
+=== docs ===
+✅ 文档门禁通过（md 文件 102 / 内联行号 95 / 模块符号行 1028 / 模块符号跳过 173 / 符号行 15 / 行数表 70 / 链接 560 / 页面 id 1）
+✅ docs
+
+=== layers ===
+✅ 层依赖门禁通过（81 个模块，81 条登记）
+✅ layers
+
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+```
 
 ### 5.7 Spec-first guard and packaging smoke (`build` is not part of `all`)
 
-_To be filled by the implementation evidence commit._
+```bash
+uv run python scripts/check-spec-first.py
+```
+```text
+base: d75dc7641861d444a6649c09998be6e158e439a2  head: 765b232c925a23015c7c7ec21aabb6ac5751d5ac
+first commit: 00a4cf6a94 docs(r07): spec for interrupt/cancel, retry policy and usage accounting
+spec files in first commit: ['docs/design/issues/R07-interrupt-retry-usage.md']
+✅ 09 §1.1 spec-first OK
+```
+```bash
+bash scripts/check.sh build
+```
+```text
+0.2.0
+✅ build
+
+质量门禁全部通过
+```
 
 ## 6. Reverse checks (09 §2.1)
 
