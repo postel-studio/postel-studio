@@ -745,10 +745,10 @@ h1,h2,h3{letter-spacing:-.012em}
 
 
 /* ================= right sidebar (open/collapse) ================= */
-.app.side-hidden #chat-view .rkb{grid-template-columns:minmax(0,1fr)}
+.app.side-hidden #chat-view .rkb{grid-template-columns:minmax(0,1fr) 0px}
 .app.side-hidden .rkb-panel,
 .app.side-hidden .grp-form,
-.app.side-hidden .grp-info{display:none}
+.app.side-hidden .grp-info{opacity:0;pointer-events:none;border-left-color:transparent}
 .app.side-hidden #pg-code .repo-layout{grid-template-columns:minmax(0,1fr)}
 .app.side-hidden #pg-code .repo-layout>.side{display:none}
 .icobtn.on{background:var(--bg-muted);color:var(--fg)}
@@ -887,7 +887,8 @@ h1,h2,h3{letter-spacing:-.012em}
 #chat-view{flex:1;min-height:0;display:flex;flex-direction:column}
 #chat-view[hidden],#repo-view[hidden]{display:none}
 #chat-view #pg-bot{padding:0;height:100vh}
-#chat-view .rkb{grid-template-columns:minmax(0,1fr) 344px;height:100vh;min-height:620px;margin:0;border-top:0}
+#chat-view .rkb{grid-template-columns:minmax(0,1fr) 344px;height:100vh;min-height:620px;margin:0;border-top:0;transition:grid-template-columns .22s cubic-bezier(.2,.8,.2,1)}
+.rkb-panel,.grp-form,.grp-info{min-width:0;overflow:hidden;transition:opacity .16s ease}
 #repo-view{flex:1;min-height:0;display:flex;flex-direction:column}
 
 
@@ -958,11 +959,12 @@ h1,h2,h3{letter-spacing:-.012em}
 
 /* ================= bot folders + centered create modals ================= */
 .bot-folder{display:flex;flex-direction:column}
+.folder-body{max-height:900px;overflow:hidden;opacity:1;transition:max-height .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease}
 .folder-h{display:flex;align-items:center;gap:6px;padding:6px 8px;font-size:11.5px;color:var(--fg-muted);font-weight:500;border-radius:8px}
 .folder-h:hover{background:var(--bg-muted)}
 .folder-h .caret{font-size:10px;transition:transform var(--tr)}
 .bot-folder.closed .caret{transform:rotate(-90deg)}
-.bot-folder.closed .folder-body{display:none}
+.bot-folder.closed .folder-body{max-height:0;opacity:.55}
 .folder-h .fcnt{margin-left:auto;font-size:10.5px;color:var(--fg-subtle)}
 .grp-panel{width:460px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);overflow:auto}
 .grp-mhead{display:flex;align-items:center;padding:16px 18px 8px;font-size:14.5px;font-weight:600}
@@ -980,6 +982,32 @@ h1,h2,h3{letter-spacing:-.012em}
 .cbot.dragging,.cgroup.dragging,.crepo.dragging{opacity:.4}
 .folder-body.drop-hover,.crail-list.drop-hover{background:var(--bg-muted);border-radius:10px}
 .bot-folder.drop-hover .folder-h{background:var(--bg-muted)}
+
+
+/* ================= motion ================= */
+@keyframes popIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.modal-mask{animation:fadeIn .18s ease both}
+.modal-panel{animation:popIn .2s cubic-bezier(.2,.8,.2,1) both}
+.newmenu{animation:popIn .16s cubic-bezier(.2,.8,.2,1) both;transform-origin:top left}
+.toast{animation:slideUp .2s ease both}
+.page.on{animation:fadeIn .16s ease both}
+.chat-pill{animation:popIn .22s cubic-bezier(.2,.8,.2,1) both}
+.grp-headpill{animation:popIn .22s cubic-bezier(.2,.8,.2,1) both}
+.cbot,.cgroup,.crepo{transition:background .14s ease}
+.chat-float{transition:background .15s ease,color .15s ease,transform .15s ease}
+.chat-float:active{transform:scale(.94)}
+.crail-ibtn{transition:background .14s ease,color .14s ease,transform .14s ease}
+.crail-ibtn:active{transform:scale(.92)}
+.folder-h{transition:background .14s ease}
+.newmenu-item{transition:background .12s ease}
+.grp-mrow,.grp-frow{transition:background .12s ease}
+.btn,.rkb-pillbtn,.st-btn{transition:background .14s ease,border-color .14s ease,color .14s ease,transform .12s ease}
+.btn:active,.rkb-pillbtn:active{transform:scale(.97)}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+}
 
 </style>
 </head>
