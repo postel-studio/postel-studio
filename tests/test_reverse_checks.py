@@ -1180,6 +1180,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "V01 #3：persisted remote_kind 恒 local（显式适配器选择没有落到 repos 行）",
     ),
+    # ---- G05：标记的信任位、围栏字面性、G04 前缀身份 ----
+    (
+        "postel_studio/markers/trust.py",
+        "    return lookup.is_trusted("
+        "account_id=account_id, platform_comment_id=platform_comment_id)",
+        "    return True  # 注入：信任判定被绕过，任何评论的 marker 都被采信",
+        _target_test("test_spoofed_marker_in_an_unrecorded_comment_is_inert", file="test_markers"),
+        "G05 #1 / D5：markers_honoured 不问 lookup 恒返回 True（伪造 marker 变成真身份）",
+    ),
+    (
+        "postel_studio/markers/parser.py",
+        '    if start != 0 and raw[start - 1] != "\\n":',
+        "    if True:  # 注入：围栏识别被拆，代码块里的 marker 会被当成真 marker",
+        _target_test("test_a_marker_inside_a_fenced_block_is_literal_text", file="test_markers"),
+        "G05 #2 / D4：解析器不再识别围栏（代码块里引用的 marker 变成活的 mention）",
+    ),
+    (
+        "postel_studio/markers/serializer.py",
+        "        body = bot_marker(message.bot_id) + body",
+        "        body = body  # 注入：bot marker 不再是正文前缀（G04 的前缀身份被拆）",
+        _target_test(
+            "test_bot_body_starts_with_the_body_marker_and_g04_prefix_holds",
+            file="test_markers",
+        ),
+        "G05 #3 / D8：Bot 正文不再以 <postel-b-…> 开头（G04 的 startswith 查重失去身份）",
+    ),
 )
 
 

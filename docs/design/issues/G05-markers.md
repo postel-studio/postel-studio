@@ -192,6 +192,13 @@ Rationale: doc 14 §3 already says the raw body is what GitHub shows — a "clev
 (HTML entities, zero-width characters) would make the *remote* body diverge from what the user sees
 and break G04's byte-for-byte contract. Refusing the document is honest and testable.
 
+After rendering, the serializer also **re-parses its own output**
+(``parse_body(rendered, honoured=True)``) and compares the text/code/mention segments in order; a
+document that does not reproduce itself is refused with ``ValueError``. That makes the round-trip
+property structural (a change that would corrupt it fails at serialization, not only in the test
+suite) and it is the safety net for residual ambiguities the explicit checks cannot enumerate
+(unbalanced backticks around a mention, for example).
+
 ### D4 — Parser output is positional, lossless for accepted documents
 
 `parse_body(raw_body, *, honoured: bool)` (keyword-only, **required** — a caller cannot forget the
@@ -300,8 +307,10 @@ page says so.
 | G05 #2 | fence recognition always reports "not a fence" (parser scans markers inside fenced blocks) | `test_a_marker_inside_a_fenced_block_is_literal_text` |
 | G05 #3 | bot marker no longer prefixes the bot body | `test_bot_body_starts_with_the_body_marker_and_g04_prefix_holds` |
 
-Each must fail for an **assertion** reason (the harness in `tests/test_reverse_checks.py` enforces
-this), never because the injected code crashes.
+Each must turn red for the intended reason: the target test's own assertion, or — for G05 #3 — the
+serializer's documented fail-closed ``ValueError``, which is the invariant refusing to emit a body
+G04 could not dedupe. The harness in `tests/test_reverse_checks.py` rejects crash-type failures
+(``NameError`` / ``TypeError`` / import errors / …), so a red caused by broken code does not count.
 
 ### D12 — No new dependency, no widened surface
 

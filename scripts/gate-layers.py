@@ -287,6 +287,68 @@ _GITHUB_SERVICE_FORBIDDEN: tuple[str, ...] = (
     "ssl",
 )
 
+# G05：marker 包（G05 spec D1）——doc 14 的标记契约是「五个纯文件 + 一个存储边界」。
+# tokens / serializer / parser / trust / render 只许用标准库与同包模块：composer（U03）与
+# 渲染器（U08）都要 import 它，顺手拉起 SQLite / HTTP / 框架就等于把纯契约变重。
+_MARKERS_PURE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.remote",
+    "postel_studio.runtime",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.security",
+    "postel_studio.logging",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "ssl",
+    "urllib",
+    "http",
+    "httpx",
+    "requests",
+    "aiohttp",
+    "pathlib",
+)
+# `markers/store.py` 是这个包**唯一**允许碰 D03 表的文件（remote_comment_refs 的 trust 位 +
+# bots 的墓碑身份）。放行 storage.db，其余上层包 / 网络 / 子进程 / 框架一律禁止：它只读写
+# 这两张表，不能因为「顺手」把服务面、GitHub 适配器或页面带进渲染路径。
+_MARKERS_STORE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.remote",
+    "postel_studio.runtime",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.security",
+    "postel_studio.logging",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "socket",
+    "ssl",
+    "urllib",
+    "http",
+    "httpx",
+    "requests",
+    "aiohttp",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -386,6 +448,15 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "security/__init__.py": _SECURITY_INIT_FORBIDDEN,
     "security/redact.py": _SECURITY_REDACT_FORBIDDEN,
     "security/vault.py": _SECURITY_VAULT_FORBIDDEN,
+    # ---- G05：marker 序列化/解析/信任/墓碑渲染 ----
+    # 五个纯文件共用 `_MARKERS_PURE_FORBIDDEN`；`store.py` 是唯一的存储边界（D03 的两张表）。
+    "markers/__init__.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/tokens.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/serializer.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/parser.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/trust.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/render.py": _MARKERS_PURE_FORBIDDEN,
+    "markers/store.py": _MARKERS_STORE_FORBIDDEN,
     # ---- G02：GitHub 适配器 / OAuth / 账户状态 / 服务面 ----
     "remote/github/__init__.py": _GITHUB_UPPER_FORBIDDEN,
     "remote/github/transport.py": _GITHUB_NETWORK_FORBIDDEN,
