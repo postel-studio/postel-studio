@@ -479,6 +479,10 @@ uv run pytest tests/test_bot_charter.py tests/test_bind.py tests/test_recovery.p
 uv run pytest tests/test_reverse_checks.py -k "D02"
 # expected: 3 passed
 
+# 09 §1.1 spec-first: the branch's first commit is this document.
+uv run python scripts/check-spec-first.py
+# expected: ✅ 09 §1.1 spec-first OK
+
 # Quality gates.
 bash scripts/check.sh all
 # expected tail: 质量门禁全部通过
@@ -507,10 +511,11 @@ bash scripts/check.sh all
    `merged`, while M3 wrote `local_only|pushed|pr_open|approved|rejected`. Ruling D6 implements the
    union and records unmapped states. Doc 18 §2.3 should be corrected in a docs-only commit; this
    slice deliberately did **not** edit §1–§5 (lead's instruction).
-2. **Spec-first guard**: `scripts/check-spec-first.py` only accepts `docs(sN):` +
-   `docs/design/issues/S<N>-*.md` (M1–M3 pattern). The D-slice equivalent (`docs(d02):` +
-   `D02-repo-schema.md`) follows the ordering rule but the guard would report it as a violation.
-   Same gap D01 Q1 recorded; the guard is not part of CI. Needs a `D\d+` pattern once D-slices land.
+2. ~~**Spec-first guard** only accepted `docs(sN):` + `S<N>-*.md`~~ — **closed on main**: #49
+   (`chore(gates): accept wave-1 slice names in the spec-first guard`) widened the prefixes to
+   `S/R/G/D/V/U/Q`, which this branch merged before publishing. `scripts/check-spec-first.py` now
+   reports `✅ 09 §1.1 spec-first OK` for the first commit (`docs(d02): …` +
+   `docs/design/issues/D02-repo-schema.md`). Nothing left for this slice to do.
 3. **Review vocabularies** (`review_rounds.state`, `review_decisions.decision`,
    `review_comments.author_kind`/`severity`) are deliberately unconstrained (D3). D04 must define
    them when the RPC contract lands; after a release adding a `CHECK` needs a table rebuild.
