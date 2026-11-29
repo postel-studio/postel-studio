@@ -174,7 +174,7 @@ tests/test_server_boot.py:453: AssertionError
 1 passed in 0.40s
 ```
 
-**Full gates:**
+**Full gates** (final run, on the branch tip):
 
 ```text
 $ bash scripts/check.sh all
@@ -185,8 +185,8 @@ $ bash scripts/check.sh all
 === types ===
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 90.38%
-1606 passed, 1 skipped in 261.99s (0:04:21)
+Required test coverage of 60.0% reached. Total coverage: 90.34%
+1606 passed, 1 skipped in 265.57s (0:04:25)
 ✅ test
 === docs ===
 ✅ 文档门禁通过（md 文件 94 / 内联行号 95 / 模块符号行 842 / 模块符号跳过 141 / 符号行 15 / 行数表 60 / 链接 505 / 页面 id 1）
