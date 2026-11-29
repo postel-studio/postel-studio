@@ -385,8 +385,9 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
 > of the branch (09 §1.1); this evidence section was filled from runs made before the merge request,
 > never from memory.
 
-> Verified on the final branch tip after rebasing onto `main` = `7ebdf6d` (R05 merged). Every number
-> below is the tail of a command run in this worktree; nothing is quoted from memory.
+> Verified after rebasing onto `main` = `a989da7` (R05 + C01 merged). Every number below is the tail
+> of a command run in this worktree; nothing is quoted from memory. The docs-only commit that carries
+> this section is one commit after the `head` printed below, so the numbers are unchanged.
 
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
@@ -394,8 +395,8 @@ python3 scripts/check-spec-first.py
 ```
 
 ```text
-base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: 484320f5eafbf2cca14b69e942b3c9f257b84633
-first commit: ca6ea9a2fd docs(g07): spec for the adapter conformance suite and Gitee/GitCode seam
+base: a989da791a7915a3e724dbf419b6b05032ebcde8  head: c2eca771734e7ceccd82fc3281acc60ee3db7af3
+first commit: 241ab5f5c6 docs(g07): spec for the adapter conformance suite and Gitee/GitCode seam
 spec files in first commit: ['docs/design/issues/G07-adapter-conformance.md']
 ✅ 09 §1.1 spec-first OK
 ```
@@ -406,7 +407,7 @@ uv run python -m pytest --no-cov -o addopts= -q tests/test_conformance.py
 ```
 
 ```text
-17 passed in 3.09s
+17 passed in 3.12s
 ```
 
 ```bash
@@ -441,7 +442,7 @@ E         - write_honesty:post_comment: AssertionError: a declared comment capab
 --- injected: G07 #2 / D9：list_comments 把 marker 转义后再返回（逐字节原文被破坏） ---
 E       AssertionError: fake: 4 conformance failure(s)
 E         - raw_body_preservation: AssertionError: comment 1001 HTML-escaped the body; PRP returns raw text
-2 passed, 140 deselected in 0.46s
+2 passed, 141 deselected in 0.48s
 ```
 
 ```bash
@@ -450,7 +451,7 @@ uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py --c
 ```
 
 ```text
-142 tests collected in 0.01s
+143 tests collected in 0.01s
 ```
 
 ```bash
@@ -459,11 +460,11 @@ bash scripts/check.sh all
 ```
 
 ```text
-1831 passed, 1 skipped in 262.70s (0:04:22)
-Required test coverage of 60.0% reached. Total coverage: 90.67%
+1834 passed, 1 skipped in 284.67s (0:04:44)
+Required test coverage of 60.0% reached. Total coverage: 90.81%
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 100 / 内联行号 94 / 模块符号行 998 / 模块符号跳过 162 / 符号行 15 / 行数表 69 / 链接 550 / 页面 id 1）
+✅ 文档门禁通过（md 文件 101 / 内联行号 95 / 模块符号行 998 / 模块符号跳过 162 / 符号行 15 / 行数表 69 / 链接 553 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（80 个模块，80 条登记）
@@ -484,6 +485,7 @@ bash scripts/check.sh build
 ```
 
 ```text
+0.2.0
 ✅ build
 ```
 
