@@ -39,7 +39,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ storage-db.md     └ storage/db.py（state.db）
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
-   │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包：两条显式 IO 边界）
+   │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包 + R05 审批判定/parking：两条显式 IO 边界）
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器 + G06 离线本地 git 适配器）
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
@@ -74,7 +74,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `gitops/` | ✅ 完整 | S3 新增；只读探测 + 子进程外壳 |
 | `domain/` | ✅ 完整 | S3 新增；无 IO，纯函数 |
 | `memory/` | ✅ 完整 | S17 新增；只读上下文注入，不复制 AGENTS.md |
-| `runtime/` | ✅ 完整 | R01–R03 新增；契约/事件/provider 接缝/turn loop（纯）+ 唯一网络适配器 `openai_chat.py`；R04 加 `tools/` 子包（第二个显式 IO 边界：worktree confinement + 六个原生工具 + 审计接缝） |
+| `runtime/` | ✅ 完整 | R01–R03 新增；契约/事件/provider 接缝/turn loop（纯）+ 唯一网络适配器 `openai_chat.py`；R04 加 `tools/` 子包（第二个显式 IO 边界：worktree confinement + 六个原生工具 + 审计接缝）；R05 加 `approvals.py`（纯：never/auto/ask + 有序规则 + ask parking + 可持久化决策；解析器/store 注入） |
 | `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包） |
 | `security/` | ✅ 完整 | G02 新增（M3 车道 B）；AES-256-GCM vault（keyring/机器绑定 keyfile、fail-closed）+ 唯一凭据脱敏；token 永不出边界 |
 | `api/repository.py` | ✅ 完整 | S3 新增；两个方法 |
