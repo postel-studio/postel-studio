@@ -21,6 +21,9 @@
 | [15-build-plan-70.md](15-build-plan-70.md) | 通往 70–80% 完整产品的构建计划：目标定义、原生 runtime 移植、PRP 适配链、ACP 删除、切片与依赖 DAG、里程碑 | 执行契约 |
 | [16-runtime-design.md](16-runtime-design.md) | 原生 agent runtime（P02）：契约/事件、turn loop、三家 provider 适配、工具与审批、会话/压缩、调度与安全边界 | E0 设计冻结 |
 | [17-remote-protocol.md](17-remote-protocol.md) | PRP 远端协议 + 内置 loopback MCP server + GitHub OAuth + 评论标记/删除 Bot（P03） | E0 设计冻结 |
+| [18-schema-v8.md](18-schema-v8.md) | Schema v8 迁移与协议增补（P04）：表、索引、迁移、RPC/事件/错误码 | E0 设计冻结 |
+| [19-repo-domain.md](19-repo-domain.md) | Repo 域状态机（P05）：worktree/workstream/submission/review、auto 门禁与保护路径、ff-only 集成 | E0 设计冻结 |
+| [20-design-freeze.md](20-design-freeze.md) | E0 设计冻结清单：已定决策、未决问题、验收与变更控制（P06） | E0 设计冻结 |
 
 ## 原型
 

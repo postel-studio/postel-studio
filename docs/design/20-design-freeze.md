@@ -1,0 +1,62 @@
+# 20 · E0 design freeze: decisions closed, checklist, change control (P06)
+
+**Status:** design freeze draft, 2026-11-30. This is the gate for E0 (P01–P06). Once signed off,
+runtime/schema/protocol/domain shapes are frozen; changes require an amendment to this document.
+
+## 1. Frozen decisions
+
+| Topic | Decision | Where |
+|---|---|---|
+| Runtime | Python port of Rakazo's runtime design; no ACP | D24, doc 16 |
+| Providers | OpenAI Chat Completions compatible + Anthropic Messages + OpenAI Responses | doc 16 §4 |
+| Secrets | local vault: AES-256-GCM, master key from OS keyring, fallback machine-bound key file 0600; GitHub token in vault | doc 17 §6, Rakazo `content-keys`/`safeStorage` patterns |
+| Remote seam | GitHub adapter → PRP → app; future Gitee/GitCode adapters | D25, doc 17 |
+| MCP | built-in loopback Streamable-HTTP MCP server exposing git tools; **external access off by default**, enabled in settings with a bearer token; runtime always uses the internal session | doc 17 §5 |
+| GitHub auth | account OAuth: authorization code + PKCE, loopback callback; device-flow fallback; **built-in default client id + user override**; PAT import as escape hatch | doc 17 §6 |
+| Tokens | access/refresh tokens only in vault; never in logs/UI/docs; redaction everywhere | doc 17 §8 |
+| Markers | bot body `<postel-b-ULID>`; mention = visible plain name + invisible `<postel-m-ULID>`; no `@` emitted | D27, doc 14 |
+| Deleted bots | soft delete tombstone; unresolved markers keep visible name + neutral chip; no remote rewrite | doc 14 §5 |
+| Review | **default `auto`**, gated by capability, worker permission ≤ L1, protected paths, reviews, main unchanged | doc 19 §4 |
+| Protected paths | `.github/workflows/**`, `.github/actions/**`, `LICENSE*`, `NOTICE`, `release/**`, `scripts/release*`, `migrations/**`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `.env*` | doc 19 §4 |
+| Dirty worktree | keep dirty + WIP checkpoint; explicit reset only; WIP commits local, squashed before submission (D10) | doc 19 §1 |
+| Local adapter | mandatory in M2; full local closed loop without a remote account | doc 17 §4 |
+| Budget | `src/` line/file budget retired; reviewability is the size rule | D26, 04 §1 |
+
+## 2. Open questions (non-blocking for E0, resolve before the owning slice)
+
+| # | Question | Owner slice | Default until resolved |
+|---|---|---|---|
+| U30 | Registering/bundling the default GitHub OAuth App | G02/G04 | user-supplied client id works; bundled id added at M3 |
+| U31 | `submitReview` (PR review/approve) in scope | G04 | deferred to M5; comments + PR creation only |
+| U32 | External MCP OAuth (for non-local clients) | G07 | local bearer token only |
+| U33 | Subagent depth | R01 | 1 level |
+| U34 | Mid-turn steering | R03 | queue to next turn |
+| U35 | Auto-integration when author = reviewer Bot | V05 | not allowed; distinct maintainer required |
+
+## 3. E0 acceptance checklist
+
+- [x] P01 budget retirement (04/09/PR template/codemap updated; docs green)
+- [x] P02 runtime design (doc 16) — contract, events, providers, tools, approvals, sessions, scheduler, acceptance
+- [x] P03 PRP/MCP/GitHub OAuth design (doc 17) — types/ops/errors, adapter, MCP server, OAuth, markers
+- [x] P04 schema v8 + protocol addendum (doc 18) — migration, tables, indices, RPC caps
+- [x] P05 repo/worktree/workstream/submission/review state machines (doc 19)
+- [x] P06 decisions closed + change control (this doc)
+- [ ] Sign-off (user): design freeze accepted; E1/E2/E3/E4/E5/E6 slices may start
+
+## 4. Change control
+
+After sign-off:
+
+1. Any change to a frozen decision opens an amendment PR that updates the owning doc **and** this
+   table (new row or a revision note), with the affected slices listed.
+2. Schema changes after E0 are additive migrations only until M2; destructive changes require a new
+   design decision and a backup/rollback test.
+3. Protocol changes require a `07` contract update in the same slice and a conformance test update.
+4. New slices that are not in [15](15-build-plan-70.md) need a plan amendment first; "small enough to
+   sneak in" is not a criterion.
+5. The freeze is about *shapes*, not about stopping iteration on copy, spacing or empty states.
+
+## 5. Next after sign-off
+
+Wave 1: R01–R05 (runtime vertical), D01/D04 (schema + protocol), G01 (PRP + fake adapter), A01
+(ACP removal) in parallel; M1 gate = streaming + worktree tool + stop + persistence.

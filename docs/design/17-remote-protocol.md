@@ -72,8 +72,10 @@ ETag/If-None-Match; the adapter owns the cache keyed by `(repo, op, params)`.
 - Transport: **Streamable HTTP**, MCP protocol version pinned; endpoint `/mcp` on
   `127.0.0.1:<ephemeral port>`; the port is recorded in app settings and shown in the UI.
 - Auth: per-launch bearer token (`mcp.<random>`), stored in the vault/session; every request must
-  present it. Binding is loopback only; no TLS. External MCP clients (Claude Desktop, IDE agents) can
-  connect with the token; the app shows/rotates it in settings.
+  present it. Binding is loopback only; no TLS. **External access is off by default**: the runtime
+  always uses an internal session; a settings toggle enables external MCP clients (Claude Desktop,
+  IDE agents) and then shows/rotates the bearer token. Turning it off rejects all non-internal
+  sessions immediately.
 - Tools (namespaced, schemas derived from PRP):
   `repo_get`, `repo_tree`, `repo_file`, `repo_readme`, `commits_list`, `branches_list`,
   `pr_list`, `pr_get`, `pr_comment`, `pr_create`, `review_list`,
@@ -97,9 +99,10 @@ ETag/If-None-Match; the adapter owns the cache keyed by `(repo, op, params)`.
 - UX: "连接 GitHub" opens the system browser; the app waits for the loopback callback; cancel/timeout
   returns to the settings dialog. Device flow is the fallback when the browser/loopback is
   unavailable (still OAuth; no PAT required).
-- Client id: configurable; the app ships with an override slot (`POSTEL_GITHUB_CLIENT_ID`) and the
-  settings dialog accepts a user-supplied OAuth App client id for self-hosting. Registering/bundling
-  a public client id is an M3 deployment task; PAT import remains an explicit escape hatch.
+- Client id: **built-in default + user override**. The release ships with a public OAuth App client
+  id; advanced/self-hosted users can override it in settings (`POSTEL_GITHUB_CLIENT_ID`), and PAT
+  import remains an explicit escape hatch. Registering the public default app is an M3 deployment
+  task (U30).
 - Token lifecycle: refresh before expiry when possible; 401 → one refresh + retry; revoke on
   disconnect (best effort); redacted in logs/UI/errors.
 - Scopes: `repo` for private+public, `public_repo` only if the user chooses; no org/admin scopes.
@@ -140,8 +143,6 @@ ETag/If-None-Match; the adapter owns the cache keyed by `(repo, op, params)`.
 | G06 | local adapter passes the same contract; no network |
 | G07 | adapter conformance suite runs for fake/local/GitHub; Gitee/GitCode seam documented |
 
-## 10. Open questions
+## 10. Open questions (tracked in doc 20)
 
-- Bundled public OAuth client id vs user-supplied (deployment, not architecture; PAT escape hatch
-  stays).
-- `submitReview` capability in M3 vs M5 (currently deferred).
+- U30 default OAuth App registration/deployment; U31 `submitReview` deferred; U32 external MCP OAuth.
