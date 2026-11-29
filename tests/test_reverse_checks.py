@@ -1064,6 +1064,38 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_git_environment_is_hardened", file="test_local_adapter"),
         "G06 #5 / D13：去掉 GIT_TERMINAL_PROMPT=0 → git 会在无 tty 时等密码卡住",
     ),
+    # ---- R03：turn loop 的三条硬约束（09 §2.1）----
+    # 守的不是「循环能跑」，而是「恰好一个终态」「provider 错误不被吞」「tool_calls 历史能回放」。
+    (
+        "postel_studio/runtime/loop.py",
+        '            yield _done(request, "stop")\n            return\n',
+        '            yield _done(request, "stop")\n'
+        '            yield _done(request, "stop")\n'
+        "            return\n",
+        _target_test(
+            "test_every_scenario_emits_exactly_one_terminal_event[canonical]",
+            file="test_runtime_loop",
+        ),
+        "R03 #1：stop 路径吐两个 run.done（终态重复，消费者会看到两次结束）",
+    ),
+    (
+        "postel_studio/runtime/loop.py",
+        "                yield _error(request, error.code, error.message)\n",
+        '                yield _done(request, "stop")\n',
+        _target_test(
+            "test_provider_error_before_first_chunk_is_a_normalised_run_error[provider_auth]",
+            file="test_runtime_loop",
+        ),
+        "R03 #2：ProviderError 被当成正常 stop（归一错误码与安全文案被吞掉）",
+    ),
+    (
+        "postel_studio/runtime/loop.py",
+        '                messages.append(Message(role="assistant", '
+        "content=text, tool_calls=assistant_calls))\n",
+        '                messages.append(Message(role="assistant", content=text))\n',
+        _target_test("test_tool_history_is_replayed_to_the_next_round", file="test_runtime_loop"),
+        "R03 #3：assistant 历史消息丢掉 tool_calls（下一轮看不到自己发起的调用）",
+    ),
 )
 
 

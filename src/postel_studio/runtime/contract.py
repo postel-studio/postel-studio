@@ -11,6 +11,10 @@ Rulings frozen by R01 (see `docs/design/issues/R01-runtime-contracts.md` D1, D6)
   do not have to inherit from a base class;
 * ``run()`` is a *sync* method returning an async iterator (doc 16 §1's literal signature);
 * ``Limits.max_subagent_depth`` carries the M1 subagent cap and closes doc 20 U33 (one level).
+
+R03 extended :class:`Message` **additively** with ``tool_calls`` (default ``()``) so an assistant
+message can carry the calls it asked for and a tool round trip can be replayed to the next model
+round (R02's named gap; R03 D3). No frozen R01 field changed and the event union is untouched.
 """
 
 from __future__ import annotations
@@ -36,13 +40,34 @@ class ModelRef:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ToolCallRef:
+    """One tool call an assistant message asked for (history replay; R03 contract extension).
+
+    ``arguments`` stays the raw JSON **text** the provider emitted, not a parsed object: replaying
+    the assistant history to the next model round must send the exact arguments the model produced,
+    and parsing them once (for the executor) is the turn loop's job.
+    """
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Message:
-    """One provider-neutral message in the history slice handed to the runtime (doc 16 §6)."""
+    """One provider-neutral message in the history slice handed to the runtime (doc 16 §6).
+
+    R03 extended this type **additively**: an assistant message may now carry the ``tool_calls`` it
+    asked for (default ``()``), which is what makes a tool round trip replayable to the next model
+    round. Adding an optional field with a default keeps every pre-R03 construction valid and leaves
+    the event union untouched (see ``docs/design/issues/R03-turn-loop.md`` D3).
+    """
 
     role: MessageRole
     content: str
     tool_call_id: str | None = None
     name: str | None = None
+    tool_calls: tuple[ToolCallRef, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

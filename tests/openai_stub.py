@@ -69,13 +69,36 @@ def sse_without_done(*payloads: dict[str, Any] | str) -> tuple[bytes, ...]:
 
 
 class OpenAIChatStub:
-    """A threaded local HTTP server that records requests and writes a scripted response."""
+    """A threaded local HTTP server that records requests and writes scripted responses.
 
-    def __init__(self, response: StubResponse) -> None:
-        self.response = response
+    A single :class:`StubResponse` answers every request (R02's use). A tuple of responses is
+    served in order, one per request — that is how a multi-turn tool round trip is scripted (R03):
+    the first response asks for a tool call, the second answers with text. Extra requests repeat
+    the last
+    response so a test can never hang on an exhausted script.
+    """
+
+    def __init__(self, response: StubResponse | tuple[StubResponse, ...]) -> None:
+        self._responses = (response,) if isinstance(response, StubResponse) else tuple(response)
+        if not self._responses:
+            raise ValueError("OpenAIChatStub needs at least one response")
+        self._next = 0
+        self._response_lock = threading.Lock()
         self.requests: list[CapturedRequest] = []
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler_for(self))
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    @property
+    def response(self) -> StubResponse:
+        """The first scripted response (single-response stubs also read this directly)."""
+        return self._responses[0]
+
+    def next_response(self) -> StubResponse:
+        """Pop the response for the next request (the last one repeats once exhausted)."""
+        with self._response_lock:
+            index = min(self._next, len(self._responses) - 1)
+            self._next += 1
+            return self._responses[index]
 
     @property
     def base_url(self) -> str:
@@ -111,7 +134,7 @@ def _handler_for(stub: OpenAIChatStub) -> type[BaseHTTPRequestHandler]:
                     body=body,
                 )
             )
-            response = stub.response
+            response = stub.next_response()
             try:
                 if response.delay_before_headers:
                     time.sleep(response.delay_before_headers)

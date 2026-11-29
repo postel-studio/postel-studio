@@ -178,6 +178,49 @@ def test_tool_message_fields_are_mapped() -> None:
         }
 
 
+def test_assistant_tool_calls_are_mapped_to_the_wire() -> None:
+    """R03-A6/D3: an assistant message's `tool_calls` history is replayed as function calls.
+
+    R02 named this gap (R01's `Message` could not carry `tool_calls`); R03 closes it additively and
+    the adapter must send the raw argument text back, not a re-serialised object.
+    """
+    from postel_studio.runtime import Message, ToolCallRef
+
+    request = make_provider_request(
+        messages=(
+            Message(role="user", content="read it"),
+            Message(
+                role="assistant",
+                content="",
+                tool_calls=(
+                    ToolCallRef(id="call_1", name="fs.read", arguments='{"path": "README.md"}'),
+                ),
+            ),
+            Message(role="tool", content="file body", tool_call_id="call_1", name="fs.read"),
+        )
+    )
+    with _server(FINISH_STOP) as stub:
+        collect(make_provider(stub.base_url), request)
+        messages = stub.requests[0].json_body()["messages"]
+        assert messages[2] == {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "fs.read", "arguments": '{"path": "README.md"}'},
+                }
+            ],
+        }
+        assert messages[3] == {
+            "role": "tool",
+            "content": "file body",
+            "tool_call_id": "call_1",
+            "name": "fs.read",
+        }
+
+
 def test_capabilities_are_surfaced_unchanged_and_endpoint_is_chat_completions() -> None:
     """R02-A8 / D6: the adapter surfaces the caller's capabilities and calls one endpoint."""
     config = make_config("http://127.0.0.1:9/v1/")

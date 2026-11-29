@@ -265,8 +265,9 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.agent",
     ),
-    # ---- R01/R02：原生 runtime（L0；R01 纯契约，R02 provider seam）----
-    # 纯模块：不认识任何上层，也不许自己起子进程、碰 SQLite、框架或网络（R02 D8）。
+    # ---- R01/R02/R03：原生 runtime（L0；R01 纯契约，R02 provider seam，R03 turn loop）----
+    # 纯模块：不认识任何上层，也不许自己起子进程、碰 SQLite、框架或网络（R02 D8）；
+    # R03 的 loop 只注入 provider/executor/gate，自己不碰 IO（R03 A9）。
     "runtime/__init__.py": _RUNTIME_PURE_FORBIDDEN,
     "runtime/contract.py": _RUNTIME_PURE_FORBIDDEN,
     "runtime/events.py": _RUNTIME_PURE_FORBIDDEN,
@@ -274,6 +275,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "runtime/registry.py": _RUNTIME_PURE_FORBIDDEN,
     "runtime/fake.py": _RUNTIME_PURE_FORBIDDEN,
     "runtime/stub.py": _RUNTIME_PURE_FORBIDDEN,
+    # R03：turn loop + streaming。纯模块（只注入 provider/executor/gate，自己不碰 IO/网络）。
+    "runtime/loop.py": _RUNTIME_PURE_FORBIDDEN,
     # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
     # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
     "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,

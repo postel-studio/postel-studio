@@ -22,6 +22,7 @@ from postel_studio.runtime.contract import (
     ModelRef,
     RunOrigin,
     RunRequest,
+    ToolCallRef,
     ToolDescriptor,
     WorkspaceRef,
 )
@@ -67,6 +68,14 @@ from postel_studio.runtime.fake import (
     partial_then_error_script,
     tool_call_script,
 )
+from postel_studio.runtime.loop import (
+    ApprovalGate,
+    LoopRuntime,
+    ToolCall,
+    ToolExecutor,
+    ToolOutcome,
+    ToolResult,
+)
 from postel_studio.runtime.providers import (
     AssembledToolCall,
     FinishChunk,
@@ -106,6 +115,7 @@ __all__ = [
     "AgentRuntime",
     "AgentRuntimeEvent",
     "ApprovalEffect",
+    "ApprovalGate",
     "ApprovalMode",
     "ApprovalPolicy",
     "ApprovalRule",
@@ -117,6 +127,7 @@ __all__ = [
     "FinishChunk",
     "FinishReason",
     "Limits",
+    "LoopRuntime",
     "McpSessionRef",
     "Message",
     "MessageRole",
@@ -148,9 +159,14 @@ __all__ = [
     "TextDoneEvent",
     "ThinkingChunk",
     "ThinkingDeltaEvent",
+    "ToolCall",
     "ToolCallChunk",
+    "ToolCallRef",
     "ToolDescriptor",
     "ToolDoneEvent",
+    "ToolExecutor",
+    "ToolOutcome",
+    "ToolResult",
     "ToolStartedEvent",
     "ToolState",
     "ToolUpdatedEvent",
