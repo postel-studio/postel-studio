@@ -25,9 +25,15 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from postel_studio.remote import READ_OPS
+from postel_studio.remote import (
+    READ_OPS,
+    Capability,
+    CreatePullRequestInput,
+    MarkerEnvelope,
+)
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
 from postel_studio.remote.github.account import AccountState, AccountStore, AuthKind
+from postel_studio.remote.github.adapter import GITHUB_PLATFORM_CAPABILITIES
 from postel_studio.remote.github.oauth import OAuthEndpoints
 from postel_studio.remote.github.service import (
     ACCESS_TOKEN_NAME,
@@ -40,7 +46,7 @@ from postel_studio.remote.github.service import (
 )
 from postel_studio.remote.github.transport import UrllibTransport
 from postel_studio.security.vault import Vault
-from tests.fixtures.fake_github import TEST_TOKEN, FakeGitHub
+from tests.fixtures.fake_github import BOT_ULID, TEST_TOKEN, FakeGitHub
 from tests.fixtures.fake_oauth import (
     ACCESS_TOKEN,
     AUTHORIZED_CODE,
@@ -445,3 +451,101 @@ def test_open_github_service_defaults_to_the_state_root(
     assert (tmp_path / VAULT_DIR).is_dir()
     # The vault was created with the machine-bound fallback (no OS keyring in CI).
     assert (tmp_path / VAULT_DIR / "master.key").is_file()
+
+
+# -- write surface (G04 D6) ----------------------------------------------------------------------
+WRITE_NUMBER = 3
+WRITE_PATH = f"/api/repos/octo/demo/issues/{WRITE_NUMBER}/comments"
+WRITE_PATTERN = rf"/api/repos/octo/demo/issues/{WRITE_NUMBER}/comments"
+COMMENT_MARKER = f"<postel-b-{BOT_ULID}>"
+WRITE_BODY = f"{COMMENT_MARKER}\r\nhello from the Bot\n"
+
+
+def test_service_write_surface_exposes_comment_and_pull_request(service: GitHubService) -> None:
+    available = {name for name in dir(service) if not name.startswith("_")}
+    assert {"post_comment", "create_pull_request"} <= available
+    for name in ("post_comment", "create_pull_request"):
+        assert callable(getattr(service, name)), name
+
+
+def test_service_capabilities_advertise_read_comment_pull_request(
+    service: GitHubService,
+) -> None:
+    capabilities = service.capabilities()
+    assert capabilities == GITHUB_PLATFORM_CAPABILITIES
+    assert capabilities == frozenset({Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST})
+    assert Capability.REVIEW not in capabilities
+
+
+def test_service_post_comment_end_to_end(service: GitHubService, github: FakeGitHub) -> None:
+    service.connect_with_pat(TEST_TOKEN)
+    comment = service.post_comment(WRITE_NUMBER, WRITE_BODY, MarkerEnvelope(marker=COMMENT_MARKER))
+    assert comment.raw_body == WRITE_BODY
+    posted = github.requests_for("POST", WRITE_PATH)
+    assert len(posted) == 1
+    payload = json.loads(posted[0].body.decode("utf-8"))
+    assert payload["body"] == WRITE_BODY
+
+
+def test_service_create_pull_request_end_to_end(service: GitHubService) -> None:
+    service.connect_with_pat(TEST_TOKEN)
+    pull = service.create_pull_request(
+        CreatePullRequestInput(head="test", base="main", title="Ship the write path", body="body")
+    )
+    assert pull.number == 3
+    assert pull.head == "test"
+    assert pull.base == "main"
+
+
+def test_service_write_401_refreshes_once_and_replays(
+    service: GitHubService, github: FakeGitHub, oauth: FakeOAuth
+) -> None:
+    flow, state, _challenge = _begin(service, oauth)
+    _authorize(flow, state)
+    flow.complete(timeout=5.0)
+    github.clear_requests()
+    # The first POST gets a 401; the service must refresh once and replay the write.
+    github.arm_error(
+        "POST", WRITE_PATTERN, Response.json({"message": "Bad credentials"}, status=401)
+    )
+    comment = service.post_comment(WRITE_NUMBER, WRITE_BODY, MarkerEnvelope(marker=COMMENT_MARKER))
+    assert comment.raw_body == WRITE_BODY
+    refreshes = [
+        body for body in oauth.token_request_bodies() if body.get("grant_type") == "refresh_token"
+    ]
+    assert len(refreshes) == 1
+    assert len(github.requests_for("POST", WRITE_PATH)) == 2
+
+
+def test_service_write_second_401_marks_needs_reauth(
+    service: GitHubService, github: FakeGitHub, oauth: FakeOAuth
+) -> None:
+    flow, state, _challenge = _begin(service, oauth)
+    _authorize(flow, state)
+    flow.complete(timeout=5.0)
+    for _ in range(2):
+        github.arm_error(
+            "POST", WRITE_PATTERN, Response.json({"message": "Bad credentials"}, status=401)
+        )
+    with pytest.raises(RemoteError) as excinfo:
+        service.post_comment(WRITE_NUMBER, WRITE_BODY, MarkerEnvelope(marker=COMMENT_MARKER))
+    assert excinfo.value.kind is RemoteErrorKind.AUTH
+    assert service.status().state is AccountState.NEEDS_REAUTH
+    assert service._vault.get(ACCESS_TOKEN_NAME) is None
+
+
+def test_service_write_errors_never_contain_the_token(
+    service: GitHubService, github: FakeGitHub
+) -> None:
+    service.connect_with_pat(TEST_TOKEN)
+    github.arm_error(
+        "POST",
+        WRITE_PATTERN,
+        Response.json({"message": f"Bad credentials for {TEST_TOKEN}"}, status=403),
+    )
+    with pytest.raises(RemoteError) as excinfo:
+        service.post_comment(WRITE_NUMBER, WRITE_BODY, MarkerEnvelope(marker=COMMENT_MARKER))
+    assert excinfo.value.kind is RemoteErrorKind.FORBIDDEN
+    assert TEST_TOKEN not in excinfo.value.message
+    assert TEST_TOKEN not in str(excinfo.value)
+    assert "***" in excinfo.value.message

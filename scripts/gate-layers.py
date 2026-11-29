@@ -198,6 +198,24 @@ _GITHUB_LEAF_FORBIDDEN: tuple[str, ...] = (
     "http",
     "ssl",
 )
+# G04：写面的重试/限流策略是**纯算术**——连包内模块都不 import（禁止前缀 `postel_studio`），
+# 也不碰网络/文件/时间。adapter 注入 sleep 与 rand，所以「等多久」可以在没有 socket、不睡眠的
+# 测试里被逐条断言。
+_GITHUB_RETRY_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "urllib",
+    "http",
+    "ssl",
+    "pathlib",
+    "os",
+    "io",
+)
 # transport 是唯一真正碰 urllib/socket 的模块：它连包内模块都不 import（纯 HTTP 外壳）。
 _GITHUB_NETWORK_FORBIDDEN: tuple[str, ...] = (
     "postel_studio",
@@ -301,6 +319,7 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "remote/github/transport.py": _GITHUB_NETWORK_FORBIDDEN,
     "remote/github/errors.py": _GITHUB_LEAF_FORBIDDEN,
     "remote/github/adapter.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/retry.py": _GITHUB_RETRY_FORBIDDEN,
     "remote/github/oauth.py": _GITHUB_UPPER_FORBIDDEN,
     "remote/github/account.py": _GITHUB_LEAF_FORBIDDEN,
     "remote/github/service.py": _GITHUB_SERVICE_FORBIDDEN,

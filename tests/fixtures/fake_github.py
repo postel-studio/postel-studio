@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from tests.fixtures.loopback import FakeServer, Request, Response
 
@@ -76,6 +76,14 @@ class FakeGitHub(FakeServer):
         self.page_size = page_size
         self.accepted_tokens: set[str] = {token}
         self.tree_truncated = False
+        # Write state (G04 D7): the POST routes append here, so a retry's marker lookup sees what
+        # the first attempt created — the fixture must be stateful for idempotency to be real.
+        self._pull_records: list[dict[str, object]] = list(self._initial_pulls())
+        self._comment_threads: dict[int, list[dict[str, object]]] = {
+            number: list(items) for number, items in self._initial_comments().items()
+        }
+        self._next_comment_id = 2001
+        self._next_pull_number = 3
         self._install_routes()
 
     # -- endpoints -------------------------------------------------------------------------------
@@ -201,6 +209,10 @@ class FakeGitHub(FakeServer):
 
     @property
     def pulls(self) -> list[dict[str, object]]:
+        """The mutable pull request table (``POST /pulls`` appends to it)."""
+        return self._pull_records
+
+    def _initial_pulls(self) -> list[dict[str, object]]:
         return [
             {
                 "number": 1,
@@ -271,6 +283,10 @@ class FakeGitHub(FakeServer):
 
     @property
     def comments(self) -> dict[int, list[dict[str, object]]]:
+        """The mutable comment threads (``POST /issues/{n}/comments`` appends to them)."""
+        return self._comment_threads
+
+    def _initial_comments(self) -> dict[int, list[dict[str, object]]]:
         return {
             1: [
                 {
@@ -383,6 +399,13 @@ class FakeGitHub(FakeServer):
             "GET", r"/api/repos/octo/demo/pulls/(?P<number>\d+)/reviews", self._reviews_route
         )
         self.route("GET", r"/api/repos/octo/demo/git/blobs/(?P<sha>[0-9a-f]+)", self._blob_route)
+        # Write endpoints (G04 D7): real POST routes that mutate the dataset above.
+        self.route(
+            "POST",
+            r"/api/repos/octo/demo/issues/(?P<number>\d+)/comments",
+            self._post_comment_route,
+        )
+        self.route("POST", r"/api/repos/octo/demo/pulls", self._create_pull_route)
 
     def _user_route(self, request: Request) -> Response:
         return Response.json(
@@ -456,6 +479,9 @@ class FakeGitHub(FakeServer):
     def _comments_route(self, request: Request) -> Response:
         number = int(request.path.split("/issues/", 1)[1].split("/", 1)[0])
         if number not in self.comments:
+            if number in self._known_numbers():
+                # A real issue/PR with no comments yet is an empty list, not a 404.
+                return self._paginate(request, [], request.path)
             return Response.json({"message": "Not Found"}, status=404)
         return self._paginate(request, self.comments[number], request.path)
 
@@ -464,6 +490,102 @@ class FakeGitHub(FakeServer):
         if number not in self.reviews:
             return Response.json({"message": "Not Found"}, status=404)
         return self._paginate(request, self.reviews[number], request.path)
+
+    # -- write endpoints (G04 D7) ----------------------------------------------------------------
+    def seed_comment(self, number: int, body: str) -> dict[str, object]:
+        """Add a comment directly to a thread (test setup without an HTTP round trip)."""
+        comment: dict[str, object] = {
+            "id": self._next_comment_id,
+            "body": body,
+            "user": _user("octo", 111, "Octo Cat"),
+            "created_at": "2026-11-30T00:00:00Z",
+        }
+        self._next_comment_id += 1
+        self._comment_threads.setdefault(number, []).append(comment)
+        return comment
+
+    def _known_numbers(self) -> set[int]:
+        """Issue+PR numbers: GitHub shares the number namespace on ``/issues/{n}/comments``."""
+        issue_numbers = {int(str(issue["number"])) for issue in self.issues}
+        pull_numbers = {int(str(pull["number"])) for pull in self.pulls}
+        return issue_numbers | pull_numbers
+
+    def _post_comment_route(self, request: Request) -> Response:
+        """Create an issue/PR comment: mutate the thread, return the GitHub-shaped 201 payload."""
+        number = int(request.path.split("/issues/", 1)[1].split("/", 1)[0])
+        if number not in self._known_numbers():
+            return Response.json({"message": "Not Found"}, status=404)
+        body = request.json_body().get("body")
+        if not isinstance(body, str):
+            return Response.json(
+                {"message": "Validation Failed", "errors": [{"field": "body"}]}, status=422
+            )
+        comment: dict[str, object] = {
+            "id": self._next_comment_id,
+            "body": body,
+            "user": _user("octo", 111, "Octo Cat"),
+            "created_at": "2026-11-30T00:00:00Z",
+        }
+        self._next_comment_id += 1
+        self._comment_threads.setdefault(number, []).append(comment)
+        return Response.json(comment, status=201)
+
+    def _create_pull_route(self, request: Request) -> Response:
+        """Create a pull request, with GitHub's 422 shapes (missing fields / bad ref / dupe)."""
+        payload = request.json_body()
+        head = payload.get("head")
+        base = payload.get("base")
+        title = payload.get("title")
+        missing = [
+            {"field": name}
+            for name, value in (("head", head), ("base", base), ("title", title))
+            if not isinstance(value, str) or not value.strip()
+        ]
+        if missing:
+            return Response.json({"message": "Validation Failed", "errors": missing}, status=422)
+        assert isinstance(head, str)
+        assert isinstance(base, str)
+        assert isinstance(title, str)
+        branches = {str(branch["name"]) for branch in self.branches}
+        for name, ref in (("head", head), ("base", base)):
+            if ref not in branches:
+                return Response.json(
+                    {"message": f"No commits between main and {ref} ({name})"}, status=422
+                )
+        for pull in self.pulls:
+            pull_head = pull.get("head")
+            pull_base = pull.get("base")
+            if (
+                pull.get("state") == "open"
+                and isinstance(pull_head, Mapping)
+                and isinstance(pull_base, Mapping)
+                and pull_head.get("ref") == head
+                and pull_base.get("ref") == base
+            ):
+                return Response.json(
+                    {"message": f"A pull request already exists for octo:{head}."}, status=422
+                )
+        number = self._next_pull_number
+        self._next_pull_number += 1
+        created: dict[str, object] = {
+            "number": number,
+            "title": title,
+            "body": payload.get("body") if isinstance(payload.get("body"), str) else "",
+            "state": "open",
+            "draft": payload.get("draft") is True,
+            "head": {
+                "ref": head,
+                "label": f"octo:{head}",
+                "sha": "f" * 40,
+                "repo": {"full_name": "octo/demo"},
+            },
+            "base": {"ref": base, "repo": {"full_name": "octo/demo"}},
+            "user": _user("octo", 111, "Octo Cat"),
+            "created_at": "2026-11-30T00:00:00Z",
+            "updated_at": "2026-11-30T00:00:00Z",
+        }
+        self.pulls.append(created)
+        return Response.json(created, status=201)
 
 
 def raw_json(response: Response) -> object:

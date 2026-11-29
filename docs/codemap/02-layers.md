@@ -42,6 +42,7 @@
   │     remote/github/transport.py HTTP 外壳（G02）│  唯一 urllib/socket；4xx/5xx 是响应
   │     remote/github/oauth.py PKCE/loopback（G02）│  唯一的 loopback http.server
   │     remote/github/account.py 账户状态（G02）  │  token-free JSON，原子 0600
+  │     remote/github/retry.py  写面重试策略（G04）│  纯算术：次数/Retry-After/抖动，无 IO
   │     security/redact.py  凭据脱敏（G02）       │  纯 `re`，无 IO、无包内 import
   │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
@@ -100,6 +101,7 @@ runtime 里唯一允许 import 网络栈的文件**（`urllib`/`http.client`）�
 
 **G02 加了两个包、十个文件**：`security/`（`redact.py` 纯正则 + `vault.py` AES-256-GCM 加密存储）
 与 `remote/github/`（transport / errors / adapter / oauth / account / service，外加两个 `__init__`）。
+**G04 只加了同层的一个新模块**：`remote/github/retry.py`（L0，写面重试/限流策略，纯算术）。
 G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github/transport.py`（`urllib`/`socket`）与
 `remote/github/oauth.py`（loopback `http.server`）两个文件；`adapter.py` 拿注入的 `Transport`，
 `service.py` 连 `urllib` 都不 import。`security/vault.py` 是 L0：碰 `cryptography` 与本地文件，
@@ -243,6 +245,8 @@ graph TD
 | `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
 | `remote/github/oauth → remote/github.{transport,errors}`（G02） | OAuth HTTP 走同一个 transport / 同一个状态映射 | 否 |
 | `remote/github/account → security.vault`（G02） | 复用 `write_atomic_private`（0600 原子写） | 否 |
+| `remote/github/adapter → remote/github.retry`（G04） | 写面只读 `RetryPolicy` 的算术（次数/退避）；retry 不反向 import adapter | 否 |
+| `remote/github/service → remote/github.retry`（G04） | 构造 adapter 时注入策略（以及记录 sleep 的测试替身） | 否 |
 | `remote/github/service → security.vault + remote/github/* + storage.paths`（G02） | 门面：vault、OAuth、账户状态、adapter、默认工厂 | 否 |
 | **`remote/github/adapter → urllib/socket/http`** | **不存在，也不许有**（D1）：网络只在 transport/oauth，adapter 用注入的 `Transport` | — |
 | **`security/vault → 任何 postel_studio 包`** | **不存在，也不许有**：它连状态根都不知道，目录由调用方传 | — |
@@ -313,6 +317,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `security/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / `domain` / `agent` / `remote` / `runtime` + 框架 |
 | `remote/github/transport.py`（G02） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3`——唯一的 stdlib HTTP 外壳 |
 | `remote/github/{adapter,errors,account}.py`（G02，L1/L0） | GitHub 包以外的上层 + 框架 + `subprocess`/`sqlite3` + `urllib`/`socket`/`http`/`ssl`——网络只许在 transport/oauth |
+| `remote/github/retry.py`（G04，L0） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3` + `socket`/`urllib`/`http`/`ssl`/`pathlib`/`os`/`io`——重试算术不碰时钟、网络与文件；sleep/rand 由 adapter 注入 |
 | `remote/github/oauth.py`（G02，L0） | `api` / `web` / `storage` / `gitops` / `domain` / `agent` / `orchestrator` / … + 框架；允许 `http.server`/`urllib`（loopback 回调是它的职责） |
 | `remote/github/service.py`（G02，L2） | `api` / `web` / `gitops` / `domain` / `agent` / … + `storage.db` + 框架 + `urllib`/`socket`——只允许 `storage.paths`（默认工厂） |
 | `remote/github/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / … + 框架 |

@@ -1096,6 +1096,35 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_tool_history_is_replayed_to_the_next_round", file="test_runtime_loop"),
         "R03 #3：assistant 历史消息丢掉 tool_calls（下一轮看不到自己发起的调用）",
     ),
+    # ---- G04：写面的三条硬约束（09 §2.1）----
+    # 这一刀第一次真正往远端写东西，三条约束都必须有注入证明测试守得住：
+    # body 逐字节（marker 身份证据）、能力门在**任何请求之前**、token 不进错误消息。
+    (
+        "postel_studio/remote/github/adapter.py",
+        '        payload: dict[str, object] = {"body": body}\n',
+        "        payload: dict[str, object] = {"
+        '"body": body.replace(chr(13), "")}  # 注入：把 CRLF 归一化（marker 体被改写）\n',
+        _target_test("test_post_comment_sends_the_body_byte_for_byte", file="test_github_write"),
+        "G04 #1 / D3：POST 前把 body 的 CR 去掉（body 不再逐字节，marker 契约被破坏）",
+    ),
+    (
+        "postel_studio/remote/github/adapter.py",
+        '        require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")\n'
+        "        marker = marker_envelope.marker\n",
+        "        marker = marker_envelope.marker  # 注入：去掉 comment 能力门\n",
+        _target_test(
+            "test_post_comment_requires_the_comment_capability_before_any_request",
+            file="test_github_write",
+        ),
+        "G04 #2 / D2：post_comment 不再先 require_capability（没有能力也会发请求）",
+    ),
+    (
+        "postel_studio/remote/github/errors.py",
+        "from postel_studio.security.redact import redact\n",
+        "def redact(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
+        _target_test("test_write_errors_never_contain_the_token", file="test_github_write"),
+        "G04 #3 / D8：把唯一的 redact 换成恒等函数（写操作的错误消息回显真实 token）",
+    ),
 )
 
 

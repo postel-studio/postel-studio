@@ -1,11 +1,12 @@
-"""GitHub read adapter: REST → PRP (doc 17 §4, G02 D8/D9).
+"""GitHub adapter: REST ↔ PRP (doc 17 §4, G02 D8/D9, G04 D1–D5).
 
 What this module owns is **normalisation**, and nothing else:
 
 - GitHub REST payloads → the frozen PRP types of G01 (``remote/types.py``);
 - HTTP status / transport failure → exactly one of the 7 ``RemoteErrorKind`` values;
 - GitHub's ``page`` + ``Link: rel="next"`` → the G01 opaque, query-bound cursor contract;
-- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache (a 304 reuses the cached payload).
+- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache (a 304 reuses the cached payload);
+- for writes, the retry/idempotency *decisions* (the arithmetic itself lives in ``retry.py``).
 
 It deliberately contains **no network code**: it takes a
 :class:`postel_studio.remote.github.transport.Transport` and the tests hand it one backed by a real
@@ -13,11 +14,20 @@ loopback server (D11). It also never talks to the vault: it takes a ``token_prov
 the refresh-on-401 logic lives in ``service.py`` and the adapter cannot accidentally persist a
 token.
 
-Scope ruling D8: this slice implements the whole **read** half of ``RemoteAdapter`` (all 12 read
-operations) because the protocol is one interface; the write half is G04/G05. The adapter therefore
-advertises honestly what it can do: ``capabilities() == {read}``. The *platform* fact of doc 17 §4
-(``read + comment + pull_request``, never ``review`` per U31) is recorded in
-:data:`GITHUB_PLATFORM_CAPABILITIES` for G04 to build on.
+Two classes, by capability ruling (G02 D8, G04 D1):
+
+- :class:`GitHubReadAdapter` — the shipped G02 read half (all 12 read operations), advertising
+  honestly ``capabilities() == {read}``. A read-only adapter instance is a real implementation of
+  ``RemoteAdapter`` (G06's local adapter is read+comment), so it stays exactly as it was.
+- :class:`GitHubAdapter` — the same reads **plus** ``post_comment`` / ``create_pull_request``,
+  advertising the platform truth of doc 17 §4 (``read + comment + pull_request``; never ``review``
+  per U31). ``submit_review`` is inherited and refuses before any request.
+
+The write path's three invariants (G04 D3/D5): the comment body is sent **byte-for-byte** (markers
+are identity evidence, doc 14); a comment retry is **idempotent by marker** (the marker is the body
+prefix identity, looked up before posting and again after a lost reply); and a **rate limit is a
+budget** (bounded attempts, honoured ``Retry-After``, additive jitter; a non-idempotent PR create
+is never retried on a transport failure).
 """
 
 from __future__ import annotations
@@ -25,6 +35,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import random
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
@@ -32,8 +43,9 @@ from datetime import UTC, datetime
 from typing import Final
 
 from postel_studio.remote.adapter import require_capability
-from postel_studio.remote.errors import RemoteErrorKind
+from postel_studio.remote.errors import RemoteError, RemoteErrorKind
 from postel_studio.remote.github.errors import error, malformed, raise_for_response
+from postel_studio.remote.github.retry import RetryPolicy
 from postel_studio.remote.github.transport import (
     DEFAULT_API_VERSION,
     DEFAULT_USER_AGENT,
@@ -87,7 +99,8 @@ GITHUB_PLATFORM_CAPABILITIES: Final[Capabilities] = frozenset(
     {Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST}
 )
 
-#: What the G02 read adapter can actually do (D8). G04 grows this by implementing the write half.
+#: What :class:`GitHubReadAdapter` can actually do (G02 D8). G04 adds a write-capable subclass
+#: (:class:`GitHubAdapter`) instead of growing this set — a read-only instance stays honest.
 GITHUB_READ_CAPABILITIES: Final[Capabilities] = frozenset({Capability.READ})
 
 #: GitHub review state → PRP state (closed mapping; an unknown state is a ``platform`` error).
@@ -178,6 +191,22 @@ def _decode_base64_text(content: str, *, op: str, what: str) -> str:
         ) from exc
 
 
+def _comment_from(payload: object, *, op: str) -> Comment:
+    """Map a GitHub comment payload (list item or create response) onto PRP's ``Comment``.
+
+    One mapper for both directions on purpose: a created comment and a listed comment are the same
+    GitHub object, and a second copy would let the read path and the write path disagree about what
+    a comment is (``raw_body`` identical either way — G04 D3).
+    """
+    data = _mapping(payload, op=op, what="comment")
+    return Comment(
+        id=str(_integer(data, "id", op=op)),
+        raw_body=_optional_string(data, "body"),
+        author=_actor(data.get("user"), ""),
+        created_at=_iso_timestamp(data.get("created_at"), op=op),
+    )
+
+
 def _next_link(headers: Mapping[str, str]) -> bool:
     """Does this response advertise a next page (``Link: <url>; rel="next"``)?"""
     link = headers.get("link", "")
@@ -239,7 +268,7 @@ class GitHubReadAdapter:
             name=_string(data, "name", op="get_repo"),
             default_branch=_string(data, "default_branch", op="get_repo"),
             private=bool(data.get("private", False)),
-            capabilities=GITHUB_READ_CAPABILITIES,
+            capabilities=self.capabilities(),
         )
 
     def list_refs(self) -> tuple[Ref, ...]:
@@ -384,18 +413,7 @@ class GitHubReadAdapter:
         raw, _ = self._json_all(
             "list_comments", f"/repos/{self._owner}/{self._name}/issues/{number}/comments"
         )
-        comments: list[Comment] = []
-        for item in raw:
-            data = _mapping(item, op="list_comments", what="comment")
-            comments.append(
-                Comment(
-                    id=str(_integer(data, "id", op="list_comments")),
-                    raw_body=_optional_string(data, "body"),
-                    author=_actor(data.get("user"), ""),
-                    created_at=_iso_timestamp(data.get("created_at"), op="list_comments"),
-                )
-            )
-        return tuple(comments)
+        return tuple(_comment_from(item, op="list_comments") for item in raw)
 
     def list_issues(
         self, state: IssueState | None = None, page: Cursor | None = None
@@ -511,34 +529,38 @@ class GitHubReadAdapter:
             date=_iso_timestamp(author.get("date"), op="list_commits"),
         )
 
-    def _pull_request(self, payload: object) -> PullRequest:
-        data = _mapping(payload, op="get_pull_request", what="pull request")
-        state_name = _string(data, "state", op="get_pull_request", what="pull request state")
+    def _pull_request(self, payload: object, *, op: str = "get_pull_request") -> PullRequest:
+        """Map a GitHub pull request payload (read response or create response) onto PRP.
+
+        ``op`` only labels malformed-payload errors: the created-PR response shape is the same
+        object as ``GET /pulls/{n}``, so the write path and the read path share one mapper
+        (G04 D4).
+        """
+        data = _mapping(payload, op=op, what="pull request")
+        state_name = _string(data, "state", op=op, what="pull request state")
         try:
             state = PullRequestState(state_name)
         except ValueError as exc:
-            raise malformed(
-                "get_pull_request", f"unknown pull request state {state_name!r}"
-            ) from exc
-        base = _mapping(data.get("base"), op="get_pull_request", what="pull request base")
-        head = _mapping(data.get("head"), op="get_pull_request", what="pull request head")
+            raise malformed(op, f"unknown pull request state {state_name!r}") from exc
+        base = _mapping(data.get("base"), op=op, what="pull request base")
+        head = _mapping(data.get("head"), op=op, what="pull request head")
         return PullRequest(
-            number=_integer(data, "number", op="get_pull_request"),
-            title=_string(data, "title", op="get_pull_request"),
+            number=_integer(data, "number", op=op),
+            title=_string(data, "title", op=op),
             body=_optional_string(data, "body"),
             state=state,
             draft=bool(data.get("draft", False)),
-            head=self._head_ref(head, base),
-            base=_string(base, "ref", op="get_pull_request", what="pull request base ref"),
+            head=self._head_ref(head, base, op=op),
+            base=_string(base, "ref", op=op, what="pull request base ref"),
             author=_actor(data.get("user"), ""),
-            created_at=_iso_timestamp(data.get("created_at"), op="get_pull_request"),
-            updated_at=_iso_timestamp(data.get("updated_at"), op="get_pull_request"),
+            created_at=_iso_timestamp(data.get("created_at"), op=op),
+            updated_at=_iso_timestamp(data.get("updated_at"), op=op),
         )
 
     @staticmethod
-    def _head_ref(head: Mapping[str, object], base: Mapping[str, object]) -> str:
+    def _head_ref(head: Mapping[str, object], base: Mapping[str, object], *, op: str) -> str:
         """``owner:branch`` for a fork PR, plain ``branch`` for a same-repository PR (D9)."""
-        ref = _string(head, "ref", op="get_pull_request", what="pull request head ref")
+        ref = _string(head, "ref", op=op, what="pull request head ref")
         head_repo = head.get("repo")
         base_repo = base.get("repo")
         if isinstance(head_repo, Mapping) and isinstance(base_repo, Mapping):
@@ -746,6 +768,224 @@ class GitHubReadAdapter:
         return _decode_base64_text(blob_content, op=op, what=what)
 
 
+#: JSON content type for the write requests (``_headers`` only carries auth/version/UA).
+_JSON_CONTENT_TYPE: Final[Mapping[str, str]] = {"Content-Type": "application/json"}
+
+
+class GitHubAdapter(GitHubReadAdapter):
+    """The full GitHub PRP adapter: the 12 reads **plus** the two write operations (G04 D1–D5).
+
+    Composition rule (G04 D1): :class:`GitHubReadAdapter` stays a read-only adapter — a real,
+    honest implementation with ``capabilities() == {read}`` (G06's local adapter will be
+    read+comment). This subclass adds the write half and advertises the platform truth
+    ``read + comment + pull_request`` (17 §4; never ``review``, U31). ``submit_review`` is inherited
+    and still refuses before any request.
+
+    Three properties of the write path are the reason it is a separate class with injected
+    ``sleep``/``rand``/``retry_policy``:
+
+    - **the body is identity evidence** — it is sent byte-for-byte, never normalised (G04 D3);
+    - **a comment retry is idempotent by marker** — the existing comment is looked up before every
+      post and again after an ambiguous transport failure (G04 D3);
+    - **rate limits are a budget** — bounded attempts, honoured ``Retry-After``, additive jitter,
+      and a non-idempotent PR create is never retried (G04 D5).
+    """
+
+    def __init__(
+        self,
+        owner: str,
+        name: str,
+        *,
+        token_provider: TokenProvider,
+        transport: Transport,
+        api_base: str = DEFAULT_API_BASE,
+        page_size: int = DEFAULT_PAGE_SIZE,
+        max_pages: int = DEFAULT_MAX_PAGES,
+        clock: Callable[[], float] = time.time,
+        user_agent: str = DEFAULT_USER_AGENT,
+        capabilities: Capabilities | None = None,
+        retry_policy: RetryPolicy | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        rand: Callable[[], float] = random.random,
+    ) -> None:
+        super().__init__(
+            owner,
+            name,
+            token_provider=token_provider,
+            transport=transport,
+            api_base=api_base,
+            page_size=page_size,
+            max_pages=max_pages,
+            clock=clock,
+            user_agent=user_agent,
+        )
+        # ``capabilities`` exists so the tests can build a reduced (read-only) instance and prove
+        # that a missing capability refuses *before* any request (G04 D2).
+        self._capabilities = (
+            GITHUB_PLATFORM_CAPABILITIES if capabilities is None else frozenset(capabilities)
+        )
+        self._retry = retry_policy if retry_policy is not None else RetryPolicy()
+        self._sleep = sleep
+        self._rand = rand
+
+    # -- PRP interface: capabilities -------------------------------------------------------------
+    def capabilities(self) -> Capabilities:
+        """D2/17 §4: read + comment + pull_request; ``review`` is absent on purpose (U31)."""
+        return self._capabilities
+
+    # -- PRP interface: write operations ---------------------------------------------------------
+    def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
+        """Post ``body`` verbatim; a retry with the same marker returns the existing comment.
+
+        Flow (G04 D2/D3/D5): capability gate → marker lookup → ``POST`` → on 429 wait/retry →
+        on a transport failure look the marker up again (the request may have landed) and only
+        then retry. The body is the JSON ``body`` field exactly as passed in: no normalisation of
+        any kind, so the markers of doc 14 survive byte-for-byte.
+        """
+        require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")
+        marker = marker_envelope.marker
+        if marker:
+            existing = self._find_comment_by_marker(number, marker)
+            if existing is not None:
+                return existing
+        payload: dict[str, object] = {"body": body}
+        path = f"/repos/{self._owner}/{self._name}/issues/{number}/comments"
+        attempt = 1
+        while True:
+            try:
+                response = self._send_write("post_comment", path, payload)
+            except TransportError as exc:
+                if not marker:
+                    raise error(
+                        RemoteErrorKind.NETWORK,
+                        "the comment request failed before any reply and no marker was given, so "
+                        "a retry could duplicate it; it may or may not have been posted",
+                        op="post_comment",
+                    ) from exc
+                # The reply was lost *after* the request may have landed: the marker lookup is
+                # the only trustworthy evidence, so ask before doing anything else.
+                existing = self._find_comment_by_marker(number, marker)
+                if existing is not None:
+                    return existing
+                if self._retry.exhausted(attempt):
+                    raise error(
+                        RemoteErrorKind.NETWORK,
+                        f"the comment request failed before any reply after {attempt} attempts; "
+                        "it may or may not have been posted",
+                        op="post_comment",
+                    ) from exc
+                self._sleep(self._retry.network_delay(attempt, rand=self._rand))
+                attempt += 1
+                continue
+            except RemoteError as exc:
+                delay = self._rate_limit_delay(exc, attempt)
+                if delay is None:
+                    raise
+                self._sleep(delay)
+                attempt += 1
+                continue
+            return _comment_from(self._decode_json("post_comment", response), op="post_comment")
+
+    def create_pull_request(self, params: CreatePullRequestInput) -> PullRequest:
+        """Open a pull request; a duplicate open pair is ``conflict`` (G04 D4).
+
+        The input is validated **before** the request (empty head/base/title, ``head == base``),
+        the response is normalised by the same mapper as ``get_pull_request``, and a transport
+        failure is ambiguous — it raises ``network`` saying the PR may exist, never a silent retry
+        (a PR has no idempotency key).
+        """
+        require_capability(self.capabilities(), Capability.PULL_REQUEST, op="create_pull_request")
+        self._validate_pull_request(params)
+        payload: dict[str, object] = {
+            "title": params.title,
+            "head": params.head,
+            "base": params.base,
+            "body": params.body,
+            "draft": params.draft,
+        }
+        path = f"/repos/{self._owner}/{self._name}/pulls"
+        attempt = 1
+        while True:
+            try:
+                response = self._send_write("create_pull_request", path, payload)
+            except TransportError as exc:
+                raise error(
+                    RemoteErrorKind.NETWORK,
+                    "the pull request request failed before any reply; it may have been created — "
+                    "refresh the pull request list before retrying (a write without an idempotency "
+                    "key is never retried automatically)",
+                    op="create_pull_request",
+                ) from exc
+            except RemoteError as exc:
+                delay = self._rate_limit_delay(exc, attempt)
+                if delay is None:
+                    raise
+                self._sleep(delay)
+                attempt += 1
+                continue
+            data = _mapping(
+                self._decode_json("create_pull_request", response),
+                op="create_pull_request",
+                what="pull request",
+            )
+            return self._pull_request(data, op="create_pull_request")
+
+    # -- write internals -------------------------------------------------------------------------
+    def _send_write(self, op: str, path: str, payload: Mapping[str, object]) -> HttpResponse:
+        """One JSON ``POST``; transport failures stay :class:`TransportError` for the caller.
+
+        The read path maps "no reply" to ``network`` immediately. A write cannot: whether the
+        request landed decides whether a retry duplicates a comment, so the retry decision belongs
+        to :meth:`post_comment` / :meth:`create_pull_request`. Only the HTTP status is normalised
+        here, through the shared table (G02 D9).
+        """
+        body = json.dumps(dict(payload)).encode("utf-8")
+        headers = {**self._headers(), **_JSON_CONTENT_TYPE}
+        return self._checked(
+            op,
+            self._transport.request(
+                "POST", build_url(self._api_base, path), headers=headers, body=body
+            ),
+        )
+
+    def _rate_limit_delay(self, exc: RemoteError, attempt: int) -> float | None:
+        """Wait before retrying a rate-limited write; ``None`` means "raise this error now"."""
+        if exc.kind is not RemoteErrorKind.RATE_LIMITED or self._retry.exhausted(attempt):
+            return None
+        return self._retry.rate_limit_delay(exc.retry_after or 0.0, rand=self._rand)
+
+    def _find_comment_by_marker(self, number: int, marker: str) -> Comment | None:
+        """The comment whose raw body **starts with** ``marker``, or ``None`` (G04 D3).
+
+        Prefix (not substring): doc 14 §3 freezes "a Bot-authored body starts with exactly one bot
+        marker", while markers inside code fences are literal text. A substring search would treat
+        an unrelated comment quoting our marker inside a fence as "already posted" and silently
+        suppress a genuine comment.
+        """
+        for comment in self.list_comments(number):
+            if comment.raw_body.startswith(marker):
+                return comment
+        return None
+
+    @staticmethod
+    def _validate_pull_request(params: CreatePullRequestInput) -> None:
+        """Reject an unusable head/base/title before spending a request (G04 D4)."""
+        for name, value in (("head", params.head), ("base", params.base), ("title", params.title)):
+            if not isinstance(value, str) or not value.strip():
+                raise error(
+                    RemoteErrorKind.CONFLICT,
+                    f"cannot create a pull request: {name} is empty (rejected before any request)",
+                    op="create_pull_request",
+                )
+        if params.head == params.base:
+            raise error(
+                RemoteErrorKind.CONFLICT,
+                "cannot create a pull request: head and base are the same branch "
+                "(rejected before any request)",
+                op="create_pull_request",
+            )
+
+
 __all__ = [
     "DEFAULT_API_BASE",
     "DEFAULT_MAX_PAGES",
@@ -753,6 +993,7 @@ __all__ = [
     "ETAG_CACHE_ENTRIES",
     "GITHUB_PLATFORM_CAPABILITIES",
     "GITHUB_READ_CAPABILITIES",
+    "GitHubAdapter",
     "GitHubReadAdapter",
     "TokenProvider",
 ]
