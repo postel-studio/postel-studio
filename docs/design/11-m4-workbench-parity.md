@@ -184,7 +184,10 @@ Selection state is `(repoId, botId?, branch?)`.
   agent-channel status). Collapsed mode keeps the tiles and a status dot; a round handle on the
   rail edge toggles it.
 - Compact top bar: repo tile + breadcrumb `owner/repo` + visibility pill on the left, a quiet
-  search pill and theme toggle (`data-theme`, persisted) on the right; no second explanatory line.
+  search pill on the right; no second explanatory line.
+- **Settings dialog** opened from the rail (gear entry above the environment footer): appearance
+  (theme: follow system / light / dark, persisted), environment, repo defaults and about. Theme
+  control lives here, not in the header.
   Tab bar with **Bot** first (a live dot when a Bot is running), then Code, Issues, Pull requests,
   Actions, Projects, Security and quality, Insights. Fork/upstream metadata lives in the About
   sidebar as a small block instead of a full-width banner.

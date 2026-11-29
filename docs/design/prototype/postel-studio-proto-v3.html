@@ -703,6 +703,35 @@ h1,h2,h3{letter-spacing:-.012em}
 .rv-act button{font-size:11.5px;line-height:16px;color:var(--rk-muted-fg)}
 .rv-act button:hover{color:var(--rk-fg)}
 
+
+/* ================= settings entry + dialog ================= */
+.rail-set{display:flex;align-items:center;gap:10px;margin:2px 8px 6px;padding:8px;border-radius:10px;color:var(--fg-muted);font-size:13px;text-align:left}
+.rail-set:hover{background:var(--bg-muted);color:var(--fg)}
+.rail-set .stxt{white-space:nowrap}
+.app.collapsed .rail-set{justify-content:center;margin:2px 4px 6px;padding:8px 0}
+.app.collapsed .rail-set .stxt{display:none}
+.modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center}
+.modal[hidden]{display:none}
+.modal-mask{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+[data-theme="dark"] .modal-panel{background:#141414}
+[data-theme="light"] .modal-panel{background:#fff}
+.modal-panel{position:relative;width:540px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);overflow:auto;background:var(--bg);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.modal-h{display:flex;align-items:center;gap:8px;padding:16px 20px 12px;font-size:15px;font-weight:600}
+.modal-x{margin-left:auto;width:28px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--fg-muted);font-size:13px}
+.modal-x:hover{background:var(--bg-muted);color:var(--fg)}
+.modal-b{padding:2px 20px 20px}
+.set-sec{padding:14px 0;border-top:1px solid var(--border-muted)}
+.set-sec:first-child{border-top:0;padding-top:2px}
+.set-sec-h{font-size:13px;font-weight:600;margin-bottom:4px}
+.set-sec-d{font-size:12px;line-height:17px;color:var(--fg-muted);margin-bottom:10px}
+.seg{display:inline-flex;background:var(--bg-muted);border-radius:999px;padding:3px;gap:2px}
+.seg button{height:28px;padding:0 14px;border-radius:999px;font-size:12.5px;color:var(--fg-muted)}
+.seg button:hover{color:var(--fg)}
+.seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.set-kv{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;line-height:18px;padding:5px 0}
+.set-kv span:first-child{color:var(--fg-muted)}
+.set-kv code{font-family:var(--mono);font-size:11.5px}
+
 </style>
 </head>
 <body>
@@ -734,6 +763,10 @@ h1,h2,h3{letter-spacing:-.012em}
         </button>
       </div>
     </div>
+    <button class="rail-set" id="open-settings" title="设置">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a1.75 1.75 0 0 1 1.75 1.75v.3c.48.13.94.32 1.36.56l.21-.21a1.75 1.75 0 0 1 2.47 2.47l-.21.21c.24.42.43.88.56 1.36h.3a1.75 1.75 0 0 1 0 3.5h-.3c-.13.48-.32.94-.56 1.36l.21.21a1.75 1.75 0 0 1-2.47 2.47l-.21-.21c-.42.24-.88.43-1.36.56v.3a1.75 1.75 0 0 1-3.5 0v-.3a6.3 6.3 0 0 1-1.36-.56l-.21.21a1.75 1.75 0 0 1-2.47-2.47l.21-.21a6.3 6.3 0 0 1-.56-1.36h-.3a1.75 1.75 0 0 1 0-3.5h.3c.13-.48.32-.94.56-1.36l-.21-.21a1.75 1.75 0 0 1 2.47-2.47l.21.21c.42-.24.88-.43 1.36-.56v-.3A1.75 1.75 0 0 1 8 0Zm0 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg>
+      <span class="stxt">设置</span>
+    </button>
     <div class="rail-foot" data-source="system.health">
       <div class="env"><span class="env-dot"></span><span class="env-txt">内核已连接</span></div>
       <div class="env-sub"><code>~/.postel</code> · acp-stdio 可用</div>
@@ -750,7 +783,6 @@ h1,h2,h3{letter-spacing:-.012em}
       </div>
       <div class="gtop-right">
         <div class="search"><svg class="oct" viewBox="0 0 16 16" width="14" height="14"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></svg><input placeholder="搜索仓库"></div>
-        <button class="icobtn" id="theme" title="切换主题"><svg class="oct" viewBox="0 0 16 16" width="15" height="15"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg></button>
       </div>
     </div>
 
@@ -1464,14 +1496,68 @@ h1,h2,h3{letter-spacing:-.012em}
   </div>
 </div>
 
+
+<div class="modal" id="settings-modal" hidden>
+  <div class="modal-mask" data-close-settings></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-label="设置">
+    <div class="modal-h">设置<button class="modal-x" data-close-settings title="关闭">✕</button></div>
+    <div class="modal-b">
+      <div class="set-sec">
+        <div class="set-sec-h">外观</div>
+        <div class="set-sec-d">主题可以跟随系统，或固定为亮色 / 暗色。</div>
+        <div class="seg" id="theme-seg">
+          <button data-theme-choice="system">跟随系统</button>
+          <button data-theme-choice="light">亮色</button>
+          <button data-theme-choice="dark">暗色</button>
+        </div>
+      </div>
+      <div class="set-sec">
+        <div class="set-sec-h">环境</div>
+        <div class="set-kv"><span>状态根</span><code>~/.postel</code></div>
+        <div class="set-kv"><span>内核</span><span style="color:var(--success)">已连接</span></div>
+        <div class="set-kv"><span>Agent 通道</span><code>acp-stdio</code></div>
+      </div>
+      <div class="set-sec">
+        <div class="set-sec-h">仓库</div>
+        <div class="set-kv"><span>已绑定</span><span>2 个</span></div>
+        <div class="set-kv"><span>默认评审策略</span><span>assisted</span></div>
+      </div>
+      <div class="set-sec">
+        <div class="set-sec-h">关于</div>
+        <div class="set-kv"><span>版本</span><code>0.2.0 · M3</code></div>
+        <div class="set-kv"><span>访问</span><span>仅本地回环</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const app = document.getElementById('app');
 document.getElementById('collapse').onclick = () => app.classList.toggle('collapsed');
 if (new URLSearchParams(location.search).get('rail') === 'collapsed') app.classList.add('collapsed');
-document.getElementById('theme').onclick = () => {
-  const el = document.documentElement;
-  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+// settings dialog + theme (persisted)
+const settingsModal = document.getElementById('settings-modal');
+const themeChoices = document.querySelectorAll('[data-theme-choice]');
+const applyTheme = (mode) => {
+  const resolved = mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : mode;
+  document.documentElement.dataset.theme = resolved;
+  try { localStorage.setItem('postel.theme', mode); } catch (e) {}
+  themeChoices.forEach(b => b.classList.toggle('on', b.dataset.themeChoice === mode));
 };
+themeChoices.forEach(b => b.onclick = () => applyTheme(b.dataset.themeChoice));
+const openSettings = () => { if (settingsModal) settingsModal.hidden = false; };
+const closeSettings = () => { if (settingsModal) settingsModal.hidden = true; };
+document.getElementById('open-settings').onclick = openSettings;
+document.querySelectorAll('[data-close-settings]').forEach(el => el.onclick = closeSettings);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+let initialTheme = 'dark';
+try { initialTheme = localStorage.getItem('postel.theme') || 'dark'; } catch (e) {}
+const themeParam = new URLSearchParams(location.search).get('theme');
+if (themeParam) initialTheme = themeParam;
+applyTheme(initialTheme);
+if (new URLSearchParams(location.search).get('settings') === '1') openSettings();
 document.querySelectorAll('.sec-head').forEach(b => b.onclick = () => b.closest('.sec').classList.toggle('closed'));
 
 // 一级 tab
@@ -1649,5 +1735,6 @@ document.querySelectorAll('[data-interrupt]').forEach(b => b.addEventListener('c
   if (st) { st.textContent = '已打断'; st.style.color = 'var(--rk-destructive)'; }
 }));
 </script>
+
 </body>
 </html>
