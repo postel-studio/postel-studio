@@ -18,14 +18,14 @@
 | `create_app()` 的签名 | `api/server.py:_run` 的调用、`test_gateway_inprocess.py` | 启动即崩 |
 | `app.py` 的 `health()` 字段 | `07-api-contract §2.1`、`test_health_roundtrip_matches_http_health` | HTTP 与 WS 两处答案不一致 |
 | `app.py` 的 `API_VERSION` | `07-api-contract §5`（破坏性才改） | 客户端版本门 |
-| `server.py` 启动顺序 ①~⑦ | `test_server_boot.py` 全部 21 个（含 C01 的两条就绪顺序用例）；`S1` issue 的竞态故事；C01 规格 | **残留文件、收场被跳过**；或就绪标记早于 `state.db` 迁移 → 下一任内核读到半套 schema（C01 / T58） |
+| `server.py` 启动顺序 ①~⑦ | `test_server_boot.py` 全部 21 个（含 C01 的两条就绪顺序用例）；`S1` issue 的竞态故事；C01 规格 | **残留文件、收场被跳过**；或就绪标记早于 `state.db` 迁移 → 下一任内核读到半套 schema（C01 / T60） |
 | `server.py` 的信号处理 | `_BUILDING`/`_STOP` 的逻辑、两个信号用例 | 建设期 SIGTERM 会绕过 `finally` |
 | `server.py` 的 `log_config()` | `test_server_cleans_up_connection_after_client_disconnect`（读日志） | 日志静默 → 那条验收测不到 |
 | `server.py` 的 `_WsQueryRedactor` | `test_ticket_never_reaches_kernel_logs` | **ticket 进日志，违反 05 §4.1** |
 | `paths.py` 的 `state_root()` | `tests/conftest.py` 的隔离、全部集成测试 | **测试开始写真实 `~/.postel`** |
 | `paths.py` 的 `atomic_write()` | 全部写路径、0600 权限断言 | 读到半截文件 |
 | `paths.py` 的 `acquire_lock()` 语义 | `test_refuses_...`、`test_overwrites_stale...`、`test_garbage...` | 单实例保护失效 / 被坏锁锁死 |
-| `server.json` 字段 / **发布时机** | `02b §2.1` 字段表、`01-overview §4`、`/api/where`（**不读它**）、C01 规格、`test_readiness_marker_*` | 客户端发现逻辑；发布时机早于迁移会重开 C01 的崩溃窗口（T58） |
+| `server.json` 字段 / **发布时机** | `02b §2.1` 字段表、`01-overview §4`、`/api/where`（**不读它**）、C01 规格、`test_readiness_marker_*` | 客户端发现逻辑；发布时机早于迁移会重开 C01 的崩溃窗口（T60） |
 | `assets.py` 的 `HEARTBEAT_INTERVAL_MS` / `RECONNECT_DELAY_MS` | `test_frontend_disconnect_budget_constants` | **「≤3 秒变红」承诺破灭** |
 | `assets.py` 的占位符 | `REQUIRED_PARAMS` + `render_index` + `app.index()` | 页面渲染出 `%%XXX%%` 原文 或 断言失败 |
 | `assets.py` 的 `setState()` | 三态 DOM、`stale` toggle、按钮显示 | 状态机出现第二个出口 → 只加不删 |

@@ -22,7 +22,7 @@
 **已修**：`_install_signal_handlers()` 移到写文件之前（`server.py:278-279`，紧接 `_BUILDING.set()`；`server.json` 在 292 才写），
 并加了 `_BUILDING`/`_STOP` 处理「装好处理器但 uvicorn 还没接管」的那段。
 
-**别再踩**：这七步的顺序是硬要求，见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换)；C01 新增的 ⑤→⑥（迁移 → 就绪标记）见 T58。
+**别再踩**：这七步的顺序是硬要求，见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换)；C01 新增的 ⑤→⑥（迁移 → 就绪标记）见 T60。
 
 ### T2 ❌ 给 uvicorn 传 `port=` 或 `fd=`（已避免，别引入）
 
@@ -68,7 +68,7 @@
 
 ---
 
-### T58 ❌ 就绪标记（`server.json`）先于 `state.db` 迁移发布 → 下一任内核读到半套 schema（C01 已修）
+### T60 ❌ 就绪标记（`server.json`）先于 `state.db` 迁移发布 → 下一任内核读到半套 schema（C01 已修）
 
 **现象**：CI 上 `tests/test_recovery.py::test_real_kernel_restart_interrupts_half_done_task`
 偶发红（实测约 2/80，重跑就绿）：

@@ -10,9 +10,9 @@
 已经有：`state.db`、只读的 git 子进程、按需拉起的 Agent 子进程（ACP，一任务一进程）、
 `~/.postel/logs/` 的轮转日志，以及只读的 `doctor`。
 
-下面的启动顺序图是 S3 的形状，之后只被两次改动动过：S19 把整段建设期挪进 `try` 并接了
+下面的启动顺序图是 S3 的形状，之后被三次改动动过：S19 把整段建设期挪进 `try` 并接了
 日志 handler，S20 让网关的 handler 跑进线程池，**C01 把就绪标记挪到迁移之后**（⑤⑥ 的顺序
-是硬约束，理由见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换) 与 06 T58）。
+是硬约束，理由见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换) 与 06 T60）。
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -201,7 +201,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 构造 → `migrate(state.db)` 提交）**返回之后**才写：客户端拿它当「内核可用」的唯一信号，
 而 `state.db` 的迁移恰好发生在 `create_app()` 里。反过来写（先标记、后迁移）会留一条
 「标记已在、schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会读到半套 schema
-（CI 实测 `no such table: worktree_leases`）→ 06 T58、规格
+（CI 实测 `no such table: worktree_leases`）→ 06 T60、规格
 [`C01`](../design/issues/C01-kernel-readiness-order.md)。
 
 **S1/S2 的三个文件在正常退出时全部删除。** SIGKILL 时全部残留，下次启动会覆盖锁与 server.json。

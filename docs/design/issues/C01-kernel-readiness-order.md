@@ -217,9 +217,11 @@ Required test coverage of 60.0% reached. Total coverage: 90.34%
   startup; the invariant in §3 makes that sentence true rather than changing it, so no design-doc
   edit. The contract is indexed in `docs/codemap/04-capabilities.md` (C1) and `01-overview §4`.
 - **Not done — `scripts/check-spec-first.py` slice prefixes.** Its whitelist is
-  `S` + wave-1 `R/G/D/V/U/Q`; it does not know the chore prefix `C`, so it reports a violation for
-  this branch's `docs(c01):` first commit even though the spec *is* the first commit. Widening a
-  gate is not in this slice's write scope — flagging it instead of silently editing the gate.
+  `S` + wave-1 `R/G/D/V/U/Q` (with an optional lowercase slice suffix); it does not know a chore
+  prefix `C`, so it reports a violation for this branch's `docs(c01):` first commit even though the
+  spec *is* the first commit. The guard is a read-before-push command, not part of `check.sh all` or
+  CI. Widening a gate is not in this slice's write scope — flagging it instead of silently editing
+  the gate.
 
 ## 8. Contract summary
 

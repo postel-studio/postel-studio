@@ -50,7 +50,7 @@
 
 **⑥ 必须在 ⑤ 之后**，这是 C01（CI flake
 `test_recovery.py::test_real_kernel_restart_interrupts_half_done_task`，`no such table:
-worktree_leases`，约 2/80）修出来的坑（T58）：`server.json` 是客户端「内核可用」的唯一信号，
+worktree_leases`，约 2/80）修出来的坑（T60）：`server.json` 是客户端「内核可用」的唯一信号，
 而 `state.db` 的迁移在 `create_app()` 里。旧顺序（先写标记、后 `create_app`）留下一条
 「标记已在、schema 还是 v0」的窗口——在窗口里 SIGKILL，下一任内核会读到半套 schema。
 **这条顺序被两条测试钉住**（见 §测试），其中进程内那条带反向注入。
@@ -200,7 +200,7 @@ S2 初版每次启动随机生成 `/gateway/<random>`。审核时实测：
 
 | 如果你要… | 还必须 |
 |---|---|
-| 改启动顺序 | 重读本页 §「顺序是有讲究的」；跑 `test_server_boot.py` 全部 21 个。**⑤⑥ 不能换**（C01 / T58），`test_readiness_marker_waits_for_schema_migration` 与 `test_readiness_marker_is_published_after_create_app` 会红 |
+| 改启动顺序 | 重读本页 §「顺序是有讲究的」；跑 `test_server_boot.py` 全部 21 个。**⑤⑥ 不能换**（C01 / T60），`test_readiness_marker_waits_for_schema_migration` 与 `test_readiness_marker_is_published_after_create_app` 会红 |
 | 改信号处理 | 至少跑 `test_sigterm_deletes_server_json_and_leaves_no_process`；**别删 `_BUILDING`** |
 | 让内核同时监听别的地址 | **禁止**（05 §1.1 硬约束） |
 | 加日志 | 确认不会打印 token / ticket / 绝对敏感路径（05 §4.2、§7 清单） |
@@ -212,8 +212,8 @@ S2 初版每次启动随机生成 `/gateway/<random>`。审核时实测：
 | 测试 | 守什么 |
 |---|---|
 | `test_serve_writes_server_json_and_serves_health` | 启动后文件齐全、健康检查通 |
-| `test_readiness_marker_waits_for_schema_migration` | **C01 / T58**：从外部拿 `state.db` 写锁，让迁移提交不了 → `server.json` 必须不出现；释放后迁移完成、库为 `SCHEMA_VERSION`。修复前确定性红（CI flake 的窗口） |
-| `test_readiness_marker_is_published_after_create_app` | **C01 / T58**：进程内记录 `create_app()` / `write_server_info` 的调用顺序，并在两处各读一次 `PRAGMA user_version`；反向注入 C01 把顺序换回旧形状时必须红 |
+| `test_readiness_marker_waits_for_schema_migration` | **C01 / T60**：从外部拿 `state.db` 写锁，让迁移提交不了 → `server.json` 必须不出现；释放后迁移完成、库为 `SCHEMA_VERSION`。修复前确定性红（CI flake 的窗口） |
+| `test_readiness_marker_is_published_after_create_app` | **C01 / T60**：进程内记录 `create_app()` / `write_server_info` 的调用顺序，并在两处各读一次 `PRAGMA user_version`；反向注入 C01 把顺序换回旧形状时必须红 |
 | `test_page_shows_version_and_state_root` | 页面内容 |
 | `test_server_json_does_not_carry_secrets_or_token` | 05 §4.1 |
 | `test_sigterm_deletes_server_json_and_leaves_no_process` | SIGTERM 收场（无残留进程） |
@@ -242,7 +242,7 @@ socket 复测推翻了它**：新 listener **带** `SO_REUSEADDR` 时，服务�
 `tests/test_reverse_checks.py` 的 `#38 #2`。实测数据与结论全文见
 [06-pitfalls T3](../06-pitfalls.md)。
 
-### 就绪标记晚于迁移：为什么不是「先写文件、再慢慢迁」（C01 / T58）
+### 就绪标记晚于迁移：为什么不是「先写文件、再慢慢迁」（C01 / T60）
 
 `server.json` 的语义是「内核可用」，不是「进程还活着」。客户端（页面、`doctor`、测试脚手架
 `gateway_util.Kernel`）一看见它就开始读写 `state.db`；而迁移在 `create_app()` 的 store

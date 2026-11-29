@@ -14,7 +14,7 @@
 |---|---|
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
-| 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T58）：看见文件 = 库已是当前 schema + 正在听 |
+| 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
 | 渲染页面 | web/assets.py:2593 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
@@ -331,7 +331,7 @@
 ① 先读 docs/codemap/03-modules/server.md §「顺序是有讲究的」
 ② 再读 docs/design/issues/S1-kernel-visible.md（那个竞态的故事）
 ③ 就绪标记的位置改不得：C01（`docs/design/issues/C01-kernel-readiness-order.md`）把它钉在
-   `create_app()` 之后，06 T58 是同一条约束的陷阱记录
+   `create_app()` 之后，06 T60 是同一条约束的陷阱记录
 ④ 跑 test_server_boot.py 全部 21 个
 ```
 
