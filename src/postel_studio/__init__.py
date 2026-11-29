@@ -1,13 +1,15 @@
 """包初始化。
 
 `main()` 是 CLI 入口，接受 argv 以便测试直接调用而不必起子进程。
-M1 起提供 `serve` 子命令启动本地后端服务；S19 起提供 `doctor` 做只读自检。
+M1 起提供 `serve` 子命令启动本地后端服务；S19 起提供 `doctor` 做只读自检；
+D05 起提供 `backup` / `restore` 管理状态根的备份与恢复（口径见 `docs/upgrade-guide.md`）。
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 __version__ = "0.2.0"
 
@@ -32,7 +34,73 @@ def main(argv: list[str] | None = None) -> int:
         "doctor", help="只读自检：状态根 / 内核 / 端口 / 数据库 / 仓库 / git / Agent / 日志 / .env"
     )
 
+    # D05：状态根的备份与恢复。和 `serve` / `doctor` 一样在函数内 import——`version` 与
+    # `--help` 不该为它加载 sqlite3（备份模块第一条 import 就是 storage.db）。
+    backup_p = sub.add_parser("backup", help="备份状态根（数据库快照 + transcripts + 账户文件）")
+    backup_p.add_argument(
+        "--out", default=None, help="备份目录（缺省：<状态根>.backups/<UTC 时间戳>；必须为空）"
+    )
+    backup_p.add_argument("--home", default=None, help="状态根（缺省读 POSTEL_HOME / ~/.postel）")
+
+    restore_p = sub.add_parser(
+        "restore", help="从备份目录或 state.db.vN.bak 恢复状态根（会先校验，再搬开旧状态）"
+    )
+    restore_p.add_argument("source", help="备份目录，或迁移快照 state.db.vN.bak")
+    restore_p.add_argument("--home", default=None, help="状态根（缺省读 POSTEL_HOME / ~/.postel）")
+    restore_p.add_argument(
+        "--force", action="store_true", help="状态根已有内容时把旧状态搬开（不删除）"
+    )
+    restore_p.add_argument(
+        "--check", action="store_true", help="只校验备份并报告阻断项，不写任何东西"
+    )
+
     args = parser.parse_args(argv)
+
+    if args.cmd == "backup":
+        from postel_studio.storage import backup
+
+        try:
+            state_root = Path(args.home).expanduser().resolve() if args.home else _state_root()
+            out = Path(args.out).expanduser().resolve() if args.out else None
+            report = backup.create_backup(state_root, out=out)
+        except backup.BackupError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(backup.render_backup(report, state_root=state_root))
+        return 0
+
+    if args.cmd == "restore":
+        from postel_studio.storage import backup
+
+        state_root = Path(args.home).expanduser().resolve() if args.home else _state_root()
+        source = Path(args.source).expanduser()
+        try:
+            if args.check:
+                verified = backup.verify_backup(source)
+                blockers = backup.restore_blockers(source, state_root=state_root)
+                print(
+                    f"postel-studio restore --check\nsource: {verified.source}"
+                    f"  ({verified.kind} backup, schema v{verified.schema_version})"
+                )
+                if blockers:
+                    for blocker in blockers:
+                        print(f"blocked: {blocker}")
+                    return 1
+                print("ok: the backup verifies and nothing blocks a restore")
+                return 0
+            restored, blockers = backup.restore_backup(
+                source, state_root=state_root, force=args.force
+            )
+        except backup.BackupError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        assert restored is not None  # 没有 blockers 时 restore 一定返回报告
+        if blockers:
+            for blocker in blockers:
+                print(f"blocked: {blocker}", file=sys.stderr)
+            return 1
+        print(backup.render_restore(restored))
+        return 0
 
     if args.cmd == "doctor":
         from postel_studio.diagnostics import run
@@ -59,6 +127,13 @@ def main(argv: list[str] | None = None) -> int:
 
     parser.print_help()
     return 0
+
+
+def _state_root() -> Path:
+    """CLI 的缺省状态根（唯一事实源仍是 `storage/paths.state_root()`，这里只是函数内转发）。"""
+    from postel_studio.storage.paths import state_root
+
+    return Path(state_root())
 
 
 if __name__ == "__main__":
