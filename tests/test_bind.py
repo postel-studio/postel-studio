@@ -1014,11 +1014,16 @@ def test_git_subprocess_shell_is_disabled() -> None:
     **不接受** `timeout=`——超时由同一函数里的 `threading.Timer(GIT_TIMEOUT_SECONDS)` 兜底。
     守卫对 `Popen` 换一条等价强度的断言：`shell=False` / 字面数组照旧，`timeout=` 换成
     「同一函数里有 Timer，且间隔是 `*TIMEOUT_SECONDS`」。
+
+    **G06 扩展**：`remote/local.py` 是 PRP 的离线本地适配器——它自己起 `git` 子进程（不 import
+    `gitops`，包要自成一体的 seam，见 G06 D1）。同一套 `subprocess.run` 断言对它原样适用，
+    白名单因此从 3 个文件扩到 4 个：**范围扩大，强度不变**。
     """
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktrees.py",
         REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
+        REPO_ROOT_SRC / "postel_studio" / "remote" / "local.py",
     ]
 
     for source in sources:

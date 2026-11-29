@@ -1015,6 +1015,55 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "G02 #3 / D8：capabilities() 改成平台的 {read,comment,pull_request} "
         "（声明了写能力但写操作仍 forbidden）",
     ),
+    # ---- G06：本地 git 适配器的四条硬约束（capability 诚实 / ref / path / 只跑本地只读子命令）----
+    # 能力门控是「绝不假成功」的唯一一道锁：拆掉它，post_comment 会落到下面那句防御性 platform
+    # 上，目标测试断言的 `kind is FORBIDDEN` 变红（不是 TypeError 之类的假红）。
+    (
+        "postel_studio/remote/local.py",
+        "        require_capability(self.capabilities(), capability, op=op)",
+        "        pass  # G06 注入：能力门控被拆",
+        _target_test(
+            "test_write_ops_are_forbidden_with_permission_denied[post_comment]",
+            file="test_local_adapter",
+        ),
+        "G06 #1 / D11：写操作拆掉 capability 门控 → 只读适配器不再 forbidden（可能假成功）",
+    ),
+    # ref 校验拆掉后 `main~1` 会被 git 当成合法 rev expression 解析成功——PRP 的 ref 变成第二套
+    # 查询语言，且拒绝路径消失（返回真实数据而不是 not_found）。
+    (
+        "postel_studio/remote/local.py",
+        "        name = validated_ref(ref, op=op)",
+        "        name = ref  # G06 注入：ref 校验被拆",
+        _target_test("test_rev_expression_refs_are_refused", file="test_local_adapter"),
+        "G06 #2 / D5：不校验 ref → rev expression（main~1 / HEAD^）被当成分支名接受",
+    ),
+    # 路径校验拆掉后 `./README.md` 在 git 里**真的会解析到内容**（实测），所以这不是纯参数洁癖：
+    # 越界形状的入参从 not_found 变成返回数据，目标测试的 pytest.raises 变红。
+    (
+        "postel_studio/remote/local.py",
+        '    if any(segment in ("", ".", "..") for segment in path.split("/")):',
+        "    if False:  # G06 注入：路径点段校验被拆",
+        _target_test("test_unusual_path_arguments_are_refused", file="test_local_adapter"),
+        "G06 #3 / D6：不拒绝 `.` 段 → ./README.md 被 git 解析，非法入参静默变成数据",
+    ),
+    # 「无网络」的机械形式就是这份白名单：往里加 fetch，无网络声明当场变成一句空话。目标测试
+    # 同时断言集合精确相等与和网络子命令不相交。
+    (
+        "postel_studio/remote/local.py",
+        '    {"cat-file", "for-each-ref", "log", "ls-tree", "rev-parse", "symbolic-ref"}',
+        '    {"cat-file", "fetch", "for-each-ref", "log", "ls-tree", "rev-parse", "symbolic-ref"}',
+        _target_test("test_only_local_git_subcommands_are_allowed", file="test_local_adapter"),
+        "G06 #4 / D13：白名单混进 fetch（或任何网络子命令）→ 离线适配器可以碰网络",
+    ),
+    # 05 §3.3 的三条环境约束在 G06 是第二份实现（PRP 不 import gitops，D1），漂了不会有人发现
+    # ——除非这条断言。改成 "1"（缺省会等密码）就是让内核在处理链路上挂住。
+    (
+        "postel_studio/remote/local.py",
+        '    env["GIT_TERMINAL_PROMPT"] = "0"',
+        '    env["GIT_TERMINAL_PROMPT"] = "1"',
+        _target_test("test_git_environment_is_hardened", file="test_local_adapter"),
+        "G06 #5 / D13：去掉 GIT_TERMINAL_PROMPT=0 → git 会在无 tty 时等密码卡住",
+    ),
 )
 
 

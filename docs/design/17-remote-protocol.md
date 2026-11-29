@@ -67,6 +67,30 @@ ETag/If-None-Match; the adapter owns the cache keyed by `(repo, op, params)`.
 - Local adapter: same PRP, backed by the local repo and local comment store; no network; capability
   `read + comment` (PR/review data only where a remote exists).
 
+### 4.1 Amendment (G06, 2026-11-30): the local adapter ships repository reads only
+
+The local-adapter bullet above is the contract this document intended. **The shipped G06 adapter is
+read-only, and that is the deliberate shape for M2**: it implements the repository half of PRP
+(`getRepo` / `listRefs` / `getTree` / `getFile` / `getReadme` / `listCommits` with G01 cursors) over
+the local git repository, and it advertises `capabilities = {read}` only. `comment`,
+`pull_request` and `review` are **off**, so `postComment` / `createPullRequest` / `submitReview`
+raise the normalised `forbidden` error (07 §1.3 `PERMISSION_DENIED`) instead of silently succeeding.
+The PR/issue/review reads therefore degrade honestly: empty pages where a local repository genuinely
+has no such objects, `not_found` for by-number lookups, and no fabricated data. G01 D11's
+"not declaring a capability is how an adapter says 'not implemented'" is what makes this safe.
+
+Why the comment half moved: local review comments are **review-domain data**, not an adapter-owned
+store. They live in the submission/review tables (`review_comments` in the D02 schema, doc 18 §3.2)
+and are served by the review path (V04), which owns their lifecycle, markers and permissions. When
+that path needs a PRP write operation it will be a V04 decision — the adapter is not a second comment
+store, and G06 does not create one. Marker parsing/rendering remains G05's job either way (the
+adapter returns raw text, never rendered bodies); there is no network in this adapter.
+
+The GitHub rows above are unchanged by this amendment: GitHub still declares
+`read + comment + pull_request` and gets `review` only when the M3 write path is stable. The scope
+note and acceptance map for this shape are in
+[G06-local-adapter](issues/G06-local-adapter.md) (Q2 there points back here).
+
 ## 5. Built-in MCP server
 
 - Transport: **Streamable HTTP**, MCP protocol version pinned; endpoint `/mcp` on

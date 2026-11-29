@@ -37,6 +37,7 @@
 | `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/模块页符号表/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行 / 别的符号上，代码地图变成假地图（#35） |
 | `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/U/Q`，大小写不敏感） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀的分支「规格明明在第一个 commit」却被判违规（R01 实测）；或放宽前缀时把「第一个 commit 不是规格」一起放行 |
 | `gitops/repo.py:run_git()` | `GIT_TERMINAL_PROMPT=0` / 超时 / `shell=False`、`test_bind.py::test_bind_uses_git_in_a_way_that_cannot_prompt` | **05 §3.3 违规 / 网关被 git 挂住** |
+| `remote/local.py` 的子命令白名单 / 子进程环境 / ref-path 校验 | G06 D5/D6/D13；`tests/test_local_adapter.py`（白名单精确相等、PATH shim 审计、环境不变量）+ `tests/test_bind.py::test_git_subprocess_shell_is_disabled`（已把该文件纳入 AST 断言）+ 反向注入 G06 #1~#5 | **离线适配器能碰网络 / 写仓库**，或 `main~1` / `./README.md` 这类入参静默变成数据；`GIT_TERMINAL_PROMPT` 漂掉会让内核在 git 上挂住 |
 | `gitops/repo.py` 的 `root` 参数 | 变成可选 = 放弃 D4 的允许根 | 子进程会跑在 cwd 上 |
 | `gitops/repo.py:run_git` 的 `decode_errors` 缺省值 | 06 U15、S5 D3.2；`tests/test_diff.py` 的 D10 第 19/20 行 | 非 UTF-8 refname 又回 `INTERNAL`（U15 复发），或 mangled 名字被回传 git |
 | `api/bots.py` 的 `create` **判序**（repoId → 名字 → 权限 → agentKind → 重名 → 写盘） | S8 D6 + `test_create_rejects_illegal_names_and_writes_nothing`、`test_list_on_a_repo_with_no_bots_writes_nothing` | 被拒绝的请求开始留下行或目录（"什么都没创建"变成假话） |

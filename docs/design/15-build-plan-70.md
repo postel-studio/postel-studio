@@ -213,11 +213,19 @@ DoD (09); "acceptance" below is the user-visible proof.
 |---|---|---|---|
 | G01 | PRP types + adapter interface + fake adapter | P03 | fake adapter passes contract tests |
 | G02 | GitHub auth + read: repo/refs/tree/readme/commits/branches | G01 | real repo renders in UI/API |
-| G03 | GitHub read: PRs/issues/reviews/comments (raw bodies) | G02 | list/detail pages populate |
-| G04 | GitHub write: comments with markers + PR creation + retry/rate limit | G03 | comment/PR created; marker body byte-checked |
-| G05 | Marker serializer/parser + trust + deleted-Bot rendering | G03, D03 | marker round-trip; spoofed marker ignored; deleted/unresolved chips |
+| G03 | GitHub read: PRs/issues/reviews/comments (raw bodies) — **absorbed into G02** (plan amendment 2026-11-30; ID stays reserved) | — | G02's service already reads all 12 ops; page/RPC surface lands in D04 + U04, so no separate read slice |
+| G04 | GitHub write: comments with markers + PR creation + retry/rate limit | G02 | comment/PR created; marker body byte-checked |
+| G05 | Marker serializer/parser + trust + deleted-Bot rendering | G02, D03 | marker round-trip; spoofed marker ignored; deleted/unresolved chips |
 | G06 | Local git adapter (offline) | G01 | same contract; no network; UI degrades honestly |
 | G07 | Adapter conformance + future Gitee/GitCode seam doc | G02–G06 | contract suite runs for fake + local + GitHub |
+
+**Plan amendment 2026-11-30 (wave 1, lead).** G03 is **absorbed into G02**: G02's service already
+delivers the 12 PRP read operations (repo/refs/tree/file/readme/commits/PRs/issues/comments/reviews),
+its adapter is the only place platform reads happen, and the user-visible PR/issue/review surfaces are
+U04 (pages) + D04 (RPC methods). A separate read-only slice would have been bookkeeping, not work —
+so the ID stays reserved with no separate implementation, G04/G05 now depend on G02 directly, and U04
+consumes G02. This changes scheduling only: no frozen shape (schemas, protocol types, event model)
+is affected.
 
 ### E5 — Repo domain
 
@@ -237,7 +245,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 | U01 | Shell: rail sections/folders/drag/collapse/motion, real data | D04 | folders/drag persist; keyboard/pointer usable |
 | U02 | Chat: Bot, group, repo Bots tab; streaming turns; stop | R03, D04, U01 | stream renders tokens/tools; stop works; history reload |
 | U03 | Composer mentions → markers; interrupt; queue rules | U02, G05 | mention serializes to marker; GitHub mentions never render |
-| U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01, V01, G03 | real data or honest empty/error state per tab |
+| U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01, V01, G02 | real data or honest empty/error state per tab |
 | U05 | Submission page: rounds, comments, decision, integrate | U01, V04 | review flow complete in one page |
 | U06 | Inbox/dispatch/hand-to-maintainer | U01, V03, V04 | inbox counts/actions match server state |
 | U07 | Settings + new Bot/group/folder/repo dialogs | U01, D03, D04 | all prototype dialogs functional; settings persist |
@@ -327,13 +335,12 @@ flowchart TD
     D04 --> D06[D06 protocol conformance]
   end
   subgraph E4[E4 remote]
-    G01[G01 PRP+fake] --> G02[G02 GitHub read repo]
-    G02 --> G03[G03 GitHub read PR/issues]
-    G03 --> G04[G04 GitHub write]
-    G03 --> G05[G05 markers+deleted bots]
+    G01[G01 PRP+fake] --> G02[G02 GitHub auth+vault+read]
+    G02 --> G04[G04 GitHub write]
+    G02 --> G05[G05 markers+deleted bots]
     G01 --> G06[G06 local adapter]
     G02 --> G07[G07 conformance+seam]
-    G03 --> G07
+    G03[G03 absorbed into G02] -.-> G02
     G04 --> G07
     G05 --> G07
     G06 --> G07
@@ -383,7 +390,7 @@ flowchart TD
   D02 --> V01
   D02 --> V02
   G02 --> V01
-  G03 --> U04
+  G02 --> U04
   G06 --> V01
   A02 --> Q01
   U09 --> Q01
@@ -395,7 +402,7 @@ flowchart TD
 
 **Critical path:** P01 → P02 → R01 → R02 → R03 → R04 → R05 → A01 → A02 → U02 → U03 →
 U09 → Q01 → Q05, with the data branch P04 → D01 → D04 → U01 and the remote/repo branch
-P03 → G01 → G02 → G03 → G04 → V01 → V04 → V05 → U05 feeding Q01.
+P03 → G01 → G02 → G04 → V01 → V04 → V05 → U05 feeding Q01.
 
 ---
 
