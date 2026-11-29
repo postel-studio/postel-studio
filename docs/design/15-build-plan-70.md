@@ -261,6 +261,8 @@ Each starts only after M5 and requires amending §1.1.
 
 ## 5. DAG
 
+Rendered version: [15-build-plan-70-epics.drawio](15-build-plan-70-epics.drawio) · [PNG](15-build-plan-70-epics.png).
+
 Epic-level:
 
 ```mermaid
