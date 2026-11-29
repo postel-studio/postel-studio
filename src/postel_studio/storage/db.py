@@ -6,8 +6,8 @@
    （S3 禁止事项）。路径由 `storage/paths.py` 的唯一事实源 `state_root()` 决定，本模块不自己拼。
 2. **schema 版本**：`PRAGMA user_version`（06-data-model §7），迁移函数**只增不减**、可重入。
    建表要**到期才建**（建错的表比没有表更难改回来），但一旦建就是契约：v8 = D01 的会话/运行时
-   表（doc 18 §3.1），v9 = D02 的仓库/工作区/工作流/提交/评审表（doc 18 §2.1/§2.3/§3.2）。
-   `bots` 重建与远程表属于 D03（v10），**不要**在这里提前建。
+   表（doc 18 §3.1），v9 = D02 的仓库/工作区/工作流/提交/评审表（doc 18 §2.1/§2.3/§3.2），
+   v10 = D03 的全局身份（`bots` 重建 + 墓碑）与远程/身份表（doc 18 §2.2/§3.3，M4 终版）。
 3. **权限**：文件 `0600`、所在目录 `0700`（05-security §4.1 与 paths 的约定一致）。
 
 为什么用标准库 `sqlite3` 而不是 ORM / 迁移框架：S3 的禁止事项明确不许新增依赖
@@ -55,8 +55,14 @@ from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
 # v9 = D02：仓库领域（doc 18 §2.1/§2.3/§3.2）——`repos` 补八列远程/评审策略、六张
 # worktrees/workstreams/submissions/review 表 + 十个索引，并把历史 `candidates` 复制成
 # `submissions`；同时把 v8 库备份成 `state.db.v8.bak`（`_migrate_to_v9`）。
+# v10 = D03：身份 / 远程（doc 18 §2.2/§3.3）——`bots` **重建**成全局身份（解绑仓库、
+# `origin_repo_id` 仅作遗留提示、`folder_id`、颜色/头像/provider/model、`approval_mode`、
+# 大小写不敏感全局唯一名字、`deleted_at` 墓碑），并建 `remote_accounts` /
+# `remote_comment_refs` 两张远程/身份表；重建期间在事务外关外键（否则子表被级联删光），
+# 提交前用子表行数守卫 + `PRAGMA foreign_key_check` 证明历史一行没丢；同时把 v9 库备份成
+# `state.db.v9.bak`（`_migrate_to_v10`）。
 # D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，M4 终版 = 10）。
-SCHEMA_VERSION: Final = 9
+SCHEMA_VERSION: Final = 10
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -854,6 +860,393 @@ def _migrate_to_v9(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# v10（D03）：全局身份（`bots` 重建 + 墓碑）与远程/身份表（doc 18 §2.2/§3.3）
+# ---------------------------------------------------------------------------
+#
+# 契约在 docs/design/issues/D03-bots-remote-schema.md；机制逐步复刻 v9（函数步骤、自管事务、
+# 后置条件可重入、写前备份、外键两道校验、audit_log 报告）。v8/v9 步骤是历史，一个字符都不改。
+#
+# 和 v8/v9 唯一的结构性差别：**v10 重建一张有十二个子表的表**。外键必须在事务外关掉
+# （`PRAGMA foreign_keys` 在事务内是 no-op），否则 `DROP TABLE bots` 的隐式 DELETE 会级联删掉
+# `tasks` / `worktree_leases` / `chat_group_members`，并在没有 ON DELETE 动作的
+# `threads`/`messages`/`runs`/`sessions`/… 上直接报错。重建后再用「子表行数守卫 +
+# `PRAGMA foreign_key_check`」证明历史一行没丢——半套 schema 不允许被标成迁移完成。
+#
+# 对象清单只写一份：可重入判断、外键校验都从这几份元组派生。
+
+_V10_TABLES: Final = (
+    "remote_accounts",
+    "remote_comment_refs",
+)
+
+_V10_INDICES: Final = (
+    "bots_name_nocase",
+    "bots_deleted_at",
+    "bots_origin_repo",
+    "remote_accounts_platform_login",
+    "remote_comment_refs_account_comment",
+    "remote_comment_refs_platform_comment",
+    "remote_comment_refs_thread",
+)
+
+# doc 18 §2.2 的完整列集：后置条件要求「全在 **且** v9 的 repo_id/agent_kind 已不在」。
+# 只看「新列在」会把一张两套列并存的半重建表误读成「这一步做完了」。
+_V10_BOTS_COLUMNS: Final = (
+    "bot_id",
+    "name",
+    "folder_id",
+    "origin_repo_id",
+    "color",
+    "avatar_seed",
+    "provider",
+    "model",
+    "permission",
+    "approval_mode",
+    "deleted_at",
+    "created_at",
+)
+_V9_BOTS_LEGACY_COLUMNS: Final = ("repo_id", "agent_kind")
+
+# doc 18 §2.2 原文的列顺序与默认值。`approval_mode` 是唯一新增 CHECK——doc 18 明写了
+# `never|auto|ask` 这个闭集；`permission` 与 v3 一样不在 DB 层设枚举（权限阶梯在 domain）。
+_V10_BOTS_DDL: Final = """
+    CREATE TABLE bots_v10 (
+        bot_id         TEXT PRIMARY KEY,
+        name           TEXT NOT NULL,
+        folder_id      TEXT REFERENCES bot_folders(bot_folder_id) ON DELETE SET NULL,
+        origin_repo_id TEXT REFERENCES repos(repo_id) ON DELETE SET NULL,
+        color          TEXT NOT NULL DEFAULT '#6A6BF5',
+        avatar_seed    TEXT,
+        provider       TEXT,
+        model          TEXT,
+        permission     TEXT NOT NULL DEFAULT 'L1',
+        approval_mode  TEXT NOT NULL DEFAULT 'ask'
+                       CHECK (approval_mode IN ('never', 'auto', 'ask')),
+        deleted_at     REAL,
+        created_at     REAL NOT NULL
+    )
+"""
+
+# doc 18 §3.3。`token_ref` 是**指向 G02 vault 的引用**，不是密钥本身（doc 18 原文：
+# "Secrets themselves never live in SQLite rows"）；本模块不认识 vault 的格式，也不校验它。
+# `account_id` 是 `UNIQUE(account_id, platform_comment_id)` 的键列 → NOT NULL，否则 SQLite 的
+# NULL-distinct 会让这条唯一性名存实亡（同 D02 D3 的裁决）。
+_V10_REMOTE_DDL: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE remote_accounts (
+        account_id   TEXT PRIMARY KEY,
+        platform     TEXT NOT NULL,
+        login        TEXT NOT NULL,
+        display_name TEXT,
+        avatar_url   TEXT,
+        scopes       TEXT,
+        token_ref    TEXT NOT NULL,
+        created_at   REAL NOT NULL,
+        last_used_at REAL
+    )
+    """,
+    """
+    CREATE TABLE remote_comment_refs (
+        ref_id              TEXT PRIMARY KEY,
+        account_id          TEXT NOT NULL REFERENCES remote_accounts(account_id),
+        repo_id             TEXT REFERENCES repos(repo_id),
+        platform_comment_id TEXT NOT NULL,
+        thread_id           TEXT REFERENCES threads(thread_id),
+        run_id              TEXT REFERENCES runs(run_id),
+        body_hash           TEXT NOT NULL,
+        trusted             INTEGER NOT NULL DEFAULT 0 CHECK (trusted IN (0, 1)),
+        created_at          REAL NOT NULL
+    )
+    """,
+)
+
+# doc 18 §2.2/§3.3/§4 的最小索引 + 两条真有访问路径的子列索引（D02 D7 的同一理由）：
+# `bots_origin_repo` 是 M3 仓库视图（`BotStore.list_for_repo` → `CandidateStore` 的 join）的
+# 读路径；`remote_comment_refs_thread` 是渲染器按会话批量取 marker 引用的路径。唯一性一律
+# 写成**具名**唯一索引（D01 D5），测试与后续切片按名字引用。
+_V10_BOTS_INDEX_DDL: Final[tuple[str, ...]] = (
+    "CREATE UNIQUE INDEX bots_name_nocase ON bots (name COLLATE NOCASE)",
+    "CREATE INDEX bots_deleted_at ON bots (deleted_at)",
+    "CREATE INDEX bots_origin_repo ON bots (origin_repo_id)",
+)
+_V10_REMOTE_INDEX_DDL: Final[tuple[str, ...]] = (
+    "CREATE UNIQUE INDEX remote_accounts_platform_login ON remote_accounts (platform, login)",
+    "CREATE UNIQUE INDEX remote_comment_refs_account_comment"
+    " ON remote_comment_refs (account_id, platform_comment_id)",
+    "CREATE INDEX remote_comment_refs_platform_comment"
+    " ON remote_comment_refs (platform_comment_id)",
+    "CREATE INDEX remote_comment_refs_thread ON remote_comment_refs (thread_id)",
+)
+
+# 每一张直接引用 `bots(bot_id)` 的子表。重建前后逐表数行：行数变了 = 重建吃掉了历史，
+# 整个步骤回滚（这是 v10 的「外键没被级联删光」的**可执行**证明，不是靠注释保证）。
+_V10_BOT_CHILD_TABLES: Final = (
+    "tasks",
+    "worktree_leases",
+    "chat_group_members",
+    "threads",
+    "messages",
+    "runs",
+    "sessions",
+    "worktrees",
+    "workstreams",
+    "submissions",
+    "review_rounds",
+    "review_comments",
+)
+
+_V10_AUDIT_ID: Final = "schema.migrate.v10"
+_V10_BACKUP_SUFFIX: Final = ".v9.bak"
+
+# 落库计划：bot_id / 去重后的 name / origin_repo_id / provider / permission / created_at。
+# 其余列（folder_id / avatar_seed / model / color / approval_mode / deleted_at）由 DDL 默认值
+# 或 NULL 补齐——迁移不发明颜色、头像、文件夹或墓碑。
+type _V10BotRow = tuple[str, str, str, str | None, str, float]
+
+
+def _v10_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v10 步骤的**后置条件**：两张远程表 + 七个索引在，且 `bots` 是 v10 形状。
+
+    「v10 形状」= 新的十二列全在 **并且** v9 的 `repo_id`/`agent_kind` 已不在。只查前者会把
+    一张列并存的半重建表（崩溃窗口里的残留）误判成完成；只查后者会把一节只建了远程表的
+    半成品放过去。
+    """
+    if not set(_V10_TABLES) <= _table_names(conn):
+        return False
+    if not set(_V10_INDICES) <= _index_names(conn):
+        return False
+    columns = _table_columns(conn, "bots")
+    if not set(_V10_BOTS_COLUMNS) <= columns:
+        return False
+    return set(_V9_BOTS_LEGACY_COLUMNS).isdisjoint(columns)
+
+
+def _v10_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v10 备份文件路径（`<state.db>.v9.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V10_BACKUP_SUFFIX)
+
+
+def _write_v10_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v10 DDL 之前把库复制成 `<state.db>.v9.bak`，返回写进迁移报告的元数据。
+
+    机制逐条复刻 v8/v9：**first run wins**（崩溃重跑时覆盖会把唯一的 v9 还原点换成已迁移的
+    库）、**原子**（`.tmp` + 同目录 rename）、**0600**（含全部用户数据，05 §4.1）、
+    **没有用户数据就不写**（全新安装不该出现 `.bak` 垃圾）、走 SQLite 备份 API 而不是
+    `shutil.copy`（WAL 里已提交的内容也在内）。
+
+    "有没有用户数据"复用 `_v8_has_user_data`：它问的是那五张 v7 用户表——v8/v9 的用户数据
+    （会话、提交、评审）全部都挂在它们下面（没有仓库/Bot 就没有会话或提交），所以这个判据与
+    版本无关（D02 已按同一条理由复用它）。
+    """
+    target = _v10_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)  # 上次崩溃留下的半截文件不可信
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v10_bot_child_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """每张 bots 子表的行数（表名只来自 `_V10_BOT_CHILD_TABLES`）。"""
+    return {
+        table: int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        for table in _V10_BOT_CHILD_TABLES
+    }
+
+
+def _v10_plan_bots(
+    conn: sqlite3.Connection,
+) -> tuple[list[_V10BotRow], list[dict[str, str]], list[dict[str, str]]]:
+    """读出 v9 的 bots 行，产出 v10 落库计划 + 改名清单 + `agent_kind` 折叠清单（D4/D5）。
+
+    顺序是契约：`ORDER BY created_at, bot_id`——最早创建的 Bot 保留原名，其余同名者按
+    `name (2)`、`name (3)`… 依次改名。比较用 Python `casefold()`（比 SQLite NOCASE 的 ASCII
+    折叠更严格），"已用集合"里同时有生成名，所以生成的后缀永远不会撞上已存在的老名字
+    （例如库里本来就有一条字面叫 `builder (2)` 的行）。两份清单都按 `bot_id` 排序，报告可重放。
+    """
+    rows = conn.execute(
+        "SELECT bot_id, repo_id, name, permission, agent_kind, created_at FROM bots"
+        " ORDER BY created_at, bot_id"
+    ).fetchall()
+    used: set[str] = set()
+    plan: list[_V10BotRow] = []
+    renamed: list[dict[str, str]] = []
+    folded: list[dict[str, str]] = []
+    for row in rows:
+        bot_id = str(row["bot_id"])
+        old_name = str(row["name"])
+        name = old_name
+        suffix = 2
+        while name.casefold() in used:
+            name = f"{old_name} ({suffix})"
+            suffix += 1
+        used.add(name.casefold())
+        if name != old_name:
+            renamed.append({"bot_id": bot_id, "from": old_name, "to": name})
+        agent_kind = row["agent_kind"]
+        provider = "acp-legacy" if isinstance(agent_kind, str) else None
+        if provider is not None:
+            folded.append({"bot_id": bot_id, "agent_kind": str(agent_kind)})
+        created_at = row["created_at"]
+        assert isinstance(created_at, int | float) and not isinstance(created_at, bool)
+        plan.append(
+            (
+                bot_id,
+                name,
+                str(row["repo_id"]),
+                provider,
+                str(row["permission"]),
+                float(created_at),
+            )
+        )
+    renamed.sort(key=lambda item: item["bot_id"])
+    folded.sort(key=lambda item: item["bot_id"])
+    return plan, renamed, folded
+
+
+def _v10_rebuild_bots(
+    conn: sqlite3.Connection,
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """doc 18 §2.2 的表重建（D3）：建新表 → 显式列复制 → DROP → RENAME → 建索引。
+
+    **调用方必须已经在事务外 `PRAGMA foreign_keys=OFF`**：`DROP TABLE bots` 在强制外键时会跑
+    隐式 DELETE，把 `tasks`/`worktree_leases`/`chat_group_members` 级联删光（#38 #1 的教训），
+    并在 `threads`/`messages`/… 上直接报错。重建完成后子表的外键子句仍写 `bots`，`RENAME`
+    之后自然指向新表（实测 `PRAGMA foreign_key_list` 不变）。
+    """
+    plan, renamed, folded = _v10_plan_bots(conn)
+    conn.execute(_V10_BOTS_DDL)
+    conn.executemany(
+        "INSERT INTO bots_v10 (bot_id, name, origin_repo_id, provider, permission, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        plan,
+    )
+    conn.execute("DROP TABLE bots")
+    conn.execute("ALTER TABLE bots_v10 RENAME TO bots")
+    for statement in _V10_BOTS_INDEX_DDL:
+        conn.execute(statement)
+    return renamed, folded
+
+
+def _v10_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """`bots` 与 v10 新表声明的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    `PRAGMA foreign_key_check` 对**空**子表什么都查不出来（实测父表缺失也返回零行），而
+    `remote_accounts`/`remote_comment_refs` 刚建时是空的——"父表忘了建"只能按
+    `foreign_key_list` 逐条核。
+    """
+    tables = _table_names(conn)
+    missing: list[str] = []
+    for table in ("bots", *_V10_TABLES):
+        for row in conn.execute(f"PRAGMA foreign_key_list({table})"):
+            parent = str(row[2])
+            if parent not in tables:
+                missing.append(f"{table} -> {parent}")
+    if missing:
+        raise sqlite3.IntegrityError(f"v10 migration 引用了不存在的表：{sorted(missing)}")
+
+
+def _migrate_to_v10(conn: sqlite3.Connection) -> None:
+    """v10（D03）：`bots` 全局身份重建 + 墓碑 + 远程/身份表（doc 18 §2.2/§3.3）。
+
+    **可重入**：先看后置条件（`_v10_postcondition_met`），已完成就直接返回。v8/v9 步骤是
+    历史、不在这里重跑，也不修改它们一个字符。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。注意 `PRAGMA foreign_keys`
+    必须在 **BEGIN 之前**关掉再进事务——这个 pragma 在事务内是 no-op；恢复原值放在 `finally`，
+    失败回滚后调用方的连接仍是"外键强制"的安全姿态。
+
+    **失败即回滚**：任何一步（含子表行数守卫、外键检查、唯一索引冲突）抛错都 ROLLBACK 再原样
+    抛出，库停在 v9 且 `bots` 还是 v9 形状（AC4）。备份在事务外先写，`.v9.bak` 还原点已经在了。
+
+    **迁移报告**：成功后写一条 `audit_log`（Bot 总数、改名清单、`agent_kind` 折叠清单、墓碑数、
+    子表行数守卫结果、备份 sha256/size）。
+    """
+    if _v10_postcondition_met(conn):
+        return
+    backup = _write_v10_backup(conn)
+    incoming_foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            child_rows = _v10_bot_child_counts(conn)
+            renamed, folded = _v10_rebuild_bots(conn)
+            for statement in _V10_REMOTE_DDL:
+                conn.execute(statement)
+            for statement in _V10_REMOTE_INDEX_DDL:
+                conn.execute(statement)
+            after = _v10_bot_child_counts(conn)
+            if after != child_rows:  # 重建吃掉了子行 = 历史没了，宁可失败也不提交
+                lost = {
+                    table: (child_rows[table], after[table])
+                    for table in child_rows
+                    if child_rows[table] != after[table]
+                }
+                raise sqlite3.IntegrityError(f"v10 bots 重建丢了子表行（before, after）：{lost}")
+            _v10_foreign_keys_resolve(conn)
+            violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                raise sqlite3.IntegrityError(
+                    f"v10 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+                )
+            total = int(conn.execute("SELECT COUNT(*) FROM bots").fetchone()[0])
+            tombstones = int(
+                conn.execute("SELECT COUNT(*) FROM bots WHERE deleted_at IS NOT NULL").fetchone()[0]
+            )
+            conn.execute(
+                "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    _V10_AUDIT_ID,
+                    "migration",
+                    "schema.migrate",
+                    "v9->v10",
+                    json.dumps(
+                        {
+                            "from_version": 9,
+                            "to_version": 10,
+                            "tables": ["bots", *_V10_TABLES],
+                            "indices": list(_V10_INDICES),
+                            "bots": {
+                                "total": total,
+                                "renamed": renamed,
+                                "agent_kind_folded": folded,
+                                "tombstoned": tombstones,
+                            },
+                            "child_rows": child_rows,
+                            "backup": backup,
+                        },
+                        sort_keys=True,
+                    ),
+                    time.time(),
+                ),
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.execute(f"PRAGMA foreign_keys={incoming_foreign_keys}")
+
+
+# ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
 
@@ -962,6 +1355,11 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # `candidates → submissions` 复制）。同样是函数式迁移：自管事务、可重入、写前备份 v8 库、
     # 外键两道校验、写迁移报告（理由见 `_migrate_to_v9`）；v8 步骤一个字符都不改。
     _migrate_to_v9,
+    # v10（D03）：`bots` 重建（全局身份 + 墓碑 + 名字去重报告）+ `remote_accounts` /
+    # `remote_comment_refs`。函数式迁移：事务外关外键才能重建有十二个子表的 bots；子表行数
+    # 守卫 + `PRAGMA foreign_key_check` 证明历史一行没丢；写前备份 v9 库
+    # （理由见 `_migrate_to_v10`）。
+    _migrate_to_v10,
 )
 
 
@@ -1196,15 +1594,29 @@ def open_store(path: Path | None = None) -> Iterator[RepoStore]:
 
 
 # `bots` 的列清单只写一份（同 `_COLUMNS` 的理由：一处改、处处一致）。
-# v7（#38）删掉了 `charter_rev`：它不是身份、不是状态，只是创建时的派生死快照。
-_BOT_COLUMNS: Final = "bot_id, repo_id, name, permission, agent_kind, created_at"
+# v7（#38）删掉了 `charter_rev`；v10（D03）把表重建为**全局身份**：`repo_id` 变成 legacy 提示
+# `origin_repo_id`，`agent_kind` 折叠进 `provider`/`model`。`BotStore` 负责把新形状映射回 M3 的
+# `Bot` 实体（D9：api/ 不在本刀范围内，仓库视图仍按 `origin_repo_id` 读）。
+_BOT_COLUMNS: Final = "bot_id, origin_repo_id, name, permission, provider, created_at"
 
 
 class BotStore:
-    """`bots` 表的读写（S6 v3 新增）。与 `RepoStore` 同款：自开关连接、一把锁串行化。
+    """`bots` 表的读写（S6 v3 新增，v10 起是全局身份表）。与 `RepoStore` 同款：自开关连接、
+    一把锁串行化。
 
-    `insert` 不吞 `sqlite3.IntegrityError`：重复主键 / 重名是**调用方**该显式处理的错，
-    静默覆盖会让"D2 只播种一次"失去证据。
+    **形状映射（D9）**：实体 `Bot` 还是 M3 的样子（`repo_id` + `agent_kind`），映射在
+    `_row_to_bot` / `insert` 一处完成：
+
+    | `Bot` 字段 | v10 列 | 说明 |
+    |---|---|---|
+    | `repo_id` | `origin_repo_id` | legacy 提示；没有时读成 `""`（仓库视图看不到它） |
+    | `agent_kind` | `provider` | M3 API 只建得出 `None`；历史 bot 读到 `'acp-legacy'` |
+
+    `list_for_repo` 默认排除墓碑（doc 14 §5.4：名册不含已删除的 Bot）；`get` 故意**包含**墓碑
+    （渲染器/历史按 id 解析身份时必须还能拿到它）。
+
+    `insert` 不吞 `sqlite3.IntegrityError`：重复主键 / 重名（v10 起是**全局**大小写不敏感唯一，
+    `bots_name_nocase`）是**调用方**该显式处理的错，静默覆盖会让"D2 只播种一次"失去证据。
     """
 
     def __init__(self, path: Path | None = None) -> None:
@@ -1222,13 +1634,18 @@ class BotStore:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
-    def list_for_repo(self, repo_id: str) -> list[Bot]:
-        """某个仓库的全部 Bot，按 `created_at, bot_id` 稳定排序（确定性输出）。"""
+    def list_for_repo(self, repo_id: str, *, include_deleted: bool = False) -> list[Bot]:
+        """某个仓库（按 legacy `origin_repo_id`）的全部 Bot，按 `created_at, bot_id` 排序。
+
+        `include_deleted=False`（默认）是**名册**语义：墓碑被排除（doc 14 §5.4）。要看历史里
+        已删除的 Bot，用 `get`（它按 id 查、永远包含墓碑）或显式传 `include_deleted=True`。
+        """
+        sql = f"SELECT {_BOT_COLUMNS} FROM bots WHERE origin_repo_id = ?"
+        if not include_deleted:
+            sql += " AND deleted_at IS NULL"
+        sql += " ORDER BY created_at, bot_id"
         with self._lock:
-            rows = self._conn.execute(
-                f"SELECT {_BOT_COLUMNS} FROM bots WHERE repo_id = ? ORDER BY created_at, bot_id",
-                (repo_id,),
-            ).fetchall()
+            rows = self._conn.execute(sql, (repo_id,)).fetchall()
         return [_row_to_bot(row) for row in rows]
 
     def get(self, bot_id: str) -> Bot | None:
@@ -1240,7 +1657,11 @@ class BotStore:
         return None if row is None else _row_to_bot(row)
 
     def insert(self, bot: Bot) -> Bot:
-        """插入一个新 Bot 并返回落库后的记录（成功返回入参；失败抛异常）。"""
+        """插入一个新 Bot 并返回落库后的记录（成功返回入参；失败抛异常）。
+
+        写入 `origin_repo_id = bot.repo_id`、`provider = bot.agent_kind`（D9 的映射）。`name` 的
+        全局唯一由 `bots_name_nocase` 兜底——跨仓库同名是**全局撞名**，抛 `IntegrityError`。
+        """
         with self._lock, self._conn:
             self._conn.execute(
                 f"INSERT INTO bots ({_BOT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1275,15 +1696,44 @@ class BotStore:
             ).fetchone()
         return None if row is None else _row_to_bot(row)
 
+    def tombstone(self, bot_id: str, *, at: float | None = None) -> Bot | None:
+        """**软删除**一个 Bot（doc 14 §5.2 的 `deleted` 态）：只写 `deleted_at`，不删行。
+
+        历史（`threads`/`messages`/`runs`/`sessions` 等）仍指向这一行，所以身份必须留着——
+        `get` 继续能拿到它，名册与派活读路径排除它（doc 14 §5.4）。名字**不会**因此释放：
+        `bots_name_nocase` 仍然占着它，重新建同名是撞名而不是"复活"旧 id（doc 14 §5.1 第 4 条）。
+
+        **幂等**：已经墓碑化的行保留第一次的时间戳（`WHERE deleted_at IS NULL`），不覆盖。
+        返回落库后的记录；`bot_id` 不存在返回 `None`（码由调用方翻）。
+
+        这里**只**做 tombstone（D03 的 schema 语义）。doc 14 §5.3 的"取消活跃 run / 放弃
+        submissions / 释放工作区 / 写审计"是 D04 的 `bot.delete` 编排，不在 store 里假装完成。
+        """
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE bots SET deleted_at = ? WHERE bot_id = ? AND deleted_at IS NULL",
+                (time.time() if at is None else at, bot_id),
+            )
+            row = self._conn.execute(
+                f"SELECT {_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+        return None if row is None else _row_to_bot(row)
+
 
 def _row_to_bot(row: sqlite3.Row) -> Bot:
-    """`sqlite3.Row` → `Bot`。类型收敛集中在这里，别处不再直接碰 Row。"""
+    """`sqlite3.Row` → `Bot`。类型收敛集中在这里，别处不再直接碰 Row。
+
+    v10 的形状映射（D9）：`origin_repo_id` → `Bot.repo_id`（没有时读成 `""`——仓库/派活视图
+    本来就不会遍历一个没有 origin 的 Bot，把它读成空串比抛错更符合"历史仍在、上下文已失"），
+    `provider` → `Bot.agent_kind`（M3 创建的 Bot 两列都是 NULL，历史 bot 是 `'acp-legacy'`）。
+    """
     raw_created = row["created_at"]
-    raw_agent = row["agent_kind"]
+    raw_repo = row["origin_repo_id"]
+    raw_agent = row["provider"]
     assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
     return Bot(
         bot_id=str(row["bot_id"]),
-        repo_id=str(row["repo_id"]),
+        repo_id=str(raw_repo) if isinstance(raw_repo, str) else "",
         name=str(row["name"]),
         permission=str(row["permission"]),
         agent_kind=str(raw_agent) if isinstance(raw_agent, str) else None,
@@ -1629,7 +2079,7 @@ class CandidateStore:
             f"SELECT {_candidate_join_columns()} FROM candidates c"
             " JOIN tasks t ON t.task_id = c.task_id"
             " JOIN bots b ON b.bot_id = t.bot_id"
-            " WHERE b.repo_id = ?"
+            " WHERE b.origin_repo_id = ?"
         )
         params: list[object] = [repo_id]
         if review_state is not None:
