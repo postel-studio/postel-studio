@@ -1120,6 +1120,33 @@ G02 第一版用 `offset + len(filtered_items)` 生成 next cursor：某页 2 �
 授权码是一次性凭据；如果回调响应页把它回显出来，浏览器历史、截图、代理日志都会变成凭据泄漏面。
 `LoopbackCallback` 的响应是固定 HTML，且 `log_message` 被覆盖成不打印 query string（query 里就有
 code）。新增回调端点时照抄这两条。
+
+### T63 ❌ ETag 缓存拿 **304 的缓存 header** 决定「列表到此结束」→ 追加的评论被静默吞掉（C02 已修）
+
+**现象**：同一个 adapter 实例先 `list_comments`、再有人在末尾追加一条评论、再读一次——新评论不
+见了。`_find_comment_by_marker` 因此查不到自己刚发的评论，G04 的「丢应答 → 查重再发」路径会**重复
+发帖**。G07 conformance 的 Q6 记录了这个洞（它读回写用新实例、发到有一页余量的线程，所以没被判红）。
+
+**原因**：`_json` 把 `(etag, payload, headers)` 整体缓存，304 时把**缓存的 header 一起返回**；
+`_json_all` / `_page` 用这些 header 里的 `Link` 决定要不要继续翻页。评论是 oldest-first，追加不改变
+第一页 body → ETag 命中 304 → 缓存的「没有下一页」被当成事实 → 旧最后一页之后的条目不出现。而
+GitHub 的 304 **不带 `Link`**（[SO #18489441](https://stackoverflow.com/questions/18489441/conditional-requests-with-paging-when-using-the-github-api)、
+[community #24687](https://github.com/orgs/community/discussions/24687)、qwen-code 的条件请求设计笔记），
+所以 304 本身也证明不了「列表结束」。
+
+**修法（C02 D1）**：缓存只能替 **body** 作证，不能替「列表结束」作证。分页读
+（`_json(..., paginated=True)`）对「缓存里没有 `rel="next"` 的页」**不发 `If-None-Match`**，用一次
+活的 200 拿 `Link`；缓存里**有** next 的页继续走 304——跟上它只可能多读，不可能少读。代价是重复读
+未变化的评论线程会重新拉它的最后一页（单页线程 = 每次都拉），这是 oldest-first 列表 + 304 无 `Link`
+下能发现追加的最小代价。
+
+**测试**：`tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page`、
+`::test_etag_cache_still_revalidates_only_the_terminal_page`；写面
+`tests/test_github_write.py::test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page`；
+反向注入 `tests/test_reverse_checks.py` 的 C02 条目。
+
+**别再踩**：别把「合并 304 的新 header」当修法——GitHub 的 304 根本没有 `Link`，那等于没修。测试夹具
+`tests/fixtures/loopback.py` 的 304 现在也只回 `ETag`（夹具比 GitHub「更友好」会让错修法通过）。
 ## 远端兼容层（G06 首次出现）
 
 ### T56 ⚠️ 读 git 的四个「看起来对、解析出来是错的」形状（G06 已处理）

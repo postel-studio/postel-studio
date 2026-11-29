@@ -108,7 +108,7 @@ is friendlier than GitHub and would let a wrong fix pass. §3 D3.
 >   sends `If-None-Match` for a page it has cached as the last page**; that page is re-fetched
 >   unconditionally, so a live `200` supplies the pagination verdict.
 
-Consequences (all documented in code and in `06-pitfalls T61`):
+Consequences (all documented in code and in `06-pitfalls T63`):
 
 - **D2 — everything else about caching is unchanged.** Single-object reads (`getRepo`, `getTree`,
   `getFile`, `getPullRequest`, …) still reuse the cached body on a 304; non-terminal pages of a list

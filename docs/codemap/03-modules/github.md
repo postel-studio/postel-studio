@@ -46,7 +46,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 分页读（`_json(..., paginated=True)`）对「缓存里没有 `rel="next"` 的页」**不发 `If-None-Match`**，
 用一次 200 拿活的 `Link`；缓存里**有** next 的页继续走 304 复用 body（跟上它只可能多读、不可能少读）。
 原因：评论是 oldest-first，追加不改第一页 body，而 GitHub 的 304 **不带 `Link`**，光凭 304 无法证明
-列表结束（06 T61）。代价：重复读未变化的线程会重拉它的最后一页——这是能发现追加的最小代价。
+列表结束（06 T63）。代价：重复读未变化的线程会重拉它的最后一页——这是能发现追加的最小代价。
 
 ## Files
 
@@ -110,7 +110,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `get_issue(number)` | 455 | `/issues/{n}`；PR 编号 → `not_found`（共享编号映射） | G03 |
 | `list_reviews(number)` | 468 | `/pulls/{n}/reviews`；5 种 state 映射，未知 state = `platform` | G03 |
 | `post_comment` / `create_pull_request` / `submit_review` | 491–507 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04 在子类实现） | 契约测试 |
-| `_json(op, method, path, ...)` | 634 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T61） | 全部读操作 |
+| `_json(op, method, path, ...)` | 634 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
 | `_JSON_CONTENT_TYPE` | 792 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
 | `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑 | service、测试、G07 |
 | `capabilities()` | 852 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
@@ -228,7 +228,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
     （请求被拒绝、没有执行），但也必须有界。
 12. **`Retry-After` 超预算要报错而不是睡**（G04 D5）。UI/请求线程里睡一分钟不可接受；超过
     `max_delay` 就把带 `retry_after` 的 `rate_limited` 抛给上层，让调用方决定。
-13. **304 不能决定「列表结束」**（C02 D1、06 T61）。缓存 entry 是 `(etag, payload, headers)` 三件套，
+13. **304 不能决定「列表结束」**（C02 D1、06 T63）。缓存 entry 是 `(etag, payload, headers)` 三件套，
     304 时只准复用 **payload**；「还有没有下一页」只从「可信任的 `Link`」推断：有 next 就继续（安全），
     没有 next 就必须用一次活的 200 重新验证——因为 GitHub 的 304 不带 `Link`。证据：同一实例
     `list_comments` 在追加评论后读不到新条目（单页开新页、多页停在旧末页两种形状都复现），
@@ -248,7 +248,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 - **改重试数字**：只改 `retry.py` 的常量与 `RetryPolicy`；adapter 的重试循环只读它。断言分布在
   `test_github_write.py` 的 `test_default_retry_policy_is_bounded_and_jittered` /
   `test_retry_policy_never_shortens_the_server_requested_delay`。
-- **改 ETag 缓存**：先读 C02 D1 / 06 T61。`_json` 的 `paginated=True` 只允许「缓存里没有 next」时
+- **改 ETag 缓存**：先读 C02 D1 / 06 T63。`_json` 的 `paginated=True` 只允许「缓存里没有 next」时
   放弃 `If-None-Match`，**不能**反过来把有 next 的页也变成无条件请求（那会白烧请求）；也不要在 304
   分支里用 `response.headers` 覆盖缓存 header。测试夹具 `tests/fixtures/loopback.py` 的 304 只回
   `ETag`（GitHub 形状），别为了省一次请求把它改成「304 也回 Link」。

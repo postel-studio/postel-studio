@@ -1374,6 +1374,25 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "R08 #2：重启恢复只处理 running（waiting_approval 行变成没有 worker 的活行"
         "→ 重启后留下假 running/parked 状态）",
     ),
+    # ---- C02：304 不得让缓存 header 决定「列表到此结束」 ----
+    # 恢复旧行为：分页读对已缓存成「最后一页」的页照样发 If-None-Match，304 后拿缓存 header
+    # 判「没有下一页」→ 旧页之后追加的评论被静默吞掉（G07 Q6）。
+    (
+        "postel_studio/remote/github/adapter.py",
+        "        if paginated and cached is not None and not _next_link(cached[2]):\n"
+        '            # The cached verdict "this is the last page" cannot be'
+        " revalidated cheaply: a 304\n"
+        "            # proves only that the body is unchanged, and it carries no Link."
+        " Pay for a live 200.\n"
+        "            etag = None\n",
+        "        if False:  # C02 注入：缓存 header 重新决定「这是最后一页」\n"
+        "            etag = None\n",
+        _target_test(
+            "test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page",
+            file="test_github_adapter",
+        ),
+        "C02 / D1：304 + 缓存 header 重新决定「列表结束」→ 追加的评论被隐藏（写入后读不到）",
+    ),
 )
 
 

@@ -211,7 +211,7 @@ class FakeServer:
 
         The 304 carries the ``ETag`` **only** — it does not restate the response's other headers
         (notably ``Link``). That is how GitHub behaves (no ``Link`` on a 304; see the C02 spec and
-        06-pitfalls T61), and the fixture must not be more helpful than the platform: an adapter
+        06-pitfalls T63), and the fixture must not be more helpful than the platform: an adapter
         that let a 304's headers decide whether another page exists would look correct here while
         silently dropping pages against real GitHub.
         """

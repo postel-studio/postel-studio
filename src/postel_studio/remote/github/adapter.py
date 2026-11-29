@@ -7,7 +7,7 @@ What this module owns is **normalisation**, and nothing else:
 - GitHub's ``page`` + ``Link: rel="next"`` → the G01 opaque, query-bound cursor contract;
 - ``ETag`` / ``If-None-Match`` → a bounded in-memory cache. A 304 may reuse a cached **body**, but
   it never decides the **end of a list**: the last cached page of a list read is re-fetched live
-  (C02 D1 / 06 T61 — GitHub does not resend ``Link`` on a 304);
+  (C02 D1 / 06 T63 — GitHub does not resend ``Link`` on a 304);
 - for writes, the retry/idempotency *decisions* (the arithmetic itself lives in ``retry.py``).
 
 It deliberately contains **no network code**: it takes a
@@ -646,7 +646,7 @@ class GitHubReadAdapter:
         ``paginated`` marks a caller that reads pagination from the returned headers (every list
         read). For those, the cache may vouch for a page's *body* but never for the **end of the
         list**: a cached page without ``rel="next"`` is re-fetched without ``If-None-Match``,
-        because GitHub does not resend ``Link`` on a 304 (C02 D1 / 06 T61). A cached
+        because GitHub does not resend ``Link`` on a 304 (C02 D1 / 06 T63). A cached
         ``rel="next"`` is safe to keep using — paging forward can reveal extra items, never hide
         them, and the page behind the link is validated in turn.
         """
