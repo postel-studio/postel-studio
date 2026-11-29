@@ -117,7 +117,7 @@ as the current mitigation.
 so a failure never leaves a half-written file. `exec.run`'s effective timeout is
 `min(arguments.timeout_ms ?? descriptor.timeout_ms, descriptor.timeout_ms)` — the argument can only
 shorten, never extend, the tool's ceiling. `git.status` runs
-`git status --porcelain=v1 --branch --no-color`; `git.diff` runs
+`git status --porcelain=v1 --branch`; `git.diff` runs
 `git -c core.quotePath=false diff [--cached] --no-color --no-ext-diff --no-textconv --no-renames
 --unified=3 [-- <path>]` (the same flags the kernel's own diff pins, so user git config cannot
 change the answer), with `--` before the path so it cannot be read as an option.
@@ -223,51 +223,277 @@ path.
 
 ## 5. Executed evidence
 
-The first commit of this branch is this spec (§1–§4, §6–§8). The evidence blocks below are filled by
-the implementation/evidence commits that follow, with numbers pasted from the real commands
-(09 §3.4), never from memory.
+The first commit of this branch is this spec (§1–§4, §6–§8). The blocks below are the real commands
+and their real output on the branch tip (09 §3.4: numbers pasted, not remembered). G04 merged into
+`main` while this slice was in flight, so the branch was rebased onto `bd35edf` and **every block
+below was re-run on the rebased tree** — these are the numbers this PR ships.
 
 ### 5.1 Tool tests
 
 ```bash
-uv run pytest tests/test_runtime_tools.py tests/test_runtime_tools_process.py -q
+uv run pytest tests/test_runtime_tools.py tests/test_runtime_tools_process.py -q --no-cov -o addopts="--strict-markers --strict-config"
 ```
 ```text
-(to be filled by the tests commit)
+68 passed in 0.73s
 ```
 
-### 5.2 Round trip through the R03 loop in a real worktree
+Coverage of the tools package from the full gate run: `registry.py` 98%, `process.py` 92%,
+`workspace.py` 95%, `git.py` 95%, `fs.py` 88%, `schema.py` 84%, `types.py` / `exec.py` /
+`__init__.py` 100%.
+
+### 5.2 Live round trip through the R03 loop in a real worktree
 
 ```bash
-uv run pytest tests/test_runtime_tools_loop.py -q
+PYTHONPATH=".:src" uv run python - <<'PY'
+"""Executable evidence for the R04 spec §5 (run from the worktree)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import time
+from pathlib import Path
+
+from postel_studio.runtime.contract import ApprovalEffect, ApprovalPolicy
+from postel_studio.runtime.fake import canonical_script, tool_call_script
+from postel_studio.runtime.loop import LoopRuntime, ToolCall, ToolExecutor
+from postel_studio.runtime.tools import TOOL_ERROR_CODES, ToolRegistry
+from tests.runtime_tools_util import (
+    RecordingSink,
+    ScriptedProvider,
+    git_worktree,
+    make_tool_request,
+)
+
+
+class Allow:
+    async def check(self, call: ToolCall, policy: ApprovalPolicy) -> ApprovalEffect:
+        return "always_allow"
+
+
+async def collect(runtime: LoopRuntime, request):
+    return [event async for event in runtime.run(request)]
+
+
+def tool_json(arguments: dict[str, object]) -> str:
+    return json.dumps(arguments)
+
+
+async def main() -> None:
+    with tempfile.TemporaryDirectory() as temporary:
+        root = git_worktree(Path(temporary)).resolve()
+        sink = RecordingSink()
+        registry = ToolRegistry(root, audit=sink, max_output_bytes=4096)
+        print("tools:", [descriptor.name for descriptor in registry.descriptors()])
+        print("error tokens:", len(TOOL_ERROR_CODES), sorted(TOOL_ERROR_CODES)[:3], "...")
+
+        # 1) two-turn round trip: fs.read then fs.write, through the real R03 loop
+        provider = ScriptedProvider(
+            [
+                tool_call_script(
+                    call_id="c1", name="fs.read", arguments=tool_json({"path": "README.md"})
+                ),
+                tool_call_script(
+                    call_id="c2",
+                    name="fs.write",
+                    arguments=tool_json({"path": "out.txt", "content": "written\n"}),
+                ),
+                canonical_script(),
+            ]
+        )
+        request = make_tool_request(root, registry, max_tool_output_bytes=4096)
+        events = await collect(LoopRuntime(provider, executor=registry, gate=Allow()), request)
+        print("round trip events:", [event.type for event in events])
+        print(
+            "tool.done:",
+            [(event.name, event.state) for event in events if event.type == "tool.done"],
+        )
+        print("second request tool message:", provider.requests[1].messages[-1].content.strip())
+        print("file written on disk:", (root / "out.txt").read_text().strip())
+        print("audit:", [(entry.tool, entry.state, entry.result_bytes) for entry in sink.entries])
+        print("audit entry has no raw args:", "written" not in repr(sink.entries[1]))
+
+        # 2) escape attempts: outside path + symlink escape, rejected, loop continues
+        (Path(temporary) / "outside.txt").write_text("outside secret\n", encoding="utf-8")
+        (root / "escape").symlink_to(Path(temporary) / "outside.txt")
+        escape_sink = RecordingSink()
+        escape_registry = ToolRegistry(root, audit=escape_sink, max_output_bytes=4096)
+        escape_provider = ScriptedProvider(
+            [
+                tool_call_script(
+                    call_id="e1",
+                    name="fs.read",
+                    arguments=tool_json({"path": "../outside.txt"}),
+                ),
+                tool_call_script(
+                    call_id="e2", name="fs.read", arguments=tool_json({"path": "escape"})
+                ),
+                canonical_script(),
+            ]
+        )
+        escape_request = make_tool_request(root, escape_registry)
+        escape_events = await collect(
+            LoopRuntime(escape_provider, executor=escape_registry, gate=Allow()),
+            escape_request,
+        )
+        print(
+            "escape tool.done:",
+            [
+                (event.name, event.state, event.result)
+                for event in escape_events
+                if event.type == "tool.done"
+            ],
+        )
+        print("escape ended with:", escape_events[-1].type, escape_events[-1].reason)
+        print("escape attempts audited:", [entry.state for entry in escape_sink.entries])
+
+        # 3) honest truncation through the registry (cap 16 -> marker)
+        (root / "long.txt").write_text("abcdefghijklmnopqrstuvwxyz\n", encoding="utf-8")
+        long_registry = ToolRegistry(root, audit=RecordingSink(), max_output_bytes=16)
+        long_result = await long_registry.execute(
+            ToolCall(call_id="t1", name="fs.read", arguments="{}", input={"path": "long.txt"})
+        )
+        print("truncated content:", repr(long_result.content), long_result.result)
+
+        # 4) exec.run: scrubbed env + literal argv + real timeout
+        executed = await registry.execute(
+            ToolCall(
+                call_id="x1",
+                name="exec.run",
+                arguments="{}",
+                input={"argv": ["python3", "-c", "import os; print('HOME' in os.environ)"]},
+            )
+        )
+        print("exec env has no HOME:", repr(executed.content.split("\n")[1]))
+        literal = await registry.execute(
+            ToolCall(
+                call_id="x2",
+                name="exec.run",
+                arguments="{}",
+                input={"argv": ["python3", "-c", "import sys; print(sys.argv[1:])", "a; rm -rf /"]},
+            )
+        )
+        print("literal argv, no shell:", repr(literal.content.split("\n")[1]))
+        started = time.monotonic()
+        timed_out = await registry.execute(
+            ToolCall(
+                call_id="x3",
+                name="exec.run",
+                arguments="{}",
+                input={"argv": ["python3", "-c", "import time; time.sleep(30)"], "timeout_ms": 150},
+            )
+        )
+        print("timeout:", timed_out.result, "elapsed < 10s:", time.monotonic() - started < 10)
+
+        # 5) read-only git facts on the real repository
+        (root / "README.md").write_text("hello\nworld\n", encoding="utf-8")
+        status = await registry.execute(
+            ToolCall(call_id="g1", name="git.status", arguments="{}", input={})
+        )
+        diff = await registry.execute(
+            ToolCall(call_id="g2", name="git.diff", arguments="{}", input={})
+        )
+        print("git.status:", status.state, repr(status.content))
+        print("git.diff:", diff.state, repr(diff.content))
+
+        # 6) the executor seam is structural
+        executor: ToolExecutor = registry
+        print("registry is a ToolExecutor:", callable(executor.execute))
+
+
+asyncio.run(main())
+PY
 ```
 ```text
-(to be filled by the tests commit)
+tools: ['fs.read', 'fs.write', 'fs.patch', 'exec.run', 'git.status', 'git.diff']
+error tokens: 15 ['audit_unavailable', 'binary_file', 'command_denied'] ...
+round trip events: ['run.started', 'turn.started', 'text.done', 'turn.done', 'tool.started', 'tool.done', 'turn.started', 'text.done', 'turn.done', 'tool.started', 'tool.done', 'turn.started', 'thinking.delta', 'text.delta', 'text.delta', 'text.done', 'usage', 'turn.done', 'run.done']
+tool.done: [('fs.read', 'ok'), ('fs.write', 'ok')]
+second request tool message: hello
+file written on disk: written
+audit: [('fs.read', 'ok', 6), ('fs.write', 'ok', 24)]
+audit entry has no raw args: True
+escape tool.done: [('fs.read', 'error', {'error': 'path_outside_workspace'}), ('fs.read', 'error', {'error': 'path_outside_workspace'})]
+escape ended with: run.done stop
+escape attempts audited: ['error', 'error']
+truncated content: 'abcdefghijklmnop\n[truncated]' {'path': 'long.txt', 'bytes': 16, 'truncated': True}
+exec env has no HOME: 'False'
+literal argv, no shell: "['a; rm -rf /']"
+timeout: {'error': 'timeout'} elapsed < 10s: True
+git.status: ok '## main\n M README.md\n?? escape\n?? long.txt\n?? out.txt\n'
+git.diff: ok 'diff --git a/README.md b/README.md\nindex ce01362..94954ab 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n hello\n+world\n'
+registry is a ToolExecutor: True
+```
+
+```bash
+uv run pytest tests/test_runtime_tools_loop.py -q --no-cov -o addopts="--strict-markers --strict-config"
+```
+```text
+5 passed in 0.07s
 ```
 
 ### 5.3 Reverse checks
 
 ```bash
-uv run pytest tests/test_reverse_checks.py -q -k "R04"
-uv run pytest tests/test_reverse_checks.py -q
+uv run pytest tests/test_reverse_checks.py -q --no-cov -o addopts="--strict-markers --strict-config" -k "R04"
+uv run pytest tests/test_reverse_checks.py -q --no-cov -o addopts="--strict-markers --strict-config"
 ```
 ```text
-(to be filled by the evidence commit)
+2 passed, 128 deselected in 0.42s
+130 passed in 46.63s
 ```
+Each of the two injected defects (see §6) turns its named test red; every earlier entry in
+`INJECTIONS` is untouched (append-only — the file grew from 128 to 130 tests, the other 128 are
+R01–R03's and G04's).
 
 ### 5.4 Full gate (`bash scripts/check.sh all`)
 
 ```text
-(to be filled by the evidence commit)
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+✅ format
+=== types ===
+Success: no issues found in 139 source files
+✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 90.13%
+1563 passed, 1 skipped in 258.35s (0:04:18)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 91 / 内联行号 94 / 模块符号行 805 / 模块符号跳过 133 / 符号行 15 / 行数表 57 / 链接 490 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（68 个模块，68 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+质量门禁全部通过
 ```
 
-### 5.5 Spec-first guard
+### 5.5 Spec-first guard and packaging smoke (`build` is not part of `all`)
 
 ```bash
 uv run python scripts/check-spec-first.py
 ```
 ```text
-(to be filled by the evidence commit)
+first commit: 0ba3696647 docs(r04): spec for the tool registry and worktree-confined tools
+spec files in first commit: ['docs/design/issues/R04-tools.md']
+✅ 09 §1.1 spec-first OK
+```
+```bash
+bash scripts/check.sh build
+```
+```text
+0.2.0
+✅ build
+
+质量门禁全部通过
 ```
 
 ## 6. Reverse checks (09 §2.1)
