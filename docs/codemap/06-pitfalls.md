@@ -1458,6 +1458,33 @@ round 不发 `text.done`/`turn.done`，被中断的工具不发 `tool.done`、�
 **别再踩**：给「可重试」加错误码白名单就以为安全了，是只看了错误、没看副作用；退避必须把
 `sleep`/`rand` 注入出去，否则测试只能真实睡眠，最终一定被写成「大概等了一下」。
 
+## 调度与运行（R08 首次出现）
+
+### R08 ❌ 单进程 claim 若写成「先 SELECT 再 UPDATE」，竞态会变成 `SQLITE_BUSY` 而不是「你输了」
+
+`state.db` 是 WAL + 多连接（网关线程池、worker 线程、测试里的 N 个 claimer）。Python `sqlite3`
+的缺省 `isolation_level` 是**DEFERRED**：第一条 DML 开一个延迟事务。于是"先查队列里最旧的
+queued 行、再 UPDATE 它"这个看起来很自然的 claim 形状会：
+
+1. `SELECT` 在事务里拿到**读锁**；
+2. `UPDATE` 需要把读锁**升级**成写锁；
+3. 另一个连接同时持有写锁时，SQLite 的 busy handler **不重试锁升级**——第二个 claimer 立刻收到
+   `sqlite3.OperationalError: database is locked`，而不是"我没抢到，返回 None"。
+
+结果不是双重派发（那还算容易发现），而是**正常竞争被伪装成基础设施故障**：单 worker 循环会
+把一次普通的队头争抢当成 DB 坏了。R08 因此把 claim 收敛成**一条** `UPDATE runs SET state =
+'running' … WHERE run_id = ? AND state = 'queued' AND EXISTS(…)`（SQLite 串行化写者，恰好一个
+连接匹配），并把连接设成 `isolation_level=None`：单条写立即提交，多语句恢复才显式
+`BEGIN IMMEDIATE`。
+
+同一类坑的第二个面：`open_state_db` 的 `journal_mode=WAL` 只让**读**不阻塞写；写-写仍然串行。
+所以「先读后写」在任何"用 SQLite 当队列"的实现里都不是一段临界区，而是一次死锁风险。
+
+**别再踩**：claim/lease/队头认领一律写成一条带状态守卫的 `UPDATE`（CAS）；确实需要"读了再写"
+时，用 `BEGIN IMMEDIATE` 把整段包起来并接受 busy_timeout 的等待语义。反向注入 R08 #1 把
+`state = 'queued'` 守卫放宽成 `IN ('queued','running')`，8 个真线程的目标测试立刻红——它守的
+就是"读到就能更新"不是互斥这件事。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

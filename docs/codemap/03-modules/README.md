@@ -41,6 +41,9 @@
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/exec.py` | 112 | R04：`exec.run` handler + 可执行文件 deny-list |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/git.py` | 82 | R04：只读 `git.status`/`git.diff`（flag 钉死、`--` 分隔路径、无网络） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/registry.py` | 423 | R04：`ToolRegistry`——描述符表、schema 校验、线程池执行、截断、每调用一条审计 |
+| L0 | [scheduler](scheduler.md) | `src/postel_studio/storage/run_queue.py` | 532 | R08：`runs` 队列的唯一 SQL 写入口（事务 claim、CAS 迁移、重启恢复 + 原因审计、tombstone Bot 兜底；读 `bots.deleted_at`） |
+| L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/runs.py` | 651 | R08：单进程 run 调度策略（七状态机、claim/dispatch、per-M4 one-active-run-per-Bot 的 `BUSY`、restart→interrupted、cancel 委托 abort、resume 从 checkpoint；**不碰 SQLite**） |
+| L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/__init__.py` | 71 | R08：调度包公开面（只 re-export；不装配 store） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |

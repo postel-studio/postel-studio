@@ -189,6 +189,42 @@ _RUNTIME_TOOLS_PURE_FORBIDDEN: tuple[str, ...] = (
     "tempfile",
 )
 
+# R08：单进程 run scheduler。`scheduler/` 是**策略层**（状态机 + claim/cancel/recover/resume 的
+# 编排）：它不认识 SQLite，也不许碰 API/页面/gitops/任何上层；SQL 全部在
+# `storage/run_queue.py`，由下往上 import。`scheduler/runs.py` 只允许向下依赖
+# `storage.run_queue`、纯 `domain`、`runtime.contract` 的类型与标准库。
+_SCHEDULER_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.remote",
+    "postel_studio.security",
+    "sqlite3",
+    "subprocess",
+)
+# R08：`runs` 队列的唯一 SQL 写入口（doc 16 §7）。与 `storage/db.py` 同为 L0：只碰 SQLite、纯
+# domain 与 `storage.paths`；不许认识 runtime/上层、也不许起子进程。读 `bots.deleted_at` 是
+# 唯一的跨表读（「Bot 已删除的排队 run 不得派发」的唯一守卫）。
+_RUN_QUEUE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.runtime",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.remote",
+    "postel_studio.security",
+    "subprocess",
+)
+
 # G02：本地安全包。redact 是纯正则（连 pathlib/os 都不碰），vault 碰 cryptography 与本地文件，
 # 但**绝不碰网络、上层包或 sqlite**——token 存储不该顺带把网络栈拉进来。
 _SECURITY_INIT_FORBIDDEN: tuple[str, ...] = (
@@ -435,6 +471,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # R06：运行时持久化的唯一 IO 实现（v8 的 sessions/messages/events/runs/usage 表 + JSONL
     # transcript）。允许 import 纯 runtime 类型；上层、框架、网络、子进程一律禁止。
     "storage/run_store.py": _RUNTIME_STORE_FORBIDDEN,
+    # R08：`runs` 队列的 SQL 写入口（claim/transition/恢复/审计）。与 db.py 同为 L0。
+    "storage/run_queue.py": _RUN_QUEUE_FORBIDDEN,
+    # R08：单进程 run scheduler（策略层）。SQL 在 storage，scheduler 自己不碰 sqlite3。
+    "scheduler/__init__.py": _SCHEDULER_FORBIDDEN,
+    "scheduler/runs.py": _SCHEDULER_FORBIDDEN,
     "domain/models.py": (
         "postel_studio.api",
         "postel_studio.web",

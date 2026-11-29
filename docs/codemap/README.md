@@ -41,6 +41,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
    │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包 + R05 审批判定/parking：两条显式 IO 边界）
    │     ├─ sessions.md       └ runtime/{store,transcript,compaction,session}.py + storage/run_store.py（R06 会话/transcript/压缩/续跑：四个纯模块 + 唯一 IO 边界）
+   │     ├─ scheduler.md      └ scheduler/ + storage/run_queue.py（R08 单进程 run 调度：claim/状态机/重启恢复/取消/恢复）
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器 + G06 离线本地 git 适配器）
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
@@ -77,6 +78,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `domain/` | ✅ 完整 | S3 新增；无 IO，纯函数 |
 | `memory/` | ✅ 完整 | S17 新增；只读上下文注入，不复制 AGENTS.md |
 | `runtime/` | ✅ 完整 | R01–R03 新增；契约/事件/provider 接缝/turn loop（纯）+ 唯一网络适配器 `openai_chat.py`；R04 加 `tools/` 子包（第二个显式 IO 边界：worktree confinement + 六个原生工具 + 审计接缝）；R05 加 `approvals.py`（纯：never/auto/ask + 有序规则 + ask parking + 可持久化决策；解析器/store 注入） |
+| `scheduler/` + `storage/run_queue.py` | ✅ 完整 | R08 新增；单进程 run 调度（事务 claim、七状态机、restart→interrupted + 审计原因、每种状态 cancel、resume from checkpoint、BUSY 双锁）；SQL 只在 `storage/run_queue.py`，调度策略不碰 `sqlite3` |
 | `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包）；G07 的跨适配器 conformance 在 `tests/conformance/`（测试层，无源文件/层边） |
 | `security/` | ✅ 完整 | G02 新增（M3 车道 B）；AES-256-GCM vault（keyring/机器绑定 keyfile、fail-closed）+ 唯一凭据脱敏；token 永不出边界 |
 | `api/repository.py` | ✅ 完整 | S3 新增；两个方法 |
@@ -85,7 +87,11 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例；例外是 G07 的 `tests/conformance/`（一个可复用 runner + profile 描述符，属测试层工具而非某个用例，见 [remote.md](03-modules/remote.md)） |
 | `scripts/check.sh` | ✅ 简短 | 门禁入口，规则见 [05 §门禁](05-change-impact.md#门禁) |
 | `scripts/gate-codemap.sh` + `scripts/hooks/pre-commit` | ✅ 简短 | 本目录的**强制执行者**；改它必须同时跑 `tests/test_gate_codemap.py` |
+<<<<<<< HEAD
 | **尚未存在**：调度（R08）、订阅流式输出、设置表 | ⛔ 无 | SQLite / git 已在 S3 出现；ACP 在 A01 被删除（`run_spec`/`runner` 取代）；**新模块必须同时新增本目录对应条目** |
+=======
+| **尚未存在**：ACP 通道移除（A01 在飞）、订阅 | ⛔ 无 | SQLite / git 已在 S3 出现；**新模块必须同时新增本目录对应条目** |
+>>>>>>> c0a621a (feat(r08): single-process run scheduler with a transactional claim)
 
 ## 维护规则（合并前的硬要求）
 
