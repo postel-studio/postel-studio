@@ -745,8 +745,10 @@ h1,h2,h3{letter-spacing:-.012em}
 
 
 /* ================= right sidebar (open/collapse) ================= */
-.app.side-hidden .rkb{grid-template-columns:264px minmax(0,1fr)}
-.app.side-hidden .rkb-panel{display:none}
+.app.side-hidden #chat-view .rkb{grid-template-columns:minmax(0,1fr)}
+.app.side-hidden .rkb-panel,
+.app.side-hidden .grp-form,
+.app.side-hidden .grp-info{display:none}
 .app.side-hidden #pg-code .repo-layout{grid-template-columns:minmax(0,1fr)}
 .app.side-hidden #pg-code .repo-layout>.side{display:none}
 .icobtn.on{background:var(--bg-muted);color:var(--fg)}
@@ -1076,7 +1078,7 @@ h1,h2,h3{letter-spacing:-.012em}
                 <button class="rkb-plus" title="添加内容" aria-label="添加内容">
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg>
                 </button>
-                <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息（当前回合内会排队）">
+                <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息">
                 <button class="rkb-send stop" id="rkc-send" title="停止当前回合">
                   <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
                 </button>
