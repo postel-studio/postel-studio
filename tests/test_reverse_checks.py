@@ -917,6 +917,52 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_foreign_cursor_is_conflict", file="test_remote_contract"),
         "G01 #3 / D8：cursor 不再校验查询指纹（别人查询的游标静默返回另一段窗口）",
     ),
+    # ---- R02：provider seam 的四条硬约束（09 §2.1）----
+    # 守的不是「适配器能跑」，而是错误归一 / 能力诚实 / tool-call 组装 / 密钥不外泄。
+    (
+        "postel_studio/runtime/openai_chat.py",
+        '    if status in (401, 403):\n        return "provider_auth"\n',
+        '    if status in (401, 403):\n        return "provider_invalid"\n',
+        _target_test("test_http_401_maps_to_provider_auth", file="test_runtime_openai_chat"),
+        "R02 #1：401/403 归一成 provider_invalid（鉴权失败混进「请求无效」）",
+    ),
+    (
+        "postel_studio/runtime/registry.py",
+        "            parallel_tool_calls=self.parallel_tool_calls,\n",
+        "            parallel_tool_calls=True,\n",
+        _target_test("test_capabilities_come_from_the_descriptor", file="test_runtime_registry"),
+        "R02 #2：能力位写死 parallel_tool_calls=True（声明与配置脱钩，能力诚实没了）",
+    ),
+    (
+        "postel_studio/runtime/providers.py",
+        "            state.arguments.append(chunk.arguments_delta)\n",
+        "            state.arguments = [chunk.arguments_delta]\n",
+        _target_test(
+            "test_assembled_tool_call_arguments_span_chunks", file="test_runtime_providers"
+        ),
+        "R02 #3：tool-call 参数片段用覆盖而不是追加（只留最后一段 JSON，工具调用必然坏）",
+    ),
+    (
+        "postel_studio/runtime/openai_chat.py",
+        "    detail = _error_detail(payload)\n",
+        '    detail = body.decode("utf-8", "replace")[:200]\n',
+        _target_test(
+            "test_provider_error_never_echoes_the_api_key", file="test_runtime_openai_chat"
+        ),
+        "R02 #4：把原始响应体塞进归一错误消息（provider 回显的 api key / 请求内容进日志）",
+    ),
+    (
+        "postel_studio/runtime/fake.py",
+        "    if not capabilities.reasoning and any("
+        "isinstance(step, ThinkingChunk) for step in script):\n"
+        '        raise ValueError("script emits thinking but the provider '
+        'declares reasoning=False")\n',
+        "    pass  # 注入：不再校验能力位\n",
+        _target_test(
+            "test_fake_provider_rejects_thinking_without_reasoning", file="test_runtime_fake"
+        ),
+        "R02 #5：fake provider 不再拒绝 reasoning=False 的 thinking 脚本（能力诚实只写在文档里）",
+    ),
 )
 
 

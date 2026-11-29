@@ -85,6 +85,11 @@
 | `assets.py` 的 `ERROR_TEXT` | 07 §1.3 的码、`error_text_json()`；S4 补了 `REPO_NOT_BOUND`、分支面板另用 `BRANCH_ERROR_FALLBACK` | 错误显示成「绑定失败」或码本身；分支面板答「绑定失败」 |
 | `assets.py` 左栏的 DOM 结构 / 数据来源 | **`node tools/acceptance/s3_bind.mjs`**（真实浏览器） | pytest 看不出来（T9） |
 | `tests/test_reverse_checks.py` 的注入锚点 | 被改的那段源码一旦变形，锚点就找不到（会红，不是静默）；S5 的 5 条（D12 表）分别钉 `DIFF_FLAGS` 的两个 flag / `run_git` 缺省 `decode_errors` / `resolve_commit` 的 `^{commit}` / diff 行的 `textContent` | 反向验证失效——但**是响的** |
+| `runtime/providers.py` 的 `ProviderChunk` 联合 / `assemble_tool_calls` / `ProviderErrorCode` | R02 规格 D2/D4/D5、`tests/test_runtime_providers.py`、反向注入 R02 #3 | tool-call 参数片段被覆盖 → 工具调用坏；错误码与 `PROVIDER_ERROR_CODES` 漂移 → R03 无法按码重试/提示 |
+| `runtime/openai_chat.py` 的状态码归一表 / 安全文案 | R02 D5 状态表、`tests/test_runtime_openai_chat.py`、反向注入 R02 #1/#4、05 §4.1 | 401 被并进 `provider_invalid`；响应体（可能回显 api key / prompt）进日志或错误消息 |
+| `runtime/registry.py:ModelDescriptor.capabilities` | R02 A3/D6、`tests/test_runtime_registry.py`、反向注入 R02 #2 | 能力位写死 → 声明与实际不符（R03 按错能力注入工具、UI 承诺做不到的事） |
+| `runtime/openai_chat.py` 的 finish/usage 顺序不变量 | R02 D3、`test_usage_after_finish_is_allowed_and_kept`、06 「R02」坑位 | 把 finish 当最后一块 → OpenAI 的 trailing usage 被静默丢弃，token 账少记 |
+| `scripts/gate-layers.py` 的 runtime 登记（纯模块禁网络、`openai_chat.py` 唯一例外） | R02 D8、`tests/test_runtime_purity.py`、`tests/test_gate_layers.py` | 其他 runtime 文件也能 import 网络（纯数据承诺破）+ 包导入把 HTTP 栈拖进来 |
 
 ---
 

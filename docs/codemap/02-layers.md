@@ -36,7 +36,7 @@
   │     remote/errors.py  7 类错误 + 码投影（G01）│  无 IO、无包内依赖
   │     remote/pagination.py cursor/分页（G01）   │  无 IO
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
-  │     runtime/         原生 runtime 契约（R01）  │  纯数据：事件联合/请求/能力/stub
+  │     runtime/         原生 runtime（R01/R02）   │  纯数据 + 唯一 IO 边界（openai_chat.py）
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
 ```
@@ -73,6 +73,14 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 `adapter.py` / `fake.py` 是 L1（只向下依赖同包 L0）。本刀**没有调用方**——G02 起由 L3 的装配层
 经 `RemoteAdapter` 调用，边那时才出现；`remote/` 里的任何文件都**不许**反向 import 上层包，也不碰
 框架/子进程/SQLite/socket（脚本里的 `_PRP_LEAF_FORBIDDEN` / `_PRP_PURE_FORBIDDEN` 是这条的事实源）。
+
+**R02 加了三个纯文件 + 一个 IO 文件**：`providers.py` 扩成完整 provider 接缝（chunk 联合、
+tool-call 组装、`ProviderError`、`ModelProvider` Protocol），新增 `registry.py`（配置声明的模型表，
+无网络无凭据）与 `fake.py`（确定性 fake provider）；包内边仍是向下/同层：`registry → providers`、
+`fake → providers/events`、`openai_chat → providers/contract/events`。**`openai_chat.py` 是
+runtime 里唯一允许 import 网络栈的文件**（`urllib`/`http.client`），其余文件在
+`scripts/gate-layers.py` 里额外禁掉网络模块与 `openai_chat` 自身——「网络能力只存在于一个
+登记过的文件」由门禁 + `tests/test_runtime_purity.py` 双锁。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -289,7 +297,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | ~~`agent/`（ACP 客户端、子进程）~~ → **已出现（S9）**：`agent/acp_client.py`（协议）+ `agent/registry.py`（通道表） | L0 | `api/agents.py` |
 | `permission/`（纯函数判定） | L1（**无 IO**） | 执行前 |
 | ~~`memory/`（charter 与上下文注入）~~ → **S6 拆成两处**：charter 文件 IO 在 `storage/paths.py`（L0）、编排在 `api/bots.py`（L3）。**S17 新增 `memory/inject.py`**（只读上下文装配：实时读 AGENTS.md/README.md/charter，不复制；冲突/预算判定）——与 S6 的「charter IO 在 paths」不冲突：paths 只管 charter 文件，inject 管仓库规范层的只读装配 | L0（只读 IO + 纯函数，禁 import api/web/gitops/agent） | `storage/paths.py`、`api/bots.py`、`orchestrator.py` |
-| ~~`runtime/`~~ → **已出现（R01）**：`events.py` 事件联合 + `contract.py` 请求/接口契约 + `providers.py` 能力数据 + `stub.py` 确定性实现 | L0（纯数据，无 IO） | 测试与后续 runtime 切片（R02–R09）；由未来的 `app`/调度器注入依赖 |
+| ~~`runtime/`~~ → **已出现（R01/R02）**：`events.py` 事件联合 + `contract.py` 请求/接口契约 + `providers.py` provider 接缝 + `registry.py` 模型表 + `fake.py` 假 provider + `stub.py` 确定性实现 + `openai_chat.py` 唯一 IO 适配器 | L0（纯数据 + 一条显式网络边界） | 测试与后续 runtime 切片（R03–R09）；由未来的 `app`/调度器注入依赖 |
 | 新的 `api/*.py` handler 模块 | L3 | app/gateway |
 
 **关键约束（来自 05-security）**：`permission/` 必须是**纯函数、无 IO**，且判定发生在执行之前。
