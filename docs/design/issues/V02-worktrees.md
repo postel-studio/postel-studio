@@ -384,8 +384,8 @@ class WorktreeStore:                        # own connection, own lock, context 
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 138 collected cases on the rebased base,
-140 after this slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 140 collected cases on the rebased base
+(after R05's two rows), 142 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -441,17 +441,19 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 ## 12. Executable evidence
 
 > Filled from real runs in this worktree before the PR (09 §3.4); every number below is pasted from
-> the command above it. The spec itself is the first commit (09 §1.1).
+> the command above it. The spec is the branch's first commit (09 §1.1). Evidence runs were taken on
+> the rebased head (`origin/main = 7ebdf6d`, R05 merged; head `a1e594a` before the evidence commit).
 
 ```bash
 # 1) 09 §1.1: spec-first guard
 python3 scripts/check-spec-first.py --base origin/main; echo "rc=$?"
 
 # 2) the slice's own tests (real git, real SQLite)
-uv run pytest tests/test_worktree_provider.py -q
+uv run pytest tests/test_worktree_provider.py
 
 # 3) the two reverse injections
-uv run pytest tests/test_reverse_checks.py -q -k "v02 or V02"
+uv run pytest tests/test_reverse_checks.py -k "V02"
+uv run pytest tests/test_reverse_checks.py --collect-only | tail -1
 
 # 4) full quality gate
 bash scripts/check.sh all
@@ -461,16 +463,66 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-(filled after the runs; no number here is written from memory)
+$ python3 scripts/check-spec-first.py --base origin/main
+base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: a1e594ad0830bc3f037cb2f2d65a908c2c218174
+first commit: 89f7893df4 docs(v02): worktree provider spec — acquire/release/reset, dirty/WIP handling
+spec files in first commit: ['docs/design/issues/V02-worktrees.md']
+✅ 09 §1.1 spec-first OK
+
+$ uv run pytest tests/test_worktree_provider.py
+..............................                                           [100%]
+30 passed in 1.01s
+
+$ uv run pytest tests/test_reverse_checks.py -k "V02"
+..                                                                       [100%]
+2 passed, 140 deselected in 0.47s
+
+$ uv run pytest tests/test_reverse_checks.py --collect-only | tail -1
+142 tests collected in 0.01s
+
+$ uv run python scripts/gate-layers.py
+✅ 层依赖门禁通过（82 个模块，82 条登记）
+
+$ bash scripts/check.sh all
+✅ lint / format / types
+1844 passed, 1 skipped in 268.43s (0:04:28)
+Required test coverage of 60.0% reached. Total coverage: 90.20%
+✅ 文档门禁通过（md 文件 100 / 内联行号 94 / 模块符号行 1032 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 548 / 页面 id 1）
+✅ 层依赖门禁通过（82 个模块，82 条登记）
+✅ 代码与代码地图同时改动
+✅ secrets
+质量门禁全部通过
 ```
+
+### 12.1 One real acquire → dirty → checkpoint → reset → acquire cycle
+
+Run directly against a temp repository and the real state DB (`POSTEL_HOME=/tmp/v02-evidence-home`),
+not through the test suite — the same code path the tests exercise, printed as a transcript:
+
+```text
+1 acquire : state=leased lease=run-1 path=worktrees/73f055bcb1dd/bot_01m8mgfp1dxf9eh51zfva5aa76
+2 release : state=dirty dirty=True lease=None
+3 checkpoint: created=True commit=612615ca files=1 sha=621edcb6ebf6
+4 reset   : reset=True discarded_files=1 wip=cf878663 discarded_sha=8c060040fb1c
+5 acquire : reused=True state=leased same_worktree=True
+events    : ['workspace.acquired', 'workspace.released', 'workspace.reset', 'workspace.acquired']
+absolute paths in event names: False
+```
+
+- step 2: `release` cleared the lease but left the uncommitted file on disk and wrote `dirty`;
+- step 3: the WIP checkpoint is a local commit (`wip(t1): checkpoint`), no network involved;
+- step 4: `reset` required `confirm=True`, recorded `discarded_files=1`, the WIP sha and the
+  discarded-diff sha256 in the event; the working tree is clean and the WIP commit object is still
+  readable by its sha (recoverable);
+- step 5: the next acquire reuses the same worktree row and row id.
 
 ## 13. DoD checklist (09)
 
-- [ ] spec is the branch's first commit (§1.1) — guard run pasted in §12
-- [ ] acceptance → test mapping (§5) — every acceptance row names a test
-- [ ] boundary matrix (§4) — enumerated from the state machine + DB invariants, not the happy path
-- [ ] 2 reverse injections (§8) — each verified to turn its named test red on an assertion
-- [ ] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
-- [ ] codemap updated (module page + README tree + row-count table + layers)
-- [ ] file-size budget: n/a (retired, doc 04 §1); full `git diff --stat` in the PR body
-- [ ] no new 07 §1.3 code (D9), no `api/`/`web/`/`runtime/`/`remote/` change (§7)
+- [x] spec is the branch's first commit (§1.1) — guard run pasted in §12
+- [x] acceptance → test mapping (§5) — every acceptance row names a test
+- [x] boundary matrix (§4) — enumerated from the state machine + DB invariants, not the happy path
+- [x] 2 reverse injections (§8) — each verified to turn its named test red on an assertion
+- [x] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
+- [x] codemap updated (module page + README tree + row-count table + layers)
+- [x] file-size budget: n/a (retired, doc 04 §1); full `git diff --stat` in the PR body
+- [x] no new 07 §1.3 code (D9); no `api/`/`web/`/`runtime/`/`remote/` change (§7)
