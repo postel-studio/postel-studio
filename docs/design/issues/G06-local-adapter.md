@@ -369,7 +369,7 @@ tests compare against. The adapter holds no cache in this slice (17's ETag/cachi
 ## 7. Executable evidence
 
 > Every number below is pasted from a real run of the command above it (09 §3.4), from the worktree
-> root, after rebasing onto `main` = `db8247a` (R02 provider seam merged). The spec itself is the first
+> root, after rebasing onto `main` = `0f72246` (G02 GitHub auth/vault/read adapter merged). The spec itself is the first
 > commit of the branch (09 §1.1, the spec-first run below proves it); this evidence section was
 > filled from runs made before the merge request, never from memory.
 
@@ -379,8 +379,8 @@ python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-base: db8247aad498e361e900cff9823d1644569e7b9e  head: a7d2a9501b9f2ce66b5aff4eb654a661d9f6ce7a
-first commit: 9fc5108c7e docs(g06): spec for the offline local git adapter
+base: 0f72246669842ad3c8c9425d0192e1d716abb7e6  head: 68da8b7466a06f454ad63ce3636319c47bb1a718
+first commit: b7f0ad1e67 docs(g06): spec for the offline local git adapter
 spec files in first commit: ['docs/design/issues/G06-local-adapter.md']
 ✅ 09 §1.1 spec-first OK
 rc=0
@@ -392,7 +392,7 @@ uv run python -m pytest --no-cov -o addopts= -q tests/test_local_adapter.py test
 ```
 
 ```text
-105 passed in 4.54s
+105 passed in 4.62s
 ```
 
 ```bash
@@ -401,7 +401,7 @@ uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py -k 
 ```
 
 ```text
-5 passed, 112 deselected in 1.62s
+5 passed, 115 deselected in 1.64s
 ```
 
 ```bash
@@ -410,7 +410,7 @@ uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py
 ```
 
 ```text
-117 passed in 40.13s
+120 passed in 41.93s
 ```
 
 ```bash
@@ -419,14 +419,14 @@ bash scripts/check.sh all; echo "rc=$?"
 ```
 
 ```text
-Required test coverage of 60.0% reached. Total coverage: 89.82%
-1206 passed in 200.52s (0:03:20)
+Required test coverage of 60.0% reached. Total coverage: 89.34%
+1354 passed, 1 skipped in 230.86s (0:03:50)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 84 / 内联行号 94 / 模块符号行 610 / 模块符号跳过 86 / 符号行 15 / 行数表 38 / 链接 427 / 页面 id 1）
+✅ 文档门禁通过（md 文件 87 / 内联行号 94 / 模块符号行 700 / 模块符号跳过 93 / 符号行 15 / 行数表 46 / 链接 453 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（47 个模块，47 条登记）
+✅ 层依赖门禁通过（57 个模块，57 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
@@ -445,5 +445,5 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-✅ 层依赖门禁通过（47 个模块，47 条登记）
+✅ 层依赖门禁通过（57 个模块，57 条登记）
 ```
