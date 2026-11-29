@@ -318,8 +318,8 @@ uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers
 uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q
 ```
 ```text
-2 passed, 145 deselected in 1.45s
-147 passed in 54.35s
+2 passed, 141 deselected in 1.76s
+143 passed in 54.63s
 ```
 
 Red evidence with `REVERSE_SHOW_RED=1`:
@@ -344,7 +344,7 @@ preserved. All earlier injections (R01–R05, G- and C-lane) still pass in the f
 
 ### 5.6 Full gate (`bash scripts/check.sh all`)
 
-The branch was rebased onto the then-current `origin/main` (`787f2aa`) after G07 and V02 merged; the whole
+The branch was rebased onto the then-current `origin/main` (`e03152c`) after R06, G07, V02 and A01 merged; the whole
 gate was re-run **on the rebased tree** — the numbers below are the ones this PR ships.
 
 ```text
@@ -353,24 +353,24 @@ All checks passed!
 ✅ lint
 
 === format ===
-289 files already formatted
+301 files already formatted
 ✅ format
 
 === types ===
-Success: no issues found in 175 source files
+Success: no issues found in 183 source files
 ✅ types
 
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 90.51%
-1919 passed, 1 skipped in 298.40s (0:04:58)
+Required test coverage of 60.0% reached. Total coverage: 89.89%
+1949 passed, 5 skipped in 216.99s (0:03:36)
 ✅ test
 
 === docs ===
-✅ 文档门禁通过（md 文件 104 / 内联行号 95 / 模块符号行 1062 / 模块符号跳过 178 / 符号行 15 / 行数表 72 / 链接 571 / 页面 id 1）
+✅ 文档门禁通过（md 文件 108 / 内联行号 93 / 模块符号行 1113 / 模块符号跳过 180 / 符号行 15 / 行数表 76 / 链接 605 / 页面 id 1）
 ✅ docs
 
 === layers ===
-✅ 层依赖门禁通过（83 个模块，83 条登记）
+✅ 层依赖门禁通过（86 个模块，86 条登记）
 ✅ layers
 
 === codemap ===
@@ -390,8 +390,8 @@ Required test coverage of 60.0% reached. Total coverage: 90.51%
 uv run python scripts/check-spec-first.py
 ```
 ```text
-base: 787f2aa0a7063476f6f69c9d4b3aadce49ded56f  head: 2384455cec3e37c8a448960573248addb8832553
-first commit: 6c469e95d6 docs(r07): spec for interrupt/cancel, retry policy and usage accounting
+base: e03152cab7681c14ae04e28e22de43571a0916b7  head: ef9352a71a781125c01715a940d11a7c8b8b9a77
+first commit: fc773bf13e docs(r07): spec for interrupt/cancel, retry policy and usage accounting
 spec files in first commit: ['docs/design/issues/R07-interrupt-retry-usage.md']
 ✅ 09 §1.1 spec-first OK
 ```
