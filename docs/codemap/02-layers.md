@@ -147,6 +147,14 @@ G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github
 `scripts/gate-layers.py` 用第三档 `_PRP_LOCAL_FORBIDDEN` 表达（放行 `subprocess`/`pathlib`，
 显式禁止 socket/urllib/http 等网络模块）。
 
+**G07 没有加源文件**：adapter conformance runner 放在 `tests/conformance/`（数据模型、12 项检查表、
+runner、三个已交付适配器的 profile、六个"说谎适配器"双）。它是**测试层**代码，不是产品模块——因此
+层表、wheel 面与 `scripts/gate-layers.py` 都不动（09 §2.1 的反向注入也只打 `src/`，G07 的两条注入
+因此打在 fake 适配器上，证明 conformance 会拒绝说谎/改写 marker 的真实现）。它只 import 已有的
+`remote/` 实现（fake / github / local）与测试夹具，把 G01–G06 已经各自写过的同一批契约断言组合成
+**跨适配器**套件；新平台只需加一个 `AdapterProfile`，不加检查分支（见
+[21-prp-adapter-seam](../design/21-prp-adapter-seam.md)）。
+
 **V01 加了三个文件**：`domain/repos.py`（仓库域词汇：`remote_kind` / `review_policy` / 
 `BoundRepo`，L0 纯数据）、`storage/repo_bindings.py`（`repos` 的 v9 远端/评审八列 + 安全删行，
 L0；**基础身份仍由 `RepoStore` 写**，见 V01 D1——为什么不是往 `storage/db.py` 里加：那一层

@@ -91,6 +91,30 @@ The GitHub rows above are unchanged by this amendment: GitHub still declares
 note and acceptance map for this shape are in
 [G06-local-adapter](issues/G06-local-adapter.md) (Q2 there points back here).
 
+### 4.2 Amendment (G07, 2026-11-30): the adapter conformance suite is the acceptance gate
+
+Nothing above changes. This amendment records how "a new adapter is done when it passes the same
+contract tests" (15 §3.2, §9 row G07) is enforced after G01–G06:
+
+- the reusable suite is `tests/conformance/` (test-level, not shipped): one `AdapterProfile` per
+  platform and 12 shared checks (capabilities, read surface, 7-kind error normalisation,
+  query-bound cursors, pagination, raw-body preservation on the read and write paths, capability
+  gating before any request, write honesty per capability, and write idempotency by marker). The
+  runner also fails an unexpected skip and a declared skip that did not happen, so the suite cannot
+  silently weaken.
+- the **documented exceptions are data**, not prose: the local adapter's read-only shape from §4.1
+  (no `comment` / `pull_request` / `review`, and no PR/issue/review/comment objects, so those reads
+  degrade to empty pages / `not_found`) and the GitHub adapter's absent `review` capability (U31)
+  are declared in the profiles and must be exercised as exceptions. A universal claim that every
+  adapter can write or review would be false and is not encoded.
+- the suite runs against the fake adapter, the local adapter over a real temporary repository, and
+  the GitHub adapter over the real loopback fake GitHub server (reads plus comment/PR writes). The
+  fake adapter is the reference: it is fully capable, so it may skip nothing.
+- a new platform (Gitee/GitCode) must supply a profile and pass the suite before it ships; the
+  implementer-facing contract (what to implement, what is enforced, the ordered steps) is
+  [21-prp-adapter-seam](21-prp-adapter-seam.md). The slice acceptance map is in
+  [G07-adapter-conformance](issues/G07-adapter-conformance.md).
+
 ## 5. Built-in MCP server
 
 - Transport: **Streamable HTTP**, MCP protocol version pinned; endpoint `/mcp` on
