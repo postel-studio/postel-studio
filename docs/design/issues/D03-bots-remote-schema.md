@@ -444,23 +444,23 @@ $ uv run pytest tests/test_schema_v10.py
 
 # The v8/v9 suites whose version pins and Bot-shape reads this slice retargeted.
 $ uv run pytest tests/test_schema_v8.py tests/test_schema_v9.py
-25 passed in 0.20s
+25 passed in 0.18s
 
 # The M3 consumers retargeted at the new Bot shape.
 $ uv run pytest tests/test_bot_charter.py tests/test_bot_create.py
-83 passed in 1.30s
+83 passed in 1.25s
 
 # Everything that stores Bots through BotStore (no direct SQL of the old shape).
 $ uv run pytest tests/test_dispatch.py tests/test_recovery.py tests/test_inbox_list.py       tests/test_review.py tests/test_worktree.py
-79 passed in 5.58s
+79 passed in 5.24s
 
 # The reverse locks (09 §2.1): each injected defect turns its named test red.
 $ uv run pytest tests/test_reverse_checks.py -k "D03"
-2 passed, 107 deselected in 0.43s
+2 passed, 115 deselected in 0.40s
 
 # Every historical reverse lock still works (the v10 anchors did not disarm any of them).
 $ uv run pytest tests/test_reverse_checks.py
-109 passed in 38.16s
+117 passed in 40.96s
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
@@ -468,8 +468,8 @@ $ uv run python scripts/check-spec-first.py
 
 # Quality gates.
 $ bash scripts/check.sh all
-Required test coverage of 60.0% reached. Total coverage: 89.19%
-988 passed in 142.06s (0:02:22)
+Required test coverage of 60.0% reached. Total coverage: 89.43%
+1261 passed, 1 skipped in 211.72s (0:03:31)
 质量门禁全部通过
 ```
 
