@@ -179,8 +179,10 @@ Selection state is `(repoId, botId?, branch?)`.
 
 ### 7.2 Shell, Bot tab, and why the Bot surface exists
 
-- 248px collapsible rail: **repos only** — name, `owner/repo`, pending-review badge — plus an
-  environment footer (state root, kernel and agent-channel status). Collapse to a 60px icon rail.
+- 252px collapsible rail (64px collapsed): **repos only** — a monogram tile, name,
+  `owner/repo`, pending-review badge — plus an environment footer (state root, kernel and
+  agent-channel status). Collapsed mode keeps the tiles and a status dot; a round handle on the
+  rail edge toggles it.
 - Breadcrumb `owner/repo` + visibility pill; theme toggle (`data-theme`, persisted); tab bar with
   **Bot** first (a live dot when a Bot is running), then Code, Issues, Pull requests, Actions,
   Projects, Security and quality, Insights; fork/upstream line under the breadcrumb.

@@ -8,7 +8,7 @@
 
 | 版本 | 文件 | 状态 |
 |---|---|---|
-| v3（M4 草稿） | [`postel-studio-proto-v3.html`](postel-studio-proto-v3.html) | M4 设计稿：全局左栏只有仓库；仓库第一个 tab 是 **Bot**（默认落地），**整个原型已换成 Rakazo 派生视觉语言**（单色 ink + bot 身份色、暗色默认、Rakazo 调色/圆角/字号/控件高度；仿制区只保留 GitHub 的结构与信息架构）**Bot 面按同一语言重写**（blob 头像、会话 + 工具活动 + approval 卡、右侧安静卡片面板）；后接 7 个参照 tab + 本地提交/评审 + 收件箱；数据标注与 CONTRACT 随后补 |
+| v3（M4 草稿） | [`postel-studio-proto-v3.html`](postel-studio-proto-v3.html) | M4 设计稿：全局左栏只有仓库（Rakazo 式：品牌区 + 仓库字号 tile + 底部环境状态，可收成 64px 图标栏）；仓库第一个 tab 是 **Bot**（默认落地），**整个原型已换成 Rakazo 派生视觉语言**（单色 ink + bot 身份色、暗色默认、Rakazo 调色/圆角/字号/控件高度；仿制区只保留 GitHub 的结构与信息架构）**Bot 面按同一语言重写**（blob 头像、会话 + 工具活动 + approval 卡、右侧安静卡片面板）；后接 7 个参照 tab + 本地提交/评审 + 收件箱；数据标注与 CONTRACT 随后补 |
 | **v2（M1–M3 基线）** | [`postel-studio-proto-v2.html`](postel-studio-proto-v2.html) | 按真实 GitHub 复刻 7 个一级 tab + Insights 11 子页 |
 | v1 | [`postel-studio-proto-v1.html`](postel-studio-proto-v1.html) | 首次全仿 GitHub，含 Inbox / Agents tab |
 | v0 | [`v0/postel-studio-proto.html`](v0/postel-studio-proto.html) | 最初骨架，仅用于留档 |
