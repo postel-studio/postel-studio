@@ -955,6 +955,25 @@ h1,h2,h3{letter-spacing:-.012em}
 .repo-chat .rkb-composer{flex:none}
 .rp-sub{font-size:11px;color:var(--rk-muted-fg);font-weight:400}
 
+
+/* ================= bot folders + centered create modals ================= */
+.bot-folder{display:flex;flex-direction:column}
+.folder-h{display:flex;align-items:center;gap:6px;padding:6px 8px;font-size:11.5px;color:var(--fg-muted);font-weight:500;border-radius:8px}
+.folder-h:hover{background:var(--bg-muted)}
+.folder-h .caret{font-size:10px;transition:transform var(--tr)}
+.bot-folder.closed .caret{transform:rotate(-90deg)}
+.bot-folder.closed .folder-body{display:none}
+.folder-h .fcnt{margin-left:auto;font-size:10.5px;color:var(--fg-subtle)}
+.grp-panel{width:460px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);overflow:auto}
+.grp-mhead{display:flex;align-items:center;padding:16px 18px 8px;font-size:14.5px;font-weight:600}
+.grp-mbody{padding:4px 18px 14px}
+.grp-mfoot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border-muted)}
+.grp-frow{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:9px;font-size:12px;color:var(--fg-muted);margin-top:6px;background:var(--bg-muted)}
+.grp-frow input{accent-color:var(--fg)}
+.grp-frow .cnt{margin-left:auto;font-size:10.5px;color:var(--fg-subtle)}
+.grp-mrow .nm{flex:1}
+#repo-members .grp-mrow input,#grp-members .grp-mrow input{width:15px;height:15px;accent-color:var(--fg)}
+
 </style>
 </head>
 <body>
@@ -973,26 +992,41 @@ h1,h2,h3{letter-spacing:-.012em}
       <button class="newmenu-item" data-new="bot"><span class="mi">+</span>新建 Bot</button>
       <button class="newmenu-item" data-new="import"><span class="mi">⇩</span>导入智能体</button>
       <button class="newmenu-item" data-new="group"><span class="mi">◎</span>新建群聊</button>
+      <button class="newmenu-item" data-new="folder"><span class="mi">▣</span>新建分组</button>
       <button class="newmenu-item" data-new="repo"><span class="mi">▤</span>添加仓库</button>
     </div>
     <div class="crail-body">
       <div class="crail-sec">Bots<button class="csec-add" id="new-bot" title="新建 Bot" aria-label="新建 Bot">+</button></div>
       <div class="crail-list" id="bots-list">
-        <button class="cbot sel" data-switch="Builder">
-          <span class="rkb-av" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
-          <span class="mid"><span class="nm">Builder</span><span class="snip">正在运行测试…</span></span>
-          <span class="right"><span class="t">12:41</span><span class="rkb-dot run"></span></span>
-        </button>
-        <button class="cbot" data-switch="Reviewer">
-          <span class="rkb-av" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span>
-          <span class="mid"><span class="nm">Reviewer</span><span class="snip">1 个提交待评审</span></span>
-          <span class="right"><span class="t">3 分钟前</span><span class="rkb-dot wait"></span></span>
-        </button>
-        <button class="cbot" data-switch="Maintainer">
-          <span class="rkb-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
-          <span class="mid"><span class="nm">Maintainer</span><span class="snip">主 Bot · 空闲</span></span>
-          <span class="right"><span class="t">昨天</span><span class="rkb-dot idle"></span></span>
-        </button>
+        <div class="bot-folder" data-folder="核心">
+          <button class="folder-h"><span class="caret">▾</span><span class="fn">核心</span><span class="fcnt">2</span></button>
+          <div class="folder-body">
+            <button class="cbot sel" data-switch="Builder">
+              <span class="rkb-av" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Builder</span><span class="snip">正在运行测试…</span></span>
+              <span class="right"><span class="t">12:41</span><span class="rkb-dot run"></span></span>
+            </button>
+            <button class="cbot" data-switch="Reviewer">
+              <span class="rkb-av" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Reviewer</span><span class="snip">1 个提交待评审</span></span>
+              <span class="right"><span class="t">3 分钟前</span><span class="rkb-dot wait"></span></span>
+            </button>
+          </div>
+        </div>
+        <div class="bot-folder" data-folder="维护">
+          <button class="folder-h"><span class="caret">▾</span><span class="fn">维护</span><span class="fcnt">1</span></button>
+          <div class="folder-body">
+            <button class="cbot" data-switch="Maintainer">
+              <span class="rkb-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Maintainer</span><span class="snip">主 Bot · 空闲</span></span>
+              <span class="right"><span class="t">昨天</span><span class="rkb-dot idle"></span></span>
+            </button>
+          </div>
+        </div>
+        <div class="bot-folder" id="new-folders"></div>
+      </div>
+      <div class="crail-sec">群聊<button class="csec-add" id="new-group-inline" title="新建群聊">+</button></div>
+      <div class="crail-list" id="groups-list">
         <button class="cgroup" data-group="postel 维护组">
           <span class="gav"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span><span class="rkb-av sm" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span></span>
           <span class="mid"><span class="nm">postel 维护组</span><span class="snip">PR 审核员：等新提交</span></span>
@@ -1190,22 +1224,7 @@ h1,h2,h3{letter-spacing:-.012em}
             </div>
           </aside>
 
-          <aside class="grp-form" id="grp-form" hidden>
-            <div class="grp-fhead">新建群聊<button class="grp-x" id="grp-close" title="关闭">✕</button></div>
-            <div class="grp-fbody">
-              <div class="grp-l">名称</div>
-              <input class="grp-inp" id="grp-name" placeholder="给这个群聊命名" maxlength="40">
-              <div class="grp-row"><span class="grp-l">成员 <span id="grp-count">(0)</span></span><button class="grp-link">显示已选</button></div>
-              <input class="grp-inp" id="grp-filter" placeholder="筛选 Bot">
-              <div class="grp-hint">选 2–10 个</div>
-              <div class="grp-members" id="grp-members">
-                <label class="grp-mrow"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span><span class="nm">Builder</span><input type="checkbox" value="Builder"></label>
-                <label class="grp-mrow"><span class="rkb-av sm" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span><span class="nm">Reviewer</span><input type="checkbox" value="Reviewer"></label>
-                <label class="grp-mrow"><span class="rkb-av sm" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span><span class="nm">Maintainer</span><input type="checkbox" value="Maintainer"></label>
-              </div>
-            </div>
-            <div class="grp-ffoot"><button class="rkb-pillbtn" id="grp-cancel">取消</button><button class="rkb-pillbtn primary" id="grp-create" disabled>创建群聊</button></div>
-          </aside>
+
 
           <aside class="grp-info" id="grp-info" hidden>
             <div class="grp-fhead">群聊信息</div>
@@ -1791,6 +1810,39 @@ h1,h2,h3{letter-spacing:-.012em}
 
 
 
+<div class="modal" id="group-modal" hidden>
+  <div class="modal-mask" data-close-group></div>
+  <div class="modal-panel grp-panel" role="dialog" aria-modal="true" aria-label="新建群聊">
+    <div class="grp-mhead">新建群聊<button class="grp-x" id="grp-close" title="关闭">✕</button></div>
+    <div class="grp-mbody">
+      <div class="grp-l">名称</div>
+      <input class="grp-inp" id="grp-name" placeholder="给这个群聊命名" maxlength="40">
+      <div class="grp-row"><span class="grp-l">成员 <span id="grp-count">(0)</span></span><button class="grp-link">显示已选</button></div>
+      <input class="grp-inp" id="grp-filter" placeholder="筛选 Bot">
+      <div class="grp-hint">选 2–10 个；可以整组选，也可以一个个选</div>
+      <div class="grp-members" id="grp-members">
+        <label class="grp-frow"><input type="checkbox" data-folder="核心"><span>核心</span><span class="cnt">2</span></label>
+        <label class="grp-mrow" data-folder="核心"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span><span class="nm">Builder</span><input type="checkbox" value="Builder"></label>
+        <label class="grp-mrow" data-folder="核心"><span class="rkb-av sm" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span><span class="nm">Reviewer</span><input type="checkbox" value="Reviewer"></label>
+        <label class="grp-frow"><input type="checkbox" data-folder="维护"><span>维护</span><span class="cnt">1</span></label>
+        <label class="grp-mrow" data-folder="维护"><span class="rkb-av sm" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span><span class="nm">Maintainer</span><input type="checkbox" value="Maintainer"></label>
+      </div>
+    </div>
+    <div class="grp-mfoot"><button class="rkb-pillbtn" data-close-group>取消</button><button class="rkb-pillbtn primary" id="grp-create" disabled>创建群聊</button></div>
+  </div>
+</div>
+<div class="modal" id="folder-modal" hidden>
+  <div class="modal-mask" data-close-folder></div>
+  <div class="modal-panel grp-panel" role="dialog" aria-modal="true" aria-label="新建分组">
+    <div class="grp-mhead">新建分组<button class="grp-x" data-close-folder title="关闭">✕</button></div>
+    <div class="grp-mbody">
+      <div class="grp-l">名称</div>
+      <input class="grp-inp" id="folder-name" placeholder="给这个分组命名" maxlength="30">
+      <div class="grp-hint">分组是 Bot 的文件夹：在侧栏里分组显示，建群聊或加仓库时可以整组选择。</div>
+    </div>
+    <div class="grp-mfoot"><button class="rkb-pillbtn" data-close-folder>取消</button><button class="rkb-pillbtn primary" id="folder-create">创建分组</button></div>
+  </div>
+</div>
 <div class="modal" id="addrepo-modal" hidden>
   <div class="modal-mask" data-close-repo></div>
   <div class="modal-panel nb-panel" role="dialog" aria-modal="true" aria-label="添加仓库">
@@ -1802,6 +1854,15 @@ h1,h2,h3{letter-spacing:-.012em}
       <input class="grp-inp" id="repo-path" placeholder="~/code/project">
       <div class="grp-l">上游（可选）</div>
       <input class="grp-inp" id="repo-upstream" placeholder="owner/repo">
+      <div class="grp-row" style="margin-top:4px"><span class="grp-l">参与的 Bot <span id="repo-count">(0)</span></span></div>
+      <div class="grp-hint">按分组选，或一个个选；之后也可以改</div>
+      <div class="grp-members" id="repo-members">
+        <label class="grp-frow"><input type="checkbox" data-folder="核心"><span>核心</span><span class="cnt">2</span></label>
+        <label class="grp-mrow" data-folder="核心"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span><span class="nm">Builder</span><input type="checkbox" value="Builder"></label>
+        <label class="grp-mrow" data-folder="核心"><span class="rkb-av sm" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span><span class="nm">Reviewer</span><input type="checkbox" value="Reviewer"></label>
+        <label class="grp-frow"><input type="checkbox" data-folder="维护"><span>维护</span><span class="cnt">1</span></label>
+        <label class="grp-mrow" data-folder="维护"><span class="rkb-av sm" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span><span class="nm">Maintainer</span><input type="checkbox" value="Maintainer"></label>
+      </div>
       <div class="grp-hint">仓库 = 一个群聊 + 代码视图：Bot 在里面工作，打开仓库视图可以看 Code / 提交 / 分支。</div>
     </div>
     <div class="nb-foot"><button class="rkb-pillbtn" data-close-repo>取消</button><button class="rkb-pillbtn primary" id="repo-create">添加</button></div>
@@ -2339,7 +2400,7 @@ if (shellPage && ['bots','code','issues','pulls','actions','projects','security'
 
 
 // ================= group chats =================
-const grpForm = document.getElementById('grp-form');
+const grpModal = document.getElementById('group-modal');
 const grpInfo = document.getElementById('grp-info');
 const botPanel = document.querySelector('.rkb-panel');
 const botHead = document.querySelector('.rkb-head');
@@ -2351,31 +2412,43 @@ const grpCount = document.getElementById('grp-count');
 let currentGroup = null;
 
 function groupMembers() {
-  return [...document.querySelectorAll('#grp-members input:checked')].map(x => x.value);
+  return [...document.querySelectorAll('#grp-members .grp-mrow input:checked')].map(x => x.value);
+}
+function syncFolders(scope) {
+  const root = document.querySelector(scope);
+  if (!root) return;
+  root.querySelectorAll('.grp-frow input[data-folder]').forEach(f => {
+    const group = [...root.querySelectorAll('.grp-mrow[data-folder="' + f.dataset.folder + '"] input[type=checkbox]')];
+    const checked = group.filter(b => b.checked).length;
+    f.checked = group.length > 0 && checked === group.length;
+    f.indeterminate = checked > 0 && checked < group.length;
+  });
+}
+function wireFolderPickers(scope, onChange) {
+  const root = document.querySelector(scope);
+  if (!root) return;
+  root.querySelectorAll('.grp-frow input[data-folder]').forEach(f => f.addEventListener('change', () => {
+    root.querySelectorAll('.grp-mrow[data-folder="' + f.dataset.folder + '"] input[type=checkbox]').forEach(b => { b.checked = f.checked; });
+    onChange();
+  }));
+  root.querySelectorAll('.grp-mrow input[type=checkbox]').forEach(b => b.addEventListener('change', onChange));
 }
 function syncGroupForm() {
   const n = groupMembers().length;
   grpCount.textContent = '(' + n + ')';
-  grpCreate.disabled = !(grpNameInput.value.trim() && n >= 2);
+  grpCreate.disabled = !(grpNameInput.value.trim() && n >= 2 && n <= 10);
+  syncFolders('#grp-members');
 }
 function openGroupForm() {
-  grpForm.hidden = false;
-  grpInfo.hidden = true;
-  const repoInfo = document.getElementById('repo-info');
-  if (repoInfo) repoInfo.hidden = true;
-  if (botPanel) botPanel.hidden = true;
+  grpModal.hidden = false;
   grpNameInput.value = '';
   document.querySelectorAll('#grp-members input').forEach(x => { x.checked = false; });
   document.getElementById('grp-filter').value = '';
-  document.querySelectorAll('.grp-mrow').forEach(r => { r.hidden = false; });
+  document.querySelectorAll('#grp-members .grp-mrow, #grp-members .grp-frow').forEach(r => { r.hidden = false; });
   syncGroupForm();
   setTimeout(() => grpNameInput.focus(), 30);
 }
-function closeGroupForm() {
-  grpForm.hidden = true;
-  if (currentGroup) { grpInfo.hidden = false; }
-  else if (botPanel) { botPanel.hidden = false; }
-}
+function closeGroupForm() { grpModal.hidden = true; }
 function showGroupMode(name, members) {
   currentGroup = { name, members };
   if (botHead) botHead.hidden = true;
@@ -2386,7 +2459,7 @@ function showGroupMode(name, members) {
   if (title) title.textContent = name;
   if (meta) meta.textContent = '群聊 · ' + members.length + ' 个成员';
   if (botPanel) botPanel.hidden = true;
-  if (grpForm) grpForm.hidden = true;
+  if (grpModal) grpModal.hidden = true;
   if (grpInfo) grpInfo.hidden = false;
   const repoInfo = document.getElementById('repo-info');
   if (repoInfo) repoInfo.hidden = true;
@@ -2401,7 +2474,7 @@ function showBotMode() {
   if (botThread) botThread.hidden = false;
   if (grpThread) grpThread.hidden = true;
   if (grpInfo) grpInfo.hidden = true;
-  if (grpForm) grpForm.hidden = true;
+  if (grpModal) grpModal.hidden = true;
   const repoInfo = document.getElementById('repo-info');
   if (repoInfo) repoInfo.hidden = true;
   if (botPanel) botPanel.hidden = false;
@@ -2414,7 +2487,7 @@ function showRepoChat(row) {
   if (botThread) botThread.hidden = true;
   if (grpThread) grpThread.hidden = false;
   if (botPanel) botPanel.hidden = true;
-  if (grpForm) grpForm.hidden = true;
+  if (grpModal) grpModal.hidden = true;
   if (grpInfo) grpInfo.hidden = true;
   const repoInfo = document.getElementById('repo-info');
   if (repoInfo) repoInfo.hidden = false;
@@ -2460,6 +2533,7 @@ if (newMenuBtn && newMenu) {
     if (action === 'bot') { openNewBot(); }
     else if (action === 'group') { showChatMode(); openGroupForm(); }
     else if (action === 'repo') { showChatMode(); openRepoDialog(); }
+    else if (action === 'folder') { openFolderDialog(); }
     else if (action === 'import') { toast('导入智能体属于 M5，这里先占位'); }
   }));
 }
@@ -2474,6 +2548,8 @@ function openRepoDialog() {
   repoNameInput.value = '';
   repoPathInput.value = '';
   repoUpstreamInput.value = '';
+  document.querySelectorAll('#repo-members input').forEach(x => { x.checked = false; });
+  syncRepoMembers();
   setTimeout(() => repoNameInput.focus(), 30);
 }
 function closeRepoDialog() { if (addrepoModal) addrepoModal.hidden = true; }
@@ -2482,13 +2558,17 @@ const repoCreateBtn = document.getElementById('repo-create');
 if (repoCreateBtn) repoCreateBtn.addEventListener('click', () => {
   const name = (repoNameInput.value.trim() || '新仓库');
   const path = (repoPathInput.value.trim() || '~/code/' + name);
+  const members = repoMembers();
+  const colors = { Builder: '#6A6BF5', Reviewer: '#3EC5A8', Maintainer: '#F5A03C' };
+  const avatars = (members.length ? members.slice(0, 2) : ['Builder']).map(m => '<span class="rkb-av sm" style="--av:' + (colors[m] || '#8E8E93') + '"><i class="e"></i><i class="e"></i></span>').join('');
   const row = document.createElement('button');
   row.className = 'crepo';
   row.dataset.repo = name;
   row.dataset.path = path;
-  row.innerHTML = '<span class="gav"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span></span>'
-    + '<span class="mid"><span class="nm"></span><span class="snip">刚添加 · main</span></span>';
+  row.innerHTML = '<span class="gav">' + avatars + '</span>'
+    + '<span class="mid"><span class="nm"></span><span class="snip"></span></span>';
   row.querySelector('.nm').textContent = name;
+  row.querySelector('.snip').textContent = members.length + ' 个 Bot · main';
   document.getElementById('repos-list').appendChild(row);
   wireRepoRow(row);
   closeRepoDialog();
@@ -2500,32 +2580,86 @@ if (repoCreateBtn) repoCreateBtn.addEventListener('click', () => {
   if (rpTitle) rpTitle.textContent = name;
   if (rpMeta) rpMeta.textContent = '仓库 · ' + path + ' · main';
 });
-document.getElementById('grp-close').addEventListener('click', closeGroupForm);
-document.getElementById('grp-cancel').addEventListener('click', closeGroupForm);
+document.querySelectorAll('[data-close-group]').forEach(el => el.addEventListener('click', closeGroupForm));
 document.getElementById('grp-filter').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll('.grp-mrow').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); });
+  document.querySelectorAll('#grp-members .grp-mrow').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); });
+  document.querySelectorAll('#grp-members .grp-frow').forEach(f => {
+    const rows = [...document.querySelectorAll('#grp-members .grp-mrow[data-folder="' + f.dataset.folder + '"]')];
+    f.hidden = rows.every(r => r.hidden);
+  });
 });
-document.querySelectorAll('#grp-members input').forEach(x => x.addEventListener('change', syncGroupForm));
+wireFolderPickers('#grp-members', syncGroupForm);
 grpNameInput.addEventListener('input', syncGroupForm);
-document.getElementById('grp-create').addEventListener('click', () => {
-  const name = grpNameInput.value.trim();
-  const members = groupMembers();
-  if (!name || members.length < 2) return;
-  const colors = { Builder: '#6A6BF5', Reviewer: '#3EC5A8', Maintainer: '#F5A03C' };
-  const colorsPick = members.slice(0, 2);
+const BOT_COLORS = { Builder: '#6A6BF5', Reviewer: '#3EC5A8', Maintainer: '#F5A03C' };
+function makeGroupRow(name, members) {
   const row = document.createElement('button');
   row.className = 'cgroup';
   row.dataset.group = name;
-  row.innerHTML = '<span class="gav">' + colorsPick.map(m => '<span class="rkb-av sm" style="--av:' + colors[m] + '"><i class="e"></i><i class="e"></i></span>').join('') + '</span>'
-    + '<span class="mid"><span class="nm">' + name.replace(/[&<>]/g, '') + '</span><span class="snip">' + members.join(' · ') + '</span></span>'
+  const pick = members.slice(0, 2);
+  row.innerHTML = '<span class="gav">' + pick.map(m => '<span class="rkb-av sm" style="--av:' + (BOT_COLORS[m] || '#8E8E93') + '"><i class="e"></i><i class="e"></i></span>').join('') + '</span>'
+    + '<span class="mid"><span class="nm"></span><span class="snip"></span></span>'
     + '<span class="right"><span class="t">刚刚</span></span>';
   row.querySelector('.nm').textContent = name;
-  document.getElementById('bots-list').appendChild(row);
+  row.querySelector('.snip').textContent = members.join(' · ');
   row.addEventListener('click', () => { showChatMode(); showGroupMode(name, members); });
+  return row;
+}
+document.getElementById('grp-create').addEventListener('click', () => {
+  const name = grpNameInput.value.trim();
+  const members = groupMembers();
+  if (!name || members.length < 2 || members.length > 10) return;
+  document.getElementById('groups-list').appendChild(makeGroupRow(name, members));
   closeGroupForm();
+  showChatMode();
   showGroupMode(name, members);
 });
+const newGroupInline = document.getElementById('new-group-inline');
+if (newGroupInline) newGroupInline.addEventListener('click', openGroupForm);
+
+// ---------- bot folders ----------
+const folderModal = document.getElementById('folder-modal');
+const folderNameInput = document.getElementById('folder-name');
+function openFolderDialog() {
+  if (!folderModal) return;
+  folderModal.hidden = false;
+  folderNameInput.value = '';
+  setTimeout(() => folderNameInput.focus(), 30);
+}
+function closeFolderDialog() { if (folderModal) folderModal.hidden = true; }
+document.querySelectorAll('[data-close-folder]').forEach(el => el.addEventListener('click', closeFolderDialog));
+function wireFolderToggle(folder) {
+  const h = folder.querySelector('.folder-h');
+  if (!h) return;
+  h.addEventListener('click', () => folder.classList.toggle('closed'));
+}
+document.querySelectorAll('.bot-folder').forEach(wireFolderToggle);
+const folderCreate = document.getElementById('folder-create');
+if (folderCreate) folderCreate.addEventListener('click', () => {
+  const name = folderNameInput.value.trim();
+  if (!name) return;
+  const folder = document.createElement('div');
+  folder.className = 'bot-folder';
+  folder.dataset.folder = name;
+  folder.innerHTML = '<button class="folder-h"><span class="caret">▾</span><span class="fn"></span><span class="fcnt">0</span></button><div class="folder-body"><div class="grp-hint" style="padding:4px 10px 8px">空分组</div></div>';
+  folder.querySelector('.fn').textContent = name;
+  wireFolderToggle(folder);
+  document.getElementById('bots-list').insertBefore(folder, document.getElementById('new-folders'));
+  closeFolderDialog();
+});
+
+// ---------- repo member picker ----------
+function repoMembers() { return [...document.querySelectorAll('#repo-members .grp-mrow input:checked')].map(x => x.value); }
+function syncRepoMembers() {
+  const n = repoMembers().length;
+  const el = document.getElementById('repo-count');
+  if (el) el.textContent = '(' + n + ')';
+  syncFolders('#repo-members');
+}
+wireFolderPickers('#repo-members', syncRepoMembers);
+
+// repo creation: include selected bots in the rail row
+rep_marker = null
 
 </script>
 
