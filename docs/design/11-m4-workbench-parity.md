@@ -191,7 +191,8 @@ palette but keeps GitHub's layout and information architecture.
 **Motion** is part of the language: folders grow/collapse (max-height + opacity, ~220ms), the right
 panel slides by animating the grid track (~220ms) while its content fades, dialogs and menus
 fade/scale in (~160–200ms, `cubic-bezier(.2,.8,.2,1)`), pages fade on tab switch, and buttons/rows
-have short hover/press transitions. `prefers-reduced-motion` turns all of it off. The signature element is the
+have short hover/press transitions, and rows that shift during a drag animate to their new
+position (FLIP, ~180ms). `prefers-reduced-motion` turns all of it off. The signature element is the
 conversation where agent turns meet git-native review: tool cards and diff cards are the Bot's
 work, and submission / review-round events from the maintainer appear in the same stream.
 
@@ -340,7 +341,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D19 | Group chats | groups are first-class conversations: 2–10 Bots, a member filter, a centered group header; **no repo binding** (revised) |
 | D20 | Repo = chat + repo context | a repo is added from the `+` menu (新建 Bot / 导入智能体 / 新建群聊 / 添加仓库) and lives in the rail as a chat entry; opening it shows the repo view with **Bots as the first/default tab** (the repo group chat), followed by the seven reference tabs; the Bot conversation uses the same chat interface as a group |
 | D21 | Bot folders + create dialogs | Bots live in collapsible folders (folders act as directories); group and repo creation are centered dialogs whose member picker selects by folder or individually |
-| D22 | Drag management | every rail row is draggable: reorder within a list, move a Bot between folders (folders open on drag-over); folder counts update live |
+| D22 | Drag management | every rail row is draggable: reorder within a list, move a Bot between folders (folders open on drag-over); rows that shift animate with a FLIP transform (~180ms); folder counts update live |
 | D23 | Motion | subtle Rakazo-style transitions for folders, the right panel, dialogs, menus, page switches and press states; disabled under prefers-reduced-motion |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |

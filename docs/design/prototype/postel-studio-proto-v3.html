@@ -2709,8 +2709,40 @@ function dragAfterElement(container, y, selector) {
     return offset < 0 && offset > closest.offset ? { offset, element: child } : closest;
   }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
 }
+const DRAG_ROWS = '.cbot,.cgroup,.crepo';
+function captureRowPositions() {
+  const map = new Map();
+  document.querySelectorAll(DRAG_ROWS).forEach(el => { map.set(el, el.getBoundingClientRect()); });
+  return map;
+}
+// FLIP: animate every row that shifted because of the DOM move
+function playRowFlip(before) {
+  const moved = [];
+  before.forEach((rect, el) => {
+    if (!el.isConnected || el === dragItem) return;
+    const now = el.getBoundingClientRect();
+    const dx = rect.left - now.left;
+    const dy = rect.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    el.style.transition = 'none';
+    el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    void el.offsetWidth; // commit the inverted position before animating it away
+    moved.push(el);
+  });
+  if (!moved.length) return;
+  requestAnimationFrame(() => {
+    moved.forEach(el => {
+      el.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1)';
+      el.style.transform = '';
+    });
+  });
+  setTimeout(() => {
+    moved.forEach(el => { el.style.transition = ''; el.style.transform = ''; });
+  }, 260);
+}
 function dragOver(container, selector, y) {
   if (!dragItem) return;
+  const before = captureRowPositions();
   if (!container.contains(dragItem)) container.appendChild(dragItem);
   else {
     const after = dragAfterElement(container, y, selector);
@@ -2718,6 +2750,7 @@ function dragOver(container, selector, y) {
     else container.insertBefore(dragItem, after);
   }
   container.classList.add('drop-hover');
+  playRowFlip(before);
 }
 function updateFolderCounts() {
   document.querySelectorAll('.bot-folder').forEach(f => {
