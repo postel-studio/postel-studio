@@ -369,6 +369,22 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.diagnostics",
         "subprocess",
     ),
+    # V02：worktrees 行的写边界（自有文件，不动 db.py）。与 db.py 同为 L0：只碰 SQLite 与
+    # 纯 domain，不跑子进程、不认识 PRP；唯一的上层边界是 provider 的**值类型/Protocol**
+    # （存储层要实现它），因此点名放行 postel_studio.gitops.worktree_provider，而 git 子进程
+    # 模块（gitops.repo / gitops.worktrees）仍然禁止。
+    "storage/worktree_store.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops.repo",
+        "postel_studio.gitops.worktrees",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "subprocess",
+        "socket",
+    ),
     "domain/models.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -490,6 +506,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.web",
         "postel_studio.storage",
         "postel_studio.domain",
+    ),
+    # V02：worktree provider（acquire/release/reset、dirty/WIP）。与 worktrees.py 同为 L0 的
+    # git 写面，但它是 M4 的生命周期层：另外把网络栈与 PRP 包也禁掉——「无网络」不是口号，
+    # 是门禁能机械检查的边（它只跑字面 argv 的本地 git 子命令）。
+    "gitops/worktree_provider.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.domain",
+        "postel_studio.remote",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+        "httpx",
+        "requests",
+        "aiohttp",
     ),
     # S9：ACP 客户端。与 gitops 同为 L0（起子进程、碰管道），但它是**另一条子进程线**：
     # 只认识「命令数组 + 一行应答」，不许碰 api / web / storage / domain / gitops。
