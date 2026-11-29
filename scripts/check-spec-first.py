@@ -8,7 +8,9 @@ pushing a slice branch:
     python scripts/check-spec-first.py                            # base = origin/main
     python scripts/check-spec-first.py --base <sha> --head <sha>   # pinned history / tests
 
-Exit 0 = first commit is `docs(sN): …` and touches `docs/design/issues/SNN-*.md`.
+Exit 0 = first commit is `docs(<slice>): …` and touches `docs/design/issues/<SLICE>-*.md`.
+Slices: the legacy `S<N>` plus wave-1's `R` (runtime), `G` (remote), `D` (data/protocol),
+`V` (repo domain), `U` (UI) and `Q` (quality); matching is case-insensitive.
 Exit 1 = violation (prints the offending commit); exit 2 = git/ref problem.
 """
 
@@ -20,8 +22,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-SPEC_SUBJECT = re.compile(r"^docs\(s\d+\):", re.IGNORECASE)
-SPEC_PATH = re.compile(r"^docs/design/issues/S\d+-.+\.md$")
+# Slice prefixes: the legacy S slices plus wave-1's R/G/D/V/U/Q (doc 15 §7).
+# Case-insensitive on purpose: repo files are named `R01-runtime-contracts.md` while the
+# commit subject stays lowercase (`docs(r01): …`), and reviewers write either.
+SPEC_SUBJECT = re.compile(r"^docs\([srgdvuq]\d+\):", re.IGNORECASE)
+SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUQ]\d+-.+\.md$", re.IGNORECASE)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -64,8 +69,9 @@ def main() -> int:
         print("✅ 09 §1.1 spec-first OK")
         return 0
     print(
-        "❌ 09 §1.1: the first commit must be `docs(sN): …` and land the slice spec "
-        "in docs/design/issues/ (09 §2.4: fix by an additive commit, never by rebasing)"
+        "❌ 09 §1.1: the first commit must be `docs(<slice>): …` (S or wave-1 R/G/D/V/U/Q) "
+        "and land the slice spec in docs/design/issues/ "
+        "(09 §2.4: fix by an additive commit, never by rebasing)"
     )
     return 1
 
