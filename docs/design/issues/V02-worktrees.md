@@ -181,9 +181,11 @@ therefore implemented where the second checkout can actually live — the **git 
 - The count is derived from `git worktree list --porcelain` (branch prefix
   `<workstream-branch>-fix-`), so it survives restarts without a schema change; `n >= 2` (the
   second fix checkout on top of the main one) → `WORKTREE_CONFLICT`.
-- Fix checkouts are intentionally **not** rows: v9's key makes them unrepresentable. Q1 is the
-  schema question; until then `checkouts()` lists them from git so the Workspace panel can show
-  them.
+- Fix checkouts are intentionally **not** rows: v9's key makes them unrepresentable. **This is an
+  M4 decision, not a permanent shape**: the schema owner must decide at D04b whether an additive
+  migration (v11) is genuinely needed (Q1); until then `checkouts()` lists them from git so the
+  Workspace panel can show them. Do not let the git-registry representation become permanent by
+  silence.
 
 ### D9 — Error vocabulary: registered 07 codes only (frozen names wait for D04b)
 
@@ -384,8 +386,8 @@ class WorktreeStore:                        # own connection, own lock, context 
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 140 collected cases on the rebased base
-(after R05's two rows), 142 after this slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 141 collected cases on the rebased base
+after R05's and C01's rows, 143 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -432,7 +434,7 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 
 | # | Question | Owner | Default in this slice |
 |---|---|---|---|
-| Q1 | v9's `UNIQUE(repo_id, bot_id)` cannot represent doc 19 §1's second (fix) checkout. Does the schema need a `purpose`/`workstream_id` column (additive, D02 change control) or should fix checkouts stay git-registry-only? | D02/D04 schema owner | git-registry-only; `checkouts()` lists them from git; no schema change here |
+| Q1 | v9's `UNIQUE(repo_id, bot_id)` cannot represent doc 19 §1's second (fix) checkout. Does the schema need a `purpose`/`workstream_id` column (additive, D02 change control) or should fix checkouts stay git-registry-only? **Lead ruling (V02 review): accepted for M4; the schema owner decides at D04b — additive v11 only if genuinely needed; not a permanent shape.** | D04b schema owner | git-registry-only; `checkouts()` lists them from git; no schema change here |
 | Q2 | doc 19 §1 names `WORKTREE_BUSY`, doc 18 §5 names `WORKTREE_DIRTY`, doc 19 §1 names `WORKTREE_LIMIT`; none are in 07 §1.3 yet. V02 may not edit `07`/`api/`, so it reuses `BUSY` / `WORKTREE_CONFLICT` / `WORKTREE_CONFLICT` (D9). Add the frozen names + `ERROR_TEXT` when D04b exposes `worktree.*`? | D04b | registered codes only; no 07 edit; the mapping is recorded in D9 |
 | Q3 | Who reads the discarded-diff/WIP audit record? doc 19 §1 says "the audit log"; `storage.paths.append_audit` is the JSONL sink. Wiring is the caller's (D04b) job or should V02 append to `audit.jsonl` itself? | D04b | injected `emit` sink; the provider never writes the audit file directly (keeps gitops free of storage IO) |
 | Q4 | doc 11 D11 allows `reset --hard` only in the Bot checkout "after a verified submission/integration". V02 cannot see submissions; who enforces that precondition? | V04/V05 | `confirm=True` is the explicit human/Bot confirmation; the semantic precondition is the caller's gate |
@@ -442,7 +444,8 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 
 > Filled from real runs in this worktree before the PR (09 §3.4); every number below is pasted from
 > the command above it. The spec is the branch's first commit (09 §1.1). Evidence runs were taken on
-> the rebased head (`origin/main = 7ebdf6d`, R05 merged; head `a1e594a` before the evidence commit).
+> the rebased head (`origin/main = a989da7`, R05 + C01 merged; head `e485852` before this evidence
+> commit).
 
 ```bash
 # 1) 09 §1.1: spec-first guard
@@ -464,30 +467,30 @@ uv run python scripts/gate-layers.py
 
 ```text
 $ python3 scripts/check-spec-first.py --base origin/main
-base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: a1e594ad0830bc3f037cb2f2d65a908c2c218174
-first commit: 89f7893df4 docs(v02): worktree provider spec — acquire/release/reset, dirty/WIP handling
+base: a989da791a7915a3e724dbf419b6b05032ebcde8  head: e48585296223a56f71e34fd8f797b225458ab4d5
+first commit: e8a9a534e9 docs(v02): worktree provider spec — acquire/release/reset, dirty/WIP handling
 spec files in first commit: ['docs/design/issues/V02-worktrees.md']
 ✅ 09 §1.1 spec-first OK
 
 $ uv run pytest tests/test_worktree_provider.py
 ..............................                                           [100%]
-30 passed in 1.01s
+30 passed in 1.02s
 
 $ uv run pytest tests/test_reverse_checks.py -k "V02"
 ..                                                                       [100%]
-2 passed, 140 deselected in 0.47s
+2 passed, 141 deselected in 0.46s
 
 $ uv run pytest tests/test_reverse_checks.py --collect-only | tail -1
-142 tests collected in 0.01s
+143 tests collected in 0.01s
 
 $ uv run python scripts/gate-layers.py
 ✅ 层依赖门禁通过（82 个模块，82 条登记）
 
 $ bash scripts/check.sh all
 ✅ lint / format / types
-1844 passed, 1 skipped in 268.43s (0:04:28)
-Required test coverage of 60.0% reached. Total coverage: 90.20%
-✅ 文档门禁通过（md 文件 100 / 内联行号 94 / 模块符号行 1032 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 548 / 页面 id 1）
+1847 passed, 1 skipped in 287.42s (0:04:47)
+Required test coverage of 60.0% reached. Total coverage: 90.34%
+✅ 文档门禁通过（md 文件 101 / 内联行号 95 / 模块符号行 1032 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 551 / 页面 id 1）
 ✅ 层依赖门禁通过（82 个模块，82 条登记）
 ✅ 代码与代码地图同时改动
 ✅ secrets
@@ -500,10 +503,10 @@ Run directly against a temp repository and the real state DB (`POSTEL_HOME=/tmp/
 not through the test suite — the same code path the tests exercise, printed as a transcript:
 
 ```text
-1 acquire : state=leased lease=run-1 path=worktrees/73f055bcb1dd/bot_01m8mgfp1dxf9eh51zfva5aa76
+1 acquire : state=leased lease=run-1 path=worktrees/73f055bcb1dd/bot_01m8mh86pp9f5r1ms28jc5gd6p
 2 release : state=dirty dirty=True lease=None
-3 checkpoint: created=True commit=612615ca files=1 sha=621edcb6ebf6
-4 reset   : reset=True discarded_files=1 wip=cf878663 discarded_sha=8c060040fb1c
+3 checkpoint: created=True commit=a319de23 files=1 sha=621edcb6ebf6
+4 reset   : reset=True discarded_files=1 wip=52775dc0 discarded_sha=8c060040fb1c
 5 acquire : reused=True state=leased same_worktree=True
 events    : ['workspace.acquired', 'workspace.released', 'workspace.reset', 'workspace.acquired']
 absolute paths in event names: False
