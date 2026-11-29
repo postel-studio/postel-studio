@@ -1349,7 +1349,6 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R07 #2：工具执行后仍重试 provider 失败（retry after a tool call 失守）",
     ),
-
     # ---- R08：单进程 run scheduler 的两条硬约束（09 §2.1）----
     # 守的不是「能 claim」，而是「**只能 claim 一次**」：claim 的 CAS 守卫（`state = 'queued'`）
     # 一旦放宽成"queued 或 running 都算"，同一行会被两个 claimer 各匹配一次，派发就会发生两次
