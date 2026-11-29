@@ -123,6 +123,45 @@ Where the platform lets the adapter search comments, `postComment` must be retry
 `network` saying the PR may exist — never retry it. `submitReview` is a state-changing write; the
 same rule applies unless the platform offers a dedupe key.
 
+### Q6 — adapter 侧缓存与写后读的一致性要求
+
+G07's conformance report found a real divergence on the GitHub adapter
+([G07 Q6](issues/G07-adapter-conformance.md), recorded there with a G02/G04 owner): the read cache is
+adapter-owned (17 §3 — reads use `ETag`/`If-None-Match`, the adapter owns the cache keyed by
+`(repo, op, params)`), but the conformance runner's write checks observe a write through
+`profile.read_back(adapter)` — a **fresh** instance for server-backed adapters — so "write, then read
+on the same instance" is **not** covered by the shared checks. A new Gitee/GitCode adapter must prove
+it in its own tests and must satisfy the rule below.
+
+**Hard rule:** after a successful write, a subsequent list read on the *same adapter instance* must
+not be blocked by a conditional cache. A 304 may prove only that a page's **body** is unchanged; it
+may **never** prove that the list ends. On a platform whose 304 does not restate `Link`/pagination
+headers (GitHub does not), "cached absence of `rel=next`" is unsound — a cached "last page" verdict
+can silently hide objects appended after it.
+
+Implement **at least one** of these (the invariant is what matters, not the technique):
+
+1. **Targeted invalidation** — a successful write drops the cached entries of the list reads it can
+   extend (`listComments(number)`, …);
+2. **Bypass conditional requests** for lists a write may extend, or for their terminal page;
+3. **Revalidate the pagination verdict** — never derive "this is the last page" from cached headers:
+   the terminal page is fetched live, and only a live 200 decides whether the list continues.
+
+**Shipped instance fix (GitHub): C02.** The GitHub adapter is fixed by slice C02 (branch
+`feat/c02-etag-staleness`, [PR #74](https://github.com/postel-studio/postel-studio/pull/74), ruling
+D1): the ETag cache may vouch for a page body, never for the end of a list; non-terminal pages keep
+conditional requests and 304 body reuse, the terminal page is always revalidated live, and the
+fixture now models GitHub's real 304 (no restated `Link`). Acceptance tests:
+
+- `tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page`
+- `tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_appended_to_the_cached_last_page`
+- `tests/test_github_adapter.py::test_etag_cache_still_revalidates_only_the_terminal_page`
+- `tests/test_github_write.py::test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page`
+
+plus a C02 reverse-injection row in `tests/test_reverse_checks.py`. A future adapter must add the
+equivalent same-instance "write then list" tests — the shared runner will not catch this class of bug
+for it.
+
 ## 2. What the conformance runner enforces
 
 `tests/conformance/` runs the same 12 checks for every profile; a check that does not apply raises a

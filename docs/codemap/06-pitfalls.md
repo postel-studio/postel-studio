@@ -1485,6 +1485,43 @@ queued 行、再 UPDATE 它"这个看起来很自然的 claim 形状会：
 `state = 'queued'` 守卫放宽成 `IN ('queued','running')`，8 个真线程的目标测试立刻红——它守的
 就是"读到就能更新"不是互斥这件事。
 
+## 远端缓存（G02 首次出现，G07 发现，C02 已修）
+
+### T63 ❌ 304 + 缓存 header 判「这是最后一页」会吞掉后追加的对象（C02 已修）
+
+G07 的跨适配器 conformance 报告（Q6）抓到一个真实分叉：GitHub 适配器的 `_json` 按
+`(op, url)` 缓存 `(etag, payload, headers)`，收到 `304 Not Modified` 时把**缓存 body + 缓存
+headers** 一起返回；而分页读靠「响应头里有没有 `Link: rel="next"`」判断还有没有下一页。于是
+**缓存里「没有 next」被当成「列表到此结束」**：同一实例上先写后读时（评论追加到旧第一页之后，
+或追加到旧终页之后），旧页 body 没变 → 条件请求拿到 304 → 继续用旧 headers → 新追加的对象被
+静默吞掉。G04 的 marker 查重因此找不到自己刚发的评论，重试路径会重复发帖；外部客户端追加的
+评论同样读不到。
+
+**为什么它是「看起来对」**：304 只证明**这一页的条目**没变（ETag 相同），不证明**列表结束**；
+GitHub 的 304 不重述 `Link`（真实行为，C02 的 fixture 已按此建模）。缓存可以给「页 body」作证，
+不能给「列表到此结束」作证——列表边界只能来自 live 200。
+
+**修法方向**（任选其一，约束的是结果不是技术）：
+
+1. 写后**局部失效**相关 `(op, params)` 缓存；
+2. 对可能被写扩展的列表（或其终页）**绕过条件请求**；
+3. **重新校验分页判定**：终页永远 live 重取，只有 live 200 的 `Link` 决定列表是否结束。
+
+C02 采用第 3 种（D1：缓存只担保 body，不担保「没有下一页」）：非终页仍发 `If-None-Match` 并复用
+304 body，终页每次 live 重取。回归测试：
+`tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page`、
+`::test_etag_cache_does_not_hide_a_comment_appended_to_the_cached_last_page`、
+`::test_etag_cache_still_revalidates_only_the_terminal_page`，以及
+`tests/test_github_write.py::test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page`；
+反向注入在 `tests/test_reverse_checks.py` 的 C02 行。C02 的规格与决策见
+`feat/c02-etag-staleness` 分支的 `docs/design/issues/C02-etag-staleness.md`（PR #74，合并后可在
+本仓库直接引用）。
+
+**别再踩**：只要缓存会替「结构性问题」作答（列表是否结束、下一页 cursor、还有没有更多对象），
+就可能静默丢数据；缓存只能缓存可独立验证的对象 body，凡是「旧 header 里的否定信息」都要重新
+求证。Gitee/GitCode 适配器同样受这条约束，见
+[21-prp-adapter-seam Q6](../design/21-prp-adapter-seam.md)。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**
