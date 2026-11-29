@@ -162,6 +162,8 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
   (grouped into folders), **群聊** and **仓库** — the main area shows the selected conversation, and
   a right panel carries that conversation's details. Bots are **global**; they are not bound to a
   repo. Bots can be managed in folders: a folder is collapsible and acts like a directory.
+  Rows are draggable: a Bot can be reordered inside a folder or dragged into another folder;
+  group-chat and repo lists reorder the same way.
 - **Repos are chats too**: a repo entry sits in the same rail after Bots and groups, with stacked
   Bot avatars and a preview. Opening it shows the repo view whose **first and default tab is
   Bots** — the repo's group chat (centered pill, multi-Bot thread, composer) — followed by the
@@ -333,6 +335,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D19 | Group chats | groups are first-class conversations: 2–10 Bots, a member filter, a centered group header; **no repo binding** (revised) |
 | D20 | Repo = chat + repo context | a repo is added from the `+` menu (新建 Bot / 导入智能体 / 新建群聊 / 添加仓库) and lives in the rail as a chat entry; opening it shows the repo view with **Bots as the first/default tab** (the repo group chat), followed by the seven reference tabs; the Bot conversation uses the same chat interface as a group |
 | D21 | Bot folders + create dialogs | Bots live in collapsible folders (folders act as directories); group and repo creation are centered dialogs whose member picker selects by folder or individually |
+| D22 | Drag management | every rail row is draggable: reorder within a list, move a Bot between folders (folders open on drag-over); folder counts update live |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |

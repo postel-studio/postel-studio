@@ -974,6 +974,13 @@ h1,h2,h3{letter-spacing:-.012em}
 .grp-mrow .nm{flex:1}
 #repo-members .grp-mrow input,#grp-members .grp-mrow input{width:15px;height:15px;accent-color:var(--fg)}
 
+
+/* ================= drag & drop management ================= */
+.cbot,.cgroup,.crepo{cursor:grab}
+.cbot.dragging,.cgroup.dragging,.crepo.dragging{opacity:.4}
+.folder-body.drop-hover,.crail-list.drop-hover{background:var(--bg-muted);border-radius:10px}
+.bot-folder.drop-hover .folder-h{background:var(--bg-muted)}
+
 </style>
 </head>
 <body>
@@ -2570,6 +2577,7 @@ if (repoCreateBtn) repoCreateBtn.addEventListener('click', () => {
   row.querySelector('.nm').textContent = name;
   row.querySelector('.snip').textContent = members.length + ' 个 Bot · main';
   document.getElementById('repos-list').appendChild(row);
+  row.draggable = true;
   wireRepoRow(row);
   closeRepoDialog();
   document.querySelectorAll('.cbot,.cgroup,.crepo').forEach(x => x.classList.remove('sel'));
@@ -2602,6 +2610,7 @@ function makeGroupRow(name, members) {
     + '<span class="right"><span class="t">刚刚</span></span>';
   row.querySelector('.nm').textContent = name;
   row.querySelector('.snip').textContent = members.join(' · ');
+  row.draggable = true;
   row.addEventListener('click', () => { showChatMode(); showGroupMode(name, members); });
   return row;
 }
@@ -2660,6 +2669,82 @@ wireFolderPickers('#repo-members', syncRepoMembers);
 
 // repo creation: include selected bots in the rail row
 rep_marker = null
+
+
+// ================= drag & drop: reorder and move between folders =================
+let dragItem = null;
+function dragAfterElement(container, y, selector) {
+  const els = [...container.querySelectorAll(':scope > ' + selector + ':not(.dragging)')];
+  return els.reduce((closest, child) => {
+    const box = child.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    return offset < 0 && offset > closest.offset ? { offset, element: child } : closest;
+  }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
+}
+function dragOver(container, selector, y) {
+  if (!dragItem) return;
+  if (!container.contains(dragItem)) container.appendChild(dragItem);
+  else {
+    const after = dragAfterElement(container, y, selector);
+    if (after == null) container.appendChild(dragItem);
+    else container.insertBefore(dragItem, after);
+  }
+  container.classList.add('drop-hover');
+}
+function updateFolderCounts() {
+  document.querySelectorAll('.bot-folder').forEach(f => {
+    const n = f.querySelectorAll('.folder-body > .cbot').length;
+    const c = f.querySelector('.fcnt');
+    if (c) c.textContent = String(n);
+  });
+}
+document.querySelectorAll('.cbot,.cgroup,.crepo').forEach(el => { el.draggable = true; });
+document.addEventListener('dragstart', e => {
+  const el = e.target.closest('.cbot,.cgroup,.crepo');
+  if (!el) return;
+  dragItem = el;
+  el.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', 'row'); } catch (err) {}
+});
+document.addEventListener('dragend', () => {
+  if (dragItem) dragItem.classList.remove('dragging');
+  dragItem = null;
+  document.querySelectorAll('.drop-hover').forEach(x => x.classList.remove('drop-hover'));
+  updateFolderCounts();
+});
+document.querySelectorAll('.folder-body').forEach(body => {
+  body.addEventListener('dragover', e => {
+    if (!dragItem || !dragItem.classList.contains('cbot')) return;
+    e.preventDefault();
+    dragOver(body, '.cbot', e.clientY);
+  });
+  body.addEventListener('dragleave', () => body.classList.remove('drop-hover'));
+  body.addEventListener('drop', e => { e.preventDefault(); body.classList.remove('drop-hover'); updateFolderCounts(); });
+});
+document.querySelectorAll('.bot-folder').forEach(folder => {
+  folder.addEventListener('dragover', e => {
+    if (!dragItem || !dragItem.classList.contains('cbot')) return;
+    e.preventDefault();
+    folder.classList.remove('closed');
+    const body = folder.querySelector('.folder-body');
+    if (body) dragOver(body, '.cbot', e.clientY);
+  });
+  folder.addEventListener('drop', e => { e.preventDefault(); folder.classList.remove('drop-hover'); updateFolderCounts(); });
+});
+function wireSortableList(list, cls) {
+  if (!list) return;
+  list.addEventListener('dragover', e => {
+    if (!dragItem || !dragItem.classList.contains(cls)) return;
+    e.preventDefault();
+    dragOver(list, '.' + cls, e.clientY);
+  });
+  list.addEventListener('dragleave', () => list.classList.remove('drop-hover'));
+  list.addEventListener('drop', e => { e.preventDefault(); list.classList.remove('drop-hover'); });
+}
+wireSortableList(document.getElementById('groups-list'), 'cgroup');
+wireSortableList(document.getElementById('repos-list'), 'crepo');
+updateFolderCounts();
 
 </script>
 
