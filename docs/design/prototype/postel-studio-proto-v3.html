@@ -673,6 +673,36 @@ h1,h2,h3{letter-spacing:-.012em}
 .about-fork b{color:var(--fg);font-weight:500}
 .about-fork .m{display:block;color:var(--fg-subtle);font-size:11px;line-height:16px;margin-top:2px}
 
+
+/* ================= review thread (product surface) ================= */
+.rv-card{border:1px solid var(--rk-border);background:var(--rk-card);border-radius:16px;overflow:hidden}
+.rv-h{display:flex;align-items:center;gap:8px;padding:12px 16px;font-size:12px;line-height:16px;color:var(--rk-muted-fg);border-bottom:1px solid var(--rk-border)}
+.rv-h .ct{margin-left:auto;font-size:11px;color:var(--rk-faint)}
+.rv-round + .rv-round{border-top:1px solid var(--rk-border)}
+.rv-round-h{display:flex;align-items:center;gap:8px;padding:14px 16px 4px;font-size:12px;line-height:16px;color:var(--rk-muted-fg)}
+.rv-round-h .rn{color:var(--rk-fg);font-weight:600;font-size:12.5px}
+.rv-tag{font-size:11px;line-height:16px;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
+.rv-tag.req{color:var(--rk-warning)}
+.rv-tag.ok{color:var(--rk-success)}
+.rv-time{margin-left:auto;color:var(--rk-faint);font-size:11px;white-space:nowrap}
+.rv-c{display:flex;gap:12px;padding:12px 16px}
+.rv-c + .rv-c{border-top:1px solid var(--rk-border)}
+.rv-c.reply{margin-left:44px;border-top:0;padding-top:2px}
+.rv-c.reply .rv-av{width:24px;height:24px;gap:3px}
+.rv-c.reply .rv-av .e{width:2.5px;height:4px}
+.rv-av{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:54% 46% 48% 52% / 50% 56% 44% 50%;background:var(--av,#6A6BF5)}
+.rv-av .e{width:3px;height:4.5px;border-radius:999px;background:var(--rk-eye)}
+.rv-body{min-width:0;flex:1}
+.rv-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;line-height:17px;color:var(--rk-faint)}
+.rv-meta b{color:var(--rk-fg);font-weight:600;font-size:12.5px}
+.rv-role{font-size:10.5px;line-height:16px;padding:0 6px;border-radius:999px;background:var(--rk-secondary);color:var(--rk-muted-fg)}
+.rv-anchor{font-family:var(--rk-mono);font-size:10.5px;line-height:17px;padding:0 6px;border-radius:6px;border:1px solid var(--rk-border);color:var(--rk-muted-fg);background:var(--rk-bg)}
+.rv-text{margin-top:6px;font-size:13px;line-height:20px;color:var(--rk-fg)}
+.rv-text code{font-family:var(--rk-mono);font-size:12px;background:var(--rk-secondary);padding:1px 5px;border-radius:5px}
+.rv-act{display:flex;gap:12px;margin-top:8px}
+.rv-act button{font-size:11.5px;line-height:16px;color:var(--rk-muted-fg)}
+.rv-act button:hover{color:var(--rk-fg)}
+
 </style>
 </head>
 <body>
@@ -1086,27 +1116,46 @@ h1,h2,h3{letter-spacing:-.012em}
               </div>
             </div>
 
-            <div class="box" data-source="submission.review comments · rounds" style="margin-top:16px">
-              <div class="box-h">评审记录<span class="sub">2 轮 · 2 条评论 · 1 条回复</span></div>
-              <div class="round">
-                <div class="round-h">第 1 轮 <span class="lbl closed">要求修改</span><span class="meta">Maintainer · 2 小时前</span></div>
-                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
-                  <span class="who">Maintainer</span><span class="loc">candidates.py:104</span>
-                  <div>拒绝理由没有长度上限，2000 字节的契约在 <code>07 §4.8</code> 里；补边界和测试。</div></div></div>
-                <div class="comment"><span class="avatar-mini">B</span><div class="body">
-                  <span class="who">Builder</span><span class="loc">reply</span>
-                  <div>已加 <code>INVALID_PARAMS</code>，并在 <code>test_review.py</code> 补了 2000/2001 字节两侧。</div></div></div>
-                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
-                  <span class="who">Maintainer</span><span class="loc">assets.py:1634</span>
-                  <div>空态在 ready 时没隐藏，S18 的 data-state 规则要一致；这一处补上。</div></div></div>
+            <div class="rv-card" data-source="submission.review comments · rounds">
+              <div class="rv-h">评审记录<span class="ct">2 轮 · 2 条评论 · 1 条回复</span></div>
+              <div class="rv-round">
+                <div class="rv-round-h"><span class="rn">第 1 轮</span><span class="rv-tag req">要求修改</span><span class="rv-time">Maintainer · 2 小时前</span></div>
+                <div class="rv-c">
+                  <span class="rv-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
+                  <div class="rv-body">
+                    <div class="rv-meta"><b>Maintainer</b><span class="rv-role">主 Bot</span><span class="rv-anchor">candidates.py:104</span></div>
+                    <div class="rv-text">拒绝理由没有长度上限，2000 字节的契约在 <code>07 §4.8</code> 里；补边界和测试。</div>
+                    <div class="rv-act"><button>回复</button></div>
+                  </div>
+                </div>
+                <div class="rv-c reply">
+                  <span class="rv-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
+                  <div class="rv-body">
+                    <div class="rv-meta"><b>Builder</b><span class="rv-role">Worker Bot</span><span class="rv-anchor">回复</span></div>
+                    <div class="rv-text">已加 <code>INVALID_PARAMS</code>，并在 <code>test_review.py</code> 补了 2000 / 2001 字节两侧。</div>
+                  </div>
+                </div>
+                <div class="rv-c">
+                  <span class="rv-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
+                  <div class="rv-body">
+                    <div class="rv-meta"><b>Maintainer</b><span class="rv-role">主 Bot</span><span class="rv-anchor">assets.py:1634</span></div>
+                    <div class="rv-text">空态在 ready 时没隐藏，S18 的 data-state 规则要一致；这一处补上。</div>
+                  </div>
+                </div>
               </div>
-              <div class="round">
-                <div class="round-h">第 2 轮 <span class="lbl open">通过</span><span class="meta">Maintainer · 12 分钟前 · 增量为上方的 2 个文件</span></div>
-                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
-                  <span class="who">Maintainer</span>
-                  <div>增量只包含这两处修复；契约与测试一致，可以集成。<span style="color:var(--fg-muted)">（策略 assisted：等待人点集成）</span></div></div></div>
+              <div class="rv-round">
+                <div class="rv-round-h"><span class="rn">第 2 轮</span><span class="rv-tag ok">通过</span><span class="rv-time">Maintainer · 12 分钟前 · 增量为上方的 2 个文件</span></div>
+                <div class="rv-c">
+                  <span class="rv-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
+                  <div class="rv-body">
+                    <div class="rv-meta"><b>Maintainer</b><span class="rv-role">主 Bot</span></div>
+                    <div class="rv-text">增量只包含这两处修复；契约与测试一致，可以集成。<span style="color:var(--rk-faint)">（策略 assisted：等待人点集成）</span></div>
+                    <div class="rv-act"><button>回复</button><button>查看增量</button></div>
+                  </div>
+                </div>
               </div>
             </div>
+
           </div>
 
           <aside class="side">

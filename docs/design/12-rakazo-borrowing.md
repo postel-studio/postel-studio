@@ -74,7 +74,7 @@ first surface rebuilt from scratch in it: monochrome ink with per-bot identity c
 12–16px radii, the calm type scale, blob-shaped bot avatars, a continuous conversation with tool
 activity and approval-style cards, and a right panel of quiet cards. The tokens are implemented as
 `--rk-*` CSS variables scoped to the product area of the prototype; the reference area (Code,
-Issues, Pull requests, …) keeps its GitHub/Primer tokens. Nothing here is Rakazo source code.
+Issues, Pull requests, …) keeps its GitHub/Primer tokens. Nothing here is Rakazo source code. The submission page's review thread follows the same language: rounds separated by quiet rules, comment cards with identity avatars, role labels, file-anchor chips and subdued actions.
 
 ## Implementation discipline
 

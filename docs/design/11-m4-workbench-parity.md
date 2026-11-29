@@ -243,7 +243,7 @@ an honest empty state.
 |---|---|---|
 | **Bot** (product, first tab, default) | Rakazo-style Bot surface: inner Bot list, conversation, right panel (Workspace / Submissions / Memory / Routines / Apps / Settings) | `bot.roster`, turn events, `worktree.list`, submission data |
 | Code | branch selector, file table, README, last commit, About sidebar | needs `repo.tree`, `repo.readme`, `repo.commits` |
-| Pull requests | **submissions** (local review requests) | rows are labelled "local · not pushed"; never presented as remote PRs; header states the submission model |
+| Pull requests | **submissions** (local review requests) | rows are labelled "local · not pushed"; never presented as remote PRs; the submission page presents review rounds as product-styled comment cards (identity avatars, file anchors, quiet actions) with the round diff on top |
 | Issues | none today | honest empty state |
 | Actions | task runs / turns | "runs" view over tasks |
 | Projects | none today | honest empty state |
