@@ -64,6 +64,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | 修「内核起不来」类问题 | [03/server](03-modules/server.md) → [06 §启动](06-pitfalls.md#启动与退出) |
 | 碰安全相关（令牌/路径/日志） | [05 §安全红线](05-change-impact.md#安全红线改动涉及以下任一必须逐条过) → [06 §安全](06-pitfalls.md#安全) |
 | 接手某个 Issue 前 | [04](04-capabilities.md) + 对应 `docs/design/issues/S<N>.md` |
+| 做 U 开头的 UI 切片（U01a/U01b/U02…U09） | [22 UI 对等清单](../design/22-ui-parity-checklist.md) —— 先看自己切片那几行，每行都写了「必须成立什么」和「用什么证明」；D29 门禁按行判定 |
 
 ## 当前覆盖范围（诚实声明）
 
