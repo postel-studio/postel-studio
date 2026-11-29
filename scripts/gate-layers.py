@@ -132,6 +132,25 @@ _RUNTIME_PURE_FORBIDDEN: tuple[str, ...] = (
     "postel_studio.runtime.openai_chat",
 )
 
+# A01：kernel ⇄ 原生 runtime 的接缝（`run_spec.py`）。纯数据：只有标准库与 runtime 的事件联合，
+# 不认识存储、框架、provider 或任何上层——orchestrator 与 runner 都要 import 它，它不能反过来
+# 把任何一边拉进来。与 `_RUNTIME_PURE_FORBIDDEN` 共用一份事实源（同样禁止网络/子进程/SQLite）。
+_RUN_SPEC_FORBIDDEN: tuple[str, ...] = _RUNTIME_PURE_FORBIDDEN
+
+# A01：原生 runtime 的组合根（`runner.py`）。它是 L2：向下认识 runtime / 工具 / 审批 / domain /
+# storage.paths（审计文件），**不**认识 api、页面、编排器或候选服务——它被 `api/app.py` 装配，
+# 反向 import 会把环重新造出来。
+_RUNNER_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+)
+
 # R04：runtime 的**第二个显式 IO 边界**——`runtime/tools/`。工具必须碰文件与子进程，所以
 # 这是整个 runtime 里唯一放行 `pathlib` / `os` / `subprocess` 的地方（与 `openai_chat.py` 放行
 # 网络栈同一条纪律）。仍然禁止上层包、框架、`sqlite3`、整条网络栈，以及唯一的 wire adapter。
@@ -524,25 +543,10 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "requests",
         "aiohttp",
     ),
-    # S9：ACP 客户端。与 gitops 同为 L0（起子进程、碰管道），但它是**另一条子进程线**：
-    # 只认识「命令数组 + 一行应答」，不许碰 api / web / storage / domain / gitops。
-    "agent/acp_client.py": (
-        "postel_studio.api",
-        "postel_studio.web",
-        "postel_studio.storage",
-        "postel_studio.domain",
-        "postel_studio.gitops",
-    ),
-    # S9：通道登记。纯数据 + 一次 `shutil.which`，同样不向上看。
-    "agent/registry.py": (
-        "postel_studio.api",
-        "postel_studio.web",
-        "postel_studio.storage",
-        "postel_studio.domain",
-        "postel_studio.gitops",
-    ),
-    # S16：执行前裁决层（L1）——只读 L0 的 acp_client / storage / domain，不碰 api / web。
-    "agent/gate.py": ("postel_studio.api", "postel_studio.web"),
+    # A01：kernel ⇄ 原生 runtime 的纯接缝（RunSpec / RunOutcome / SessionFactory 协议）。
+    "run_spec.py": _RUN_SPEC_FORBIDDEN,
+    # A01：原生 runtime 的组合根（provider 解析、工具/审批/审计装配、会话适配器）。
+    "runner.py": _RUNNER_FORBIDDEN,
     # S19：日志落盘（轮转 + 脱敏）。只认标准库：不知道状态根在哪（目录由调用方传进来），
     # 也不许碰任何上层——它是所有层的下游，连 diagnostics 都不许反向指过来。
     "logging.py": (
@@ -720,7 +724,6 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "storage/__init__.py": (),
     "domain/__init__.py": (),
     "gitops/__init__.py": (),
-    "agent/__init__.py": (),
     "api/__init__.py": (),
     "web/__init__.py": (),
     "remote/__init__.py": (),

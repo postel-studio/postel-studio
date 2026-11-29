@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+from collections.abc import Callable
 from typing import Final
 
 from fastapi import FastAPI
@@ -23,6 +24,9 @@ from postel_studio.api.repository import RepositoryService
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
 from postel_studio.orchestrator import EventHub, Orchestrator
+from postel_studio.runner import NativeSessionFactory, ProviderConfig
+from postel_studio.runtime.contract import ModelRef
+from postel_studio.runtime.providers import ModelProvider
 from postel_studio.storage.db import (
     BotStore,
     CandidateStore,
@@ -48,7 +52,11 @@ def health() -> dict[str, object]:
 
 
 def create_app(
-    ws_path: str = gateway.GATEWAY_PATH, *, host: str = "127.0.0.1", port: int = 0
+    ws_path: str = gateway.GATEWAY_PATH,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 0,
+    provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
 ) -> FastAPI:
     """构造内核的 HTTP 应用。
 
@@ -70,8 +78,11 @@ def create_app(
     bots = BotService(bot_store, store)
     # S7：工作区（git worktree）的分配与回收。它**不落库**（D4）：事实源是 git 与文件系统。
     worktrees = WorktreeService(store, bot_store)
-    # S9：Agent 通道。检测**不落库**（D12）——能力随 Agent 升级变化，缓存就是下一个 U17。
-    agents = AgentsService()
+    # A01：原生 runtime 的组合根。凭据在**运行时**解析，boot 不需要 key（缺凭据只让 run 失败）；
+    # `provider_factory` 是测试/验收注入 R02 FakeProvider 的接缝，生产不传。
+    runtime = NativeSessionFactory(ProviderConfig.from_env(), provider_factory=provider_factory)
+    # S9：Agent 通道。A01 起由原生 runtime 回答（同一组帧，不再起子进程）；不落库（D12）。
+    agents = AgentsService(runtime.config)
     # S10：任务编排。`WorktreeService` 注入给编排器（S10 D13：编排器不 import api/*，
     # 环靠这里的装配消掉）；`EventHub` 是编排器线程 → 网关事件泵的桥（D11）。
     tasks = TaskStore()
@@ -81,7 +92,10 @@ def create_app(
     # 与编排器一样由这里装配注入，不 import 同层 handler（D13）。
     candidate_store = CandidateStore()
     candidates = CandidateService(store, candidate_store, hub)
-    orchestrator = Orchestrator(bot_store, tasks, leases, worktrees, candidates, hub)
+    # A01：派活走原生 runtime（`LoopRuntime` + provider seam），不再起 ACP 子进程。
+    orchestrator = Orchestrator(
+        bot_store, tasks, leases, worktrees, candidates, hub, session_factory=runtime
+    )
 
     def close_stores() -> None:
         """U10（S15 收口）：进程退出时关闭所有 store 连接 + 等 worker 收场。
