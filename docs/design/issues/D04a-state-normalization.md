@@ -267,9 +267,10 @@ $ uv run pytest tests/test_schema_v8.py tests/test_schema_v9.py tests/test_schem
       tests/test_bot_create.py tests/test_bot_charter.py
 123 passed in 1.67s
 
-# Every reverse lock: 122 historical + D04a #1/#2.
+# Every reverse lock. Before the main rebase this was 122 historical + D04a #1/#2 = 124;
+# the rebased tree also carries G04's six, R04's two and V01's three.
 $ uv run pytest tests/test_reverse_checks.py
-124 passed in 44.98s
+135 passed in 49.26s
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
@@ -277,8 +278,8 @@ $ uv run python scripts/check-spec-first.py
 
 # Quality gates.
 $ bash scripts/check.sh all
-Required test coverage of 60.0% reached. Total coverage: 89.47%
-1435 passed, 1 skipped in 223.79s (0:03:43)
+Required test coverage of 60.0% reached. Total coverage: 90.26%
+1667 passed, 1 skipped in 403.48s (0:06:43)
 质量门禁全部通过
 ```
 
@@ -288,9 +289,11 @@ Required test coverage of 60.0% reached. Total coverage: 89.47%
       `feat/d04a-state-normalization`, one PR.
 - [x] Acceptance → test mapping filled (§7); boundary matrix enumerated from the data model (§5).
 - [x] `bash scripts/check.sh all` green; tail quoted in the PR body and §9
-      (`1435 passed, 1 skipped`, coverage `89.47%`, `质量门禁全部通过`).
+      (`1667 passed, 1 skipped` on the rebase onto current main, coverage `90.26%`,
+      `质量门禁全部通过`).
 - [x] Two reverse injections (D04a #1/#2) added append-only; historical entries untouched
-      (`tests/test_reverse_checks.py`: 122 → 124, all green).
+      (`tests/test_reverse_checks.py`: 122 → 124 in this slice; 135 on the rebased tree,
+      all green).
 - [x] Code map updated: `03-modules/state.md` (new), module index row/line counts,
       `storage-db` symbol table/line numbers + D04a section, `paths` page, `domain` page,
       `02-layers`, `05-change-impact`, `01-overview`/`04-capabilities` line refs.
