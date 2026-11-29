@@ -40,6 +40,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
    │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包 + R05 审批判定/parking：两条显式 IO 边界）
+   │     ├─ sessions.md       └ runtime/{store,transcript,compaction,session}.py + storage/run_store.py（R06 会话/transcript/压缩/续跑：四个纯模块 + 唯一 IO 边界）
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器 + G06 离线本地 git 适配器）
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）

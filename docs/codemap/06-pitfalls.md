@@ -1410,6 +1410,37 @@ R03 因此把「终态出口」收敛成两条纪律：**只有 `_turn_loop` 里
 **别再踩**：给 generator 加终止路径时，先写反向注入再写实现；「恰好一次」这类不变量，
 靠新增用例是守不住的（每个新用例都自带一个 happy path），只能靠「改坏它必须红」的那条注入。
 
+## 会话与持久化（R06 首次出现）
+
+### T46 ❌ 拿「看起来该有的列」写持久化：v8 的 `messages` 表根本没有 `run_id`
+
+R06 的 transcript 行要带 `run_id`（哪次运行产生的这条消息），但 D01 的 v8 `messages` 表是
+`(message_id, thread_id, seq, role, author_kind, bot_id, body, content_json, created_at)` ——
+**没有 `run_id` 列**（它比 runtime 切片早）。第一版 `read_thread()` 直接 `row["run_id"]`，
+在**写完之后**才炸（`IndexError: No item with that key`），因为插入时未知的列可以省略。
+
+**修法**：不改 schema（v8 是冻结历史，追加列要新迁移版本），把 run id 随消息一起放进
+`content_json`（`{"message": …, "run_id": …}`），读路径用 `_decode_content` 还原；同时接受
+旧的「裸 message」形状，历史行不会因此读不出来。
+
+**别再踩**：写持久化前先 `PRAGMA table_info(<表>)` 读一遍**实际**列，不要按设计文档推。
+「设计文档说表里有这列」和「库里有这列」是两件事——这份仓库里前者是 18-schema-v8.md，
+后者是 `storage/db.py` 的 `_V8_DDL`，两者一旦分叉，先信 DDL。
+
+### T47 ❌ checkpoint 用墙钟比新旧：重启后第二个进程的时钟更小，续跑直接退回旧锚点
+
+`save_checkpoint` 会把 checkpoint 材料化到 `sessions.last_checkpoint_json`，条件是「新的比旧的
+新」。第一版按 `created_at` 比：本地测试里第二个 `SessionRunner` 的时钟从 1000 重新开始，
+于是 run-2 的 run-start（1000）被判成比 run-1 的 terminal（1020）**旧**，session 永远停在
+run-1 的锚点——`resume` 因此把已经落库的新消息全当 `unanchored` 排除，重启续跑看起来「丢消息」。
+
+**修法**：新旧由**每线程单调的高水位**决定 `(message_seq, event_seq)`，`created_at` 只做最后
+tie-break（`run_store._is_newer`）。墙钟在单进程测试里恰好单调，所以这个 bug 只在「新进程/新
+clock」时出现——正是 R06 要证明的那个场景。
+
+**别再踩**：凡是「跨进程/重开之后仍然成立」的排序，不要用墙钟；用数据本身的单调量
+（seq、行数、高水位）。墙钟只适合展示。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

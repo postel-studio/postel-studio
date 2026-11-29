@@ -7,7 +7,9 @@
 > [R02-provider-seam](../../design/issues/R02-provider-seam.md) ·
 > [R03-turn-loop](../../design/issues/R03-turn-loop.md) ·
 > [R04-tools](../../design/issues/R04-tools.md) ·
-> [R05-approvals](../../design/issues/R05-approvals.md)
+> [R05-approvals](../../design/issues/R05-approvals.md) ·
+> [R06-sessions](../../design/issues/R06-sessions.md)（R06 的四个纯模块与唯一 IO 实现单列在
+> [sessions](sessions.md)）
 
 ## 职责
 
@@ -15,6 +17,9 @@
 长什么样、一次运行会吐出哪些事件、provider 能力/分片/错误用什么形状表达（R01/R02），以及
 **一次真实运行怎么循环**（R03：streaming 转发、tool call 组装/执行/回灌、终止与限额）——确定性
 stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是第一个真实实现。
+
+**R06 的会话层**（`store.py` / `transcript.py` / `compaction.py` / `session.py`）同样是纯模块，
+单列在 [sessions](sessions.md)：它们的唯一 IO 实现是 `storage/run_store.py`，本包不 import 它。
 
 **工具执行**（R04）也进了本包，但只在一个显式 IO 边界里：`tools/` 子包实现 R03 的
 `ToolExecutor` 接缝（六个 M1 原生工具 + worktree confinement + 审计接缝）。它和 `openai_chat.py`
@@ -39,7 +44,7 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 
 | 文件 | 行数 | 内容 |
 |---|---|---|
-| `__init__.py` | 190 | 包入口：re-export 纯契约、provider 接缝与 loop 接缝（**不** re-export wire adapter，见 D8） |
+| `__init__.py` | 365 | 包入口：re-export 纯契约、provider 接缝、loop 接缝、R05 审批接缝与 R06 的会话/压缩/存储 seam（**不** re-export wire adapter，见 D8；也**不** re-export `storage/run_store.py`） |
 | `events.py` | 345 | 事件联合：`RuntimeEvent` 基类 + 17 个变体 + `EVENT_TYPES` 注册表 + JSON 编解码 |
 | `contract.py` | 169 | `RunRequest` 及请求内的全部类型 + `Message.tool_calls`（R03）+ `AgentRuntime` Protocol |
 | `providers.py` | 246 | provider 接缝：能力位、`ProviderRequest`、5 种 `ProviderChunk`、tool-call 组装、`ProviderError`、`ModelProvider` Protocol |
