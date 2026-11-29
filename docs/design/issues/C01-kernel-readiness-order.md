@@ -156,11 +156,11 @@ $ uv run pytest tests/test_server_boot.py -q
 $ for i in $(seq 1 20); do uv run pytest \
     "tests/test_recovery.py::test_real_kernel_restart_interrupts_half_done_task" \
     -p no:cacheprovider --no-cov -o addopts="" -q | tail -1; done
-1: 1 passed in 0.73s     6: 1 passed in 0.71s    11: 1 passed in 0.95s   16: 1 passed in 0.77s
-2: 1 passed in 0.71s     7: 1 passed in 0.71s    12: 1 passed in 0.82s   17: 1 passed in 0.72s
-3: 1 passed in 0.72s     8: 1 passed in 0.82s    13: 1 passed in 0.72s   18: 1 passed in 0.71s
-4: 1 passed in 0.82s     9: 1 passed in 0.72s    14: 1 passed in 0.71s   19: 1 passed in 0.76s
-5: 1 passed in 0.72s    10: 1 passed in 0.71s    15: 1 passed in 0.71s   20: 1 passed in 0.83s
+1: 1 passed in 0.71s     6: 1 passed in 0.71s    11: 1 passed in 0.71s   16: 1 passed in 0.72s
+2: 1 passed in 0.70s     7: 1 passed in 0.71s    12: 1 passed in 0.71s   17: 1 passed in 0.71s
+3: 1 passed in 0.71s     8: 1 passed in 0.72s    13: 1 passed in 0.71s   18: 1 passed in 0.70s
+4: 1 passed in 0.70s     9: 1 passed in 0.71s    14: 1 passed in 0.70s   19: 1 passed in 0.70s
+5: 1 passed in 0.72s    10: 1 passed in 0.71s    15: 1 passed in 0.71s   20: 1 passed in 0.70s
 ```
 
 **Reverse injection (C01 entry in `tests/test_reverse_checks.py`):**
@@ -185,14 +185,14 @@ $ bash scripts/check.sh all
 === types ===
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 90.57%
-1721 passed, 1 skipped in 265.55s (0:04:25)
+Required test coverage of 60.0% reached. Total coverage: 90.81%
+1815 passed, 1 skipped in 273.63s (0:04:33)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 98 / 内联行号 95 / 模块符号行 941 / 模块符号跳过 161 / 符号行 15 / 行数表 68 / 链接 533 / 页面 id 1）
+✅ 文档门禁通过（md 文件 99 / 内联行号 95 / 模块符号行 998 / 模块符号跳过 162 / 符号行 15 / 行数表 69 / 链接 540 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（79 个模块，79 条登记）
+✅ 层依赖门禁通过（80 个模块，80 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
