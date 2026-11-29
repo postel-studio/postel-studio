@@ -58,6 +58,19 @@ Something looks broken? `postel-studio doctor` prints one line per check (state 
 DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only when
 something is actually broken. It is read-only: it never creates the state root.
 
+Before upgrading, take a verifiable backup — and get it back with one command:
+
+```bash
+postel-studio backup                              # verified snapshot + checksummed manifest
+postel-studio restore --check ~/.postel.backups/20261130T060000Z
+postel-studio restore ~/.postel.backups/20261130T060000Z   # or state.db.v9.bak to roll back
+```
+
+The backup holds the database, the message transcripts and the token-free account file; the vault
+(where GitHub tokens live) is deliberately **not** copied. A failed migration rolls back to the
+previous schema, and a database written by a newer kernel is refused instead of being written to.
+Full procedure with real command output: [docs/upgrade-guide.md](docs/upgrade-guide.md).
+
 ## Layout
 
 ```text
@@ -133,6 +146,7 @@ The product is designed before it is built. Everything below lives in [`docs/des
 | [04-task-breakdown](docs/design/04-task-breakdown.md) | Milestones M1–M3, 21 vertical slices |
 | [issues/](docs/design/issues/) | One file per slice: background, acceptance, files, tests, prohibitions |
 | [prototype/](docs/design/prototype/) | Clickable HTML prototypes (open in a browser) |
+| [upgrade-guide](docs/upgrade-guide.md) | User-facing backup → upgrade → restore → rollback, with real command output |
 
 For the code side of the same picture, see the [code map](docs/codemap/).
 

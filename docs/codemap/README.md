@@ -37,6 +37,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ domain.md         └ domain/models.py（Repo 实体/repo_id）
    │     ├─ gitops.md         └ gitops/repo.py（git 子进程）
    │     ├─ storage-db.md     └ storage/db.py（state.db）
+   │     ├─ storage-backup.md └ storage/backup.py（D05 状态根备份/恢复/迁移快照保留）
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
    │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包 + R05 审批判定/parking：两条显式 IO 边界）

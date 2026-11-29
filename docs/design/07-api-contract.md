@@ -65,6 +65,25 @@
 | `PORT_INVALID` | 1 | `--port` 超出 `0..65535` | 修正参数 |
 | `HOST_NOT_ALLOWED` | 2 | `--host` 不是 `127.0.0.1`（硬约束，见 05 §1.1） | 不可绕过 |
 
+#### 备份 / 恢复与 schema 版本错误码（非协议帧，由 CLI 输出到 stderr）
+
+D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSocket 帧：它们发生在内核
+**之前**（备份一个从未启动过的状态根）或**之后**（从一个备份恢复）。码名稳定、退出码 `1`，
+**不进** `api/errors.ERROR_TEXT`（那是帧码 → 页面文案的表；CLI 码放进去会让
+`tests/test_states.py::test_no_undocumented_code_has_text` 失败）。
+
+| 码 | 退出码 | 含义 | 是否可重试 |
+|---|---|---|---|
+| `SCHEMA_TOO_NEW` | 1 | `state.db` 的 schema 版本比这个内核认识的新：拒绝打开（绝不向下迁移） | 升级 postel-studio |
+| `BACKUP_EMPTY_STATE` | 1 | 状态根里没有 `state.db`，没有可备份的东西 | 先启动一次内核 |
+| `BACKUP_INSIDE_STATE_ROOT` | 1 | `--out` 落在状态根里：恢复会毁掉这份备份 | 换目标目录 |
+| `BACKUP_INVALID` | 1 | 不是本工具的备份 / manifest 坏 / 路径越界 / 不是 Postel 库 | 否 |
+| `BACKUP_CORRUPT` | 1 | 载荷文件缺失、大小或 sha256 不匹配、`integrity_check` 失败 | 换一份备份 |
+| `BACKUP_INCOMPATIBLE` | 1 | 备份的 format 或 schema 版本比这个内核新 | 升级 postel-studio |
+| `BACKUP_FAILED` | 1 | 快照/备份过程本身失败（磁盘、锁、拷贝错误） | 修好后可 |
+| `RESTORE_TARGET_EXISTS` | 1 | 状态根已有内容且没给 `--force` | 加 `--force`（旧状态被搬开，不删除） |
+| `RESTORE_VERIFY_FAILED` | 1 | 恢复后复核不一致（sha256 / `integrity_check`）；被替换的旧状态仍在 `.pre-restore-*` | 检查磁盘后重试 |
+
 **禁止**新增未登记的错误码；新增必须同时更新本表与 `errors` 映射。
 
 ### 1.4 命名

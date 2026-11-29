@@ -47,6 +47,18 @@ Ctrl+C 停止
 git / Agent / 日志 / `.env`，每项带一行修法，只有真的坏了才退出非零；它只读，绝不会替你创建
 状态根。
 
+升级之前先备份，恢复也只要一条命令：
+
+```bash
+postel-studio backup                              # 带 checksum 清单的备份（数据库快照 + transcripts + 账户文件）
+postel-studio restore --check ~/.postel.backups/20261130T060000Z
+postel-studio restore ~/.postel.backups/20261130T060000Z   # 或 state.db.v9.bak 回退一次升级
+```
+
+备份**不含** vault（GitHub token 在那里，故意不拷）。迁移失败会退回上一个 schema；比内核新的库会被
+拒绝，而不是硬写进去。完整步骤与真实命令输出见英文页 [docs/upgrade-guide.md](docs/upgrade-guide.md)
+（新文档用英文，见 [docs/LANGUAGE.md](docs/LANGUAGE.md)）。
+
 ## 设计文档
 
 设计先于实现，全部在 [`docs/design/`](docs/design/)：

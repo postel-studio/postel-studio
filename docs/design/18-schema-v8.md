@@ -290,6 +290,33 @@ DDL or constraints of an older step — a later slice that needs a different sha
 Slice-specific rulings for v9 live in
 [D02-repo-schema](issues/D02-repo-schema.md).
 
+### 6.2 Amendment (D05, 2026-11-30): backed up first, restorable through a command, and kept
+
+D01/D02/D03 each wrote a previous-version snapshot before their first DDL and each proved that
+snapshot is an *openable* database. D05 closes the two halves that were still missing:
+
+- **Restorable through the shipped tooling.** `postel-studio restore` accepts a raw `.vN.bak` as a
+  first-class source (`storage/backup.py`, D05 D8): the file must be a real SQLite database,
+  `PRAGMA integrity_check = ok`, contain the `repos` table, and have `user_version <= SCHEMA_VERSION`.
+  It is restored with the same move-aside + atomic-write discipline as a manifest backup, so rolling
+  back an upgrade no longer means hand-copying a file from a spec paragraph.
+- **A written retention policy, reported and never enforced automatically** (D05 D9):
+
+  | File | Written when | Keep until | May be deleted |
+  |---|---|---|---|
+  | `state.db.vN.bak` (newest) | the first boot of a newer kernel | the new version has booted normally **and** a verified `postel-studio backup` exists | yes, after that |
+  | `state.db.vN.bak` (older ones) | earlier upgrades | — | yes, once the newest one and a backup exist |
+  | `state.db.vN.bak.tmp` | a crash while writing a snapshot | — | yes, immediately (never a complete snapshot) |
+
+  `postel-studio backup` lists every snapshot it finds (version, size, incomplete `.tmp` flagged)
+  and prints the condition under which it may be removed; **nothing deletes a snapshot
+  automatically**. Snapshots are *not* part of a backup: they are upgrade history, not current
+  state. The user-facing procedure (with real command output) is
+  [`docs/upgrade-guide.md`](../upgrade-guide.md).
+
+The append-only rule above is unchanged: §6.1's step table stays exactly as written, and D05 adds no
+migration step (v10 remains the final M4 schema).
+
 ## 7. Tests
 
 - Migration: v7 fixture → v8; bot names deduped deterministically; candidate state mapping;

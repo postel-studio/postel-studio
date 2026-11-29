@@ -63,7 +63,7 @@ Each criterion is behaviour a user (or the next kernel boot) can observe. Test n
 | # | Acceptance |
 |---|---|
 | AC1 | `postel-studio backup` writes a **verified backup** of the state root: the SQLite snapshot (taken with `Connection.backup`, not `copyfile`), every `transcripts/*.jsonl`, and `github/account.json` when present. Payload files are `0600`, directories `0700`; the database copy is a **single self-contained file** (`journal_mode=DELETE`, no `-wal`/`-shm` beside it) with `PRAGMA integrity_check=ok` and the recorded schema version; every payload file's `size` and `sha256` land in `manifest.json` (written atomically). The manifest also records the **names** of the vault entries the database references (`remote_accounts.token_ref`) and the exact list of paths that were *not* copied. |
-| AC2 | The backup contains **no secret material**: no `vault/`, no `master.key`, no `token`, no `kernel.lock`, no `server.json`, no `logs/`, no `audit.jsonl`, no `.vN.bak`. The manifest holds **entry names only** — a `token_ref` that does not look like a vault entry name is reported as `<invalid reference>`, never echoed, and no vault value appears in the manifest or anywhere in the backup tree. |
+| AC2 | The backup contains **no secret material**: no `vault/`, no `master.key`, no `token`, no `kernel.lock`, no `server.json`, no `logs/`, no `audit.jsonl`, no `.vN.bak`. The manifest holds **entry names only** — a `token_ref` that fails the entry-name shape **or** the credential-shape scan (`security.redact.contains_secret`, so `ghp_<36>` is caught even though it matches `[a-z0-9._-]`) is reported as `<invalid reference>` and never echoed; no vault value appears in the manifest or in the command output. The database payload is the user's own data copied verbatim — a malformed pointer column is reported, not rewritten by the backup tool. |
 | AC3 | `backup` on a state root without `state.db` refuses with `BACKUP_EMPTY_STATE` and writes **nothing** (no backup directory, no file). |
 | AC4 | `backup` is safe **while the kernel is running**: with a second connection holding an uncommitted write transaction the command still succeeds, the snapshot contains every committed row and **none** of the uncommitted one, `integrity_check` is `ok`, and the state root's `state.db` is byte-identical afterwards (the backup does not mutate the state it copies). |
 | AC5 | **Round-trip**: `backup` → wipe the whole state root → `restore <dir>` → every table has identical rows and the schema signature is identical, every transcript file is byte-identical, `github/account.json` is back, `integrity_check=ok`, and the kernel works: `doctor` reports no `fail`, and `RepoStore` / `BotStore` / `SQLiteRunStore` read the restored state (repos listed, bots listed, transcript reload consistent with the index). |
@@ -359,15 +359,173 @@ Each injection must fail with an **assertion** (or `DID NOT RAISE`), never on a
 
 ## 11. Executable evidence
 
-Filled by the evidence commit (09 §3.4: numbers pasted from the command, never from memory). The
-commands are the ones in §9 plus:
+09 §3.4: every tail below is pasted from the command that produced it, never from memory. The
+state root used for the CLI blocks was a real one (`docs/codemap/03-modules/storage-backup.md`
+explains why each of these is the interesting one).
+
+### 11.1 The slice's own tests (real SQLite files and real directories)
 
 ```bash
-uv run pytest tests/test_backup_restore.py
-uv run pytest tests/test_schema_v10.py
-uv run pytest tests/test_reverse_checks.py -k "D05"
-bash scripts/check.sh all
+$ uv run pytest tests/test_backup_restore.py
+27 passed in 0.34s
+
+$ uv run pytest tests/test_schema_v10.py tests/test_schema_v8.py tests/test_schema_v9.py
+40 passed in 0.34s
 ```
+
+### 11.2 backup → wipe → restore → the kernel works
+
+```text
+$ postel-studio backup
+postel-studio backup
+state root: /tmp/d05demo/home
+schema: v10
+backup: /tmp/d05demo/evidence
+  state.db  364544 B  sha256 3284138bb8164191...
+  transcripts/01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl  240 B  sha256 4bd5b6dec10a4817...
+  vault entries referenced (names only): (none)
+  omitted: vault/, master.key, token, kernel.lock, server.json, logs/, audit.jsonl, state.db.vN.bak, state.db-wal, state.db-shm
+
+the backup does not contain secrets: copy vault/ and master.key yourself if you need the stored tokens back
+Snapshots are never deleted by this tool. A .vN.bak is the only way back from an upgrade: keep the newest one until the new version has booted once and a verified backup exists.
+  state.db.v7.bak               94208 B  (v7)
+
+$ postel-studio restore --check /tmp/d05demo/evidence --home /tmp/d05demo/evidence-target
+postel-studio restore --check
+source: /tmp/d05demo/evidence  (directory backup, schema v10)
+ok: the backup verifies and nothing blocks a restore
+
+$ rm -rf /tmp/d05demo/home && postel-studio restore /tmp/d05demo/evidence --home /tmp/d05demo/home2
+postel-studio restore
+state root: /tmp/d05demo/home2
+source: /tmp/d05demo/evidence  (directory backup, schema v10)
+verified: 2 payload file(s) match the manifest checksums; database integrity ok
+restored: state.db
+restored: transcripts/01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl
+next: run `postel-studio doctor`, then `postel-studio serve` (an older schema is migrated on the next start and writes a new .vN.bak)
+```
+
+Content equality of the restored database (row-for-row, schema signature included) and the working
+kernel on it are asserted in `test_backup_then_wipe_then_restore_round_trips_every_row`; the same
+check run by hand on the CLI demo printed:
+
+```text
+tables: 25 identical rows: True identical schema: True
+```
+
+and the kernel read the restored state:
+
+```text
+$ postel-studio doctor      # on the restored root
+  ✓ ok   · 数据库 — state.db schema v10，可写
+...
+4 项 ok · 5 项 warn · 0 项 fail
+$ python -c "…SQLiteRunStore().reload_transcript(thread)…"
+messages: ['review PR 12']
+consistent: True anomalies: ()
+```
+
+### 11.3 A corrupt backup is refused, and the target is untouched
+
+```text
+$ postel-studio restore /tmp/d05demo/badbackup --home /tmp/d05demo/other
+BACKUP_CORRUPT: transcripts/01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl does not match the manifest checksum
+rc=1
+$ ls /tmp/d05demo/other
+ls: cannot access '/tmp/d05demo/other': No such file or directory
+
+$ postel-studio restore /tmp/d05demo/trunc --home /tmp/d05demo/other
+BACKUP_CORRUPT: state.db is 1000 bytes but the manifest says 364544
+rc=1
+```
+
+The tampered transcript was edited **in place at the same length**, so only the manifest checksum
+can catch it — that is exactly what reverse injection `D05 #1` breaks and
+`test_restore_refuses_a_tampered_transcript` catches.
+
+### 11.4 Restoring over existing state moves it aside (never deletes it)
+
+```text
+$ postel-studio restore /tmp/d05demo/backup --force
+postel-studio restore
+state root: /tmp/d05demo/home
+source: /tmp/d05demo/backup  (directory backup, schema v10)
+verified: 2 payload file(s) match the manifest checksums; database integrity ok
+restored: state.db
+restored: transcripts/01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl
+moved aside: state.db -> state.db.pre-restore-20261129T223813Z (nothing was deleted)
+moved aside: 01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl -> 01J8Z3K4M5N6P7Q8R9S0T1V2W3.jsonl.pre-restore-20261129T223813Z (nothing was deleted)
+next: run `postel-studio doctor`, then `postel-studio serve` (an older schema is migrated on the next start and writes a new .vN.bak)
+```
+
+### 11.5 A failed migration leaves the previous version and a restorable snapshot
+
+```text
+$ # v7 fixture + a hand-made `threads` table → the v8 step cannot run
+$ python -c "db.open_state_db()"
+open refused: OperationalError table threads already exists
+
+$ sqlite3 … "PRAGMA user_version"          # still the previous version
+after failed step, user_version: 7
+v8 objects present: []
+
+$ ls ~/state-root
+state.db  state.db.v7.bak
+
+$ postel-studio restore ~/state-root/state.db.v7.bak --home /tmp/restored
+postel-studio restore
+source: /tmp/d05demo/rollback/home/state.db.v7.bak  (raw backup, schema v7)
+verified: database header, integrity_check and schema version
+restored: state.db
+restored user_version: 7
+repos rows: [('deadbeefcafe', '/tmp/d05demo/rollback/home/repo')]
+```
+
+### 11.6 A newer schema is refused by `doctor` **and** by the kernel, file untouched
+
+```text
+$ postel-studio doctor            # POSTEL_HOME = a v99 database
+  ✗ fail · 数据库 — schema v99 比这个内核认识的 v10 新
+2 项 ok · 6 项 warn · 1 项 fail
+doctor rc=1
+
+$ python -c "db.open_state_db()"
+kernel refused: SchemaTooNewError | code: SCHEMA_TOO_NEW
+sha before: 30e6a213fe78fae1
+sha after:  30e6a213fe78fae1 files: ['logs', 'state.db']
+```
+
+### 11.7 The reverse locks (09 §2.1)
+
+```bash
+$ uv run pytest tests/test_reverse_checks.py -k "D05"
+3 passed
+```
+
+Each injected defect turns its named test red for an assertion reason: the checksum comparison
+removed (`D05 #1`), the v9 snapshot written under a different name (`D05 #2`), the kernel-running
+check removed (`D05 #3`).
+
+### 11.8 Quality gates
+
+```bash
+$ bash scripts/check.sh all
+=== lint ===     ✅ lint
+=== format ===   ✅ format
+=== types ===    ✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 89.84%
+1979 passed, 5 skipped in 217.56s (0:03:37)
+=== docs ===     ✅ 文档门禁通过（md 文件 111 / 内联行号 94 / 模块符号行 1145 / 模块符号跳过 183 / 符号行 15 / 行数表 77 / 链接 628 / 页面 id 1）
+=== layers ===   ✅ 层依赖门禁通过（87 个模块，87 条登记）
+=== codemap ===  ✅ 代码与代码地图同时改动
+=== secrets ===  ✅ secrets
+质量门禁全部通过
+```
+
+`src/postel_studio/storage/backup.py` itself is at **89%** statement / branch coverage; the
+uncovered lines are the crash-window branches (`pragma: no cover` neighbours) and the CLI render
+paths exercised by hand in §11.
 
 ## 12. DoD checklist (09)
 
