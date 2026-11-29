@@ -419,8 +419,8 @@ wiring of this service is a later slice; the factory exists so that wiring is on
 ## 7. Executable evidence
 
 > Every number below is pasted from a real run (09 §3.4), not remembered. Run from the worktree root
-> on branch `feat/g02-github-auth-read` (base `main` = `a1a4f0d…`, the commit this branch was cut
-> from after G01; the live smoke was run first against `main`'s tip and repeated here).
+> on branch `feat/g02-github-auth-read` **rebased onto `main` = `a1a4f0d` (D02 schema v9)** — the
+> numbers were re-collected after the rebase, not carried over from the pre-rebase run.
 
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
@@ -428,8 +428,8 @@ python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 23e94e2cff03d184968f3b9659ea6c526573644e
-first commit: 23e94e2cff docs(g02): spec for GitHub auth, vault and read adapter
+base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 4d17f14143c873dd95bcc78005f92d915b9fa920
+first commit: d6b65b44b1 docs(g02): spec for GitHub auth, vault and read adapter
 spec files in first commit: ['docs/design/issues/G02-github-auth-read.md']
 ✅ 09 §1.1 spec-first OK
 rc=0
@@ -444,7 +444,7 @@ uv run python -m pytest --no-cov tests/test_security_redact.py tests/test_securi
 ```
 
 ```text
-145 passed in 51.81s
+145 passed in 51.98s
 ```
 
 ```bash
@@ -453,7 +453,7 @@ uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G02 or G01 or 
 ```
 
 ```text
-10 passed, 97 deselected in 3.30s
+10 passed, 100 deselected in 3.45s
 ```
 
 ```bash
@@ -465,7 +465,7 @@ POSTEL_GITHUB_LIVE=1 POSTEL_GITHUB_LIVE_CREDENTIALS=$HOME/.git-credentials \
 ```
 
 ```text
-1 passed in 4.31s
+1 passed in 3.77s
 ```
 
 **What the live run actually did** (default `POSTEL_GITHUB_LIVE_REPO=postel-studio/postel-studio`,
@@ -486,17 +486,17 @@ bash scripts/check.sh all; echo "rc=$?"
 All checks passed!
 ✅ lint
 === format ===
-200 files already formatted
+202 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 106 source files
+Success: no issues found in 107 source files
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 88.72%
-1102 passed, 1 skipped in 185.90s (0:03:05)
+Required test coverage of 60.0% reached. Total coverage: 88.66%
+1119 passed, 1 skipped in 238.67s (0:03:58)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 84 / 内联行号 92 / 模块符号行 585 / 模块符号跳过 67 / 符号行 15 / 行数表 42 / 链接 423 / 页面 id 1）
+✅ 文档门禁通过（md 文件 85 / 内联行号 94 / 模块符号行 600 / 模块符号跳过 68 / 符号行 15 / 行数表 42 / 链接 433 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（53 个模块，53 条登记）
