@@ -156,90 +156,51 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
 
 ## 7. UI information architecture
 
-### 7.1 Focus model and navigation sync
+### 7.1 Shell and navigation
 
-Selection state is `(repoId, botId?, branch?)`.
+- **Default view is chat-first** (Rakazo's shape): the rail lists **Bots and group chats**, the
+  main area shows the selected conversation, and a right panel carries that conversation's
+  details. Bots are **global**; they are not bound to a repo.
+- **Repos are secondary**: the folder icon at the top of the rail toggles a repo list; choosing a
+  repo opens the GitHub-shaped repo view (Code / Issues / Pull requests / Actions / Projects /
+  Security and quality / Insights — **no Bot tab**). Choosing a Bot or group returns to the chat
+  view.
+- **Workstreams still bind a Bot to a repo at work time**: a Bot is allocated a workstream branch
+  in a repo, and its Workspace tab shows that checkout. The repo remains the space that owns code,
+  branches, workstreams and submissions.
+- **Group chats**: the `+` in the rail creates a group — name, 2–10 members, member filter, and an
+  optional **仓库群聊** binding that gives the group a repo context. Groups appear in the rail with
+  stacked avatars and open a multi-Bot thread.
+- Right-sidebar toggles stay per surface: the Bot conversation header collapses the details panel;
+  the Code branch row collapses About.
 
-- **The global rail lists repos only.** Bots are members of a repo; there is no global Bot
-  destination and no Bot list in the rail. A repo is the space that owns code, branches, Bots,
-  workstreams, and submissions.
-- **The Bot tab is the repo's first tab and its default landing tab.** Opening a repo shows the
-  Bot tab, not Code: the product's first question is "what are my Bots doing in this repo?", and
-  the GitHub-shaped pages are the reference surface behind it. The seven reference tab names stay
-  verbatim and in order after it.
-- **Repo focus** — the GitHub-shaped pages in the main area; the rail selects the repo.
-- **Bot tab** — the Rakazo-style Bot surface (inner Bot list + conversation + right panel). It is a
-  sibling tab of Code, not a sub-page: breadcrumb stays `owner/repo`, the tab bar stays visible,
-  and the selected Bot lives in the inner list. `botId` is part of the selection state, not the
-  address bar.
-- Clicking a Bot's workstream/submission branch on the Bot tab opens the repo's Code tab at that
-  branch.
-- Clicking a branch on a repo page does **not** hard-switch the main area: the branch row shows
-  its owning Bot with an "Open in Bot tab" action, so users do not lose repo context.
+### 7.2 Visual language
 
-### 7.2 Shell, Bot tab, and why the Bot surface exists
+The shell uses the Rakazo-derived tokens (§13 D17, dark by default): monochrome ink, bot identity
+colours as the only hues, Rakazo radii, type scale and control sizes. The reference area shares the
+palette but keeps GitHub's layout and information architecture. The signature element is the
+conversation where agent turns meet git-native review: tool cards and diff cards are the Bot's
+work, and submission / review-round events from the maintainer appear in the same stream.
 
-- 252px collapsible rail (64px collapsed): **repos only** — a monogram tile, name,
-  `owner/repo`, pending-review badge — plus an environment footer (state root, kernel and
-  agent-channel status). Collapsed mode keeps the tiles and a status dot; a round handle on the
-  rail edge toggles it.
-- Compact top bar: repo tile + breadcrumb `owner/repo` + visibility pill on the left, a quiet
-  search pill on the right; no second explanatory line.
-- **Settings** opens as a **centered dialog** (rail gear above the environment footer), following
-  Rakazo's settings shape: a left nav (通用 / 模型 / 审批 / 仓库 / 记忆 / 工作区 / 更新) over
-  grouped rows with segmented controls, switches and selects. Routines are **per Bot**, so 例程 is
-  not a global settings page. 通用 holds appearance
-  (theme: follow system / light / dark, persisted), density, language/timezone and chat toggles;
-  模型 / 审批 / 仓库 / 记忆 / 工作区 describe the real protocol-backed state; 例程 and data
-  export stay honest M5 placeholders. Theme control lives here, not in the header.
-  Tab bar with **Bot** first (a live dot when a Bot is running), then Code, Issues, Pull requests,
-  Actions, Projects, Security and quality, Insights. Fork/upstream metadata lives in the About
-  sidebar as a small block instead of a full-width banner.
-- **Bot tab** is the Bots entry point; the former right-column team panel is gone. The inner list
-  carries the DSH-style member information instead:
-  - each Bot row: avatar, name, last activity snippet, relative time, status dot;
-  - a summary line above the list (`N running · M waiting · K done`) and an environment strip
-    (state root, kernel / agent-channel status);
-  - workstreams and submissions are attached to the selected Bot's right panel, not duplicated in
-    the list.
-- **Right-sidebar toggle** lives where the old repo button was: in the Bot conversation header it
-  collapses the details panel; the Code page carries the same control at the end of its branch row
-  for the About sidebar. Collapsing widens the main area; the icon state reflects it.
-- **Bot surface** follows Rakazo's chat-first shape: an inner Bot list on the left, the conversation
-  as the primary surface, and a right-hand panel of Bot details. It uses the Rakazo-derived tokens
-  (D17) — one design system, not a second skin. Its **signature element** is the conversation
-  where agent turns meet git-native review: tool cards and diff cards are the Bot's work, and
-  submission / review-round events from the maintainer appear in the same stream.
+### 7.3 Bot conversation and group chat
 
-### 7.3 Bot tab
-
-Three columns, all inside the repo's Bot tab. The surface uses the Rakazo-derived tokens
-(§13 D17, dark by default); the reference area shares the same palette but keeps its GitHub-shaped
-layout and information architecture.
-
-1. **Inner Bot list** — this repo's Bots: avatar, name, last activity snippet, relative time,
-   status dot; select one. Creating a Bot is the `+` in the list header (Rakazo's pattern), not a
-   full-width row; it opens the new-Bot dialog: name, a shape grid and identity-colour swatches
-   with a live preview, permission, then cancel/create. A created Bot appears in the list. This list exists only inside the Bot surface; the global rail never grows a Bot
-   list.
-2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
-   branch (no action buttons: the repo is reachable from the rail and breadcrumb, and stop lives in
-   the composer). Body: turn stream — user and Bot messages, tool
-   cards (read / edit / run), diff cards, submission and review-round event cards, policy system
-   chips. Footer: one Rakazo-style composer pill — `+` on the left, the input in the middle, and
-   one circular control on the right that sends when there is text and turns into stop when the
-   box is empty during a running turn (the DSH pattern); no separate interrupt button. Messages
-   typed during a turn queue ("queued in the current turn").
-3. **Right panel** with tabs (collapsible with the top-bar right-sidebar toggle):
+**Bot view** — header: avatar, name, status chip, permission, runtime/model, workstream branch;
+body: turn stream with user/Bot messages, tool cards, diff cards, submission/approval cards and
+policy chips; footer: one Rakazo-style composer pill (`+`, input, send/stop). Right panel tabs:
 
 | Tab | Content | Data source |
 |---|---|---|
 | Workspace | checkouts: workstream (path, branch, clean/dirty, lease) and optional fix checkout; open path / release; "workspace = the Bot's computer" | `worktree.list` |
 | Submissions | review requests from this Bot: round, state, decision, open on the submission page | submission data |
-| Memory | charter full text (read-only; editing is a later slice); `AGENTS.md` / `README.md` injection status; context budget | `memory.charter.get`, `memory.context.preview` |
-| Routines | **this Bot's** routines: empty state, create entry and run history (M5); routines are bound to the Bot, not the repo or the app | — |
-| Apps | agent channel status; git-platform adapters / MCP are M5 design work | `agent.list` |
-| Settings | permission change (`bot.set_permission`), review policy, review/integrate capability toggles (human-only), audit link | `bot.set_permission`, policy |
+| Memory | charter; `AGENTS.md` / `README.md` injection; context budget | `memory.charter.get`, `memory.context.preview` |
+| Routines | **this Bot's** routines: empty state, create entry, per-Bot run history (M5) | — |
+| Apps | runtime status; git-platform adapters / MCP are M5 | `agent.list` |
+| Settings | permission, review policy, capabilities, audit | `bot.set_permission`, policy |
+
+**Group view** — a centered header pill (stacked avatars + group name), messages from several Bots,
+a composer addressed to the group, and a group-info panel: name, members, repo binding (optional).
+While creating, the right panel becomes the new-group form instead (name, members with filter and
+checkboxes, 2–10 validation, optional repo binding, cancel/create).
 
 Status semantics (must not lie):
 
@@ -257,7 +218,6 @@ an honest empty state.
 
 | Tab | Real source | Notes |
 |---|---|---|
-| **Bot** (product, first tab, default) | Rakazo-style Bot surface: inner Bot list, conversation, right panel (Workspace / Submissions / Memory / Routines / Apps / Settings) | `bot.roster`, turn events, `worktree.list`, submission data |
 | Code | branch selector, file table, README, last commit, About sidebar | needs `repo.tree`, `repo.readme`, `repo.commits` |
 | Pull requests | **submissions** (local review requests) | rows are labelled "local · not pushed"; never presented as remote PRs; the submission page presents review rounds as product-styled comment cards (identity avatars, file anchors, quiet actions) with the round diff on top |
 | Issues | none today | honest empty state |
@@ -275,8 +235,9 @@ configured" (never guess). Display only in M4; sync/push is M5.
 
 Deliverables on this branch, in order:
 
-1. **`postel-studio-proto-v3.html`** — the final clickable prototype: repo-only rail, the product
-   Bot tab (first tab, default landing) followed by the 7 reference tabs, all 11 Insights subpages, Code page with README/About, team panel, submission (PR) page with review
+1. **`postel-studio-proto-v3.html`** — the final clickable prototype: chat-first shell (global Bot
+   and group rail, secondary repo list), Bot conversations, group chat + create form, repo view
+   with the 7 reference tabs (no Bot tab), all 11 Insights subpages, Code page with README/About, team panel, submission (PR) page with review
    thread and rounds, the Rakazo-style Bot surface (inner Bot list + conversation + Workspace /
    Submissions / Memory / Routines / Apps / Settings), inbox, review policy + capabilities, fork/
    upstream header, dark and light themes, plus honest empty states.
@@ -330,10 +291,11 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 
 ## 12. Acceptance
 
-- **Prototype parity checklist** (`03-ui-spec.md` §7, amended by D14): the product **Bot** tab is
-  first and the default landing tab; the 7 reference tab names follow verbatim and in order; 11
-  Insights subpages switchable with real empty-state copy; light/dark readable; every inbox action
-  traceable to a protocol method. Plus the shell elements in §7.2.
+- **Prototype parity checklist** (`03-ui-spec.md` §7, amended by D18/D19): chat-first default with
+  the global Bot/group rail; the repo view carries the 7 reference tab names verbatim and in order
+  (no Bot tab); group creation validates 2–10 members and offers optional repo binding; 11 Insights
+  subpages switchable with real empty-state copy; light/dark readable; every inbox action traceable
+  to a protocol method.
 - **Screenshot evidence per slice** at the fixed viewports, against the frozen prototype.
 - **Real data only**: every displayed value comes from a protocol method; the prototype's mock data
   must never leak into the product. Missing data uses the honest empty state from the contract.
@@ -349,7 +311,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D2 | Frontend delivery | (b) static CSS/JS served by the kernel, **no bundler** |
 | D3 | README rendering | (a) server-side markdown → HTML with a strict sanitizer and allowlist; two new dependencies; zero-`innerHTML` gets one recorded, tested exception |
 | D4 | GitHub tab mapping | Code / PRs / Actions / Security / Insights real; Issues / Projects honest empty; candidates are "local submissions", never remote PRs |
-| D5 | Bot↔repo model | (a) repo-scoped Bots; rail groups by repo |
+| D5 | Bot↔repo model | **superseded by D18**: Bots are global; a repo binds a Bot only at work time through a workstream |
 | D6 | Naming | **Bot** (not Agents) |
 | D7 | Screenshot acceptance | 1440×900 + 1280×800, dark + light, local/acceptance only; structural assertions primary |
 | D8 | Repo read APIs | U16-style caps and `truncated` flags; shapes in §9 |
@@ -359,6 +321,8 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D12 | Real-time | turn events + interrupt in M4; persistent sessions in M5; S10 D12 is superseded by this decision |
 | D13 | Shell ownership | the global rail lists **repos only**; Bots are repo members |
 | D14 | Bot tab | the repo gets a **Bot tab before Code, and it is the default landing tab**; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events; the former right-column team panel is removed, and the seven reference tab names stay verbatim after Bot |
+| D18 | Chat-first shell | Bots and groups live in the global rail; the default view is the chat; repos are a secondary rail list and open the GitHub-shaped view without a Bot tab |
+| D19 | Group chats | groups are first-class conversations: 2–10 Bots, a member filter, a centered group header, and an optional **repo binding** (仓库群聊) that supplies repo context |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |
