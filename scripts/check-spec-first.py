@@ -11,6 +11,8 @@ pushing a slice branch:
 Exit 0 = first commit is `docs(<slice>): …` and touches `docs/design/issues/<SLICE>-*.md`.
 Slices: the legacy `S<N>` plus wave-1's `R` (runtime), `G` (remote), `D` (data/protocol),
 `V` (repo domain), `U` (UI) and `Q` (quality); matching is case-insensitive.
+Plan-amendment splits keep a lowercase letter suffix (`D04a`), so a slice id is `[0-9]+[a-z]?`;
+without that, the D04a branch's first commit — which *is* the spec — was reported as a violation.
 Exit 1 = violation (prints the offending commit); exit 2 = git/ref problem.
 """
 
@@ -25,8 +27,8 @@ from pathlib import Path
 # Slice prefixes: the legacy S slices plus wave-1's R/G/D/V/U/Q (doc 15 §7).
 # Case-insensitive on purpose: repo files are named `R01-runtime-contracts.md` while the
 # commit subject stays lowercase (`docs(r01): …`), and reviewers write either.
-SPEC_SUBJECT = re.compile(r"^docs\([srgdvuq]\d+\):", re.IGNORECASE)
-SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUQ]\d+-.+\.md$", re.IGNORECASE)
+SPEC_SUBJECT = re.compile(r"^docs\([srgdvuq]\d+[a-z]?\):", re.IGNORECASE)
+SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUQ]\d+[a-z]?-.+\.md$", re.IGNORECASE)
 
 
 def git(repo: Path, *args: str) -> str:

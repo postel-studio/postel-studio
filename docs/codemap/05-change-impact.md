@@ -35,7 +35,7 @@
 | `scripts/check.sh` 的门禁项 | `CONTRIBUTING.md` 门禁表、`.github/workflows/ci.yml` | 本地与 CI 分叉 |
 | `scripts/gate-codemap.sh` 的判定范围 | 它自己的 `tests/test_gate_codemap.py`、CONTRIBUTING 门禁表 | 门禁悄悄放行（见 06 §门禁） |
 | `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/模块页符号表/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行 / 别的符号上，代码地图变成假地图（#35） |
-| `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/U/Q`，大小写不敏感） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀的分支「规格明明在第一个 commit」却被判违规（R01 实测）；或放宽前缀时把「第一个 commit 不是规格」一起放行 |
+| `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/U/Q`，大小写不敏感）与**计划修正后缀**（`D04a` 的 `[0-9]+[a-z]?`） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀/后缀的分支「规格明明在第一个 commit」却被判违规（R01、D04a 各实测一次）；或放宽时把「第一个 commit 不是规格」一起放行（后缀用例专门守着这一半） |
 | `gitops/repo.py:run_git()` | `GIT_TERMINAL_PROMPT=0` / 超时 / `shell=False`、`test_bind.py::test_bind_uses_git_in_a_way_that_cannot_prompt` | **05 §3.3 违规 / 网关被 git 挂住** |
 | `remote/local.py` 的子命令白名单 / 子进程环境 / ref-path 校验 | G06 D5/D6/D13；`tests/test_local_adapter.py`（白名单精确相等、PATH shim 审计、环境不变量）+ `tests/test_bind.py::test_git_subprocess_shell_is_disabled`（已把该文件纳入 AST 断言）+ 反向注入 G06 #1~#5 | **离线适配器能碰网络 / 写仓库**，或 `main~1` / `./README.md` 这类入参静默变成数据；`GIT_TERMINAL_PROMPT` 漂掉会让内核在 git 上挂住 |
 | `gitops/repo.py` 的 `root` 参数 | 变成可选 = 放弃 D4 的允许根 | 子进程会跑在 cwd 上 |
@@ -68,6 +68,13 @@
 | `storage/db.py:_migrate_to_v8` / `_write_v8_backup` / `_v8_*`（D01） | doc 18 §3.1/§4/§6、`docs/design/issues/D01-schema-v8.md`、`tests/test_schema_v8.py`、反向注入 `D01 #1..#3` | 迁移不再原子（失败留半套 schema，却被 `user_version=8` 标记完成）→ **用户库被毁且无法回退**；备份被重跑覆盖（唯一还原点变成已迁移的库）/ 备份文件权限不是 0600（含全部用户数据）/ 漏建部分唯一索引（并发派活的数据级保险丝）/ 漏建 `threads` 的 exactly-one-target CHECK（孤儿会话） |
 | `storage/db.py:_migrate_to_v9` / `_write_v9_backup` / `_v9_*`（D02） | doc 18 §2.1/§2.3/§3.2/§4/§6、doc 19 §1–§5、`docs/design/issues/D02-repo-schema.md`、`tests/test_schema_v9.py`、反向注入 `D02 #1..#3` | 仓库域迁移不再原子（失败留半套 schema 却推进 `user_version=9`）→ **v8 用户库被半迁移且 `.v8.bak` 是唯一还原点**；候选复制丢行/重复（历史消失或提交视图重复）；worktree lease 耦合 CHECK 或活跃提交唯一索引被拆（非法状态/并发双提交进库）；`repos` 远程列默认值丢失（老仓库被当成 `github`） |
 | `storage/db.py:_migrate_to_v10` / `_write_v10_backup` / `_v10_*`（D03） | doc 18 §2.2/§3.3/§4/§6、doc 14 §5、`docs/design/issues/D03-bots-remote-schema.md`、`tests/test_schema_v10.py`、反向注入 `D03 #1..#2` | `bots` 重建在有十二张子表的情况下**不在事务外关外键** → `DROP TABLE bots` 级联删掉 `tasks`/`chat_group_members`、或直接外键报错（历史消失）；名字去重不确定/SQL 化 → 升级结果随机器状态漂移、唯一索引炸掉；去重报告丢失 → 改名不可审计；墓碑读路径写反 → 已删除 Bot 回到名册/派活列表，或渲染器找不到历史里的 Bot；远程表引入密钥列或要求 token 本体 → 凭据落进 SQLite（违反 doc 17 §8） |
+| `BotStore.create` 的**判序**（形状 → 权限 → 全局撞名预检查 → 记忆目录 → INSERT）（D04a） | D04a D2、`docs/design/issues/D04a-state-normalization.md`、`tests/test_bot_identity.py`、反向注入 `D04a #1`、D03 Q1 | 被拒绝的创建留下行或记忆目录（"什么都没创建"变成假话）；跨仓库/大小写同名不再是 `ALREADY_EXISTS`；新 Bot 拿不到 `bot_<ULID>` 或 id 被复用 |
+| `domain/state.py` 的 id 形状 / `M4_*_PERMISSIONS` / `REVIEW_*` 闭集 | D04a D1/D6/D7、18 §2.2/§3.2 amendments、D04（RPC 词汇表）、V04（评审流程）、`tests/test_permission_write.py` / `test_review_vocabulary.py` | 页面出现第五个权限选项（D29 parity 破）、评审把自由文本写进 `state`/`decision`、marker body 与 `bot_id` 脱节（G05） |
+| `BotStore.rename` / `restore` / 墓碑语义（D04a） | D04a D3、doc 14 §5、`tests/test_bot_identity.py::test_rename_*` / `::test_tombstone_*` / `::test_bot_store_exposes_no_hard_delete` | 改名换 id（历史 marker 断链）/ 墓碑被改名（历史里的"当时的样子"被抹掉）/ 出现自动硬删（历史外键级联消失） |
+| `storage/paths.bot_memory_dir_for_id` / `worktree_dir_for_bot`（D04a） | D04a D1、D03 Q2、`tests/test_bot_identity.py` 的路径用例 | `Bot.repo_id=""` 拼出 `bots//<name>`（charter 静默搬家）/ 恶意 id 越界（05 §3.2 红线 1）/ legacy 记忆目录被改到别处 |
+| `storage/db.py:GITHUB_ACCESS_TOKEN_REF` / `RemoteAccountStore.migrate_legacy_github_account`（D04a） | D04a D5、18 §3.3 amendment、17 §8、`tests/test_remote_accounts.py`、反向注入 `D04a #2` | **token 或任何凭据形态进入 SQLite**（安全红线 5/12）；重复启动重复插行；坏文件被静默重置（用户莫名登出，G02 D7） |
+| `ReviewStore` 的写入口（D04a） | D04a D6、18 §3.2 amendment、V04/D04、`tests/test_review_vocabulary.py` | 一轮两次决策 / 已放弃的轮次还能被决策 / 决策行与轮次状态不同步 |
+
 | `paths.py:STATE_DB_FILE` / `state_db_file()` | `storage/db.py`、`01-overview §4` 的状态根表 | 库落到别处（甚至仓库里） |
 | `domain/models.py:normalize_origin` / `repo_id` / `origin_hash` | S3.5 D1/D2、`test_https_and_ssh_origins_share_the_same_repo_id`、**已存在的 repo_id 与 origin_hash** | `repo_id` 一旦依赖 origin 就复发 U9（06 T32）；改 `normalize_origin` 会改 `origin_hash` 但**不该**改 `repo_id` |
 | `api/app.py` 里 `RepoStore()` 的构造位置 | 决定 `state.db` 落在哪个状态根；测试靠 `POSTEL_HOME` | 测试写真实 `~/.postel`（06 T18） |
@@ -116,7 +123,7 @@
 | 9 | 新子进程是否**有超时**、环境是否含 `GIT_TERMINAL_PROMPT=0`？ | 05 §3.3 + S3 D5；`test_bind_uses_git_in_a_way_that_cannot_prompt` |
 | 10 | 错误 `message` 是否回显了用户输入（路径/分支名）？ | 05 §4.2；`test_not_a_repo_message_does_not_echo_any_user_path` |
 | 11 | 新用户数据是否**只**写在状态根？ | S3 禁止事项；`test_bind_writes_nothing_into_the_user_repository` |
-| 12 | 新凭据/远程数据是否走 `security.vault` 与**唯一**的 `redact`，且 token 不进日志/UI/错误/URL/账户文件？ | G02 D5/D7；`test_github_adapter.py::test_error_messages_never_contain_the_token`、`test_github_service.py::test_status_and_errors_never_contain_the_token`、`tests/test_security_vault.py` |
+| 12 | 新凭据/远程数据是否走 `security.vault` 与**唯一**的 `redact`，且 token 不进日志/UI/错误/URL/账户文件/**SQLite**？ | G02 D5/D7；`test_github_adapter.py::test_error_messages_never_contain_the_token`、`test_github_service.py::test_status_and_errors_never_contain_the_token`、`tests/test_security_vault.py` |
 
 **这些条不过，PR 不该合并**——即使测试全绿。
 
