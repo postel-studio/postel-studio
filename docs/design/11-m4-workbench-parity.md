@@ -198,9 +198,11 @@ Selection state is `(repoId, botId?, branch?)`.
     (state root, kernel / agent-channel status);
   - workstreams and submissions are attached to the selected Bot's right panel, not duplicated in
     the list.
+- **Right-sidebar toggle** in the top bar (panel icon, hidden on pages with no right panel): it
+  collapses the Bot tab's details panel and the Code page's About sidebar, widening the main area.
 - **Bot surface** follows Rakazo's chat-first shape: an inner Bot list on the left, the conversation
-  as the primary surface, and a right-hand panel of Bot details. It reuses the GitHub/Primer design
-  tokens — one design system, not a second skin. Its **signature element** is the conversation
+  as the primary surface, and a right-hand panel of Bot details. It uses the Rakazo-derived tokens
+  (D17) — one design system, not a second skin. Its **signature element** is the conversation
   where agent turns meet git-native review: tool cards and diff cards are the Bot's work, and
   submission / review-round events from the maintainer appear in the same stream.
 
@@ -214,12 +216,13 @@ layout and information architecture.
    status dot; select one; "new Bot" row. This list exists only inside the Bot surface; the global
    rail never grows a Bot list.
 2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
-   branch, and actions (open repo / interrupt). Body: turn stream — user and Bot messages, tool
+   branch (no action buttons: the repo is reachable from the rail and breadcrumb, and stop lives in
+   the composer). Body: turn stream — user and Bot messages, tool
    cards (read / edit / run), diff cards, submission and review-round event cards, policy system
    chips. Footer: composer with queue semantics ("queued in the current turn"); one circular
    control sends when there is text and turns into stop when the box is empty during a running
    turn (the DSH pattern), so there is no separate interrupt button.
-3. **Right panel** with tabs:
+3. **Right panel** with tabs (collapsible with the top-bar right-sidebar toggle):
 
 | Tab | Content | Data source |
 |---|---|---|
