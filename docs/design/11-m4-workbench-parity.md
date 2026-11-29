@@ -216,7 +216,9 @@ layout and information architecture.
 2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
    branch, and actions (open repo / interrupt). Body: turn stream — user and Bot messages, tool
    cards (read / edit / run), diff cards, submission and review-round event cards, policy system
-   chips. Footer: composer with queue semantics ("queued in the current turn") and interrupt.
+   chips. Footer: composer with queue semantics ("queued in the current turn"); one circular
+   control sends when there is text and turns into stop when the box is empty during a running
+   turn (the DSH pattern), so there is no separate interrupt button.
 3. **Right panel** with tabs:
 
 | Tab | Content | Data source |
