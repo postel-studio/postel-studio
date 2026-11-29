@@ -272,7 +272,7 @@ class _NoCandidate:
 
 
 class _NoSession:
-    def __init__(self, command: object, cwd: str) -> None:
+    def __init__(self, spec: object) -> None:
         raise AssertionError("上下文冲突时不应创建会话")
 
 

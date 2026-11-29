@@ -416,20 +416,28 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "S8 #5：新建表单的下拉多出 L3（产品红线：第一版永不授予 L3/L4）",
     ),
-    # ---- S9：握手的两条硬约束（能力必须算、子进程必须回收）----
+    # ---- A01 #1：「运行路径里没有 ACP import」不是口号，是可被改坏的 AST 断言 ----
     (
-        "postel_studio/agent/acp_client.py",
-        "    return tuple(sorted(flags))",
-        '    return ("loadSession",)  # 注入：硬编码一份"看起来对"的能力',
-        _target_test("test_flags_are_derived_not_hardcoded", file="test_acp_detect"),
-        "S9 #1：能力改成写死的列表（界面看起来一样，但 Agent 升级后永远不会变）",
+        "postel_studio/runner.py",
+        "import asyncio\nimport logging",
+        "import asyncio\nimport logging\nimport postel_studio.agent  # 注入：ACP 又回到运行路径",
+        _target_test("test_runtime_path_source_has_no_acp_imports", file="test_a01_no_acp"),
+        "A01 #1：把 ACP 包重新 import 进运行路径（源码断言必须红）",
     ),
+    # ---- A01 #2：`acp-legacy` 必须解析到配置的原生 provider，而不是历史值 ----
     (
-        "postel_studio/agent/acp_client.py",
-        "    proc.terminate()",
-        "    return  # 注入：不杀，留着孤儿",
-        _target_test("test_child_is_reaped_after_timeout", file="test_acp_detect"),
-        "S9 #2：超时后不再回收子进程（每点一次检测漏一个 opencode 进程）",
+        "postel_studio/runner.py",
+        "        provider, model = provider_for_new_run(\n"
+        "            spec.stored_provider,\n"
+        "            spec.stored_model,\n"
+        "            configured_provider=self.provider,\n"
+        "            configured_model=self.model,\n"
+        "        )",
+        "        provider, model = (spec.stored_provider, spec.stored_model)  # 注入：绕过迁移",
+        _target_test(
+            "test_acp_legacy_bot_runs_on_the_configured_native_provider", file="test_runner"
+        ),
+        "A01 #2：新 run 直接用存储的 acp-legacy（历史值变成活路径）",
     ),
     # ---- S10：派活的两道闸（权限判定、BUSY 双锁）----
     (
@@ -541,51 +549,9 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_no_auto_rerun", file="test_recovery"),
         "S15 #1：任务事件回调自动调 rerunTask（推翻「只在显式点击时重跑」）",
     ),
-    # ---- S16：权限规则是安全约束，必须能证明测试真的守得住 ----
-    (
-        "postel_studio/domain/permission.py",
-        '_DENY_PUSH: Final[Rule] = ("shell", "*git push *", "deny")',
-        '_DENY_PUSH: Final[Rule] = ("shell", "*git push *", "allow")',
-        _target_test("test_all_push_shapes_are_denied", file="test_permission_gate"),
-        "S16 #1：裸 git push 拒绝改成允许（越权放行）",
-    ),
-    (
-        "postel_studio/domain/permission.py",
-        '_DENY_PUSH_C: Final[Rule] = ("shell", "*git -C * push*", "deny")',
-        '_DENY_PUSH_C: Final[Rule] = ("shell", "*git -C * push*", "allow")',
-        _target_test("test_all_push_shapes_are_denied", file="test_permission_gate"),
-        "S16 #3：git -C <repo> push 拒绝改成允许（审查实测的 fail-open 回放）",
-    ),
-    (
-        "postel_studio/domain/permission.py",
-        "    _DENY_PUSH_OPTS,\n    _DENY_PUSH_ABS,",
-        "    # injected: drop path variants",
-        _target_test("test_all_push_shapes_are_denied", file="test_permission_gate"),
-        "S16 #4：丢掉 git 路径变体（-c/绝对路径）的拒绝规则",
-    ),
-    (
-        "postel_studio/agent/gate.py",
-        '                "effect": "FALLBACK",',
-        '                "effect": "ALLOW",',
-        _target_test("test_unknown_permission_fails_closed", file="test_permission_gate"),
-        "S16 #2：无法识别的权限不再写 FALLBACK 审计（fail-closed 被抹掉）",
-    ),
-    (
-        "postel_studio/agent/acp_client.py",
-        "    return major.isdigit() and int(major) >= MIN_PERMISSIONS_MAJOR",
-        "    return True  # injected: every Agent is assumed to support permissions",
-        _target_test(
-            "test_v1_agent_never_starts_session_and_audits_fallback", file="test_permission_gate"
-        ),
-        "S16 #5：v1 Agent 的 permissions 探测被取消（v1 拿到无守卫会话）",
-    ),
-    (
-        "postel_studio/web/assets.py",
-        "      if (hasFallback) { markPermissionUnavailable(botId); }",
-        "      /* injected: FALLBACK 不再标不可用 */",
-        _target_test("test_page_marks_unavailable_level", file="test_permission_gate"),
-        "S16 #6：FALLBACK 审计不再驱动页面「不可用」徽标",
-    ),
+    # S16 的 6 条注入随 ACP 预会话权限门（`agent/gate.py`）一起删除：那条规则翻译层不再是
+    # 活路径（A01）。等价的安全约束由 `runner.policy_for` 的表驱动测试 + A01 #2 反向注入
+    # （`acp-legacy` 不得成为活路径）守住；S16 的规则语义本身属于历史，见 A01 spec §7。
     # ---- S17：上下文注入的硬约束（S17 spec §2.1）----
     (
         "postel_studio/memory/inject.py",
@@ -755,16 +721,6 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
             "test_slow_handler_does_not_freeze_the_event_loop", file="test_gateway_inprocess"
         ),
         "S20 #2 / U20：handler 不再丢进线程池（慢方法把 health 一起冻住）",
-    ),
-    (
-        "postel_studio/orchestrator.py",
-        'AUDITED_TOOL_STATUSES: Final = frozenset({"completed", "failed"})',
-        (
-            "AUDITED_TOOL_STATUSES: Final = frozenset("
-            '{"pending", "in_progress", "completed", "failed"})'
-        ),
-        _target_test("test_audit_tool_calls_records_only_terminal_statuses", file="test_dispatch"),
-        "S20 #3：终态过滤放开到全部状态（一条被拒的 push 又先写 ALLOW 再写 DENY）",
     ),
     # ---- #38：两条债务修复各自带一条新硬约束（09 §2.1）----
     (
@@ -1479,31 +1435,6 @@ COMPOSITE_INJECTIONS: tuple[tuple[tuple[tuple[str, str, str], ...], str, str], .
         ),
         _target_test("test_interrupted_cannot_become_succeeded", file="test_recovery"),
         "S15 #2（组合）：终态守卫拆掉 + interrupted→succeeded 放行 → 中断任务被伪装成成功",
-    ),
-    # ---- S16 #7（组合）：绝对路径 + -C 由两条前导通配共同兜住，单独拆一条测试仍绿 ----
-    # 回放 review round 2 的 fail-open：`git -C`/`git * push` 退回无前导匹配后，
-    # `/usr/bin/git -C <repo> push ...` 两种规则都不命中，`_DENY_PUSH_ABS` 的
-    # `*/git * push *` 也在同一注入里被拆掉，测试必须红。
-    (
-        (
-            (
-                "postel_studio/domain/permission.py",
-                '_DENY_PUSH_C: Final[Rule] = ("shell", "*git -C * push*", "deny")',
-                '_DENY_PUSH_C: Final[Rule] = ("shell", "git -C * push*", "deny")',
-            ),
-            (
-                "postel_studio/domain/permission.py",
-                '_DENY_PUSH_OPTS: Final[Rule] = ("shell", "*git * push *", "deny")',
-                '_DENY_PUSH_OPTS: Final[Rule] = ("shell", "git * push *", "deny")',
-            ),
-            (
-                "postel_studio/domain/permission.py",
-                '_DENY_PUSH_ABS: Final[Rule] = ("shell", "*/git * push *", "deny")',
-                '_DENY_PUSH_ABS: Final[Rule] = ("shell", "no-such-command-nope", "deny")',
-            ),
-        ),
-        _target_test("test_all_push_shapes_are_denied", file="test_permission_gate"),
-        "S16 #7（组合）：绝对路径 + -C 的三条前导通配退回旧形状 → 审查实测的 fail-open 复现",
     ),
     # ---- S17 #5（组合）：符号链接守卫 + 越根 containment 一起拆，才回放审查的泄漏 ----
     (

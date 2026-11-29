@@ -54,7 +54,7 @@ from postel_studio.storage import paths
 from .gateway_util import Kernel
 
 # 五项非 ok 的检查里各有它自己的修复建议；这里只列标题，够定位是哪一项漏了。
-TITLES = ("状态根", "内核", "端口", "数据库", "仓库", "git", "Agent", "日志", ".env 权限")
+TITLES = ("状态根", "内核", "端口", "数据库", "仓库", "git", "原生 runtime", "日志", ".env 权限")
 
 
 @pytest.fixture(autouse=True)
@@ -613,20 +613,31 @@ def test_git_version_is_reported() -> None:
     assert "git version" in check.detail
 
 
-def test_warns_without_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """没装 Agent 是 warn（只读用法仍然成立），不是 fail。"""
-    monkeypatch.setenv("PATH", "")
+def _clear_model_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """把三处凭据变量都清掉（只清名字，不读也不写真值）。"""
+    from postel_studio.runner import API_KEY_FALLBACKS, ENV_API_KEY
+
+    for name in (ENV_API_KEY, *API_KEY_FALLBACKS):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_warns_without_model_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """没配模型凭据是 warn（只读用法仍然成立），不是 fail（A01 D8）。"""
+    _clear_model_credentials(monkeypatch)
     check = check_agent()
     assert check.status == WARN
-    assert "POSTEL_ACP_COMMAND" in check.fix
+    assert "POSTEL_API_KEY" in check.fix
+    assert "POSTEL_MODEL" in check.fix
 
 
-def test_fails_on_broken_agent_override(monkeypatch: pytest.MonkeyPatch) -> None:
-    """S9 D2 的 fail-closed：坏覆盖不回退默认值，所以派活一定失败 → fail。"""
-    monkeypatch.setenv("POSTEL_ACP_COMMAND", "{not json")
+def test_reports_the_configured_native_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """配了凭据 → OK，并把 provider/model 报出来（不联网、不起进程）。"""
+    _clear_model_credentials(monkeypatch)
+    monkeypatch.setenv("POSTEL_API_KEY", "test-only-placeholder")
+    monkeypatch.setenv("POSTEL_MODEL", "deepseek-chat")
     check = check_agent()
-    assert check.status == FAIL
-    assert "POSTEL_ACP_COMMAND" in check.detail
+    assert check.status == OK
+    assert "openai_chat/deepseek-chat" in check.detail
 
 
 def test_logs_dir_missing_is_warn(state_home: Path) -> None:
