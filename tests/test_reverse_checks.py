@@ -1312,6 +1312,41 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R06 #4：transcript 读路径对撕裂尾行直接抛异常，而不是隔离并报告",
     ),
+    # ---- R07：中断「一个 turn 内结束」与「工具调用后不再重试」两条新硬约束（09 §2.1；spec §6）----
+    # 第 1 条打在 in-flight 竞争的原语上：等待到取消事件后不再取消 work task，而是 gather 等它自己
+    # 结束（provider 永远阻塞）——「abort 一个 turn 内结束」因此失守，目标测试的 wait_for 超时变红。
+    (
+        "postel_studio/runtime/loop.py",
+        (
+            "        if cancellation.requested:\n"
+            "            work_task.cancel()\n"
+            "            wake_task.cancel()\n"
+            "            await asyncio.gather(work_task, wake_task, return_exceptions=True)\n"
+            "            raise _AbortedError"
+        ),
+        (
+            "        if cancellation.requested:\n"
+            "            await asyncio.gather(work_task, wake_task)"
+            "  # 注入：不取消 in-flight，等它自己结束\n"
+            "            raise _AbortedError"
+        ),
+        _target_test(
+            "test_interrupt_ends_within_one_turn_with_one_terminal",
+            file="test_runtime_interrupt",
+        ),
+        "R07 #1：abort 不再打断 in-flight provider 调用（要等它自己结束，一个 turn 内结束失守）",
+    ),
+    # 第 2 条打在 provider 重试的安全护栏上：删掉「本次运行已执行过工具」这条边界后，工具之后的
+    # 429 会被重试，目标测试对 provider 请求次数与终态（run.error）的断言变红。
+    (
+        "postel_studio/runtime/loop.py",
+        "        if tools_executed > 0:\n            return False\n",
+        "        if False:  # 注入：工具执行之后仍然重试 provider\n            return False\n",
+        _target_test(
+            "test_retry_is_disabled_after_a_tool_call_executed", file="test_runtime_retry"
+        ),
+        "R07 #2：工具执行后仍重试 provider 失败（retry after a tool call 失守）",
+    ),
 )
 
 

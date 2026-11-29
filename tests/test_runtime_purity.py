@@ -60,6 +60,7 @@ PURE_MODULES = frozenset(
         "transcript.py",
         "compaction.py",
         "session.py",
+        "retry.py",
     }
 )
 IO_MODULES = frozenset({"openai_chat.py"})

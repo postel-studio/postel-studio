@@ -23,7 +23,8 @@
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 246 | R01/R02：能力位 + 5 种归一 chunk + tool-call 组装 + `ModelProvider` Protocol |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/registry.py` | 183 | R02：配置声明的模型表（`ModelDescriptor` / `Cost` / `ProviderRegistry`，无网络无凭据） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/fake.py` | 175 | R02：确定性 `FakeProvider`（脚本化 chunk 流 + 五种错误注入 + 能力诚实） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 671 | R03：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：依赖全部注入） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 1015 | R03/R05/R07：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态 + 中断/重试/usage 记账（纯：依赖全部注入） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/retry.py` | 127 | R07：重试算术——attempt 预算 + jittered exponential backoff + 可重试 provider 码（纯：sleep/rand 注入） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/approvals.py` | 694 | R05：权限判定（never/auto/ask + 有序规则 + 路径/网络/危险命令类）+ ask parking 通道 + 可持久化决策/store 接缝（纯：解析器与 store 都注入） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 543 | R02/R03：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |

@@ -1,6 +1,6 @@
 # 03 · runtime — `src/postel_studio/runtime/`
 
-> 层 L0（**纯数据 + 两条显式 IO 边界**：wire adapter 与 tools 子包）· R01–R05 新增 ·
+> 层 L0（**纯数据 + 两条显式 IO 边界**：wire adapter 与 tools 子包）· R01–R07 新增 ·
 > 上游：[模块索引](README.md) · 相关：[02-layers §4](../02-layers.md) ·
 > 设计：[16-runtime-design](../../design/16-runtime-design.md) ·
 > 规格：[R01-runtime-contracts](../../design/issues/R01-runtime-contracts.md) ·
@@ -9,7 +9,8 @@
 > [R04-tools](../../design/issues/R04-tools.md) ·
 > [R05-approvals](../../design/issues/R05-approvals.md) ·
 > [R06-sessions](../../design/issues/R06-sessions.md)（R06 的四个纯模块与唯一 IO 实现单列在
-> [sessions](sessions.md)）
+> [sessions](sessions.md)） ·
+> [R07-interrupt-retry-usage](../../design/issues/R07-interrupt-retry-usage.md)
 
 ## 职责
 
@@ -29,8 +30,11 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 整条网络栈。审批**判定**在 R05 落进了同一个包，但同样是纯的：`approvals.py` 只做判定、parking 和决策数据，
 路径解析（R04 的 `resolve_workspace_path`）、决策落库（R06/R08 的 `approvals` 表）都由**外面注入**；
 `LoopRuntime(provider, executor=…, gate=…, park=…, clock=…)` 就是把这条纪律落成构造参数——loop
-自己不知道任何具体 provider、工具或审批实现，审批的 `ask` 事件归 loop、等待归 park。持久化和调度
-（R06/R08）、重试/中途取消（R07）仍然不在本包。
+自己不知道任何具体 provider、工具或审批实现，审批的 `ask` 事件归 loop、等待归 park。R07 把**中断**、
+**重试**与 **usage 记账** 也放进同一个 loop：每次 in-flight await 都与 run 的取消事件赛跑（取消的是
+调用本身，不只是置一个 flag），`runtime/retry.py` 是纯算术的重试策略（sleep/rand 注入），usage 按
+「完成的 model round」累计一次、并在 error/cancel 终态前补一张累计快照。持久化与调度（R06/R08）、
+conformance（R09）仍然不在本包。
 
 **为什么先做 R01**：M1 的用户可见链路（Bot 流式回答 → 工具卡片 → 停止）在实现之前先需要一个
 「一次运行 = 一串带 id 的 typed event」的共同语言；没有它，store、UI 和一致性测试会各自发明
@@ -45,12 +49,14 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `__init__.py` | 366 | 包入口：re-export 纯契约、provider 接缝、loop 接缝、R05 审批接缝与 R06 的会话/压缩/存储 seam（**不** re-export wire adapter，见 D8；也**不** re-export `storage/run_store.py`） |
+| `__init__.py` | 374 | 包入口：re-export 纯契约、provider 接缝、loop 接缝、R05 审批接缝、R06 会话/压缩/存储 seam 与 R07 的 `RetryPolicy`（**不** re-export wire adapter，见 D8；也**不** re-export `storage/run_store.py`） |
 | `events.py` | 345 | 事件联合：`RuntimeEvent` 基类 + 17 个变体 + `EVENT_TYPES` 注册表 + JSON 编解码 |
 | `contract.py` | 169 | `RunRequest` 及请求内的全部类型 + `Message.tool_calls`（R03）+ `AgentRuntime` Protocol |
 | `providers.py` | 246 | provider 接缝：能力位、`ProviderRequest`、5 种 `ProviderChunk`、tool-call 组装、`ProviderError`、`ModelProvider` Protocol |
 | `registry.py` | 183 | 配置声明的模型表：`ModelDescriptor` / `ModelCost` / `ProviderRegistry`（无网络、无数据库、无凭据） |
 | `fake.py` | 175 | 确定性 `FakeProvider`：脚本化 chunk 流 + 五种错误注入 + 能力诚实校验 |
-| `loop.py` | 671 | **R03 turn loop**：streaming → 事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态；**R05 加 ask/park 分支**（纯：只注入 provider/executor/gate/park/clock） |
+| `loop.py` | 1015 | **R03 turn loop + R05 ask/park + R07 中断/重试/usage**：streaming → 事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态；in-flight await 与取消事件赛跑，provider/tool 的有界重试，按 round 记账（纯：只注入 provider/executor/gate/park/clock/retry/sleep/rand/cost） |
+| `retry.py` | 127 | **R07 重试算术**：`RetryPolicy`（attempt 预算、jittered exponential backoff）+ 可重试 provider 码集合；纯算术，sleep/rand 由 loop 注入（纯） |
 | `approvals.py` | 694 | **R05 审批**：`never/auto/ask` + 有序规则（tool/category/path-glob/command-pattern）+ 内建网络/危险命令类、`InMemoryApprovalPark`（一次性决策通道）、冻结的 `ApprovalDecision` + `ApprovalStore` 接缝（纯） |
 | `openai_chat.py` | 543 | **唯一 IO 文件**：OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | `stub.py` | 217 | `StubRuntime`：确定性事件脚本 + 协作式 abort（R01 的真实实现） |
@@ -198,40 +204,75 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 | `_read_http_error` | 494 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
-### `loop.py`（671 行）
+### `loop.py`（1015 行）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `TRUNCATION_MARKER` | 100 | 工具输出超 `max_tool_output_bytes` 时追加的标记（不静默丢数据） | `_truncate`、R04 registry、测试断言 |
-| `INVALID_ARGUMENTS_MESSAGE` | 102 | 参数不是 JSON object 时回灌给模型的静态文案 | `_turn_loop` |
-| `NO_EXECUTOR_MESSAGE` | 103 | 没注入 executor 时回灌的静态文案（**绝不执行**） | `_execute` |
-| `DENIED_MESSAGE` | 104 | 审批拒绝时回灌的静态文案（**绝不执行**） | `_turn_loop` |
-| `FAILED_MESSAGE` | 105 | executor 抛异常时回灌的静态文案 | `_execute` |
-| `_TERMINAL_FINISH` | 108 | `error` / `cancelled` 两种 finish 直接终止 | `_turn_loop` |
-| `ToolCall` | 114 | 一个组装好、待审批/执行的调用（`call_id`/`name`/`arguments` 原文/`input` 解析对象/`tool` 描述符） | `ToolExecutor.execute`、`ApprovalGate.check`、R05 |
-| `ToolResult` | 131 | executor 的返回值：回灌 `content` + `state(ok/error)` + `result` 结构化载荷 | `_turn_loop`、R04 |
-| `ToolExecutor` | 145 | **执行接缝**（Protocol）：`async execute(call) -> ToolResult`；真实注册表是 R04 | 组合根注入 |
-| `ApprovalGate` | 159 | **审批接缝**（Protocol）：`async check(call, policy) -> ApprovalEffect`；真实判定是 R05 的 `RuleApprovalGate` | 组合根注入 |
-| `_Cancellation` | 174 | 一次运行的协作式取消标记（R01 D8 的形状） | `LoopRuntime._runs` |
-| `_TurnAccumulator` | 184 | 一轮流式 chunk 的可变累加器（text / chunks / usage / finish_reason / finished） | `_stream_turn`、`_turn_loop` |
-| `LoopRuntime` | 194 | **真实 turn loop**：构造注入 provider/executor/gate/park/clock；实现 `AgentRuntime` | 组合根、测试 |
-| `LoopRuntime.__init__` | 202 | 只接受注入的依赖；`park` 是 R05 的 parking 接缝；`clock` 默认 `time.monotonic` | 组合根、测试 |
-| `LoopRuntime.run` | 221 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
-| `LoopRuntime.abort` | 229 | 置位取消标记 + **唤醒 parked ask**（R05：`park.cancel_run`）；未知/已结束 run 是 no-op（D11） | 调用方、R07、R05 |
-| `LoopRuntime._drive` | 241 | 转发 `_turn_loop` 的事件；`finally` 里 `park.close_run` + 注销 run 登记 | `run` |
-| `LoopRuntime._turn_loop` | 254 | **算法本体**：limit 检查 → 一轮 streaming → 终态判定/tool 轮；R05 的 ask/park 分支也在这里；**唯一** yield 终态的地方 | `_drive` |
-| `LoopRuntime._stream_turn` | 467 | 调 `provider.stream()`，按 wire 顺序转发 delta；finish 之后的内容/重复 finish/无 finish 一律抛 `ProviderError` | `_turn_loop` |
-| `LoopRuntime._approval` | 513 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
-| `LoopRuntime._execute` | 522 | 没 executor → error 结果；executor 抛 → error 结果（工具失败是数据，不是崩溃） | `_turn_loop` |
-| `_approval_request` | 536 | R05：为一条待审批调用构造 `ApprovalRequest`（risk 取描述符；subject 来自 `ApprovalDescriber`，失败即 None） | `_turn_loop` 的 ask 分支 |
-| `_confirmed` | 566 | R05：决策后重解析路径（TOCTOU）；无 `ApprovalDescriber` 的 gate 跳过，抛异常即 deny | `_turn_loop` 的 allow 分支 |
-| `_reject_after_finish` | 580 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
-| `_tool_done` | 586 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
-| `_prepare_call` | 603 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
-| `_truncate` | 630 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
-| `_done` | 639 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
-| `_error` | 644 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop` |
-| `_cancelled` | 654 | 取消终态事件工厂（`aborted` / `provider` / R05 的 `approval_timeout`） | `_turn_loop` |
+| `TRUNCATION_MARKER` | 122 | 工具输出超 `max_tool_output_bytes` 时追加的标记（不静默丢数据） | `_truncate`、R04 registry、测试断言 |
+| `INVALID_ARGUMENTS_MESSAGE` | 124 | 参数不是 JSON object 时回灌给模型的静态文案 | `_turn_loop` |
+| `NO_EXECUTOR_MESSAGE` | 125 | 没注入 executor 时回灌的静态文案（**绝不执行**） | `_execute` |
+| `DENIED_MESSAGE` | 126 | 审批拒绝时回灌的静态文案（**绝不执行**） | `_turn_loop` |
+| `FAILED_MESSAGE` | 127 | executor 抛异常（重试耗尽后）回灌的静态文案 | `_execute` |
+| `PROVIDER_TIMEOUT_MESSAGE` | 130 | **R07**：seam 抛裸 `TimeoutError` 时归一成 `provider_network` 的安全文案 | `_normalise_provider_failure`、测试 |
+| `_TERMINAL_FINISH` | 133 | `error` / `cancelled` 两种 finish 直接终止 | `_turn_loop` |
+| `ToolOutcome` | 135 | `ok` / `error`：工具终态（`denied` 只由 loop 产生） | `ToolResult`、R04 |
+| `ToolCall` | 139 | 一个组装好、待审批/执行的调用（`call_id`/`name`/`arguments` 原文/`input` 解析对象/`tool` 描述符） | `ToolExecutor.execute`、`ApprovalGate.check`、R05 |
+| `ToolResult` | 156 | executor 的返回值：回灌 `content` + `state(ok/error)` + `result` 结构化载荷 | `_turn_loop`、R04 |
+| `ToolExecutor` | 170 | **执行接缝**（Protocol）：`async execute(call) -> ToolResult`；真实注册表是 R04 | 组合根注入 |
+| `ApprovalGate` | 184 | **审批接缝**（Protocol）：`async check(call, policy) -> ApprovalEffect`；真实判定是 R05 的 `RuleApprovalGate` | 组合根注入 |
+| `_AbortedError` | 198 | **R07**：内部取消信号（in-flight await 被取消）；只在 `_turn_loop` 映射成终态，绝不外泄 | `_stream_round`、`_execute`、`_turn_loop` |
+| `_Cancellation` | 208 | **R07**：一次运行的取消令牌 = flag（R03 的边界检查读它）+ `asyncio.Event`（in-flight await 赛跑它） | `LoopRuntime._runs`、`_race_cancellation` |
+| `_UsageTotals` | 225 | **R07**：run 的已提交账（只来自完成的 round）：prompt/completion/cached + 累计 cost | `_turn_loop`、`_usage_event` |
+| `_TurnAccumulator` | 248 | 一轮流式 chunk 的可变累加器（text / chunks / usage / finish_reason / finished / **relayed**） | `_stream_turn`、`_stream_round` |
+| `_RoundOutcome` | 262 | **R07**：`_stream_round` 把完成的 round 放这里（async generator 不能 return 值） | `_turn_loop`、`_stream_round` |
+| `LoopRuntime` | 269 | **真实 turn loop**：构造注入 provider/executor/gate/park/clock + R07 的 retry/sleep/rand/cost | 组合根、测试 |
+| `LoopRuntime.__init__` | 285 | 只接受注入的依赖；`cost` 是调用方解析好的 `ModelCost`（loop 不查价格） | 组合根、测试 |
+| `LoopRuntime.run` | 312 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
+| `LoopRuntime.abort` | 320 | 置位 flag + 唤醒 in-flight await（R07）；同时 `park.cancel_run` 唤醒 parked ask；未知/已结束 run 是 no-op | 调用方、R07、R05 |
+| `LoopRuntime._drive` | 335 | 转发 `_turn_loop` 的事件；`finally` 里 `park.close_run` + 注销 run 登记 | `run` |
+| `LoopRuntime._turn_loop` | 348 | **算法本体**：limit 检查 → 一轮 streaming（含重试）→ 终态判定/tool 轮；R05 的 ask/park 分支；**唯一** yield 终态的地方 | `_drive` |
+| `LoopRuntime._stream_round` | 579 | **R07**：一轮的 streaming + 重试循环（安全边界判定、退避、终态映射） | `_turn_loop` |
+| `LoopRuntime._stream_turn` | 634 | 调 `provider.stream()`，按 wire 顺序转发 delta；finish 之后的内容/重复 finish/无 finish 一律抛 `ProviderError`；每个 chunk 走取消赛跑 | `_stream_round` |
+| `LoopRuntime._next_chunk` | 692 | **R07**：一个 provider chunk 的取消赛跑；`None` = 流结束 | `_stream_turn` |
+| `LoopRuntime._race_cancellation` | 701 | **R07**：把一个 in-flight await 与取消事件赛跑；取消时 cancel + await work（让 provider 生成器的 finally 跑） | `_next_chunk`、`_execute`、`_sleep_cancellable` |
+| `LoopRuntime._sleep_cancellable` | 734 | **R07**：可被 abort 打断的退避 sleep（注入的 sleep seam） | `_stream_round`、`_execute` |
+| `LoopRuntime._should_retry_provider` | 738 | **R07**：重试安全边界——本次运行没执行过工具、本次尝试没 relay 内容、预算还在 | `_stream_round` |
+| `LoopRuntime._should_retry_tool` | 752 | **R07**：工具重试只对 `idempotent` 描述符开放 | `_execute` |
+| `LoopRuntime._interrupted` | 759 | **R07**：中断终态的唯一出口——先补累计 usage 快照，再 `run.cancelled(reason)` | `_turn_loop`、`_stream_round` |
+| `LoopRuntime._usage_snapshot` | 773 | **R07**：error/cancel 前的累计 usage（有账才发），避免终态丢账 | `_interrupted`、错误分支 |
+| `LoopRuntime._round_usage` | 779 | **R07**：一轮的 usage + 该轮 cost estimate（`turn.done.usage`） | `_turn_loop` |
+| `LoopRuntime._cost_estimate` | 788 | **R07**：由注入的 `ModelCost` 算 USD（cached 价缺省回退 input 价） | `_round_usage` |
+| `LoopRuntime._approval` | 807 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
+| `LoopRuntime._execute` | 816 | 执行一条已批准调用：in-flight 可取消 + 有界、opt-in 的工具重试；工具失败始终是结果不是崩溃 | `_turn_loop` |
+| `_usage_event` | 845 | **R07**：累计 `usage` 事件工厂（供 round 边界与终态快照共用） | `_turn_loop`、`_usage_snapshot` |
+| `_normalise_provider_failure` | 857 | **R07**：`ProviderError` 原样、裸 `TimeoutError` → `provider_network` | `_stream_round` |
+| `_close_awaitable` | 868 | **R07**：提前 abort 时关闭还没 await 的 coroutine，避免告警 | `_race_cancellation` |
+| `_default_sleep` | 874 | **R07**：生产用的 `asyncio.sleep` 包装；测试注入 recorder | `LoopRuntime.__init__` |
+| `_approval_request` | 879 | R05：为一条待审批调用构造 `ApprovalRequest`（risk 取描述符；subject 来自 `ApprovalDescriber`，失败即 None） | `_turn_loop` 的 ask 分支 |
+| `_confirmed` | 909 | R05：决策后重解析路径（TOCTOU）；无 `ApprovalDescriber` 的 gate 跳过，抛异常即 deny | `_turn_loop` 的 allow 分支 |
+| `_reject_after_finish` | 923 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
+| `_tool_done` | 929 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
+| `_prepare_call` | 946 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
+| `_truncate` | 973 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
+| `_done` | 982 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
+| `_error` | 987 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop`、`_stream_round` |
+| `_cancelled` | 997 | 取消终态事件工厂（`aborted` / `provider` / R05 的 `approval_timeout`） | `_interrupted` |
+
+### `retry.py`（127 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `PROVIDER_MAX_ATTEMPTS` | 38 | 最多 3 次 provider 尝试（首次 + 最多 2 次重试；与 G04 的 `MAX_ATTEMPTS=3` 同口径） | `RetryPolicy` |
+| `TOOL_MAX_ATTEMPTS` | 41 | 工具最多尝试 2 次，且只对 `idempotent` 描述符 | `RetryPolicy` |
+| `BASE_DELAY_SECONDS` | 44 | 指数退避起点 0.5s | `RetryPolicy` |
+| `MAX_DELAY_SECONDS` | 47 | 单次退避上限 8s（wall-clock 不被重试无限拖住） | `RetryPolicy` |
+| `JITTER_FRACTION` | 50 | 正 jitter 比例 0.25（只会推迟、不会提前） | `RetryPolicy` |
+| `RETRYABLE_PROVIDER_CODES` | 55 | doc 16 §3 的可重试集合：`provider_rate_limit` / `provider_network` | `RetryPolicy`、测试 |
+| `RetryPolicy` | 61 | **冻结的重试策略**：预算 + 退避；构造期拒绝不可实现的策略 | `LoopRuntime(retry=…)`、测试 |
+| `RetryPolicy.__post_init__` | 74 | 构造期校验（attempt ≥ 1、delay > 0、max ≥ base、jitter ∈ [0,1]） | 构造时 |
+| `RetryPolicy.should_retry_provider` | 86 | 码在可重试集合内且预算未耗尽 | `LoopRuntime._should_retry_provider` |
+| `RetryPolicy.should_retry_tool` | 96 | 工具预算未耗尽（调用方还要查 `idempotent`） | `LoopRuntime._should_retry_tool` |
+| `RetryPolicy.delay` | 106 | `min(max, base·2^(n-1))` + 正 jitter 再封顶 | `_stream_round`、`_execute` |
 
 ### `approvals.py`（694 行）
 
@@ -511,6 +552,28 @@ park.wait`。`InMemoryApprovalPark` 的 future 一次性消费：`decide` 只能
 在 allow 决策后用 `ApprovalDescriber.confirm` 重解析，subject 变了 = deny 且不执行。残余窗口
 （confirm 到 registry open 之间）仍是 realpath 级，`O_NOFOLLOW`/`dir_fd` 留给后续切片。
 
+**24. 中断是「取消 in-flight await」，不是「置一个 flag 等边界」（R07 D1）。** R03 的协作式 abort
+只在轮与轮之间生效；R07 让 `abort()` 同时置 flag 与 `asyncio.Event`，`_race_cancellation` 把每个
+in-flight await（provider 分片、工具执行、退避 sleep）与事件赛跑，事件先到就 cancel 该 task 并 await
+它——provider 的 async generator 因此收到 `CancelledError`、`finally` 关掉连接。取消在第一 token 前、
+流中途、工具执行中、parked ask 上都成立；被中断的 round 不发 `text.done`/`turn.done`，被中断的工具
+不发 `tool.done`、不回灌 tool 消息（transcript 里没有半截工具结果）。反向注入 R07 #1 让竞争原语不再
+取消 work task，`test_interrupt_ends_within_one_turn_with_one_terminal` 必须红。
+
+**25. 重试的安全边界是「副作用 + 已 relay 内容」，不是错误码本身（R07 D3/D4/D9）。** 只有
+`provider_rate_limit`/`provider_network`/裸 `TimeoutError` 可重试；且必须满足「本次运行还没执行过
+任何工具」与「本次尝试没向消费者 relay 过 text/thinking」。工具重试更窄：只有 `ToolDescriptor.idempotent`
+且 executor **抛异常**（接缝故障）才重试一次；工具自己返回的 `state="error"` 是确定性数据，直接回灌。
+退避用 G04 同款公式（指数 + 正 jitter + 上限），sleep/rand 注入，测试断言精确的 delay 列表而不是
+「等了一会儿」。反向注入 R07 #2 删掉「已执行工具」护栏，`test_retry_is_disabled_after_a_tool_call_executed`
+必须红。
+
+**26. usage 只按「完成的 model round」记一次，终态前补累计快照（R07 D6/D7/D8）。** 每轮 provider 报的
+usage 在 round 边界提交一次（`turn.done.usage` = 本轮，`usage` = 累计）；被重试的尝试整轮丢弃（重试
+取代该轮，绝不双计）。error/cancel 终态前若已有账，补一张累计 `usage` 快照，保证消费者在终态前看到
+记账。cost 只来自调用方注入的 `ModelCost`（loop 不查价格、不臆造价）；未注入时 `cost_estimate=None`
+（R03 行为不变）。
+
 ## 修改须知
 
 - **加一个原生工具 = 描述符 + schema + handler + 三处测试（R04）**：在 `NATIVE_TOOLS` 里登记
@@ -591,6 +654,19 @@ park.wait`。`InMemoryApprovalPark` 的 future 一次性消费：`decide` 只能
 - **本页符号表的行号是门禁校验的**：改 `loop.py` / `contract.py` / `openai_chat.py` 后按行号回填
   本页（`scripts/gate-docs.py` 要求符号真的出现在所标行）。
 
+- **改中断语义 = 同时改 R07 规格 D1/D2 与反向注入 R07 #1**：in-flight 取消只有一个实现点
+  （`_race_cancellation`），新增 await 时先问「它会不会阻塞一个 turn」，会就包进来。注意取消的是
+  **await**：`ToolRegistry` 的 handler 跑在线程池里，取消只会让 loop 立刻结束，子进程/线程会跑到自己的
+  超时（spec §7 的 named gap），所以「被中断的调用没有 audit 行」是已知取舍，不是 bug。
+- **改重试策略 = 同时改 `retry.py` 的冻结策略与 R07 规格 D3/D5**：重试不是「错误码 → 重试」这么简单，
+  两条安全边界（已执行工具、已 relay 内容）与预算缺一不可；`sleep`/`rand` 必须保持可注入，否则退避
+  只能靠真实睡眠来测。工具重试只对 `idempotent` 描述符、且只在 executor **抛异常**时发生。
+- **改 usage 记账 = 同时改 R07 规格 D6–D8 与 `tests/test_runtime_usage.py`**：`usage` 是累计值、
+  `turn.done.usage` 是本轮值；被重试的尝试不计账；error/cancel 终态前必须补快照（否则「中断的 run
+  没有 token 账」）。cost 只能来自注入的 `ModelCost`，不得在 loop 里查价格/写死价格。
+- **`runtime/retry.py` 是纯算术**：只 import 标准库 `random` 与 provider 错误码；gate-layers 登记为
+  `_RUNTIME_PURE_FORBIDDEN`，别把 asyncio/时钟/IO 拖进去（sleep 由 loop 注入）。
+
 ## 测试
 
 | 测试文件 | 守什么 |
@@ -603,6 +679,9 @@ park.wait`。`InMemoryApprovalPark` 的 future 一次性消费：`decide` 只能
 | [`tests/test_runtime_fake.py`](../../../tests/test_runtime_fake.py) | 规范脚本 text+thinking+usage；确定性；空流；split/parallel tool call；五种错误注入 + 中途失败；能力诚实（四种矛盾脚本）；脚本不可变 |
 | [`tests/test_runtime_openai_chat.py`](../../../tests/test_runtime_openai_chat.py) | **真实本地 HTTP server**：请求路径/头/body；text/thinking/tool/parallel/usage（含 finish 后 usage）；状态码表；连接/读超时；坏 SSE/空 body/无 finish/重复 finish；密钥不外泄；config 校验 |
 | [`tests/test_runtime_loop.py`](../../../tests/test_runtime_loop.py) | loop 三种验收路径（真实 fake provider + 真实 in-test executor）：per-turn 事件顺序；provider 错误（五种码/中途/异常）归一；空流/无 finish/重复 finish/finish 后内容；tool round trip（历史回灌、并行顺序、无参数、坏 JSON、executor 异常、截断）；approval fail closed（deny/require_approval/缺失/抛异常）；limit（turns/tokens/wall clock）；abort；恰好一个终态 |
+| [`tests/test_runtime_retry.py`](../../../tests/test_runtime_retry.py) | **R07 重试**：429/网络/裸 timeout 重试→成功、重试耗尽暴露归一错误、auth/context/invalid/非 ProviderError 不重试、流中途失败不重试、**工具执行后不重试**、被重试尝试不计 usage、退避公式/jitter/上限（注入 sleep 断言精确列表）、策略构造期校验、idempotent 工具（executor 抛异常）重试一次 / 非 idempotent 不重试 / 耗尽变一条 error 结果 / 返回 error 结果不重试 / 未知工具与 denied 不重试 |
+| [`tests/test_runtime_usage.py`](../../../tests/test_runtime_usage.py) | **R07 usage**：本轮 vs 累计、跨轮累计、注入 `ModelCost` 的 cost、cached 价与回退、未注入价则 `None`、error/interrupt 终态前的累计快照、重试尝试不双计 |
+| [`tests/test_runtime_interrupt.py`](../../../tests/test_runtime_interrupt.py) | **R07 中断**：第一 token 前 / 流中途 / 工具执行中 / 退避中 / parked ask 上 abort 都一个 turn 内结束且恰好一个 `run.cancelled`；provider 生成器被关闭；parked ask 关闭后不可再答；真实 `exec.run` 子进程运行中被 abort（run 立即结束，子进程由 R04 超时约束） |
 | [`tests/test_runtime_loop_wire.py`](../../../tests/test_runtime_loop_wire.py) | **真实本地 HTTP server** + R02 适配器驱动 loop：单词 prompt 事件顺序；两轮 tool round trip 的第二个请求 body 带 assistant `tool_calls` + tool 结果；429 经 loop 变一个 `run.error` |
 | [`tests/test_runtime_tools.py`](../../../tests/test_runtime_tools.py) | **R04 工具层**：注册表/描述符元数据；JSON-Schema 子集（注册期拒绝 + 违规只报字段）；`fs.read`/`fs.write`/`fs.patch`（二进制、上限、精确替换的 mismatch/ambiguous、原子写）；worktree confinement（`..`/绝对/根外符号链接/根内符号链接/NUL）；截断（UTF-8 边界、描述符上限优先）；审计（每调用一条、被拒也记、只存 hash、sink 失败） |
 | [`tests/test_runtime_tools_process.py`](../../../tests/test_runtime_tools_process.py) | **R04 真实进程/仓库**：`exec.run`（exit code、超时杀进程、输出上限杀进程、环境擦洗含无 `HOME`、deny-list、坏 argv、cwd 逃逸、字面 argv 无 shell）；`git.status`/`git.diff`（干净/脏/暂存/空仓库/非仓库/路径过滤/只读不改树） |
@@ -620,4 +699,4 @@ park.wait`。`InMemoryApprovalPark` 的 future 一次性消费：`decide` 只能
 缺变体、未知 type 降级、错误码归一错、能力位写死、tool-call 参数覆盖、响应体进错误消息、fake 不
 校验能力位、**终态重复 / provider 错误被吞 / assistant 历史丢 tool_calls / 符号链接逃逸不再被拒 /
 工具调用不留审计 / 拒绝分支被短路（denied 真的执行） / resume 重复执行（ask 恢复后跑两次）**，
-各自必须让上面某条测试变红。
+以及**中断不再打断 in-flight 调用 / 工具执行后仍重试 provider**，各自必须让上面某条测试变红。
