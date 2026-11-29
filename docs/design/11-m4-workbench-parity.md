@@ -185,10 +185,10 @@ Selection state is `(repoId, botId?, branch?)`.
   rail edge toggles it.
 - Compact top bar: repo tile + breadcrumb `owner/repo` + visibility pill on the left, a quiet
   search pill on the right; no second explanatory line.
-- **Settings** opens as a **right-side panel** (rail gear above the environment footer), following
+- **Settings** opens as a **centered dialog** (rail gear above the environment footer), following
   Rakazo's settings shape: a left nav (通用 / 模型 / 审批 / 仓库 / 记忆 / 工作区 / 更新) over
-  grouped rows with segmented controls, switches and selects. It is a drawer anchored to the right
-  edge, not a centered dialog. Routines are **per Bot**, so 例程 is not a global settings page. 通用 holds appearance
+  grouped rows with segmented controls, switches and selects. Routines are **per Bot**, so 例程 is
+  not a global settings page. 通用 holds appearance
   (theme: follow system / light / dark, persisted), density, language/timezone and chat toggles;
   模型 / 审批 / 仓库 / 记忆 / 工作区 describe the real protocol-backed state; 例程 and data
   export stay honest M5 placeholders. Theme control lives here, not in the header.
