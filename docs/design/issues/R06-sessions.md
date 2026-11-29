@@ -263,7 +263,8 @@ unknown fields are additive-only, `Message` round-trip) and `tests/test_runtime_
 ## 5. Executable evidence
 
 Every number below is pasted from the command that produced it (09 §3.4), on the final tree of the
-branch (base `origin/main` = `73c2217`, head = `09fb1d7` before the final docs commit).
+branch **rebased onto the current `origin/main`** (`7ebdf6d`, R05 merged) — the branch originally
+started from `73c2217`, before R05 landed, and the whole gate was re-run on the rebased tree.
 
 ### 5.1 The slice's own tests (real temp SQLite + real JSONL)
 
@@ -273,7 +274,7 @@ uv run pytest tests/test_runtime_run_store.py tests/test_runtime_transcript.py \
   tests/test_runtime_purity.py --no-cov
 ```
 ```text
-65 passed in 1.13s
+65 passed in 1.04s
 ```
 
 Breakdown: `test_runtime_run_store.py` 22 (index/JSONL/restart/corruption/recovery), 
@@ -301,8 +302,8 @@ uv run pytest tests/test_reverse_checks.py --no-cov -k "R06"
 uv run pytest tests/test_reverse_checks.py --no-cov
 ```
 ```text
-4 passed, 136 deselected in 0.89s
-140 passed in 51.22s
+4 passed, 140 deselected in 0.92s
+144 passed in 52.18s
 ```
 Four injected defects (see §6) each turn exactly the named test red; every earlier entry
 (R01–R05, G01–G06, D02, V01, S3–S20) is untouched (append-only).
@@ -311,13 +312,13 @@ Four injected defects (see §6) each turn exactly the named test red; every earl
 
 ```text
 All checks passed!                       # ruff check
-269 files already formatted              # ruff format --check
-Success: no issues found in 161 source files   # mypy --strict
-Required test coverage of 60.0% reached. Total coverage: 89.89%
-1715 passed, 1 skipped in 260.34s (0:04:20)
+282 files already formatted              # ruff format --check
+Success: no issues found in 170 source files   # mypy --strict
+Required test coverage of 60.0% reached. Total coverage: 90.18%
+1873 passed, 1 skipped in 294.51s (0:04:54)
 ✅ test
-✅ docs     （md 97 / 内联行号 94 / 模块符号行 939 / 符号行 15 / 行数表 72 / 链接 546）
-✅ layers   （83 个模块，83 条登记）
+✅ docs     （md 100 / 内联行号 94 / 模块符号行 1053 / 符号行 15 / 行数表 74 / 链接 562）
+✅ layers   （85 个模块，85 条登记）
 ✅ codemap
 ✅ secrets
 质量门禁全部通过
@@ -334,8 +335,8 @@ paths — that need a hostile disk to reach, plus the `Field`-default plumbing i
 uv run python scripts/check-spec-first.py
 ```
 ```text
-base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: 09fb1d72688ae8f1c2129d0f463ca4f2cab173dc
-first commit: 99c221e9a7 docs(r06): spec for sessions, transcripts, compaction and restart resume
+base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: 66ddfd9...
+first commit: 7ea8344... docs(r06): spec for sessions, transcripts, compaction and restart resume
 spec files in first commit: ['docs/design/issues/R06-sessions.md']
 ✅ 09 §1.1 spec-first OK
 ```

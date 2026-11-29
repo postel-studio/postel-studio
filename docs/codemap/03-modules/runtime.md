@@ -44,7 +44,7 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 
 | 文件 | 行数 | 内容 |
 |---|---|---|
-| `__init__.py` | 365 | 包入口：re-export 纯契约、provider 接缝、loop 接缝、R05 审批接缝与 R06 的会话/压缩/存储 seam（**不** re-export wire adapter，见 D8；也**不** re-export `storage/run_store.py`） |
+| `__init__.py` | 366 | 包入口：re-export 纯契约、provider 接缝、loop 接缝、R05 审批接缝与 R06 的会话/压缩/存储 seam（**不** re-export wire adapter，见 D8；也**不** re-export `storage/run_store.py`） |
 | `events.py` | 345 | 事件联合：`RuntimeEvent` 基类 + 17 个变体 + `EVENT_TYPES` 注册表 + JSON 编解码 |
 | `contract.py` | 169 | `RunRequest` 及请求内的全部类型 + `Message.tool_calls`（R03）+ `AgentRuntime` Protocol |
 | `providers.py` | 246 | provider 接缝：能力位、`ProviderRequest`、5 种 `ProviderChunk`、tool-call 组装、`ProviderError`、`ModelProvider` Protocol |
