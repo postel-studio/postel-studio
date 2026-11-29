@@ -43,50 +43,50 @@
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `scheduler/__init__.py` | 71 | 包公开面（只 re-export `scheduler.runs`；不自己算任何东西） |
-| `scheduler/runs.py` | 651 | **策略层**：状态词汇/边表、`RunScheduler`（submit/claim/dispatch/park/finish/cancel/recover/resume/checkpoint）、`RunRecord`/`RecoveryReport`、注入接缝 `Dispatch`/`Abort` |
+| `scheduler/runs.py` | 639 | **策略层**：状态词汇/边表、`RunScheduler`（submit/claim/dispatch/park/finish/cancel/recover/resume/checkpoint）、`RunRecord`/`RecoveryReport`、注入接缝 `Dispatch`/`Abort` |
 | `storage/run_queue.py` | 532 | **唯一 SQL 写入口**：`runs` 队列（claim/transition/checkpoint/恢复）、`audit_log` 原因行、`bots.deleted_at` 可派发判定；`RunQueueStore`/`RunRow`/类型化存储错误 |
 
 ## 符号表
 
-### `scheduler/runs.py`（651 行）
+### `scheduler/runs.py`（639 行）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `RunState` | 57 | doc 16 §7 的七个状态（与 R06 的 `runtime/store.py` 逐字相同） | 全层、R06 合并后 |
-| `RUN_STATES` | 61 | 七状态元组（顺序 = doc 16 §7） | 状态校验、测试 |
-| `ACTIVE_RUN_STATES` | 70 | `queued/running/waiting_approval`：D01 部分唯一索引的判据 | `active()`、BUSY、测试 |
-| `TERMINAL_RUN_STATES` | 71 | 四个终态（终态封死） | `finish`/`cancel`/测试 |
-| `IN_FLIGHT_RUN_STATES` | 79 | `running/waiting_approval`：重启恢复集合（parked 也算在飞） | `recover_after_restart` |
-| `RUN_TRANSITIONS` | 82 | **冻结的边表**（D2）；终态无出边 | `transition_ok`、所有状态写入 |
-| `BUSY` | 93 | 07 §1.3 已登记的码（本刀**不新增**码） | `submit` 的 `StateError` |
-| `RUN_BUSY_MESSAGE` | 94 | BUSY 的日志文案（不进帧；帧文案在 `api/errors.py`） | `submit` |
-| `DEFAULT_RESTART_REASON` | 97 | 重启恢复写进 `audit_log` 的静态原因 | `recover_after_restart` |
-| `DISPATCH_RETURNED_REASON` | 98 | 派发器提前返回（没走到终态）的审计原因 | `dispatch` |
-| `TERMINAL_EVENT_STATES` | 101 | 事件类型 → 终态（`run.done/run.error/run.cancelled`） | 组合根的消费者 |
-| `Dispatch` | 107 | 注入的派发器：同步、必须跑到终态 | `dispatch`、组合根 |
-| `Abort` | 108 | 注入的取消接缝（组合根绑 `LoopRuntime.abort`） | `cancel` |
-| `transition_ok` | 111 | 边表查询（纯函数） | 全层、测试 |
-| `is_active` | 116 | 是否 D01 的活跃态 | `RunRecord.active`、`dispatch` |
-| `is_terminal` | 121 | 是否终态 | `RunRecord.terminal`、`cancel` |
-| `SchedulerError` | 131 | 本层错误基类（**不是** 07 §1.3 帧码） | 全层 |
-| `RunNotFoundError` | 135 | 没有这条 run 行 | `require`/`cancel` |
-| `IllegalTransitionError` | 139 | 边表之外的迁移 / 另一个终态已赢 | `_transition`/`finish`/`cancel` |
-| `RunNotResumableError` | 143 | 状态不可恢复或没有 checkpoint | `resume` |
-| `RunRecord` | 153 | 一行 `runs` 的公开视图（`checkpoint_json` 保持原文） | 全层、组合根、测试 |
-| `RecoveryReport` | 186 | 一次重启恢复做了什么（interrupted + 保持 queued 的行 + 理由） | 组合根、测试 |
-| `RunScheduler` | 236 | 调度器本体（无内部可变状态 = 重启就是换一个实例） | 组合根 |
-| `submit` | 279 | 入队 `queued`；Bot 不存在/已删 → `INVALID_PARAMS`，撞活跃索引 → `BUSY` | 组合根（R06 `start_run` 的未来调用方） |
-| `claim` | 340 | 事务性认领 `queued → running`；Bot 已 tombstone 的排队行**落 cancelled**（绝不 queued 永久） | 单 worker 循环 |
-| `claim_next` | 365 | FIFO 取最旧的 queued（可限定 Bot） | 单 worker 循环 |
-| `dispatch` | 381 | claim + 同步跑 `worker`；worker 抛异常/提前返回 → `failed`/`INTERNAL` + 审计 + 抛出 | 组合根 |
-| `park` | 424 | `running → waiting_approval`（loop 发了 `ask`） | 事件消费者 |
-| `unpark` | 431 | `waiting_approval → running`（审批通过）；queued 不能走这里 | 审批服务 |
-| `finish` | 447 | 活跃态 → 终态；**同终态幂等**、异终态拒绝（先到者赢） | 事件消费者 |
-| `cancel` | 511 | 每种状态的取消；在飞态先调 abort 接缝，abort 抛错则**不改状态** | 组合根/UI 的 `run.cancel` |
-| `recover_after_restart` | 553 | 启动时把在飞行标 interrupted + 写原因；queued 保持可派发 | 组合根（A01/U 的 boot） |
-| `save_checkpoint` | 569 | 活跃态写不透明 checkpoint（R06 负载槽） | R06 `SessionRunner` |
-| `checkpoint` | 587 | 读回 checkpoint；坏 JSON 拒绝，绝不半恢复 | `resume`、R06 |
-| `resume` | 600 | 从终态 interrupted/cancelled + checkpoint 起一个**新** queued run（`origin="resume"`、`parent_run_id`） | 组合根/`run.retry` |
+| `RunState` | 44 | **import 自 R06 的 `runtime/store.py`**（七状态 Literal）；R08 不再保留第二份词表 | 全层 |
+| `ACTIVE_RUN_STATES` | 42 | import 自 R06：`queued/running/waiting_approval`（D01 部分唯一索引判据） | `active()`、BUSY |
+| `TERMINAL_RUN_STATES` | 43 | import 自 R06：四个终态（终态封死） | `finish`/`cancel`/测试 |
+| `RUN_STATES` | 64 | `ACTIVE + TERMINAL` = doc 16 §7 顺序的七状态 | 状态校验、测试 |
+| `IN_FLIGHT_RUN_STATES` | 67 | `running/waiting_approval`：重启恢复集合（parked 也算在飞） | `recover_after_restart` |
+| `RUN_TRANSITIONS` | 70 | **冻结的边表**（D2）；终态无出边 | `transition_ok`、所有状态写入 |
+| `BUSY` | 81 | 07 §1.3 已登记的码（本刀**不新增**码） | `submit` 的 `StateError` |
+| `RUN_BUSY_MESSAGE` | 82 | BUSY 的日志文案（不进帧；帧文案在 `api/errors.py`） | `submit` |
+| `DEFAULT_RESTART_REASON` | 85 | 重启恢复写进 `audit_log` 的静态原因 | `recover_after_restart` |
+| `DISPATCH_RETURNED_REASON` | 86 | 派发器提前返回（没走到终态）的审计原因 | `dispatch` |
+| `TERMINAL_EVENT_STATES` | 89 | 事件类型 → 终态（`run.done/run.error/run.cancelled`） | 组合根的消费者 |
+| `Dispatch` | 95 | 注入的派发器：同步、必须跑到终态 | `dispatch`、组合根 |
+| `Abort` | 96 | 注入的取消接缝（组合根绑 `LoopRuntime.abort`） | `cancel` |
+| `transition_ok` | 99 | 边表查询（纯函数） | 全层、测试 |
+| `is_active` | 104 | 是否 D01 的活跃态 | `RunRecord.active`、`dispatch` |
+| `is_terminal` | 109 | 是否终态 | `RunRecord.terminal`、`cancel` |
+| `SchedulerError` | 119 | 本层错误基类（**不是** 07 §1.3 帧码） | 全层 |
+| `RunNotFoundError` | 123 | 没有这条 run 行 | `require`/`cancel` |
+| `IllegalTransitionError` | 127 | 边表之外的迁移 / 另一个终态已赢 | `_transition`/`finish`/`cancel` |
+| `RunNotResumableError` | 131 | 状态不可恢复或没有 checkpoint | `resume` |
+| `RunRecord` | 141 | 一行 `runs` 的公开视图（`checkpoint_json` 保持原文） | 全层、组合根、测试 |
+| `RecoveryReport` | 174 | 一次重启恢复做了什么（interrupted + 保持 queued 的行 + 理由） | 组合根、测试 |
+| `RunScheduler` | 224 | 调度器本体（无内部可变状态 = 重启就是换一个实例） | 组合根 |
+| `submit` | 267 | 入队 `queued`；Bot 不存在/已删 → `INVALID_PARAMS`，撞活跃索引 → `BUSY` | 组合根（R06 `start_run` 的未来调用方） |
+| `claim` | 328 | 事务性认领 `queued → running`；Bot 已 tombstone 的排队行**落 cancelled**（绝不 queued 永久） | 单 worker 循环 |
+| `claim_next` | 353 | FIFO 取最旧的 queued（可限定 Bot） | 单 worker 循环 |
+| `dispatch` | 369 | claim + 同步跑 `worker`；worker 抛异常/提前返回 → `failed`/`INTERNAL` + 审计 + 抛出 | 组合根 |
+| `park` | 412 | `running → waiting_approval`（loop 发了 `ask`） | 事件消费者 |
+| `unpark` | 419 | `waiting_approval → running`（审批通过）；queued 不能走这里 | 审批服务 |
+| `finish` | 435 | 活跃态 → 终态；**同终态幂等**、异终态拒绝（先到者赢） | 事件消费者 |
+| `cancel` | 499 | 每种状态的取消；在飞态先调 abort 接缝，abort 抛错则**不改状态** | 组合根/UI 的 `run.cancel` |
+| `recover_after_restart` | 541 | 启动时把在飞行标 interrupted + 写原因；queued 保持可派发 | 组合根（A01/U 的 boot） |
+| `save_checkpoint` | 557 | 活跃态写不透明 checkpoint（R06 负载槽） | R06 `SessionRunner` |
+| `checkpoint` | 575 | 读回 checkpoint；坏 JSON 拒绝，绝不半恢复 | `resume`、R06 |
+| `resume` | 588 | 从终态 interrupted/cancelled + checkpoint 起一个**新** queued run（`origin="resume"`、`parent_run_id`） | 组合根/`run.retry` |
 
 ### `storage/run_queue.py`（532 行）
 

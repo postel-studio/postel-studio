@@ -34,10 +34,15 @@ import json
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Final, Literal, cast
+from typing import Final, cast
 
 from postel_studio.domain.state import INVALID_PARAMS, StateError
 from postel_studio.runtime.contract import RunOrigin
+from postel_studio.runtime.store import (
+    ACTIVE_RUN_STATES,
+    TERMINAL_RUN_STATES,
+    RunState,
+)
 from postel_studio.storage.run_queue import (
     BOT_UNAVAILABLE_REASON,
     ActiveRunExistsError,
@@ -49,31 +54,14 @@ from postel_studio.storage.run_queue import (
 )
 
 # ---------------------------------------------------------------------------
-# Vocabulary (doc 16 §7 / schema v8 §3.1). Values are identical to R06's runtime/store.py on
-# purpose: when that branch merges, the two declarations collapse into an import, not a mapping.
+# Vocabulary (doc 16 §7 / schema v8 §3.1). **Single source: R06's runtime/store.py.** R06 merged
+# while this slice was in progress, so instead of keeping a value-identical second declaration the
+# scheduler imports the vocabulary and only owns what R06 does not: the transition table and the
+# queue/claim policy.
 # ---------------------------------------------------------------------------
 
-#: The seven run states, in doc 16 §7 order.
-type RunState = Literal[
-    "queued", "running", "waiting_approval", "done", "failed", "cancelled", "interrupted"
-]
-
-RUN_STATES: Final[tuple[RunState, ...]] = (
-    "queued",
-    "running",
-    "waiting_approval",
-    "done",
-    "failed",
-    "cancelled",
-    "interrupted",
-)
-ACTIVE_RUN_STATES: Final[tuple[RunState, ...]] = ("queued", "running", "waiting_approval")
-TERMINAL_RUN_STATES: Final[tuple[RunState, ...]] = (
-    "done",
-    "failed",
-    "cancelled",
-    "interrupted",
-)
+#: The seven run states in doc 16 §7 order (active states, then terminal states).
+RUN_STATES: Final[tuple[RunState, ...]] = ACTIVE_RUN_STATES + TERMINAL_RUN_STATES
 #: States that had (or have) a worker, i.e. the restart recovery set (doc 16 §7: "on process exit,
 #: `running` runs become `interrupted`"; a parked run is equally in-flight).
 IN_FLIGHT_RUN_STATES: Final[tuple[RunState, ...]] = ("running", "waiting_approval")
