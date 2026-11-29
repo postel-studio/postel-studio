@@ -198,8 +198,9 @@ Selection state is `(repoId, botId?, branch?)`.
     (state root, kernel / agent-channel status);
   - workstreams and submissions are attached to the selected Bot's right panel, not duplicated in
     the list.
-- **Right-sidebar toggle** in the top bar (panel icon, hidden on pages with no right panel): it
-  collapses the Bot tab's details panel and the Code page's About sidebar, widening the main area.
+- **Right-sidebar toggle** lives where the old repo button was: in the Bot conversation header it
+  collapses the details panel; the Code page carries the same control at the end of its branch row
+  for the About sidebar. Collapsing widens the main area; the icon state reflects it.
 - **Bot surface** follows Rakazo's chat-first shape: an inner Bot list on the left, the conversation
   as the primary surface, and a right-hand panel of Bot details. It uses the Rakazo-derived tokens
   (D17) — one design system, not a second skin. Its **signature element** is the conversation
