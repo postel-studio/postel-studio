@@ -51,6 +51,19 @@ repo_id`; duplicate names across repos get a suffix (`name`, `name (2)`, …) in
 logged in the migration report. `agent_kind` is folded into the `provider`/`model` pair (old ACP kind
 maps to `provider='acp-legacy'`, model NULL, readable history only).
 
+#### Amendment (D04a, 2026-11-30): id shape and the permission boundary
+
+Two state decisions D03 deferred are now contractual ([D04a](issues/D04a-state-normalization.md)):
+
+- **New Bot ids** are `bot_` + uppercase ULID (`bot_01J8Z3K4M5N6P7Q8R9S0T1V2W3`); ids written by
+  the v10 migration stay the legacy `{repo_id}/{name}` strings **verbatim**. The column is opaque
+  and never reused; `deleted_at` keeps the tombstoned name occupied.
+- **`permission` stays CHECK-free** (same reason as v3: the ladder is `domain/models.py`'s
+  `Permission`). The domain boundary freezes the M4 **create** set to `L1|L2|L2+`, refuses
+  `L0|L3|L4` with `NOT_SUPPORTED` and anything else with `INVALID_PARAMS` (both already in
+  07 §1.3); the **update** path additionally accepts `L0` so legacy Bots stay editable. No new
+  error code. A later appended step may add a CHECK once the vocabulary is provably stable.
+
 ### 2.3 `candidates` → `submissions`
 
 New `submissions` table (below). Migration copies each candidate:
@@ -141,6 +154,22 @@ can be traced to its conversation. `worktree_leases` is legacy audit only after 
 - `review_decisions(decision_id PK, round_id FK, decision TEXT NOT NULL, body TEXT,
   decided_by TEXT NOT NULL, created_at)`.
 
+#### Amendment (D04a, 2026-11-30): the two review vocabularies D02 left open
+
+D02 D3 left `review_rounds.state` and `review_decisions.decision` unconstrained because doc 18 gave
+no value list, deferring the vocabulary to D04. D04a freezes both as **domain constants** (no
+rebuild, no CHECK — a migration is the wrong place to invent an enum):
+
+| Column | Closed set | Lifecycle |
+|---|---|---|
+| `review_rounds.state` | `open`, `decided`, `abandoned` | `open → decided` on a decision; `open → abandoned` when the submission is abandoned/integrated before a decision; `decided`/`abandoned` are terminal |
+| `review_decisions.decision` | `accepted`, `changes_requested`, `rejected` | deliberately the **submission target states** of doc 19 §3, so no second translation table exists |
+
+Cross-column invariant enforced by the write path (`storage/db.py:ReviewStore`), not by a CHECK:
+`state='decided'` ⇔ `decision IS NOT NULL` and `finished_at IS NOT NULL`; `open`/`abandoned` carry
+no decision; one round can be decided once. Values outside the sets are refused with
+`INVALID_PARAMS`, before any row is written.
+
 ### 3.3 Remote / identity
 
 - `remote_accounts(account_id PK, platform TEXT NOT NULL, login TEXT NOT NULL, display_name TEXT,
@@ -150,6 +179,23 @@ can be traced to its conversation. `worktree_leases` is legacy audit only after 
   thread_id FK, run_id FK, body_hash TEXT NOT NULL, trusted INTEGER NOT NULL DEFAULT 0,
   created_at, UNIQUE(account_id, platform_comment_id))`.
 - Secrets themselves never live in SQLite rows; `token_ref` points into the local vault (doc 17).
+
+#### Amendment (D04a, 2026-11-30): `token_ref` is the vault entry name
+
+D04a migrates G02's token-free `account.json` onto `remote_accounts` as a mirror
+([D04a](issues/D04a-state-normalization.md) D5). The reference shape is fixed:
+
+- `token_ref` is the **vault entry name itself** (`github.access_token`), the exact key
+  `security/vault.py:Vault.get` accepts — no `vault://` scheme until a second platform needs one.
+- `account_id` is deterministic (`acct_` + `sha256("github\0" + login)[:24]`) so the startup
+  migration is idempotent; `UNIQUE(platform, login)` remains the real guard.
+- `avatar_url`/`last_used_at` stay `NULL` (not in the token-free JSON / not knowable by a
+  migration). `auth_kind`/`expires_at`/`client_id`/`platform_id` are **not representable** in v10
+  and stay in the JSON file, which the migration never deletes or rewrites; a later appended step
+  may add an expiry column if D04 needs it.
+- The migration is a mirror, not a cut-over: G02's file remains the runtime truth until D04
+  switches the read path, so a corrupt/partial file fails closed (`LegacyAccountError`, no write)
+  instead of being silently reset.
 
 ### 3.4 Settings
 

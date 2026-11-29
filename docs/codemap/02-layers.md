@@ -50,6 +50,7 @@
   │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
   │     domain/repos.py   仓库域词汇/结果（V01）  │  无 IO
+  │     domain/state.py  D04a 状态裁决（纯函数）  │  无 IO
   │     runtime/         原生 runtime（R01–R04）  │  纯数据 + 两条显式 IO 边界（openai_chat/tools）
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
@@ -144,6 +145,11 @@ L0；**基础身份仍由 `RepoStore` 写**，见 V01 D1——为什么不是往
 正在被 D04a 改）与 `repo_service.py`（L3 编排：bind/list/unbind + 经 PRP 适配器读代码）。它
 是 D04 RPC 与 U04 页面的入口，**不 import `api`**：错误是类型化的 `RepoServiceError`，帧由
 D04 接；网络能力留在 `remote/github/` 里，service 不直接发请求。
+**D04a 加了一个 L0 纯模块**：`domain/state.py`（全局 Bot id / marker body / review +
+permission 写闭集 / provider 读时映射）。它与 `models.py` 同层、同纪律——不碰 SQLite、
+路径、子进程或任何上层包；被 `storage/db.py` 与 `storage/paths.py` 向下引用，
+`domain/models.py` 一个字节没动。它的判定返回 **07 §1.3 已登记的码**（或 `None`），
+`storage/` 把它包成 `StateError`，`api/` 再翻成帧错误——码只在 domain 回答一次，三层不各写一遍。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -317,7 +323,7 @@ graph TD
 | 位置 | 理由 | 是否伪善 |
 |---|---|---|
 | `__init__.py:43` | **懒加载**：CLI 的 `version`/`--help` 不想拖起 fastapi | 正当 |
-| `paths.py:220` | **避免重复定义版本号**：`__version__` 只在包根定义一次；模块级 import 会成环（包根 → server → app → ... → paths） | 正当 |
+| `paths.py:221` | **避免重复定义版本号**：`__version__` 只在包根定义一次；模块级 import 会成环（包根 → server → app → ... → paths） | 正当 |
 | ~~`gateway.py:88`~~ | ~~「避免 import 环」~~ S2 初版。**环是真的，但不该绕开**：用 `Providers` 注入消除 | **已修**（R3） |
 
 **判断标准**：函数内 import 只有在「为了性能/懒加载」或「为了单一事实源」时才正当。

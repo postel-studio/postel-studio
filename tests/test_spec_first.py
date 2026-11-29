@@ -146,3 +146,32 @@ def test_wave1_subject_without_a_spec_file_still_fails(tmp_path: Path) -> None:
     result = _run_guard(repo, base)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "spec files in first commit: none" in result.stdout
+
+
+def test_guard_accepts_a_plan_amendment_suffix(tmp_path: Path) -> None:
+    """D04a 实测：计划修正把切片拆成 `D04a`，规格仍必须是第一个 commit。
+
+    旧正则只认 `[0-9]+`，于是 D04a 的规格提交（标题与路径都带 `a`）被判违规——守卫自己的漏洞。
+    """
+    repo, base = _make_repo(
+        tmp_path,
+        "docs(d04a): state normalization spec",
+        "docs/design/issues/D04a-state-normalization.md",
+    )
+    result = _run_guard(repo, base)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "spec-first OK" in result.stdout
+
+
+def test_amendment_suffix_still_fails_when_the_spec_is_not_first(tmp_path: Path) -> None:
+    """放宽后缀不等于放宽判定：先 code、后补 D04a 规格，仍然必须红。"""
+    repo, base = _make_repo(tmp_path, "feat(d04a): implementation first", "code.py")
+    spec = repo / "docs/design/issues/D04a-state-normalization.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# later spec\n", encoding="utf-8")
+    _git(repo, "add", "docs/design/issues/D04a-state-normalization.md")
+    _git(repo, "commit", "-q", "-m", "docs(d04a): spec, late")
+    result = _run_guard(repo, base)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "09 §1.1" in result.stdout
+    assert "feat(d04a): implementation first" in result.stdout

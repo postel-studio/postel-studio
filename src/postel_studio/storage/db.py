@@ -24,6 +24,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -34,9 +35,27 @@ from postel_studio.domain.models import (
     Repo,
     Task,
     WorktreeLease,
+    bot_name_ok,
     task_transition_ok,
 )
-from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
+from postel_studio.domain.state import (
+    ALREADY_EXISTS,
+    INVALID_PARAMS,
+    BotIdentity,
+    StateError,
+    new_bot_id,
+    require_permission,
+    review_decision_error_code,
+    review_round_consistency_error_code,
+    review_round_transition_ok,
+)
+from postel_studio.storage.paths import (
+    _chmod,
+    ensure_memory_space_for_id,
+    ensure_state_root,
+    remove_memory_space_for_id,
+    state_db_file,
+)
 
 # 06-data-model §7：user_version 是 schema 版本。
 # v1 = S3 的初始 schema（只有 repos）；v2 = S3.5 加的 `origin_hash`（D2）；
@@ -1599,6 +1618,21 @@ def open_store(path: Path | None = None) -> Iterator[RepoStore]:
 # `Bot` 实体（D9：api/ 不在本刀范围内，仓库视图仍按 `origin_repo_id` 读）。
 _BOT_COLUMNS: Final = "bot_id, origin_repo_id, name, permission, provider, created_at"
 
+#: D04a：v10 全局身份视图的列清单（`BotIdentity`）。M3 的 `_BOT_COLUMNS` 继续服务旧实体，
+#: 两者是**同一行**的两种投影——不是两张表，所以不存在漂移风险，只有"谁需要哪些列"。
+_GLOBAL_BOT_COLUMNS: Final = (
+    "bot_id, name, color, avatar_seed, provider, model, permission, approval_mode,"
+    " origin_repo_id, folder_id, deleted_at, created_at"
+)
+
+# 07 §1.3 的 `INTERNAL`：约束被违反（预检查之后的 IntegrityError）= 代码缺陷，不是用户错误。
+INTERNAL: Final = "INTERNAL"
+
+MSG_BOT_NAME_INVALID: Final = "Bot 名字形状不合法"
+MSG_BOT_NAME_TAKEN: Final = "已有同名 Bot（全局大小写不敏感唯一）"
+MSG_BOT_INSERT_CONSTRAINT: Final = "Bot 写入违反数据库约束"
+MSG_TOMBSTONED_IMMUTABLE: Final = "已墓碑化的 Bot 不能改名"
+
 
 class BotStore:
     """`bots` 表的读写（S6 v3 新增，v10 起是全局身份表）。与 `RepoStore` 同款：自开关连接、
@@ -1680,14 +1714,19 @@ class BotStore:
         """改一个 Bot 的权限并返回落库后的记录；`bot_id` 不存在返回 `None`（S8 D1）。
 
         只动 `permission` 一列：`bot_id` / `repo_id` / `name` 是身份；charter 正文在文件里，
-        这里一个字节都不碰（D5）。"行不存在"由**调用方**翻成码——store 不认识 07 §1.3。
+        这里一个字节都不碰（D5）。"行不存在"由**调用方**翻成码——store 只认 `StateError` 的码。
 
         `rowcount` 在 SQLite 里是"匹配到的行数"，不是"值真的变了"：写成同一个值也返回 1。
         调用方自己在写之前挡掉 no-op（`api/bots.py` 的做法），这里不做无谓的判断。
+
+        **D04a**：写之前过一遍 M4 的 update 闭集（`L0|L1|L2|L2+`；`L3/L4` → `NOT_SUPPORTED`，
+        其它 → `INVALID_PARAMS`）。M3 的 `api/bots.py` 原本就在 handler 里挡，加在 store 只是把
+        "唯一写入口"也钉住；合法值的行为一个字节没变。
         """
+        writable = require_permission(permission, creating=False)
         with self._lock, self._conn:
             updated = self._conn.execute(
-                "UPDATE bots SET permission = ? WHERE bot_id = ?", (permission, bot_id)
+                "UPDATE bots SET permission = ? WHERE bot_id = ?", (writable, bot_id)
             ).rowcount
             if updated == 0:
                 return None
@@ -1718,6 +1757,189 @@ class BotStore:
                 f"SELECT {_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
             ).fetchone()
         return None if row is None else _row_to_bot(row)
+
+    # -- D04a：全局身份（v10 形状）的读写面 ---------------------------------
+    #
+    # 为什么在 `BotStore` 上另开一组方法而不是改 `Bot` 实体：`Bot` 是冻结的 M3 形状，`api/`、
+    # `orchestrator.py`、记忆空间还在读它（D03 D9）。`BotIdentity` 是同一行的 v10 投影，
+    # D04 的 `bot.list/get/create/update` 用这一组；两组方法共享同一张表，不存在第二份事实源。
+
+    def get_global(self, bot_id: str) -> BotIdentity | None:
+        """按 id 取全局身份——**包含墓碑**（渲染器/历史按 id 解析身份时必须还能拿到它）。"""
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+        return None if row is None else _row_to_identity(row)
+
+    def find_by_name(self, name: str, *, include_deleted: bool = True) -> BotIdentity | None:
+        """按名字取（大小写不敏感）；`include_deleted=False` 是名册语义（墓碑不算）。
+
+        撞名预检查必须用 `include_deleted=True`：`bots_name_nocase` 不区分墓碑，名字被删掉的
+        Bot 继续占着（doc 14 §5.1 第 4 条：删掉不释放名字，重名是撞名而不是复活旧 id）。
+        """
+        tombstone_filter = "" if include_deleted else " AND deleted_at IS NULL"
+        sql = (
+            f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots"
+            f" WHERE name = ? COLLATE NOCASE{tombstone_filter}"
+        )
+        with self._lock:
+            row = self._conn.execute(sql, (name,)).fetchone()
+        return None if row is None else _row_to_identity(row)
+
+    def list_global(self, *, include_deleted: bool = False) -> list[BotIdentity]:
+        """全局名册（默认排除墓碑）或历史全量（`include_deleted=True`），按创建顺序稳定排序。"""
+        where = "" if include_deleted else " WHERE deleted_at IS NULL"
+        sql = f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots{where} ORDER BY created_at, bot_id"
+        with self._lock:
+            rows = self._conn.execute(sql).fetchall()
+        return [_row_to_identity(row) for row in rows]
+
+    def create(
+        self,
+        name: str,
+        *,
+        permission: object = "L1",
+        provider: str | None = None,
+        model: str | None = None,
+        origin_repo_id: str | None = None,
+        folder_id: str | None = None,
+        avatar_seed: str | None = None,
+        created_at: float | None = None,
+    ) -> BotIdentity:
+        """创建一个全局 Bot：发 `bot_<ULID>`、建记忆空间、落一行（D04a D1/D2）。
+
+        **判完再写，且名字的全局唯一在写锁内预检查**（D03 Q1 的结案）：预检查与插入在同一个
+        `BEGIN IMMEDIATE` 事务里，单写者语义保证两者不会交错；预检查先于记忆目录，所以撞名被拒
+        时文件系统**一个字节都没动**。预检查之后的 `IntegrityError` 只可能是代码/约束缺陷，
+        按 `INTERNAL` 报（不把它伪装成用户错误）。
+
+        参数 `folder_id` / `origin_repo_id` 由调用方显式给；不存在的 FK 由数据库拒绝
+        （`INTEGRITY` → `INTERNAL`），D04 在更上层把"仓库/目录不存在"翻成它自己的码。
+        """
+        if not isinstance(name, str) or not bot_name_ok(name):
+            raise StateError(INVALID_PARAMS, MSG_BOT_NAME_INVALID)
+        writable = require_permission(permission, creating=True)
+        bot_id = new_bot_id()
+        stamp = time.time() if created_at is None else created_at
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                clash = self._conn.execute(
+                    "SELECT bot_id FROM bots WHERE name = ? COLLATE NOCASE", (name,)
+                ).fetchone()
+                if clash is not None:
+                    raise StateError(ALREADY_EXISTS, MSG_BOT_NAME_TAKEN)
+                # 目录在预检查之后、插入之前：拒绝发生在任何副作用之前；插入失败则回滚并清掉。
+                ensure_memory_space_for_id(bot_id, name)
+                self._conn.execute(
+                    "INSERT INTO bots"
+                    " (bot_id, name, permission, provider, model, origin_repo_id, folder_id,"
+                    "  avatar_seed, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        bot_id,
+                        name,
+                        writable,
+                        provider,
+                        model,
+                        origin_repo_id,
+                        folder_id,
+                        avatar_seed,
+                        stamp,
+                    ),
+                )
+                self._conn.commit()
+            except StateError:
+                self._conn.rollback()
+                raise
+            except sqlite3.IntegrityError as exc:
+                self._conn.rollback()
+                remove_memory_space_for_id(bot_id)
+                raise StateError(INTERNAL, MSG_BOT_INSERT_CONSTRAINT) from exc
+            except BaseException:
+                self._conn.rollback()
+                remove_memory_space_for_id(bot_id)
+                raise
+            row = self._conn.execute(
+                f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+        assert row is not None  # 刚提交的行；读不到 = 连接坏了
+        return _row_to_identity(row)
+
+    def rename(self, bot_id: str, new_name: str) -> BotIdentity | None:
+        """改名（**id 不变**）：保留历史 marker 的指向，全局撞名 `ALREADY_EXISTS`。
+
+        - 形状非法 → `INVALID_PARAMS`（先于任何写）；
+        - 不存在 → `None`（码由调用方翻）；
+        - 已墓碑化 → `INVALID_PARAMS`：doc 14 §5.1 要求历史里的删除 Bot 保持"它当时的样子"；
+        - 同名 → 幂等返回当前行，不制造一次无意义的写。
+        """
+        if not isinstance(new_name, str) or not bot_name_ok(new_name):
+            raise StateError(INVALID_PARAMS, MSG_BOT_NAME_INVALID)
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            current = _row_to_identity(row)
+            if current.deleted:
+                raise StateError(INVALID_PARAMS, MSG_TOMBSTONED_IMMUTABLE)
+            if current.name == new_name:
+                return current
+            clash = self._conn.execute(
+                "SELECT bot_id FROM bots WHERE name = ? COLLATE NOCASE AND bot_id <> ?",
+                (new_name, bot_id),
+            ).fetchone()
+            if clash is not None:
+                raise StateError(ALREADY_EXISTS, MSG_BOT_NAME_TAKEN)
+            self._conn.execute("UPDATE bots SET name = ? WHERE bot_id = ?", (new_name, bot_id))
+            updated = self._conn.execute(
+                f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+        assert updated is not None
+        return _row_to_identity(updated)
+
+    def restore(self, bot_id: str) -> BotIdentity | None:
+        """撤销墓碑（只清 `deleted_at`，不改名、不改颜色——历史身份必须原样回来）。
+
+        名字不会在此期间被别人占走：墓碑行仍持有 `bots_name_nocase`（D03 AC8）。幂等。
+        """
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE bots SET deleted_at = NULL WHERE bot_id = ? AND deleted_at IS NOT NULL",
+                (bot_id,),
+            )
+            row = self._conn.execute(
+                f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+            ).fetchone()
+        return None if row is None else _row_to_identity(row)
+
+
+def _row_to_identity(row: sqlite3.Row) -> BotIdentity:
+    """`sqlite3.Row` → `BotIdentity`；类型收敛集中在这里（与 `_row_to_bot` 同一纪律）。"""
+    raw_created = row["created_at"]
+    raw_deleted = row["deleted_at"]
+    assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
+    if raw_deleted is not None:
+        assert isinstance(raw_deleted, int | float) and not isinstance(raw_deleted, bool)
+    return BotIdentity(
+        bot_id=str(row["bot_id"]),
+        name=str(row["name"]),
+        permission=str(row["permission"]),
+        created_at=float(raw_created),
+        color=str(row["color"]),
+        avatar_seed=str(row["avatar_seed"]) if isinstance(row["avatar_seed"], str) else None,
+        provider=str(row["provider"]) if isinstance(row["provider"], str) else None,
+        model=str(row["model"]) if isinstance(row["model"], str) else None,
+        approval_mode=str(row["approval_mode"]),
+        origin_repo_id=(
+            str(row["origin_repo_id"]) if isinstance(row["origin_repo_id"], str) else None
+        ),
+        folder_id=str(row["folder_id"]) if isinstance(row["folder_id"], str) else None,
+        deleted_at=float(raw_deleted) if raw_deleted is not None else None,
+    )
 
 
 def _row_to_bot(row: sqlite3.Row) -> Bot:
@@ -2154,4 +2376,585 @@ def _row_to_candidate(row: sqlite3.Row) -> Candidate:
         target=str(row["target"]) if row["target"] is not None else None,
         created_at=float(raw_created),
         reject_reason=(str(row["reject_reason"]) if row["reject_reason"] is not None else None),
+    )
+
+
+# ---------------------------------------------------------------------------
+# D04a · 远程账户镜像：G02 的 token-free `account.json` → v10 `remote_accounts`
+#
+# 为什么是"镜像"而不是"切表"：G02 的账户文件目前仍是运行期事实源（`remote/github/service.py`
+# 读它），本刀只把同一份非机密元数据写进 doc 18 §3.3 的表，让 D04 的 `remote.account.list`
+# 有库可读；文件**不删不改**，它是回滚材料。因此：
+#
+# 1. **JSON 形状是契约，不是 import**：`storage/` 不许 import `remote/`（02-layers 只向下），
+#    所以这里按 G02 `GitHubAccount.from_payload` 的同一份规则独立解析，并由测试用 G02 的真实
+#    `AccountStore.save` 写盘来证明两份实现没有漂移。
+# 2. **token 永远不进来**：迁移只读非机密字段，`token_ref` 写的是 vault 条目名本身
+#    （`github.access_token`），是 D04a D5 的契约。库里的字节不含任何秘密。
+# 3. **幂等**：`account_id` 由 `(platform, login)` 确定性派生，重复启动的第二遍是 no-op；
+#    `UNIQUE(platform, login)` 是最后的保险丝。
+# ---------------------------------------------------------------------------
+
+#: `remote_accounts.platform` 的 GitHub 取值。
+LEGACY_GITHUB_PLATFORM: Final = "github"
+#: G02 vault 里访问令牌的条目名（`security/vault.py:Vault.get` 接受的 key）。这就是 `token_ref`。
+GITHUB_ACCESS_TOKEN_REF: Final = "github.access_token"
+#: G02 账户文件的信封版本（`remote/github/account.py:ACCOUNT_VERSION`）。
+_LEGACY_ACCOUNT_VERSION: Final = 1
+
+# 迁移结果的状态字面量（D04/D05 按字面量断言，不按 message）。
+LEGACY_ACCOUNT_ABSENT: Final = "absent"
+LEGACY_ACCOUNT_DISCONNECTED: Final = "disconnected"
+LEGACY_ACCOUNT_CREATED: Final = "created"
+LEGACY_ACCOUNT_UPDATED: Final = "updated"
+LEGACY_ACCOUNT_UNCHANGED: Final = "unchanged"
+
+
+class LegacyAccountError(RuntimeError):
+    """G02 账户文件不可信（坏 JSON / 版本不对 / 字段坏）——fail-closed，**不写库、不重置**。
+
+    与 G02 `AccountStoreError` 同一裁决（G02 D7）：静默把用户登出不解释，比一条明确错误更难
+    善后。消息里不带文件内容（可能含登录名以外的意外数据，05 §4.2 同理）。
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyAccountMigration:
+    """一次启动迁移的结果。`status` 是闭集字面量；`detail` 只用于日志/doctor。"""
+
+    status: str
+    account_id: str | None = None
+    login: str | None = None
+    detail: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteAccount:
+    """`remote_accounts` 的一行（**不含秘密**：`token_ref` 是 vault 条目名）。"""
+
+    account_id: str
+    platform: str
+    login: str
+    display_name: str | None
+    avatar_url: str | None
+    scopes: tuple[str, ...]
+    token_ref: str
+    created_at: float
+    last_used_at: float | None
+
+
+_REMOTE_ACCOUNT_COLUMNS: Final = (
+    "account_id, platform, login, display_name, avatar_url, scopes, token_ref,"
+    " created_at, last_used_at"
+)
+_GITHUB_LOGIN_MAX: Final = 200
+
+
+def _legacy_account_id(platform: str, login: str) -> str:
+    """确定性账户 id（D04a D5）：同一 `(platform, login)` 永远得到同一个 id，迁移因此幂等。
+
+    `login` 是大小写不敏感的平台标识（GitHub 的 login 不区分大小写），所以先 `casefold` 再哈希：
+    否则 `Builder` 与 `builder` 会拿到两个 id，而 `UNIQUE(platform, login)` 又会拒绝第二行，
+    结果是"迁移在同一份数据上时好时坏"。行里仍存原始 login（用于展示）。
+    """
+    digest = hashlib.sha256(f"{platform}\x00{login.casefold()}".encode()).hexdigest()
+    return f"acct_{digest[:24]}"
+
+
+def _validate_legacy_account(payload: object) -> dict[str, object]:
+    """严格解析 G02 `GitHubAccount.to_payload()` 的形状；任何异常都是 `LegacyAccountError`。
+
+    规则逐条对齐 `remote/github/account.py:GitHubAccount.from_payload`（不 import，理由见
+    本节开头的第 1 条）：login 非空 str；platform_id/display_name/client_id 可空但必须是 str；
+    scopes 是 str 列表；auth_kind 是已知枚举；connected_at 是数值；expires_at 可空但必须是数值。
+    """
+    if not isinstance(payload, dict):
+        raise LegacyAccountError("账户条目不是对象")
+    login = payload.get("login")
+    platform_id = payload.get("platform_id")
+    display_name = payload.get("display_name")
+    scopes = payload.get("scopes")
+    auth_kind = payload.get("auth_kind")
+    connected_at = payload.get("connected_at")
+    expires_at = payload.get("expires_at")
+    client_id = payload.get("client_id")
+    if not isinstance(login, str) or not login or len(login) > _GITHUB_LOGIN_MAX:
+        raise LegacyAccountError("账户条目缺少合法 login")
+    if platform_id is not None and not isinstance(platform_id, str):
+        raise LegacyAccountError("账户条目的 platform_id 形状不对")
+    if display_name is not None and not isinstance(display_name, str):
+        raise LegacyAccountError("账户条目的 display_name 形状不对")
+    if not isinstance(scopes, list) or not all(isinstance(item, str) for item in scopes):
+        raise LegacyAccountError("账户条目的 scopes 形状不对")
+    if not isinstance(auth_kind, str) or auth_kind not in ("oauth", "pat"):
+        raise LegacyAccountError("账户条目的 auth_kind 未知")
+    if isinstance(connected_at, bool) or not isinstance(connected_at, int | float):
+        raise LegacyAccountError("账户条目的 connected_at 形状不对")
+    if expires_at is not None and (
+        isinstance(expires_at, bool) or not isinstance(expires_at, int | float)
+    ):
+        raise LegacyAccountError("账户条目的 expires_at 形状不对")
+    if client_id is not None and not isinstance(client_id, str):
+        raise LegacyAccountError("账户条目的 client_id 形状不对")
+    return {
+        "login": login,
+        "display_name": display_name or login,
+        "scopes": tuple(scopes),
+        "connected_at": float(connected_at),
+    }
+
+
+def _read_legacy_account_file(path: Path) -> dict[str, object] | None:
+    """读 G02 账户文件；`None` 表示显式的"未连接"信封（不是错误）。"""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise LegacyAccountError("账户文件不可读或不是合法 JSON；拒绝静默重置") from exc
+    if not isinstance(raw, dict) or raw.get("version") != _LEGACY_ACCOUNT_VERSION:
+        raise LegacyAccountError(f"账户文件信封版本不是 {_LEGACY_ACCOUNT_VERSION}；拒绝静默迁移")
+    account = raw.get("account")
+    if account is None:
+        return None
+    return _validate_legacy_account(account)
+
+
+class RemoteAccountStore:
+    """`remote_accounts` 的读写 + 一次性启动迁移（D04a AC8/AC9/AC10）。
+
+    与其它 store 同款：自开连接、一把锁串行化；schema 迁移在 `open_state_db` 里完成（v10，
+    本刀**不**改 schema）。
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._conn = open_state_db(path)
+        self._lock = threading.Lock()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __enter__(self) -> RemoteAccountStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def get(self, account_id: str) -> RemoteAccount | None:
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_REMOTE_ACCOUNT_COLUMNS} FROM remote_accounts WHERE account_id = ?",
+                (account_id,),
+            ).fetchone()
+        return None if row is None else _row_to_remote_account(row)
+
+    def find(self, platform: str, login: str) -> RemoteAccount | None:
+        """按 `(platform, login)` 取——大小写不敏感，因为 GitHub login 本身不区分大小写。"""
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_REMOTE_ACCOUNT_COLUMNS} FROM remote_accounts"
+                " WHERE platform = ? AND login = ? COLLATE NOCASE",
+                (platform, login),
+            ).fetchone()
+        return None if row is None else _row_to_remote_account(row)
+
+    def list(self) -> list[RemoteAccount]:
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_REMOTE_ACCOUNT_COLUMNS} FROM remote_accounts"
+                " ORDER BY platform, login COLLATE NOCASE"
+            ).fetchall()
+        return [_row_to_remote_account(row) for row in rows]
+
+    def migrate_legacy_github_account(self, account_file: Path) -> LegacyAccountMigration:
+        """把 G02 的 `account.json` 镜像进 `remote_accounts`（幂等；文件不动）。
+
+        - 文件不存在 → `absent`（新装/从未连接；不是错误）；
+        - 信封里 `account: null` → `disconnected`（**不删**既有行：断开连接是 D04 的 RPC，
+          迁移不替用户做决定）；
+        - 坏文件 → `LegacyAccountError`，**一行不写**（G02 D7 的 fail-closed）；
+        - 已有同一 `(platform, login)` → 字段相同是 `unchanged`，不同则 `updated`；
+        - 否则 `created`。`token_ref` 永远是 vault 条目名，令牌字节不经过这个函数。
+        """
+        path = Path(account_file)
+        if not path.is_file():
+            return LegacyAccountMigration(status=LEGACY_ACCOUNT_ABSENT)
+        account = _read_legacy_account_file(path)
+        if account is None:
+            return LegacyAccountMigration(
+                status=LEGACY_ACCOUNT_DISCONNECTED, detail="信封里没有账户"
+            )
+        login = str(account["login"])
+        display_name = str(account["display_name"])
+        scopes = account["scopes"]
+        assert isinstance(scopes, tuple)
+        scopes_json = json.dumps(
+            list(scopes), ensure_ascii=False, separators=(",", ":"), sort_keys=False
+        )
+        raw_connected_at = account["connected_at"]
+        assert isinstance(raw_connected_at, int | float) and not isinstance(raw_connected_at, bool)
+        connected_at = float(raw_connected_at)
+        account_id = _legacy_account_id(LEGACY_GITHUB_PLATFORM, login)
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                f"SELECT {_REMOTE_ACCOUNT_COLUMNS} FROM remote_accounts"
+                " WHERE platform = ? AND login = ? COLLATE NOCASE",
+                (LEGACY_GITHUB_PLATFORM, login),
+            ).fetchone()
+            if row is not None:
+                existing = _row_to_remote_account(row)
+                same = (
+                    existing.display_name == display_name
+                    and existing.scopes == tuple(scopes)
+                    and existing.token_ref == GITHUB_ACCESS_TOKEN_REF
+                    and existing.created_at == connected_at
+                )
+                if same:
+                    return LegacyAccountMigration(
+                        status=LEGACY_ACCOUNT_UNCHANGED,
+                        account_id=existing.account_id,
+                        login=existing.login,
+                    )
+                # 不重写 `account_id`：它是 `remote_comment_refs.account_id` 的父键，身份一旦
+                # 落库就稳定（与 Bot id 同一条纪律——opaque 且永不重用）。
+                self._conn.execute(
+                    "UPDATE remote_accounts"
+                    " SET display_name = ?, scopes = ?, token_ref = ?, created_at = ?"
+                    " WHERE account_id = ?",
+                    (
+                        display_name,
+                        scopes_json,
+                        GITHUB_ACCESS_TOKEN_REF,
+                        connected_at,
+                        existing.account_id,
+                    ),
+                )
+                return LegacyAccountMigration(
+                    status=LEGACY_ACCOUNT_UPDATED,
+                    account_id=existing.account_id,
+                    login=existing.login,
+                )
+            self._conn.execute(
+                f"INSERT INTO remote_accounts ({_REMOTE_ACCOUNT_COLUMNS})"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    account_id,
+                    LEGACY_GITHUB_PLATFORM,
+                    login,
+                    display_name,
+                    None,  # avatar_url：token-free JSON 里没有
+                    scopes_json,
+                    GITHUB_ACCESS_TOKEN_REF,
+                    connected_at,
+                    None,  # last_used_at：迁移不能凭空造一次"使用"
+                ),
+            )
+        return LegacyAccountMigration(
+            status=LEGACY_ACCOUNT_CREATED, account_id=account_id, login=login
+        )
+
+
+def _row_to_remote_account(row: sqlite3.Row) -> RemoteAccount:
+    """`sqlite3.Row` → `RemoteAccount`；`scopes` 列是 JSON 数组文本（坏数据退化为空元组）。"""
+    raw_created = row["created_at"]
+    raw_used = row["last_used_at"]
+    assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
+    if raw_used is not None:
+        assert isinstance(raw_used, int | float) and not isinstance(raw_used, bool)
+    raw_scopes = row["scopes"]
+    scopes: tuple[str, ...] = ()
+    if isinstance(raw_scopes, str):
+        try:
+            parsed = json.loads(raw_scopes)
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, list):
+            scopes = tuple(item for item in parsed if isinstance(item, str))
+    return RemoteAccount(
+        account_id=str(row["account_id"]),
+        platform=str(row["platform"]),
+        login=str(row["login"]),
+        display_name=str(row["display_name"]) if isinstance(row["display_name"], str) else None,
+        avatar_url=str(row["avatar_url"]) if isinstance(row["avatar_url"], str) else None,
+        scopes=scopes,
+        token_ref=str(row["token_ref"]),
+        created_at=float(raw_created),
+        last_used_at=float(raw_used) if raw_used is not None else None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# D04a · 评审轮次的写边界（doc 18 §3.2 amendment / D04a D6）
+#
+# `review_rounds.state` 与 `review_decisions.decision` 在 DB 层没有 CHECK（D02 D3：迁移不是
+# 发明枚举的地方）。D04a 把闭集放进 `domain/state.py`，并由这个 store 做**写时校验**：
+# 非法值在 INSERT 之前就被 `INVALID_PARAMS` 拒绝；轮次迁移、单次决策、`state='decided'` 与
+# `decision/finished_at` 的跨列一致性也在这里守。V04 的评审流程与 D04 的 `review.decide`
+# RPC 调这里（或至少调同一组 domain 判定），不另造词汇表。
+# ---------------------------------------------------------------------------
+
+#: 决策行的 id 前缀（与 `bot_` 同级：opaque、永不重用）。调用方可以自己给 round_id；
+#: 决策 id 由本 store 发，因为 `review_decisions` 没有外部可见的"创建决策"入参。
+DECISION_ID_PREFIX: Final = "dec_"
+
+_ROUND_COLUMNS: Final = (
+    "round_id, submission_id, round_no, state, reviewer_bot_id, started_at, finished_at, decision"
+)
+_REVIEW_DECISION_COLUMNS: Final = "decision_id, round_id, decision, body, decided_by, created_at"
+
+MSG_ROUND_STATE_INVALID: Final = "评审轮次状态不合法"
+MSG_ROUND_TRANSITION_INVALID: Final = "评审轮次状态迁移不合法"
+MSG_ROUND_NOT_FOUND: Final = "评审轮次不存在"
+MSG_ROUND_EXISTS: Final = "评审轮次已存在"
+MSG_ROUND_SUBMISSION_MISSING: Final = "提交不存在"
+MSG_ROUND_ALREADY_DECIDED: Final = "评审轮次已经决策"
+MSG_DECISION_INVALID: Final = "评审结论不合法"
+MSG_DECISION_AUTHOR_INVALID: Final = "决策人不能为空"
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewRound:
+    """`review_rounds` 的一行。`decision`/`finished_at` 只在 `state='decided'` 时有值。"""
+
+    round_id: str
+    submission_id: str
+    round_no: int
+    state: str
+    reviewer_bot_id: str | None
+    started_at: float | None
+    finished_at: float | None
+    decision: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewDecisionRecord:
+    """`review_decisions` 的一行（一次决策的审计痕迹，附在轮次上）。"""
+
+    decision_id: str
+    round_id: str
+    decision: str
+    body: str | None
+    decided_by: str
+    created_at: float
+
+
+class ReviewStore:
+    """`review_rounds` / `review_decisions` 的最小写边界（D04a AC11）。
+
+    只有"开轮次 / 决策 / 放弃"三个动作：轮次上限（10）、`MAIN_MOVED` 的过期轮、
+    submission 状态迁移与事件都是 V04/D04 的流程，不在 store 里假装完成。
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._conn = open_state_db(path)
+        self._lock = threading.Lock()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __enter__(self) -> ReviewStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def get_round(self, round_id: str) -> ReviewRound | None:
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+        return None if row is None else _row_to_review_round(row)
+
+    def list_rounds(self, submission_id: str) -> list[ReviewRound]:
+        """一条提交的全部轮次，按 `round_no` 升序（评审页面按它渲染时间线）。"""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE submission_id = ?"
+                " ORDER BY round_no",
+                (submission_id,),
+            ).fetchall()
+        return [_row_to_review_round(row) for row in rows]
+
+    def open_round(
+        self,
+        round_id: str,
+        submission_id: str,
+        *,
+        round_no: int = 1,
+        reviewer_bot_id: str | None = None,
+        started_at: float | None = None,
+    ) -> ReviewRound:
+        """开一个 `state='open'` 的轮次（doc 19 §3：round 1 在提交时开）。
+
+        非法入参（`round_no < 1`、空 id）→ `INVALID_PARAMS`；轮次 id 或
+        `(submission_id, round_no)` 已存在 → `ALREADY_EXISTS`；提交不存在 → `INVALID_PARAMS`。
+        全部预检查在插入之前，失败不留行。
+        """
+        if not isinstance(round_id, str) or not round_id:
+            raise StateError(INVALID_PARAMS, "round id 不能为空")
+        if not isinstance(submission_id, str) or not submission_id:
+            raise StateError(INVALID_PARAMS, "submission id 不能为空")
+        if isinstance(round_no, bool) or not isinstance(round_no, int) or round_no < 1:
+            raise StateError(INVALID_PARAMS, "round_no 必须是 >=1 的整数")
+        state_code = review_round_consistency_error_code("open", None)
+        assert state_code is None  # 常量自检：`open` 是合法初始态
+        stamp = time.time() if started_at is None else started_at
+        with self._lock, self._conn:
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM review_rounds WHERE round_id = ?", (round_id,)
+                ).fetchone()
+                is not None
+            ):
+                raise StateError(ALREADY_EXISTS, MSG_ROUND_EXISTS)
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM review_rounds WHERE submission_id = ? AND round_no = ?",
+                    (submission_id, round_no),
+                ).fetchone()
+                is not None
+            ):
+                raise StateError(ALREADY_EXISTS, MSG_ROUND_EXISTS)
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM submissions WHERE submission_id = ?", (submission_id,)
+                ).fetchone()
+                is None
+            ):
+                raise StateError(INVALID_PARAMS, MSG_ROUND_SUBMISSION_MISSING)
+            self._conn.execute(
+                f"INSERT INTO review_rounds ({_ROUND_COLUMNS})"
+                " VALUES (?, ?, ?, 'open', ?, ?, NULL, NULL)",
+                (round_id, submission_id, round_no, reviewer_bot_id, stamp),
+            )
+            row = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+        assert row is not None
+        return _row_to_review_round(row)
+
+    def decide(
+        self,
+        round_id: str,
+        decision: str,
+        *,
+        decided_by: str,
+        body: str | None = None,
+        at: float | None = None,
+    ) -> ReviewRound:
+        """记录决策：`open → decided` + 一条 `review_decisions` 行（同一事务）。
+
+        - 非法 `decision` → `INVALID_PARAMS`（闭集来自 `domain/state.py`）；
+        - 轮次不存在 / 非 `open`（已决策 / 已放弃）→ `INVALID_PARAMS`；
+        - 已有一条决策行 → `INVALID_PARAMS`（一轮只能决策一次）；
+        - `decided_by` 为空 → `INVALID_PARAMS`。失败时两行都不写。
+        """
+        decision_code = review_decision_error_code(decision)
+        if decision_code is not None:
+            raise StateError(decision_code, MSG_DECISION_INVALID)
+        if not isinstance(decided_by, str) or not decided_by.strip():
+            raise StateError(INVALID_PARAMS, MSG_DECISION_AUTHOR_INVALID)
+        stamp = time.time() if at is None else at
+        decision_id = DECISION_ID_PREFIX + new_bot_id()[len("bot_") :]
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+            if row is None:
+                raise StateError(INVALID_PARAMS, MSG_ROUND_NOT_FOUND)
+            current = _row_to_review_round(row)
+            if not review_round_transition_ok(current.state, "decided"):
+                raise StateError(INVALID_PARAMS, MSG_ROUND_TRANSITION_INVALID)
+            if (
+                self._conn.execute(
+                    "SELECT 1 FROM review_decisions WHERE round_id = ?", (round_id,)
+                ).fetchone()
+                is not None
+            ):
+                raise StateError(INVALID_PARAMS, MSG_ROUND_ALREADY_DECIDED)
+            self._conn.execute(
+                f"INSERT INTO review_decisions ({_REVIEW_DECISION_COLUMNS})"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (decision_id, round_id, decision, body, decided_by, stamp),
+            )
+            self._conn.execute(
+                "UPDATE review_rounds SET state = 'decided', decision = ?, finished_at = ?"
+                " WHERE round_id = ? AND state = 'open'",
+                (decision, stamp, round_id),
+            )
+            updated = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+        assert updated is not None
+        return _row_to_review_round(updated)
+
+    def abandon_round(self, round_id: str, *, at: float | None = None) -> ReviewRound:
+        """`open → abandoned`（提交被放弃/合并、而轮次尚未决策时）。已放弃是幂等的。"""
+        stamp = time.time() if at is None else at
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+            if row is None:
+                raise StateError(INVALID_PARAMS, MSG_ROUND_NOT_FOUND)
+            current = _row_to_review_round(row)
+            if current.state == "abandoned":
+                return current
+            if not review_round_transition_ok(current.state, "abandoned"):
+                raise StateError(INVALID_PARAMS, MSG_ROUND_TRANSITION_INVALID)
+            self._conn.execute(
+                "UPDATE review_rounds SET state = 'abandoned', finished_at = ?"
+                " WHERE round_id = ? AND state = 'open'",
+                (stamp, round_id),
+            )
+            updated = self._conn.execute(
+                f"SELECT {_ROUND_COLUMNS} FROM review_rounds WHERE round_id = ?", (round_id,)
+            ).fetchone()
+        assert updated is not None
+        return _row_to_review_round(updated)
+
+    def list_decisions(self, round_id: str) -> list[ReviewDecisionRecord]:
+        """一轮的决策行（正常 0 或 1 条；历史坏数据也不在这里清洗）。"""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_REVIEW_DECISION_COLUMNS} FROM review_decisions WHERE round_id = ?"
+                " ORDER BY created_at, decision_id",
+                (round_id,),
+            ).fetchall()
+        return [_row_to_review_decision(row) for row in rows]
+
+
+def _row_to_review_round(row: sqlite3.Row) -> ReviewRound:
+    raw_no = row["round_no"]
+    assert isinstance(raw_no, int) and not isinstance(raw_no, bool)
+    raw_started = row["started_at"]
+    raw_finished = row["finished_at"]
+    if raw_started is not None:
+        assert isinstance(raw_started, int | float) and not isinstance(raw_started, bool)
+    if raw_finished is not None:
+        assert isinstance(raw_finished, int | float) and not isinstance(raw_finished, bool)
+    return ReviewRound(
+        round_id=str(row["round_id"]),
+        submission_id=str(row["submission_id"]),
+        round_no=int(raw_no),
+        state=str(row["state"]),
+        reviewer_bot_id=(
+            str(row["reviewer_bot_id"]) if isinstance(row["reviewer_bot_id"], str) else None
+        ),
+        started_at=float(raw_started) if raw_started is not None else None,
+        finished_at=float(raw_finished) if raw_finished is not None else None,
+        decision=str(row["decision"]) if isinstance(row["decision"], str) else None,
+    )
+
+
+def _row_to_review_decision(row: sqlite3.Row) -> ReviewDecisionRecord:
+    raw_created = row["created_at"]
+    assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
+    return ReviewDecisionRecord(
+        decision_id=str(row["decision_id"]),
+        round_id=str(row["round_id"]),
+        decision=str(row["decision"]),
+        body=str(row["body"]) if isinstance(row["body"], str) else None,
+        decided_by=str(row["decided_by"]),
+        created_at=float(raw_created),
     )

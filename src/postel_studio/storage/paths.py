@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Final
 
 from postel_studio.domain.models import bot_name_ok
+from postel_studio.domain.state import bot_path_token, legacy_bot_id_parts
 
 ENV_HOME: Final = "POSTEL_HOME"
 SERVER_FILE: Final = "server.json"
@@ -368,3 +369,107 @@ def ensure_worktree_parent(repo_id: str, name: str) -> Path:
         path.mkdir(parents=True, exist_ok=True)
         _chmod(path, DIR_MODE)
     return target
+
+
+# ---------------------------------------------------------------------------
+# D04a · 全局 Bot 身份的记忆空间与工作区路径（`bot_id` 派生，不读 `Bot.repo_id`）
+#
+# 为什么不能继续用 `bot_memory_dir(repo_id, name)`：v10 起 Bot 是全局身份，`origin_repo_id`
+# 只是遗留提示，仓库被删后 `Bot.repo_id` 读成 `""`（D03 Q2）。拿它拼路径会得到 `bots//<name>`，
+# 在有的平台上与 `bots/<name>` 不是同一个目录——charter 会"静默搬家"。所以新路径**只**由
+# `bot_id` 派生：全局 id 用 id 本身，legacy id 保持 M3 的 `bots/<repo_id>/<name>`（历史目录
+# 一个字节都不动），形状不认识的 id 用哈希 token，绝不产生空段。
+# ---------------------------------------------------------------------------
+
+# 一个目录 token 的允许形状：全局 id 派生出的 `bot_<ulid>` 与 legacy 的 Bot 名都落在这里；
+# 哈希回退是 `legacy-<24 hex>`。进路径前再断言一次（纵深防御，与 `bot_memory_dir` 同款）。
+_PATH_TOKEN_RE: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def bot_memory_dir_for_id(bot_id: str) -> Path:
+    """`<状态根>/bots/...`，**只**由 `bot_id` 派生（D04a D1，**不创建**）。
+
+    | `bot_id` | 目录 |
+    |---|---|
+    | `bot_<ULID>` | `<状态根>/bots/bot_<ulid 小写>` |
+    | `<12-hex>/<name>` | `<状态根>/bots/<12-hex>/<name>`（M3 布局原样，charter 不搬家） |
+    | 形状不认识 | `<状态根>/bots/legacy-<sha256(id)[:24]>` |
+
+    最后一条是 D03 Q2 的落点：没有可用的 repo 段时哈希整个 id，而不是拼一个空段。
+    """
+    parts = legacy_bot_id_parts(bot_id)
+    if parts is not None:
+        repo_id, name = parts
+        if not _REPO_ID_RE.fullmatch(repo_id) or not bot_name_ok(name):  # 双重保险
+            raise ValueError(f"legacy bot id 形状不合法：{bot_id!r}")
+        path = bots_root() / repo_id / name
+    else:
+        token = bot_path_token(bot_id)
+        if not _PATH_TOKEN_RE.fullmatch(token):  # 不可能发生；发生了就是路径注入
+            raise ValueError(f"bot 路径 token 不合法：{token!r}")
+        path = bots_root() / token
+    if not path.resolve().is_relative_to(bots_root()):
+        raise ValueError(f"bot 记忆路径越出 bots 根：{path}")
+    return path
+
+
+def ensure_memory_space_for_id(bot_id: str, name: str) -> Path:
+    """`ensure_memory_space` 的 id 派生版本：缺什么建什么，已有 charter **只读不写**。
+
+    目录权限与 T38 的显式 `chmod` 纪律与 `ensure_memory_space` 完全一致；`name` 只用于
+    charter 模板正文（标题行），**不进路径**——路径只认 `bot_id`。
+    """
+    target = bot_memory_dir_for_id(bot_id)
+    for path in (
+        ensure_state_root(),
+        bots_root(),
+        target.parent,
+        target,
+        target / MEMORY_DIR,
+        target / SESSIONS_DIR,
+    ):
+        path.mkdir(parents=True, exist_ok=True)
+        _chmod(path, DIR_MODE)
+    charter = target / CHARTER_FILE
+    if not charter.exists():
+        safe_name = name if bot_name_ok(name) else "bot"
+        atomic_write(charter, CHARTER_TEMPLATE.format(name=safe_name).encode("utf-8"))
+    return target
+
+
+def remove_memory_space_for_id(bot_id: str) -> None:
+    """删掉一个**刚刚被创建**的记忆空间（回滚用；只删空目录树，幂等）。
+
+    只在 `BotStore.create` 的失败路径上调用：那时目录是本次调用建的，里面只有模板 charter
+    与两个空目录。非空目录**不**递归删除——用户可能已经写了东西，宁可留一个孤儿也不吞数据。
+    """
+    target = bot_memory_dir_for_id(bot_id)
+    if not target.is_dir():
+        return
+    for leaf in (target / SESSIONS_DIR, target / MEMORY_DIR):
+        with contextlib.suppress(OSError):
+            leaf.rmdir()
+    with contextlib.suppress(OSError):
+        (target / CHARTER_FILE).unlink()
+    with contextlib.suppress(OSError):
+        target.rmdir()
+    # legacy 布局下 `bots/<repo>/` 是共享父级，不能跟着删；只有空的 `bots/<token>/` 会被上面
+    # 的 `target.rmdir()` 收掉，`bots/` 根永远保留。
+
+
+def worktree_dir_for_bot(repo_id: str, bot_id: str) -> Path:
+    """`<状态根>/worktrees/<repo_id>/<bot 路径 token>`（**不创建**）。
+
+    与 `worktree_dir(repo_id, name)` 的分工：那个是 M3 的 `(repo, name)` 入口，继续服务
+    `api/worktrees.py`；新的工作流只知道 `bot_id`（全局 Bot 的 name 可能改过）。legacy id 的
+    token 就是 name，所以两种入口对 legacy Bot 得到**同一个**目录（不迁移、不搬家）。
+    """
+    if not isinstance(repo_id, str) or not _REPO_ID_RE.fullmatch(repo_id):
+        raise ValueError("repo_id 必须是 12 位小写十六进制")
+    token = bot_path_token(bot_id)
+    if not _PATH_TOKEN_RE.fullmatch(token):
+        raise ValueError(f"bot 路径 token 不合法：{token!r}")
+    path = worktrees_root() / repo_id / token
+    if not path.resolve().is_relative_to(worktrees_root()):
+        raise ValueError(f"工作区路径越出 worktrees 根：{path}")
+    return path

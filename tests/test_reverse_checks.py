@@ -915,6 +915,22 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_child_rows_survive_the_bots_rebuild", file="test_schema_v10"),
         "D03 #2：bots 重建在强制外键下执行 → DROP TABLE bots 级联/外键失败，子表历史行丢失",
     ),
+    # ---- D04a：状态归一化的两条硬约束（09 §2.1）----
+    # 全局撞名预检查：它在写锁内、记忆目录之前。拆掉之后同一次创建会先建目录、再由唯一索引
+    # 拒绝，错误码从 ALREADY_EXISTS 变成 INTERNAL（约束违规被当成缺陷报）——目标测试断言的
+    # 正是「谁拒的」和「有没有副作用」，两者都红。
+    (
+        "postel_studio/storage/db.py",
+        "                if clash is not None:\n"
+        "                    raise StateError(ALREADY_EXISTS, MSG_BOT_NAME_TAKEN)\n",
+        "                if False:  # D04a #1 注入：全局撞名预检查被拆\n"
+        "                    raise StateError(ALREADY_EXISTS, MSG_BOT_NAME_TAKEN)\n",
+        _target_test(
+            "test_duplicate_global_name_is_refused_before_any_side_effect",
+            file="test_bot_identity",
+        ),
+        "D04a #1：跳过全局撞名预检查 → 同一次创建留下副作用、错误码退化成 INTERNAL",
+    ),
     # ---- G01：PRP seam 的三条硬约束（09 §2.1）----
     # 这一刀没有页面、没有网络，能被「改坏却不被发现」的只有三处语义：marker 原样透传、
     # 写操作的 capability 门控、cursor 的查询绑定。各注入一条。
@@ -1272,6 +1288,41 @@ _S11_NO_CHANGE_GUARDS: tuple[tuple[str, str, str], ...] = (
 )
 
 COMPOSITE_INJECTIONS: tuple[tuple[tuple[tuple[str, str, str], ...], str, str], ...] = (
+    # ---- D04a #2：账户 JSON 里的凭据形态字段绝不能进 DB ----
+    # 迁移只提升白名单里的**非机密**字段。把原始 payload 透传给迁移、并让 `token_ref`
+    # 直接取那个字段值，就把"vault 引用"变成了"库里存密钥"——目标测试对 DB 全部列、sqlite_master
+    # 与原始字节的搜索必须红。
+    (
+        (
+            (
+                "postel_studio/storage/db.py",
+                '    return {\n        "login": login,\n',
+                '    return {\n        "access_token": payload.get("access_token"),'
+                '  # D04a #2 注入\n        "login": login,\n',
+            ),
+            (
+                "postel_studio/storage/db.py",
+                "                    scopes_json,\n"
+                "                    GITHUB_ACCESS_TOKEN_REF,\n"
+                "                    connected_at,\n",
+                "                    scopes_json,\n"
+                '                    str(account.get("access_token") or GITHUB_ACCESS_TOKEN_REF),\n'
+                "                    connected_at,\n",
+            ),
+            (
+                "postel_studio/storage/db.py",
+                "                        scopes_json,\n"
+                "                        GITHUB_ACCESS_TOKEN_REF,\n"
+                "                        connected_at,\n",
+                "                        scopes_json,\n"
+                '                        str(account.get("access_token")\n'
+                "                            or GITHUB_ACCESS_TOKEN_REF),\n"
+                "                        connected_at,\n",
+            ),
+        ),
+        _target_test("test_token_never_reaches_the_database", file="test_remote_accounts"),
+        "D04a #2：迁移把账户 JSON 里的 token 字段当 token_ref 落库 → 密钥进入数据库",
+    ),
     (
         _S11_NO_CHANGE_GUARDS,
         _target_test(
