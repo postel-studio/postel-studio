@@ -30,8 +30,9 @@ name after a letter prefix.
 
 - **Bot message** — at the start of the body:
   `<postel-b-<BOT_ULID>>`
-- **Mention** — inline where the mention belongs:
-  `<postel-m-<BOT_ULID>>`
+- **Mention** — a visible plain name followed by the marker, inline where the mention belongs:
+  `Reviewer<postel-m-<BOT_ULID>>` (GitHub shows `Reviewer` as text; our app renders `@Reviewer`; no
+  `@` is emitted, so GitHub never mentions a real user)
 
 Examples (raw body):
 
@@ -48,11 +49,11 @@ Bot row, not from the marker.
 
 ## 3. Serialization rules
 
-- The composer serializes a `@Bot` chip into the marker tag only; the visible `@Name` is added by
-  our renderer. On GitHub the mention position is simply blank.
+- The composer serializes a `@Bot` chip into **visible plain text + the marker tag** (e.g.
+  `Reviewer<postel-m-…>`). GitHub readers see the plain name; our renderer shows an `@` chip. The
+  visible name is a snapshot; the marker id resolves renames and deletions.
 - A Bot-authored body starts with exactly one bot marker; a body without it is a user message.
-- Bot names are never interpolated into the raw body (renames must not require editing remote
-  comments).
+- Bot names are never `@`-prefixed in the raw body (that would render a real mention on GitHub).
 - Markers must not appear inside code spans or fenced code blocks: GitHub shows those literally.
 - One marker per mention; no nested angle brackets; lowercase tag names.
 
@@ -96,7 +97,7 @@ read years later, after a reinstall, or after the Bot is gone.
 |---|---|---|
 | `active` | Bot exists and is not deleted | normal avatar/name/colour; mention chip clickable |
 | `deleted` | soft-deleted Bot row still present | greyed avatar, name + `已删除` label; message text unchanged; mention chip non-actionable with a title explaining it was deleted |
-| `unresolved` | marker id unknown, out of scope, or purged | neutral `@未知 Bot` chip (short id in the title); body text preserved; no guessing of a name |
+| `unresolved` | marker id unknown, out of scope, or purged | the visible plain name is kept, with a neutral `未知 Bot` tooltip; body text preserved; no guessing of a name |
 
 The remote view is unchanged in every state: GitHub still shows only the plain body, because the
 markers are stripped there.

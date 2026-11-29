@@ -54,7 +54,7 @@ architecture keeps their seams (adapters, event topics, capability flags).
 | # | Decision | Consequences |
 |---|---|---|
 | D24 | Native runtime is a **port of Rakazo's design** to Python (contracts, events, tool loop, sessions, approvals) | We own the implementation and tests; no Node/Pi dependency; the port map is §3.1; verbatim code carries Apache-2.0 headers + NOTICE |
-| D25 | Remote platforms are reached through **PRP** (Postel Remote Protocol): GitHub adapter → compat layer → app | App never calls GitHub directly; adapters normalise types/errors/pagination; Gitee/GitCode are new adapters + conformance suite, no core changes |
+| D25 | Remote platforms are reached through **PRP**: GitHub adapter → compat layer → app; a built-in loopback **MCP server** exposes git operations to the runtime/external clients; GitHub uses account OAuth + vault tokens | App never calls GitHub directly; adapters normalise types/errors/pagination; MCP is the tool seam; Gitee/GitCode are new adapters + conformance suite |
 | D26 | `src/` line/file budget **retired**; reviewability is the only size rule | Slices may be large when cohesive; the DoD still requires one visible result, test mapping, evidence and a reviewable diff |
 | D27 | Markers `<postel-b-ULID>` / `<postel-m-ULID>` in raw bodies; deleted Bots keep tombstones | See [14](14-agent-comment-markers.md); markers never render on GitHub, trust is scoped to integration-created comments |
 | D28 | 70–80% completion is defined by §1.1 and gated at M5; no feature without a browser-acceptance path counts | Scope changes require amending §1.1, not redefining "80%" after the fact |

@@ -331,7 +331,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D6 | Naming | **Bot** (not Agents) |
 | D7 | Screenshot acceptance | 1440×900 + 1280×800, dark + light, local/acceptance only; structural assertions primary |
 | D8 | Repo read APIs | U16-style caps and `truncated` flags; shapes in §9 |
-| D9 | Review automation | three modes (auto / assisted / manual) driven by granted capabilities + worker permission + protected paths; `assisted` is the default and M4 renders it |
+| D9 | Review automation | three modes (auto / assisted / manual) driven by granted capabilities + worker permission + protected paths; **`auto` is the default** (2026-11-30, protected paths and worker permission still gate it) and M4 renders it |
 | D10 | Rework model | workstream + optional fix branch; WIP checkpoint before rebase; delta review round; ff-only integration; worker rebases afterwards |
 | D11 | Worktree policy | bot checkout only; two checkouts max; `reset --hard` allowed only in the Bot's own checkout after a verified submission/integration, audited; user working tree never reset |
 | D12 | Real-time | turn events + interrupt in M4; persistent sessions in M5; S10 D12 is superseded by this decision |
