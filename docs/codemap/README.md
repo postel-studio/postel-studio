@@ -41,7 +41,6 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
    │     ├─ runtime.md        └ runtime/（R01 契约/事件/stub + R02 provider 接缝与唯一 IO 适配器）
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器 + G06 离线本地 git 适配器）
-   │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器）
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
@@ -73,7 +72,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `gitops/` | ✅ 完整 | S3 新增；只读探测 + 子进程外壳 |
 | `domain/` | ✅ 完整 | S3 新增；无 IO，纯函数 |
 | `memory/` | ✅ 完整 | S17 新增；只读上下文注入，不复制 AGENTS.md |
-| `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，六/七个文件**无 IO**；G06 加离线本地 git 适配器（唯一的 `git` 子进程例外）；G02 起接远端适配器 |
+| `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包） |
 | `security/` | ✅ 完整 | G02 新增（M3 车道 B）；AES-256-GCM vault（keyring/机器绑定 keyfile、fail-closed）+ 唯一凭据脱敏；token 永不出边界 |
 | `api/repository.py` | ✅ 完整 | S3 新增；两个方法 |
 | `web/assets.py` | ⚠️ 部分 | JS 状态机有注释索引；**DOM 行为无自动化测试**，见 06 §前端（S3 的左栏同样只靠文本断言 + 人工浏览器） |
