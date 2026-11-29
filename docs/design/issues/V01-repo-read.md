@@ -336,7 +336,8 @@ remote adapter choice.
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 122 collected cases today → +3).
+Appended to `tests/test_reverse_checks.py` (append-only; 125 collected cases on the rebased base →
+128 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -414,5 +415,33 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-(pasted from the runs; see the evidence commit of this PR)
+$ python3 scripts/check-spec-first.py --base origin/main; echo "rc=$?"
+base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 9f3a20ea57d3f182e18aaa60cdc531ddde556fe9
+first commit: 9f3a20ea57 docs(v01): repo bind/list + code read service over PRP adapters
+spec files in first commit: ['docs/design/issues/V01-repo-read.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+
+$ uv run pytest tests/test_repo_service.py
+....................................                                     [100%]
+36 passed in 6.10s
+
+$ uv run pytest tests/test_reverse_checks.py -k V01
+...                                                                      [100%]
+3 passed, 125 deselected in 1.77s
+$ uv run pytest tests/test_reverse_checks.py --collect-only -q | tail -1
+tests/test_reverse_checks.py: 128
+
+$ uv run python scripts/gate-layers.py
+✅ 层依赖门禁通过（61 个模块，61 条登记）
+
+$ bash scripts/check.sh all
+(...)
+1471 passed, 1 skipped in 242.87s (0:04:02)
+Required test coverage of 60.0% reached. Total coverage: 89.82%
+✅ lint / format / types / test / docs / layers / codemap / secrets
+质量门禁全部通过
 ```
+
+The full-gate numbers above are from the run of the commit before this evidence sentence; the final
+run is re-done after the last edit and pasted in the PR body (09 §3.4).
