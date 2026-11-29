@@ -8,11 +8,10 @@
 
 ## 0. Spec-first ordering
 
-This file is the **first commit** of branch `feat/g01-prp-adapter` (09 §1.1). The guard
-`scripts/check-spec-first.py` only matches `docs(sN):` + `docs/design/issues/S<N>-*.md`; it does not
-cover wave-1's `G/R/D/V/U` slices, so this slice proves ordering with an equivalent explicit command
-(§7 evidence 1). Extending that regex is a separate `scripts/` debt and outside this slice's write
-scope (only `scripts/gate-layers.py` may change here).
+This file is the **first commit** of branch `feat/g01-prp-adapter` (09 §1.1), and the repo's guard now
+checks it mechanically: `scripts/check-spec-first.py` was extended to accept wave-1 slice names
+(`G/R/D/V/U`) by PR #49, merged on `main` while this slice was in review. Rebase evidence (§7
+evidence 1) therefore uses the guard itself instead of the earlier manual `git log` check.
 
 ## Background
 
@@ -314,15 +313,20 @@ new error code (D7 only projects existing ones) and no page.
 ## 7. Executable evidence
 
 > Every number below is pasted from a real run (09 §3.4), not remembered. Commands are stable; run
-> them from the worktree root.
+> them from the worktree root. The numbers come from the branch rebased onto `main` = `f8be1da`
+> (R01 runtime merged), which is the head reviewed for merge.
 
 ```bash
-# 1) 09 §1.1: the slice's first commit is its spec
-git log --reverse --format='%h %s' origin/main..HEAD | head -3
+# 1) 09 §1.1: the repo's own guard accepts this slice as spec-first (PR #49 added wave-1 names)
+python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-4d4cb64 docs(g01): spec for PRP types, adapter interface and fake adapter
+base: f8be1dabccf0ed19c9e63caede18bcbd833a76d3  head: 13c7494818678512402df67aa787ea53d90f4127
+first commit: 760a5ffa3c docs(g01): spec for PRP types, adapter interface and fake adapter
+spec files in first commit: ['docs/design/issues/G01-prp-adapter.md']
+✅ 09 §1.1 spec-first OK
+rc=0
 ```
 
 ```bash
@@ -332,7 +336,7 @@ uv run python -m pytest --no-cov tests/test_remote_types.py tests/test_remote_er
 ```
 
 ```text
-149 passed in 0.10s
+149 passed in 0.24s
 ```
 
 ```bash
@@ -342,7 +346,7 @@ uv run python -m pytest --no-cov tests/test_remote_contract.py \
 ```
 
 ```text
-9 passed, 72 deselected in 0.02s
+9 passed, 72 deselected in 0.03s
 ```
 
 ```bash
@@ -356,12 +360,12 @@ uv run python -m pytest --no-cov tests/test_remote_contract.py \
 ```
 
 ```bash
-# 5) 09 §2.1: three reverse injections (marker pass-through, capability gate, cursor binding)
-uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G01"
+# 5) 09 §2.1: the 7 reverse injections that touch PRP-adjacent code (4 from R01 + 3 from G01)
+uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "R01 or G01"
 ```
 
 ```text
-3 passed, 97 deselected in 0.53s
+7 passed, 97 deselected in 1.26s
 ```
 
 ```bash
@@ -377,14 +381,14 @@ bash scripts/check.sh all; echo "rc=$?"
 === types ===
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 88.35%
-872 passed in 140.37s (0:02:20)
+Required test coverage of 60.0% reached. Total coverage: 89.11%
+954 passed in 134.27s (0:02:14)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 79 / 内联行号 92 / 模块符号行 453 / 模块符号跳过 58 / 符号行 15 / 行数表 30 / 链接 381 / 页面 id 1）
+✅ 文档门禁通过（md 文件 81 / 内联行号 92 / 模块符号行 495 / 模块符号跳过 60 / 符号行 15 / 行数表 34 / 链接 399 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（38 个模块，38 条登记）
+✅ 层依赖门禁通过（43 个模块，43 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
@@ -397,12 +401,12 @@ rc=0
 ```
 
 ```bash
-# 7) layer gate alone (the 5 registrations of the new package)
+# 7) layer gate alone (the 5 G01 registrations next to R01's runtime registrations)
 uv run python scripts/gate-layers.py
 ```
 
 ```text
-✅ 层依赖门禁通过（38 个模块，38 条登记）
+✅ 层依赖门禁通过（43 个模块，43 条登记）
 ```
 
 ## Budget
