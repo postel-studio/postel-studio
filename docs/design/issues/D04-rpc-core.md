@@ -437,18 +437,25 @@ command that produced it, never remembered).
 
 ```text
 # The slice's own suites (real SQLite, real temp POSTEL_HOME, real git, real loopback GitHub,
-# real LoopRuntime + R02 fake provider; the tool round trip uses the real R04 registry).
-$ uv run pytest -q tests/test_domain_protocol.py tests/test_rpc_bots_folders_groups.py \
+# real LoopRuntime + R02 fake provider, real R05 gate+park; the tool round trip uses the real R04
+# registry).
+$ uv run pytest --collect-only -q --no-cov \
+      tests/test_domain_protocol.py tests/test_rpc_bots_folders_groups.py \
       tests/test_rpc_threads_runs.py tests/test_rpc_repo_remote.py tests/test_rpc_caps_errors.py
-........................................................................ [ 69% ]
-................................  [100%]
+tests/test_domain_protocol.py: 11
+tests/test_rpc_bots_folders_groups.py: 12
+tests/test_rpc_caps_errors.py: 9
+tests/test_rpc_repo_remote.py: 11
+tests/test_rpc_threads_runs.py: 25
+$ uv run pytest -q --no-cov <same files>
+........................................................................ [100%]
+68 passed
 
-# Every reverse lock, including the two new D04 entries (the file also carries the injections
-# merged after the lead's "135 today" note; the D04 additions are append-only).
+# Every reverse lock, including the two new D04 entries (append-only; main carried 143 after
+# R05/C01/G07 merged when this branch was rebased).
 $ uv run pytest -q tests/test_reverse_checks.py
-........................................................................ [ 51% ]
-....................................................................     [100% ]
-140 passed
+........................................................................ [100%]
+145 passed
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
@@ -457,10 +464,11 @@ first commit: 692c1bd... docs(d04): spec for the RPC core — methods, events, c
 spec files in first commit: ['docs/design/issues/D04-rpc-core.md']
 ✅ 09 §1.1 spec-first OK
 
-# Quality gates (identical script locally and in CI).
+# Quality gates (identical script locally and in CI), on the rebased tree
+# (origin/main d75dc76, after R05/C01/G07 merged).
 $ bash scripts/check.sh all
-1787 passed, 1 skipped in 296.63s (0:04:56)
-Required test coverage of 60.0% reached. Total coverage: 89.58%
+1906 passed, 1 skipped in 278.47s (0:04:38)
+Required test coverage of 60.0% reached. Total coverage: 90.01%
 ✅ lint / ✅ format / ✅ types / ✅ test
 ✅ docs
 ✅ layers
@@ -472,8 +480,8 @@ Required test coverage of 60.0% reached. Total coverage: 89.58%
 $ bash scripts/check.sh lint   → All checks passed! → ✅ lint
 $ bash scripts/check.sh format → 280 files already formatted → ✅ format
 $ bash scripts/check.sh types  → Success: no issues found in 171 source files → ✅ types
-$ bash scripts/check.sh docs   → md 99 / 链接 546 / 模块符号行 1006 / 行数表 76 → ✅
-$ bash scripts/check.sh layers → 87 个模块，87 条登记 → ✅
+$ bash scripts/check.sh docs   → md 103 / 链接 569 / 模块符号行 1066 / 行数表 77 → ✅
+$ bash scripts/check.sh layers → 88 个模块，88 条登记 → ✅
 
 # Reverse injections actually fire (the two D04 entries only):
 $ uv run pytest -q tests/test_reverse_checks.py -k D04
