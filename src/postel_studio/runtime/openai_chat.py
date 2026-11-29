@@ -34,7 +34,7 @@ from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Final, cast
 
-from postel_studio.runtime.contract import ToolDescriptor
+from postel_studio.runtime.contract import ToolCallRef, ToolDescriptor
 from postel_studio.runtime.events import Usage
 from postel_studio.runtime.providers import (
     FinishChunk,
@@ -262,6 +262,8 @@ def _wire_messages(request: ProviderRequest) -> list[dict[str, Any]]:
             wire["tool_call_id"] = message.tool_call_id
         if message.name is not None:
             wire["name"] = message.name
+        if message.tool_calls:
+            wire["tool_calls"] = _wire_tool_calls(message.tool_calls)
         messages.append(wire)
     return messages
 
@@ -278,6 +280,23 @@ def _wire_tools(tools: tuple[ToolDescriptor, ...]) -> list[dict[str, Any]]:
             },
         }
         for tool in tools
+    ]
+
+
+def _wire_tool_calls(tool_calls: tuple[ToolCallRef, ...]) -> list[dict[str, Any]]:
+    """Map an assistant message's assembled tool calls back to the wire shape (R03 D3).
+
+    The arguments are replayed as the raw JSON text the model produced (``ToolCallRef.arguments``),
+    never re-serialised from a parsed object: a re-encoded payload can change byte-for-byte and
+    some providers reject a tool call whose arguments no longer match an earlier response.
+    """
+    return [
+        {
+            "id": call.id,
+            "type": "function",
+            "function": {"name": call.name, "arguments": call.arguments},
+        }
+        for call in tool_calls
     ]
 
 
