@@ -150,17 +150,17 @@ $ uv run pytest tests/test_server_boot.py -q
 21 passed in 6.23s
 ```
 
-**The previously flaky regression, 20 consecutive runs (unchanged test):**
+**The previously flaky regression, 20 consecutive runs (unchanged test; re-run on the rebased tip):**
 
 ```text
 $ for i in $(seq 1 20); do uv run pytest \
     "tests/test_recovery.py::test_real_kernel_restart_interrupts_half_done_task" \
     -p no:cacheprovider --no-cov -o addopts="" -q | tail -1; done
-1: 1 passed in 0.72s     6: 1 passed in 0.65s    11: 1 passed in 0.70s   16: 1 passed in 0.65s
-2: 1 passed in 0.71s     7: 1 passed in 0.70s    12: 1 passed in 0.66s   17: 1 passed in 0.65s
-3: 1 passed in 0.71s     8: 1 passed in 0.70s    13: 1 passed in 0.65s   18: 1 passed in 0.71s
-4: 1 passed in 0.70s     9: 1 passed in 0.70s    14: 1 passed in 0.70s   19: 1 passed in 0.70s
-5: 1 passed in 0.70s    10: 1 passed in 0.71s    15: 1 passed in 0.70s   20: 1 passed in 0.66s
+1: 1 passed in 0.73s     6: 1 passed in 0.71s    11: 1 passed in 0.95s   16: 1 passed in 0.77s
+2: 1 passed in 0.71s     7: 1 passed in 0.71s    12: 1 passed in 0.82s   17: 1 passed in 0.72s
+3: 1 passed in 0.72s     8: 1 passed in 0.82s    13: 1 passed in 0.72s   18: 1 passed in 0.71s
+4: 1 passed in 0.82s     9: 1 passed in 0.72s    14: 1 passed in 0.71s   19: 1 passed in 0.76s
+5: 1 passed in 0.72s    10: 1 passed in 0.71s    15: 1 passed in 0.71s   20: 1 passed in 0.83s
 ```
 
 **Reverse injection (C01 entry in `tests/test_reverse_checks.py`):**
@@ -174,7 +174,7 @@ tests/test_server_boot.py:453: AssertionError
 1 passed in 0.40s
 ```
 
-**Full gates** (final run, on the branch tip):
+**Full gates** (final run, on the rebased branch tip):
 
 ```text
 $ bash scripts/check.sh all
@@ -185,14 +185,14 @@ $ bash scripts/check.sh all
 === types ===
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 90.34%
-1606 passed, 1 skipped in 265.57s (0:04:25)
+Required test coverage of 60.0% reached. Total coverage: 90.57%
+1721 passed, 1 skipped in 265.55s (0:04:25)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 94 / 内联行号 95 / 模块符号行 842 / 模块符号跳过 141 / 符号行 15 / 行数表 60 / 链接 505 / 页面 id 1）
+✅ 文档门禁通过（md 文件 98 / 内联行号 95 / 模块符号行 941 / 模块符号跳过 161 / 符号行 15 / 行数表 68 / 链接 533 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（71 个模块，71 条登记）
+✅ 层依赖门禁通过（79 个模块，79 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
