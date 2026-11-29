@@ -369,7 +369,7 @@ python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 14da9a5d96c0c8b72c18fbbe5ba1d44aff183d7c
+base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: d086faa225315a1884ba4beefcddb6f5d7e65b91
 first commit: 5d9799e265 docs(g06): spec for the offline local git adapter
 spec files in first commit: ['docs/design/issues/G06-local-adapter.md']
 ✅ 09 §1.1 spec-first OK
