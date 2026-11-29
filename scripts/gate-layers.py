@@ -48,6 +48,43 @@ _RUNTIME_FORBIDDEN: tuple[str, ...] = (
     "sqlite3",
 )
 
+# G01：PRP 包的两档禁止项。放在 LAYERS 外面是为了让五个文件共用同一份事实源——
+# 复制五份同样的元组，改一处忘四处就是下一个 bug。
+#   _PRP_PURE_FORBIDDEN：纯数据模块（types / errors）。禁止前缀 `postel_studio` 表示**任何**
+#     包内 import 都不许，连 remote 自己也不行——它们没有依赖，才能被一行断言验证。
+#   _PRP_LEAF_FORBIDDEN：允许向下依赖 remote.types / remote.errors / remote.pagination，
+#     但不许碰任何上层包、框架或 IO 模块（D13：G01 的 remote/ 是 IO 自由的）。
+_PRP_PURE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "pathlib",
+)
+_PRP_LEAF_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.logging",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "pathlib",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -88,6 +125,16 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "runtime/events.py": _RUNTIME_FORBIDDEN,
     "runtime/providers.py": _RUNTIME_FORBIDDEN,
     "runtime/stub.py": _RUNTIME_FORBIDDEN,
+    # ---- G01：PRP（远端兼容层）----
+    # 这一刀是 **IO 自由的叶子包**：types/errors 连包内模块都不 import（禁止前缀就是
+    # `postel_studio` 本身），pagination 只允许往下碰 remote.errors，adapter/fake 再往下一层。
+    # 网关/框架/子进程/sqlite/socket 一并禁止——PRP 是纯数据与纯接口，G02 引入网络时才按
+    # 02-layers 重新裁决这一层。
+    "remote/types.py": _PRP_PURE_FORBIDDEN,
+    "remote/errors.py": _PRP_PURE_FORBIDDEN,
+    "remote/pagination.py": _PRP_LEAF_FORBIDDEN,
+    "remote/adapter.py": _PRP_LEAF_FORBIDDEN,
+    "remote/fake.py": _PRP_LEAF_FORBIDDEN,
     "gitops/repo.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -281,6 +328,7 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "agent/__init__.py": (),
     "api/__init__.py": (),
     "web/__init__.py": (),
+    "remote/__init__.py": (),
 }
 
 

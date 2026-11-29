@@ -20,6 +20,11 @@
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 144 | R01：`RunRequest` 及请求内类型 + `AgentRuntime` Protocol（`run()` / `abort()`） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 26 | R01：`ProviderCapabilities` 六个能力位（适配器在 R02） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
+| L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
+| L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
+| L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 185 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 1707 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
