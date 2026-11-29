@@ -39,6 +39,7 @@ from postel_studio.remote.github.adapter import (
     ETAG_CACHE_ENTRIES,
     GITHUB_PLATFORM_CAPABILITIES,
     GITHUB_READ_CAPABILITIES,
+    GitHubAdapter,
     GitHubReadAdapter,
     TokenProvider,
 )
@@ -76,6 +77,13 @@ from postel_studio.remote.github.oauth import (
     token_set_from_payload,
     validate_token,
 )
+from postel_studio.remote.github.retry import (
+    BASE_DELAY_SECONDS,
+    JITTER_FRACTION,
+    MAX_ATTEMPTS,
+    MAX_DELAY_SECONDS,
+    RetryPolicy,
+)
 from postel_studio.remote.github.service import (
     ACCESS_TOKEN_NAME,
     GITHUB_DIR,
@@ -102,6 +110,7 @@ __all__ = [
     "ACCESS_TOKEN_NAME",
     "ACCOUNT_FILE",
     "ACCOUNT_VERSION",
+    "BASE_DELAY_SECONDS",
     "BUNDLED_CLIENT_ID",
     "CALLBACK_PATH",
     "CLIENT_ID_ENV",
@@ -120,6 +129,9 @@ __all__ = [
     "GITHUB_DIR",
     "GITHUB_PLATFORM_CAPABILITIES",
     "GITHUB_READ_CAPABILITIES",
+    "JITTER_FRACTION",
+    "MAX_ATTEMPTS",
+    "MAX_DELAY_SECONDS",
     "REFRESH_TOKEN_NAME",
     "TOKEN_REFRESH_SKEW_SECONDS",
     "VAULT_DIR",
@@ -132,6 +144,7 @@ __all__ = [
     "DeviceFlow",
     "DeviceFlowHandle",
     "GitHubAccount",
+    "GitHubAdapter",
     "GitHubIdentity",
     "GitHubReadAdapter",
     "GitHubService",
@@ -140,6 +153,7 @@ __all__ = [
     "OAuthEndpoints",
     "OAuthFlow",
     "PKCEPair",
+    "RetryPolicy",
     "TokenProvider",
     "TokenSet",
     "Transport",
