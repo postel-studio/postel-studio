@@ -226,6 +226,22 @@ error codes) and **D04b** adds the worktree/workstream/submission/review groups 
 U01/U02 only need D04; U05 needs D04b. D06 conformance covers both. Scheduling/ownership split only;
 no frozen shape change (the method list in doc 18 §5 already names both halves).
 
+**Plan amendment 2026-11-30 (wave 2, lead).** Two UI-lane changes, both scheduling/ownership only:
+
+1. **U00 added**: a docs slice that turns the prototype into an itemised parity checklist
+   (`docs/design/22-ui-parity-checklist.md`) — every view, state, dialog, interaction, animation and visual
+   token as a row with an owner slice and a proof method. D29 makes the prototype the acceptance
+   baseline; without an exhaustive list, "100% parity" is judged from memory at the end, which is
+   how rework happens. U09 consumes the checklist as its gate.
+2. **U01 split into U01a/U01b**: U01 carried the whole shell (rail + folders + collapse + drag/FLIP +
++ menu + dialogs + right-panel collapse). That is two screens' worth of frontend work in one slice
+and cannot be reviewed honestly. U01a = rail sections, folders, collapse, selection, keyboard;
+U01b = drag reorder/across-folder with FLIP, the + menu and create dialogs, right-panel collapse
+stretching the chat. U02 depends on U01a, the repo/inbox/submission pages on U01b.
+
+The frozen decisions (D1–D29) are untouched: the prototype stays the baseline and the parity gate
+gets stricter, not looser.
+
 ### E4 — Remote platform
 
 | ID | Slice | Deps | Acceptance |
@@ -261,15 +277,17 @@ is affected.
 
 | ID | Slice | Deps | Acceptance |
 |---|---|---|---|
-| U01 | Shell: rail sections/folders/drag/collapse/motion, real data | D04 | folders/drag persist; keyboard/pointer usable |
-| U02 | Chat: Bot, group, repo Bots tab; streaming turns; stop | R03, D04, U01 | stream renders tokens/tools; stop works; history reload |
+| U00 | **UI parity checklist** (`docs/design/22-ui-parity-checklist.md`): every prototype view/state/dialog/interaction/animation/metric as checkable rows | P06 | docs gate green; each row has ID, owning slice and proof method |
+| U01a | Shell part A: rail sections (Bots+folders / 群聊 / 仓库), folder collapse, selection, keyboard | D04, U00 | rail renders real data; collapse persists; keyboard reachable |
+| U01b | Shell part B: drag reorder + drag-across-folders with FLIP, + menu and create dialogs, right-panel collapse | D04, U00 | drag persists order/folder; FLIP moves; panel collapse stretches chat |
+| U02 | Chat: Bot, group, repo Bots tab; streaming turns; stop | R03, D04, U01a | stream renders tokens/tools; stop works; history reload |
 | U03 | Composer mentions → markers; interrupt; queue rules | U02, G05 | mention serializes to marker; GitHub mentions never render |
-| U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01, V01, G02 | real data or honest empty/error state per tab |
-| U05 | Submission page: rounds, comments, decision, integrate | U01, V04, D04b | review flow complete in one page |
-| U06 | Inbox/dispatch/hand-to-maintainer | U01, V03, V04 | inbox counts/actions match server state |
-| U07 | Settings + new Bot/group/folder/repo dialogs | U01, D03, D04 | all prototype dialogs functional; settings persist |
+| U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01b, V01, G02 | real data or honest empty/error state per tab |
+| U05 | Submission page: rounds, comments, decision, integrate | U01b, V04, D04b | review flow complete in one page |
+| U06 | Inbox/dispatch/hand-to-maintainer | U01b, V03, V04 | inbox counts/actions match server state |
+| U07 | Settings + new Bot/group/folder/repo dialogs | U01b, D03, D04 | all prototype dialogs functional; settings persist |
 | U08 | Marker + deleted-Bot rendering across pages | U02, G05, D03 | tombstone/unresolved states render without breakage |
-| U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01–U08 | every prototype screen/state has a scripted check **and** a side-by-side screenshot diff; any missing or inert prototype interaction fails |
+| U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01a, U01b, U02–U08 | every prototype screen/state has a scripted check **and** a side-by-side screenshot diff; any missing or inert prototype interaction fails |
 
 ### E7 — Quality and release
 
@@ -373,7 +391,9 @@ flowchart TD
     V04 --> V05[V05 maintainer integrate]
   end
   subgraph E6[E6 UI]
-    U01[U01 shell] --> U02[U02 chat]
+    U00[U00 parity checklist] --> U01a[U01a rail/collapse]
+    U01a --> U01b[U01b drag/FLIP/menu/panel]
+    U01b --> U02[U02 chat]
     U02 --> U03[U03 mentions/interrupt]
     U01 --> U04[U04 repo views]
     U01 --> U05[U05 submission page]
