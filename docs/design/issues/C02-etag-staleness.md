@@ -174,8 +174,111 @@ Boundary matrix (states this slice touches, not the happy path):
 
 ## 6. Evidence (commands actually run; outputs pasted from the terminal)
 
-Filled from the real runs before the merge request — see §6 of the final docs commit in this branch
-(09 §3.4: numbers are pasted, never remembered).
+> Verified on branch tip `1009034` (after rebasing onto `origin/main` = `787f2aa`, the V02 merge).
+> The docs-only commit carrying this section is one commit *after* that tip; it changes no code, no
+> test and no fixture, so every number below is unchanged by it.
+
+**Red before the fix** — the four new tests, run with the pre-fix `adapter.py` restored (tests and
+fixture kept, so the failure is the adapter's, not a missing test):
+
+```text
+$ uv run pytest tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page \
+    tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_appended_to_the_cached_last_page \
+    tests/test_github_adapter.py::test_etag_cache_still_revalidates_only_the_terminal_page \
+    tests/test_github_write.py::test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page -q
+FFFF                                                                     [100%]
+...
+E       AssertionError: assert ['1001', '1002'] == ['1001', '1002', '2001']
+...
+E       AssertionError: assert ['1001', '100...2001', '2002'] == ['1001', '100...2002', '2003']
+...
+E       AssertionError: assert '2002' == '2001'
+...
+FAILED tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page
+FAILED tests/test_github_adapter.py::test_etag_cache_does_not_hide_a_comment_appended_to_the_cached_last_page
+FAILED tests/test_github_adapter.py::test_etag_cache_still_revalidates_only_the_terminal_page
+FAILED tests/test_github_write.py::test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page
+```
+
+**Green after the fix** (the same four tests, then the two touched files):
+
+```text
+$ uv run pytest <the four nodes above> -v
+tests/test_github_adapter.py ...                                         [ 75%]
+tests/test_github_write.py .                                             [100%]
+4 passed in 2.06s
+
+$ uv run pytest tests/test_github_adapter.py tests/test_github_write.py
+98 passed in 43.74s
+```
+
+**The §1 reproduction script, after the fix** (same command as §1):
+
+```text
+GREEN  A. new page after a cached last page: read ['1001', '1002'] then ['1001', '1002', '2001']
+GREEN  B. append to the cached last page: read ['1001', '1002', '2001', '2002'] then ['1001', '1002', '2001', '2002', '2003']
+GREEN  C. marker lookup after a post: ids 2001->2001, POSTs 1, thread [1001, 1002, 2001]
+GREEN  D. unchanged list caching: ids ['1001', '1002', '2001', '2002'], GETs page=['1', '2'], If-None-Match=[True, False]
+```
+
+`D` is the "the cache is still honest" direction: the unchanged non-terminal page is answered with a
+304 (body reused, `If-None-Match` sent) while the terminal page is revalidated live (no
+`If-None-Match`) — two requests per read, i.e. no extra rounds.
+
+**Reverse injection (09 §2.1)** — restore the pre-fix decision and the named test must go red:
+
+```text
+$ REVERSE_SHOW_RED=1 uv run pytest tests/test_reverse_checks.py -k C02 -s
+--- injected: C02 / D1：304 + 缓存 header 重新决定「列表结束」→ 追加的评论被隐藏（写入后读不到） ---
+E       AssertionError: assert ['1001', '1002'] == ['1001', '1002', '2001']
+tests/test_github_adapter.py:461: AssertionError
+1 failed in 0.86s
+
+.
+1 passed, 145 deselected in 1.03s
+```
+
+**Full gate** (`bash scripts/check.sh all`, final tip):
+
+```text
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+280 files already formatted
+✅ format
+=== types ===
+Success: no issues found in 168 source files
+✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 90.32%
+1871 passed, 1 skipped in 273.07s (0:04:33)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 104 / 内联行号 95 / 模块符号行 1033 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 565 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（82 个模块，82 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+```
+
+**Packaging smoke** (`bash scripts/check.sh build`, not part of `all`):
+
+```text
+$ bash scripts/check.sh build
+0.2.0
+✅ build
+
+质量门禁全部通过
+```
 
 ## 7. Not done / not verified
 
