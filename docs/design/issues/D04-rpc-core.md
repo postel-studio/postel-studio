@@ -451,11 +451,11 @@ $ uv run pytest -q --no-cov <same files>
 ........................................................................ [100%]
 68 passed
 
-# Every reverse lock, including the two new D04 entries (append-only; main carried 145 after
-# R05/C01/G07 merged, +2 from V02, when this branch was rebased).
+# Every reverse lock, including the two new D04 entries (append-only; main carried 149 after
+# R05/C01/G07/V02/R06 merged, when this branch was rebased).
 $ uv run pytest -q tests/test_reverse_checks.py
 ........................................................................ [100%]
-147 passed
+151 passed
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
@@ -465,10 +465,10 @@ spec files in first commit: ['docs/design/issues/D04-rpc-core.md']
 ✅ 09 §1.1 spec-first OK
 
 # Quality gates (identical script locally and in CI), on the rebased tree
-# (origin/main 787f2aa, after R05/C01/G07/V02 merged).
+# (origin/main bda4533, after R05/C01/G07/V02/R06 merged).
 $ bash scripts/check.sh all
-1938 passed, 1 skipped in 283.98s (0:04:43)
-Required test coverage of 60.0% reached. Total coverage: 89.64%
+1999 passed, 1 skipped in 291.42s (0:04:51)
+Required test coverage of 60.0% reached. Total coverage: 89.37%
 ✅ lint / ✅ format / ✅ types / ✅ test
 ✅ docs
 ✅ layers
@@ -480,8 +480,8 @@ Required test coverage of 60.0% reached. Total coverage: 89.64%
 $ bash scripts/check.sh lint   → All checks passed! → ✅ lint
 $ bash scripts/check.sh format → 280 files already formatted → ✅ format
 $ bash scripts/check.sh types  → Success: no issues found in 171 source files → ✅ types
-$ bash scripts/check.sh docs   → md 105 / 链接 580 / 模块符号行 1100 / 行数表 79 → ✅
-$ bash scripts/check.sh layers → 90 个模块，90 条登记 → ✅
+$ bash scripts/check.sh docs   → md 107 / 链接 605 / 模块符号行 1155 / 行数表 84 → ✅
+$ bash scripts/check.sh layers → 95 个模块，95 条登记 → ✅
 
 # Reverse injections actually fire (the two D04 entries only):
 $ uv run pytest -q tests/test_reverse_checks.py -k D04
