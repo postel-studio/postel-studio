@@ -156,44 +156,63 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
 
 Selection state is `(repoId, botId?, branch?)`.
 
-- **Repo focus** — GitHub-shaped pages in the main area; the left rail selects the repo; the team
-  panel lists that repo's Bots.
-- **Bot focus** — the Bot page in the main area; breadcrumb becomes `repo / bot`.
-- Clicking a Bot in the rail or team panel switches to Bot focus **without changing the repo**.
-- Clicking a Bot's workstream/submission branch on the Bot page opens the repo's Code page at that
-  branch (repo focus), with a breadcrumb that keeps the Bot and a one-click way back.
+- **The global rail lists repos only.** Bots are members of a repo; there is no global Bot
+  destination and no Bot list in the rail. A repo is the space that owns code, branches, Bots,
+  workstreams, and submissions.
+- **Repo focus** — GitHub-shaped pages in the main area; the rail selects the repo; the team panel
+  in the right column lists that repo's Bots.
+- **Bot focus** — a Bot surface opened from the team panel (or from a Bot link anywhere inside the
+  repo). It is a sub-page of the repo: breadcrumb `repo / bot`, the GitHub tab bar hidden while in
+  Bot focus (the repo is still the address), and an explicit way back.
+- Clicking a Bot row in the team panel or in the Bot surface's inner list switches Bot focus
+  **within the same repo**.
+- Clicking a Bot's workstream/submission branch on the Bot surface opens the repo's Code page at
+  that branch (repo focus), with a breadcrumb that keeps the Bot.
 - Clicking a branch on a repo page does **not** hard-switch the main area: the owning Bot is
   highlighted in the team panel with an "Open Bot" action. Users do not lose repo context by
   clicking a branch.
 
-### 7.2 Shell and team panel
+### 7.2 Shell, team panel, and why the Bot surface exists
 
-- 248px collapsible rail: **Bots** (grouped by repo: status dot, name, role summary) above
-  **Repos** (name, `owner/repo`, pending-review badge). Collapse to a 60px icon rail.
+- 248px collapsible rail: **repos only** — name, `owner/repo`, pending-review badge — plus an
+  environment footer (state root, kernel and agent-channel status). Collapse to a 60px icon rail.
 - Breadcrumb `owner/repo` + visibility pill; theme toggle (`data-theme`, persisted); GitHub-style
-  tab bar.
-- **Team panel** (right column on repo pages, above About), inspired by the DSH subagent panel:
+  tab bar; fork/upstream line under the breadcrumb.
+- **Team panel** (right column on repo pages, above About) is the Bots entry point, inspired by the
+  DSH subagent panel:
   - *Environment*: state root, bound-repo count, kernel and agent-channel status.
   - *Members*: one row per Bot — status dot (`idle` / `running` / `waiting review` / `error`),
     name, role, current-turn duration, completed count; the title sums `N running · M waiting ·
-    K done`; the list folds after five rows.
+    K done`.
   - *Workstreams / submissions*: active workstreams per Bot with branch, task progress and elapsed
     time; submissions waiting for review; counters link to the inbox.
+- **Bot surface** follows Rakazo's chat-first shape: an inner Bot list on the left, the conversation
+  as the primary surface, and a right-hand panel of Bot details. It reuses the GitHub/Primer design
+  tokens — one design system, not a second skin. Its **signature element** is the conversation
+  where agent turns meet git-native review: tool cards and diff cards are the Bot's work, and
+  submission / review-round events from the maintainer appear in the same stream.
 
-### 7.3 Bot page
+### 7.3 Bot surface
 
-A single page with anchored sections (no second-level tabs):
+Three columns, all inside the repo:
 
-| Section | Content | Data source |
+1. **Inner Bot list** — this repo's Bots: avatar, name, last activity snippet, relative time,
+   status dot; select one; "new Bot" row. This list exists only inside the Bot surface; the global
+   rail never grows a Bot list.
+2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
+   branch, and actions (open repo / interrupt). Body: turn stream — user and Bot messages, tool
+   cards (read / edit / run), diff cards, submission and review-round event cards, policy system
+   chips. Footer: composer with queue semantics ("queued in the current turn") and interrupt.
+3. **Right panel** with tabs:
+
+| Tab | Content | Data source |
 |---|---|---|
-| Identity & boundary | name, avatar, permission badge, repo binding, agent channel + handshake result, memory root | `bot.list`, `agent.list`, `agent.capabilities` |
-| Current work | workstream branch, tasks/turn stream (live), elapsed, interrupt button, submission status | turn events, `task.*`, workstream data |
-| Checkouts | workstream checkout + optional fix checkout: path, branch, clean/dirty, lease | `worktree.list` |
-| Charter | full text (read-only; editing is a later slice) | `memory.charter.get` |
-| Spec layer & context | `AGENTS.md` / `README.md` injection status, conflict rule, context budget | `memory.context.preview` |
-| Submissions | review requests from this Bot: round, state, review decision, open on the PR page | submission data |
-| Settings | permission change (`bot.set_permission`), review/integrate capability toggles (human-only) | `bot.set_permission`, policy |
-| Reserved (M5) | routines, integrations — honest empty states only | — |
+| Workspace | checkouts: workstream (path, branch, clean/dirty, lease) and optional fix checkout; open path / release; "workspace = the Bot's computer" | `worktree.list` |
+| Submissions | review requests from this Bot: round, state, decision, open on the submission page | submission data |
+| Memory | charter full text (read-only; editing is a later slice); `AGENTS.md` / `README.md` injection status; context budget | `memory.charter.get`, `memory.context.preview` |
+| Routines | honest empty state (M5) | — |
+| Apps | agent channel status; git-platform adapters / MCP are M5 design work | `agent.list` |
+| Settings | permission change (`bot.set_permission`), review policy, review/integrate capability toggles (human-only), audit link | `bot.set_permission`, policy |
 
 Status semantics (must not lie):
 
@@ -228,10 +247,11 @@ only in M4; sync/push is M5.
 
 Deliverables on this branch, in order:
 
-1. **`postel-studio-proto-v3.html`** — the final clickable prototype: shell, 7 tabs, all 11 Insights
-   subpages, Code page with README/About, submission (PR) page with review thread and rounds, Bot
-   page, team panel, inbox, settings (review policy + capabilities), fork/upstream header, dark and
-   light themes, plus honest empty states.
+1. **`postel-studio-proto-v3.html`** — the final clickable prototype: repo-only rail, 7 tabs, all
+   11 Insights subpages, Code page with README/About, team panel, submission (PR) page with review
+   thread and rounds, the Rakazo-style Bot surface (inner Bot list + conversation + Workspace /
+   Submissions / Memory / Routines / Apps / Settings), inbox, review policy + capabilities, fork/
+   upstream header, dark and light themes, plus honest empty states.
 2. **`prototype/CONTRACT.md`** — per-page table: element → protocol method (or "derived") → honest
    empty state. Data-bearing elements in the HTML carry machine-checkable annotations:
    `data-source="<method>"` and, where applicable, `data-empty="<copy>"`. A small completeness check
@@ -307,6 +327,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D10 | Rework model | workstream + optional fix branch; WIP checkpoint before rebase; delta review round; ff-only integration; worker rebases afterwards |
 | D11 | Worktree policy | bot checkout only; two checkouts max; `reset --hard` allowed only in the Bot's own checkout after a verified submission/integration, audited; user working tree never reset |
 | D12 | Real-time | turn events + interrupt in M4; persistent sessions in M5; S10 D12 is superseded by this decision |
+| D13 | Shell ownership | the global rail lists **repos only**; Bots are repo members reached through the team panel; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events, and hides the repo tab bar in focus mode |
 
 ## 14. Non-goals
 

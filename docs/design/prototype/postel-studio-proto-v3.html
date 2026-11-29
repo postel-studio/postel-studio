@@ -374,6 +374,90 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 .breadcrumb-back:hover{color:var(--link);text-decoration:none}
 .mono{font-family:var(--mono)}
 
+
+/* ================= M4 v3·2 — repo-only rail + Rakazo-style Bot surface ================= */
+#app.focus-bot .tabs,#app.focus-bot .forksrc{display:none}
+.rail-foot{margin-top:auto;padding:10px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--fg-muted);line-height:1.6}
+.rail-foot code{font-family:var(--mono);font-size:10.5px}
+.bshell{display:grid;grid-template-columns:232px minmax(0,1fr) 344px;height:calc(100vh - 132px);min-height:620px;margin:0 -16px -1px;border-top:1px solid var(--border-muted)}
+.blist,.bchat,.bpanel{min-height:0}
+#app.focus-bot .bshell{height:calc(100vh - 108px)}
+@media(max-width:1240px){.bshell{grid-template-columns:208px minmax(0,1fr)}.bshell .bpanel{display:none}}
+.blist{border-right:1px solid var(--border);padding:12px 8px 16px;background:var(--bg-muted);overflow:auto}
+.blist-h{display:flex;align-items:center;gap:8px;padding:2px 8px 10px;font-size:11.5px;font-weight:600;color:var(--fg-muted);text-transform:uppercase;letter-spacing:.05em}
+.blist-h .add{margin-left:auto;color:var(--link);font-size:16px;line-height:1}
+.bbot{display:flex;align-items:center;gap:9px;padding:8px;border-radius:8px;width:100%;text-align:left}
+.bbot:hover{background:var(--border-muted)}
+.bbot.sel{background:var(--bg);box-shadow:0 0 0 1px var(--border)}
+.bbot .av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:none}
+.bbot .meta{min-width:0;flex:1}
+.bbot .nm{font-size:13px;font-weight:600;line-height:1.35}
+.bbot .snip{font-size:11px;color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.bbot .right{text-align:right;flex:none}
+.bbot .right .t{font-size:10px;color:var(--fg-muted);display:block}
+.bbot .right .dot2{width:8px;height:8px;border-radius:50%;display:inline-block;margin-top:4px}
+.bchat{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:var(--bg)}
+.bchat-h{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.bchat-h .av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:12px}
+.bchat-h .who{min-width:0}
+.bchat-h .who .nm{font-size:14.5px;font-weight:600;line-height:1.3;display:flex;align-items:center;gap:8px}
+.bchat-h .who .sub{font-size:11px;color:var(--fg-muted)}
+.bchat-h .acts{margin-left:auto;display:flex;gap:6px}
+.bchat-body{flex:1;overflow:auto;padding:18px 18px 10px}
+.syschip{font-size:11px;color:var(--fg-muted);background:var(--bg-muted);border:1px solid var(--border-muted);border-radius:999px;padding:3px 10px;margin:2px auto 16px;display:block;width:max-content;max-width:80%}
+.msg{display:flex;gap:10px;margin-bottom:14px}
+.msg .av{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:none}
+.msg .content{min-width:0;max-width:78%}
+.msg .content .nm{font-size:11px;font-weight:600;color:var(--fg-muted);margin-bottom:3px}
+.bubble{padding:9px 12px;border-radius:10px;border:1px solid var(--border-muted);background:var(--bg-muted);font-size:13px;line-height:1.6}
+.bubble p{margin:0 0 6px}.bubble p:last-child{margin:0}
+.bubble code{font-family:var(--mono);font-size:12px}
+.msg.user{flex-direction:row-reverse}
+.msg.user .content .nm{text-align:right}
+.msg.user .bubble{background:var(--sel);border-color:var(--border)}
+.toolcard{border:1px solid var(--border);border-radius:8px;margin:0 0 12px 36px;font-family:var(--mono);font-size:11.5px;overflow:hidden;max-width:80%}
+.toolcard .th{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg-muted);color:var(--fg-muted);border-bottom:1px solid var(--border-muted)}
+.toolcard .th .ok{margin-left:auto;color:var(--success)}
+.toolcard .body2{padding:7px 10px;line-height:1.55;color:var(--fg);white-space:pre-wrap}
+.diffcard{border:1px solid var(--border);border-radius:8px;margin:0 0 14px 36px;max-width:80%;overflow:hidden;font-family:var(--mono);font-size:11.5px}
+.diffcard .th{display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--bg-muted);border-bottom:1px solid var(--border-muted);color:var(--fg-muted);font-family:var(--font)}
+.diffcard .l{padding:1px 10px;white-space:pre}
+.diffcard .add{background:rgba(63,185,80,.14)}
+.diffcard .del{background:rgba(248,81,73,.14)}
+.diffcard .h{color:var(--link)}
+.eventcard{border:1px solid var(--border);border-radius:8px;margin:0 0 14px 36px;max-width:80%;padding:10px 12px;font-size:12.5px;background:var(--bg)}
+.eventcard .h{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:4px}
+.eventcard .meta{color:var(--fg-muted);font-size:11px}
+.composer2{display:flex;align-items:center;gap:8px;padding:12px 16px 16px;border-top:1px solid var(--border)}
+.composer2 .plus{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);display:grid;place-items:center;color:var(--fg-muted);flex:none}
+.composer2 input{flex:1;min-width:0;padding:8px 14px;font:inherit;font-size:13px;color:var(--fg);background:var(--bg-muted);border:1px solid var(--border);border-radius:999px;outline:none}
+.bpanel{display:flex;flex-direction:column;min-height:0;background:var(--bg-muted)}
+.rtabs{display:flex;flex-wrap:nowrap;gap:0;padding:8px 8px 0;border-bottom:1px solid var(--border);background:var(--bg-muted);overflow-x:auto;scrollbar-width:none}
+.rtabs::-webkit-scrollbar{display:none}
+.rtab{white-space:nowrap;flex:none}
+.rtab{padding:6px 8px;font-size:11.5px;color:var(--fg-muted);border-bottom:2px solid transparent}
+.rtab:hover{color:var(--fg)}
+.rtab.on{color:var(--fg);font-weight:600;border-bottom-color:#fd8c73}
+.rpane{display:none;padding:12px;overflow:auto;flex:1}
+.rpane.on{display:block}
+.card2{border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:12px;overflow:hidden}
+.card2 .h2{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12px;font-weight:600;border-bottom:1px solid var(--border-muted);background:var(--bg-muted)}
+.card2 .h2 .subc{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--fg-muted)}
+.card2 .b2{padding:10px}
+.row2{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--border-muted)}
+.row2:last-child{border-bottom:0}
+.row2 .k{color:var(--fg-muted)}
+.row2 .v{font-family:var(--mono);text-align:right;word-break:break-all}
+.empty3{padding:20px 12px;text-align:center;color:var(--fg-muted);font-size:11.5px;line-height:1.65}
+.chip{display:inline-block;font-size:10.5px;font-weight:600;border-radius:999px;line-height:18px;padding:0 7px}
+.chip.run{color:var(--success);border:1px solid var(--success)}
+.chip.wai{color:var(--attention);border:1px solid var(--attention)}
+.chip.bot{color:var(--fg-muted);border:1px solid var(--border)}
+.subrow2{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-muted);font-size:12px;width:100%;text-align:left}
+.subrow2:last-child{border-bottom:0}
+.subrow2 .mid{min-width:0;flex:1}
+.subrow2 .meta{color:var(--fg-muted);font-size:10.5px;margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -385,21 +469,18 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
       <div class="logo">P</div><div class="brand-txt">Postel Studio</div>
       <button class="rail-toggle" id="collapse"><span class="mi" style="font-family:'Material Symbols Rounded';font-size:18px">left_panel_close</span></button>
     </div>
-    <div class="sec bots" id="sec-bots">
-      <button class="sec-head" data-sec="bots"><span class="caret" style="transition:transform .2s">▾</span><span class="tt">Bots</span></button>
-      <div class="sec-body">
-        <button class="bot active" data-bot="Builder"><div class="avatar">B</div><div class="inner"><div class="nm">Builder</div><div class="rl">L2 · 实现功能与修复</div><div class="st run" data-source="bot.roster">t2 运行中 · 12:41</div></div><span class="dot run"></span></button>
-        <button class="bot" data-bot="Reviewer"><div class="avatar" style="background:#1f883d">R</div><div class="inner"><div class="nm">Reviewer</div><div class="rl">L1 · 只读 · 评审建议</div><div class="st">已完成 3 · 待审 1</div></div><span class="dot idle"></span></button>
-        <button class="bot" data-bot="Maintainer"><div class="avatar" style="background:#bc4c00">M</div><div class="inner"><div class="nm">Maintainer</div><div class="rl">主 Bot · 依赖与集成</div><div class="st wait" data-source="bot.roster">1 等待评审</div></div><span class="dot wait"></span></button>
-      </div>
-    </div>
-    <div class="sec repos" id="sec-repos">
+    <div class="sec repos" id="sec-repos" style="border-top:0">
       <button class="sec-head" data-sec="repos"><span class="caret">▾</span><span class="tt">仓库</span></button>
       <div class="sec-body">
         <button class="repo active"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg><div><div class="nm">postel-studio</div><div class="grp">postel-studio / postel-studio</div></div><span class="cnt" data-inbox title="变更收件箱：待审提交">2</span></button>
         <button class="repo"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg><div><div class="nm">hermes-agent</div><div class="grp">NousResearch / hermes-agent</div></div></button>
         <button class="repo"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg><div><div class="nm">LinkStudio</div><div class="grp">本地仓库</div></div></button>
       </div>
+    </div>
+    <div class="rail-foot" data-source="system.health">
+      <div>环境 <code>~/.postel</code></div>
+      <div><span style="color:var(--success)">● 内核已连接</span> · Agent acp-stdio 可用</div>
+
     </div>
   </aside>
 
@@ -473,14 +554,14 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
           <aside class="side">
             <!-- M4 · 团队面板（DSH 形态；常驻在仓库页右栏 About 之上） -->
             <div class="team" data-source="bot.roster">
-              <div class="team-h">团队<span class="sub">postel-studio/postel-studio</span></div>
+              <div class="team-h">Bots<span class="sub">postel-studio/postel-studio</span></div>
               <div class="team-env" data-source="system.health"><span>环境</span> <code>~/.postel</code>
                 <span class="sep">·</span> 2 仓库 <span class="sep">·</span> <span class="ok">内核已连接</span>
               </div>
               <div class="team-totals" data-empty="没有运行中的 Bot">1 运行中 · 1 等待评审 · 3 已完成</div>
-              <button class="member" data-goto="bot"><span class="avatar-mini">B</span><div><div class="nm">Builder</div><div class="meta">L2 · 实现与修复</div></div><span class="st run">t2 运行中</span></button>
-              <button class="member" data-goto="bot"><span class="avatar-mini" style="background:#1f883d">R</span><div><div class="nm">Reviewer</div><div class="meta">L1 · 只读 · 评审建议</div></div><span class="st wait">等待评审</span></button>
-              <button class="member" data-goto="bot"><span class="avatar-mini" style="background:#bc4c00">M</span><div><div class="nm">Maintainer</div><div class="meta">主 Bot · 依赖与集成</div></div><span class="st">空闲</span></button>
+              <button class="member" data-goto="bot" data-bot="Builder"><span class="avatar-mini">B</span><div><div class="nm">Builder</div><div class="meta">L2 · 实现与修复</div></div><span class="st run">t2 运行中</span></button>
+              <button class="member" data-goto="bot" data-bot="Reviewer"><span class="avatar-mini" style="background:#1f883d">R</span><div><div class="nm">Reviewer</div><div class="meta">L1 · 只读 · 评审建议</div></div><span class="st wait">等待评审</span></button>
+              <button class="member" data-goto="bot" data-bot="Maintainer"><span class="avatar-mini" style="background:#bc4c00">M</span><div><div class="nm">Maintainer</div><div class="meta">主 Bot · 依赖与集成</div></div><span class="st">空闲</span></button>
               <div class="team-more">共 3 个 Bot · 1 个空闲 · 点行查看 Bot 页</div>
               <div class="team-sec">工作流</div>
               <div class="ws-row" data-source="workstream.list"><code>bot/builder/01JM4…</code><span class="st">t1 待审 · t2 运行中</span></div>
@@ -561,99 +642,155 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
       </section>
 
       <!-- ================= Bot 页（产品区；从团队面板/左栏进入，不是一级 tab） ================= -->
+      <!-- ================= Bot 面（仓库内；Rakazo 式：Bot 列表 + 会话 + 右侧面板） ================= -->
       <section class="page" id="pg-bot">
         <a class="breadcrumb-back" data-goto="code">Back to postel-studio / postel-studio</a>
-        <div class="botpage">
-          <div class="bot-hero">
-            <div class="avatar big">B</div>
-            <div class="bot-id">
-              <h2><span class="bp-name">Builder</span> <span class="lbl open">running</span></h2>
-              <div class="bot-meta" data-source="bot.list · agent.capabilities">
-                <span class="pill">L2 · 可推送工作区</span><span class="sep">·</span>
-                <span>acp-stdio · OpenCode 1.19.6</span><span class="sep">·</span>
-                <span>记忆 <code>~/.postel/bots/adec6540a725/builder</code></span>
+        <div class="bshell">
+          <!-- 内层 Bot 列表（只在仓库内出现；全局左栏只有仓库） -->
+          <aside class="blist" data-source="bot.roster">
+            <div class="blist-h">Bots <button class="add" title="新建 Bot">+</button></div>
+            <button class="bbot sel" data-switch="Builder" data-av="B" data-color="#8250df">
+              <span class="av" style="background:#8250df">B</span>
+              <div class="meta"><div class="nm">Builder</div><div class="snip">正在运行测试…</div></div>
+              <div class="right"><span class="t">12:41</span><span class="dot2" style="background:var(--success)"></span></div>
+            </button>
+            <button class="bbot" data-switch="Reviewer" data-av="R" data-color="#1f883d">
+              <span class="av" style="background:#1f883d">R</span>
+              <div class="meta"><div class="nm">Reviewer</div><div class="snip">1 个提交待评审</div></div>
+              <div class="right"><span class="t">3 分钟前</span><span class="dot2" style="background:var(--attention)"></span></div>
+            </button>
+            <button class="bbot" data-switch="Maintainer" data-av="M" data-color="#bc4c00">
+              <span class="av" style="background:#bc4c00">M</span>
+              <div class="meta"><div class="nm">Maintainer</div><div class="snip">主 Bot · 空闲</div></div>
+              <div class="right"><span class="t">昨天</span><span class="dot2" style="background:#8c959f"></span></div>
+            </button>
+            <button class="bbot" style="color:var(--fg-muted);margin-top:6px" title="新建 Bot（S8 表单）">
+              <span class="av" style="background:transparent;border:1px dashed var(--border);color:var(--fg-muted)">+</span>
+              <div class="meta"><div class="nm" style="font-weight:500">新建 Bot</div><div class="snip">分配仓库、权限与 charter</div></div>
+            </button>
+          </aside>
+
+          <!-- 会话（Rakazo 式聊天 + 我们的回合/工具/评审事件） -->
+          <div class="bchat">
+            <div class="bchat-h">
+              <span class="av" id="ch-av" style="background:#8250df">B</span>
+              <div class="who">
+                <div class="nm"><span id="ch-name">Builder</span> <span class="chip run" id="ch-status">running</span></div>
+                <div class="sub" data-source="bot.list · agent.capabilities"><span class="chip bot">L2</span> · acp-stdio · OpenCode 1.19.6 · <code>bot/builder/01JM4…</code></div>
               </div>
-              <div class="bot-role">角色：实现功能与修复 · charter 摘要「在仓库里实现功能与修复缺陷，每次只做一件事」</div>
+              <div class="acts">
+                <button class="btn" data-goto="code">仓库</button>
+                <button class="btn danger">打断</button>
+              </div>
             </div>
-            <div class="grow"></div>
-            <button class="btn ghost" data-goto="code">在仓库中查看</button>
-            <button class="btn danger">打断当前回合</button>
+            <div class="bchat-body" data-source="bot.turn / bot.message / bot.tool 事件">
+              <span class="syschip">今天 · 工作流 bot/builder/01JM4… 从 main 分配 · 主 Bot Maintainer</span>
+              <div class="msg user"><div class="av" style="background:var(--fg-muted)">你</div>
+                <div class="content"><div class="nm">你</div>
+                  <div class="bubble"><p>把候选详情页的「拒绝理由」接上 <code>candidate.reject</code>，并补一条空态。</p></div></div></div>
+              <div class="msg"><div class="av" style="background:#8250df">B</div>
+                <div class="content"><div class="nm">Builder</div>
+                  <div class="bubble"><p>收到。先改后端，再补 UI 与测试；完成后提交给 Maintainer 评审。</p></div></div></div>
+              <div class="toolcard"><div class="th">read <span class="ok">ok</span></div><div class="body2">src/postel_studio/api/candidates.py</div></div>
+              <div class="toolcard"><div class="th">edit <span class="ok">ok</span></div><div class="body2">+ 拒绝理由长度上限（2000 字节）
++ INVALID_PARAMS 映射</div></div>
+              <div class="diffcard"><div class="th">diff · candidates.py<span style="margin-left:auto">+4 −0</span></div>
+                <div class="l h">@@ -101,7 +101,9 @@</div>
+                <div class="l add">+    if reason is not None and len(reason.encode("utf-8")) &gt; 2000:</div>
+                <div class="l add">+        raise _fail(INVALID_PARAMS, MSG_REASON_TOO_LONG)</div></div>
+              <div class="toolcard"><div class="th">run <span class="ok">running…</span></div><div class="body2">pytest tests/test_review.py -q</div></div>
+              <div class="eventcard" data-source="submission.review（轮次与评论）">
+                <div class="h"><span class="lbl wait">待审</span> 提交 #12 · t1：候选详情与拒绝理由</div>
+                <div class="meta">第 2 轮 · Maintainer 已通过 · assisted：等待人点「集成到 main」</div>
+              </div>
+              <div class="msg"><div class="av" style="background:#bc4c00">M</div>
+                <div class="content"><div class="nm">Maintainer（主 Bot）</div>
+                  <div class="bubble"><p>第 1 轮的两处已改（长度上限、空态显隐）；增量只含这两个文件，可以集成。</p></div></div></div>
+              <span class="syschip" data-source="review policy">本仓库策略 assisted · 受保护路径：无 · 集成由人触发</span>
+            </div>
+            <div class="composer2">
+              <button class="plus">+</button>
+              <input id="ch-input" placeholder="给 Builder 发消息（当前回合内会排队）">
+              <button class="btn primary">发送</button>
+            </div>
           </div>
 
-          <div class="repo-layout">
-            <div>
-              <div class="box" data-source="task.status · bot.turn / bot.message / bot.tool 事件">
-                <div class="box-h">当前工作 <span class="lbl open">t2 运行中</span>
-                  <span class="sub"><code>bot/builder/01JM4…</code> · 12:41 · 本轮第 3 个回合</span></div>
-                <div class="turn-stream">
-                  <div class="turn user"><div class="who">你</div><div class="msg">把候选详情页的「拒绝理由」接上 <code>candidate.reject</code>，并补一条空态。</div></div>
-                  <div class="turn bot"><div class="who">Builder</div><div class="msg">已定位 <code>#candidate</code> 面板与 <code>api/candidates.py</code>；先改后端，再补 UI 与测试。</div></div>
-                  <div class="tool-row"><span>⚙</span> read(<code>src/postel_studio/candidates.py</code>) <span class="ok">ok</span></div>
-                  <div class="tool-row"><span>⚙</span> edit(<code>src/postel_studio/api/candidates.py</code>) <span class="ok">ok</span></div>
-                  <div class="tool-row"><span>⚙</span> run(<code>pytest tests/test_review.py</code>) <span class="ok">running…</span></div>
-                  <div class="turn bot pending"><div class="who">Builder</div><div class="msg">正在运行测试；完成后会请求第 2 轮改动评审。</div></div>
+          <!-- 右侧面板：Workspace（computer 的等价物）/ Submissions / Memory / Routines / Apps / Settings -->
+          <aside class="bpanel">
+            <div class="rtabs">
+              <button class="rtab on" data-rtab="ws">Workspace</button>
+              <button class="rtab" data-rtab="subs">Submissions</button>
+              <button class="rtab" data-rtab="mem">Memory</button>
+              <button class="rtab" data-rtab="routines">Routines</button>
+              <button class="rtab" data-rtab="apps">Apps</button>
+              <button class="rtab" data-rtab="settings">Settings</button>
+            </div>
+            <div class="rpane on" data-rpane="ws" data-source="worktree.list">
+              <div class="card2">
+                <div class="h2">工作区 = Bot 的 computer<span class="subc">git worktree</span></div>
+                <div class="b2">
+                  <div class="row2"><span class="k">workstream</span><span class="v">builder</span></div>
+                  <div class="row2"><span class="k">branch</span><span class="v">bot/builder/01JM4…</span></div>
+                  <div class="row2"><span class="k">状态</span><span class="v" style="color:var(--success)">clean · 租约 #L31</span></div>
+                  <div class="row2"><span class="k">path</span><span class="v">~/.postel/worktrees/adec…/builder</span></div>
+                  <div style="display:flex;gap:6px;margin-top:10px"><button class="btn">打开路径</button><button class="btn">回收</button></div>
                 </div>
-                <div class="composer"><input data-empty="输入框常驻；无历史消息时显示引导文案" placeholder="给 Builder 发消息（当前回合内会排队）"><button class="btn primary">发送</button><button class="btn">打断</button></div>
               </div>
-
-              <div class="box" data-source="submission.list" style="margin-top:16px">
-                <div class="box-h">提交<span class="sub">review requests from this Bot</span></div>
-                <button class="sub-row" data-submission="12"><span class="lbl wait">待审</span>
-                  <div class="mid"><a class="title">t1：候选详情与拒绝理由</a><div class="meta">第 2 轮 · 主 Bot 已通过 · 等待你集成到 main</div></div><span class="stat">+48 −12</span></button>
-                <button class="sub-row" data-submission="11"><span class="lbl closed">要求修改</span>
-                  <div class="mid"><a class="title">t2：收件箱空态与失败原因</a><div class="meta">第 1 轮 · 2 条评论待处理</div></div><span class="stat">+21 −6</span></button>
+              <div class="card2">
+                <div class="h2">修复 checkout<span class="subc">上限 2 个</span></div>
+                <div class="b2">
+                  <div class="row2"><span class="k">branch</span><span class="v">bot/builder/01JM4…-fix-1</span></div>
+                  <div class="row2"><span class="k">状态</span><span class="v" style="color:var(--attention)">dirty（WIP 已 checkpoint）</span></div>
+                </div>
               </div>
-
-              <div class="box" data-source="memory.charter.get" style="margin-top:16px">
-                <div class="box-h">Charter<span class="sub">charter.md · 只读（编辑是后续切片）</span></div>
-                <pre class="charter-b"># 职责
-在仓库里实现功能与修复缺陷，每次只做一件事，产出可评审的提交。
+              <div class="card2">
+                <div class="h2">本工作流产出</div>
+                <div class="b2">
+                  <div class="row2"><span class="k">提交</span><span class="v">#12 待审 · #11 要求修改</span></div>
+                  <div class="row2"><span class="k">任务</span><span class="v">t1 已提交 · t2 运行中</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="rpane" data-rpane="subs" data-source="submission.list">
+              <div class="card2"><div class="h2">提交<span class="subc">review requests</span></div><div class="b2">
+                <button class="subrow2" data-submission="12"><span class="lbl wait">待审</span><div class="mid"><a>t1：候选详情与拒绝理由</a><div class="meta">第 2 轮 · 主 Bot 通过 · 等待你集成</div></div></button>
+                <button class="subrow2" data-submission="11"><span class="lbl closed">要求修改</span><div class="mid"><a>t2：收件箱空态与失败原因</a><div class="meta">第 1 轮 · 2 条评论</div></div></button>
+              </div></div>
+              <div class="empty3" style="padding:6px 2px">提交是审/合单位；task 只是工作流里的内部步骤。</div>
+            </div>
+            <div class="rpane" data-rpane="mem" data-source="memory.charter.get · memory.context.preview">
+              <div class="card2"><div class="h2">Charter</div><div class="b2" style="font-family:var(--mono);font-size:11px;white-space:pre-wrap;line-height:1.6"># 职责
+在仓库里实现功能与修复缺陷，每次只做一件事。
 
 # 禁止
 - 不合并到主分支
-- 不推送任何分支（只有 main 由主 Bot 集成）</pre>
-              </div>
-
-              <div class="box" data-source="memory.context.preview" style="margin-top:16px">
-                <div class="box-h">规范层与上下文预算<span class="sub">实时读取，不落盘</span></div>
-                <div style="padding:8px 16px 12px">
-                  <div class="kv-line"><span class="k">AGENTS.md</span><span class="v">已注入 · 与 charter 无冲突</span></div>
-                  <div class="kv-line"><span class="k">README.md</span><span class="v">已注入 · 仓库层优先</span></div>
-                  <div class="kv-line"><span class="k">上下文预算</span><span class="v">12.4 KiB / 64 KiB · 未截断</span></div>
-                </div>
-              </div>
+- 不推送任何分支</div></div>
+              <div class="card2"><div class="h2">规范层与上下文</div><div class="b2">
+                <div class="row2"><span class="k">AGENTS.md</span><span class="v">已注入 · 无冲突</span></div>
+                <div class="row2"><span class="k">README.md</span><span class="v">已注入 · 仓库层优先</span></div>
+                <div class="row2"><span class="k">预算</span><span class="v">12.4 / 64 KiB</span></div>
+              </div></div>
             </div>
-
-            <aside class="side">
-              <div class="team" data-source="worktree.list" style="margin-bottom:16px">
-                <div class="team-h">工作区（checkouts）</div>
-                <div class="co-row"><code>builder</code> · <code>bot/builder/01JM4…</code>
-                  <div class="meta">workstream · clean · 租约 #L31</div></div>
-                <div class="co-row"><code>builder-fix-1</code> · <code>bot/builder/01JM4…-fix-1</code>
-                  <div class="meta">fix checkout · <span style="color:var(--attention)">dirty（t2 WIP 已 checkpoint）</span></div></div>
-                <div class="co-row" style="color:var(--fg-muted)">上限 2 个 checkout；回收需干净</div>
-              </div>
-
-              <div class="team" data-source="submission.list · review policy（人工配置）" style="margin-bottom:16px">
-                <div class="team-h">评审与权限</div>
-                <div style="padding:10px 12px">
-                  <div class="set-row"><div style="margin-bottom:4px">本仓库评审策略</div>
-                    <select class="inp"><option>auto（主 Bot 自动审 + 自动集成）</option><option selected>assisted（主 Bot 审，人点集成）</option><option>manual（主 Bot 只评论）</option></select>
-                    <div class="hint">受保护路径永远 manual；worker 权限 L2+ 时最高 assisted。</div></div>
-                  <div class="set-row"><label><input type="checkbox" checked> review：可评论 / 批准 / 要求修改</label>
-                    <div class="hint">授予 Maintainer；未授予时只能评论。</div></div>
-                  <div class="set-row"><label><input type="checkbox"> integrate：可 ff-only 合入 main</label>
-                    <div class="hint">默认不授予；auto 档必需。</div></div>
-                </div>
-              </div>
-
-              <div class="team">
-                <div class="team-h">预留（M5）</div>
-                <div class="empty2" style="padding:22px 14px"><div class="big">Routines</div>定时 / 事件触发派活<span style="display:block;font-size:11.5px;margin-top:4px">M5 才做，这里是诚实空态。</span></div>
-                <div class="empty2" style="padding:0 14px 22px"><div class="big">Integrations</div>Git 平台适配器 / MCP</div>
-              </div>
-            </aside>
-          </div>
+            <div class="rpane" data-rpane="routines">
+              <div class="empty3"><div style="font-size:13px;color:var(--fg);margin-bottom:4px">Routines</div>
+                定时 / 邮件 / webhook 触发派活，运行历史。M5 才做，这是诚实空态。</div>
+            </div>
+            <div class="rpane" data-rpane="apps">
+              <div class="empty3"><div style="font-size:13px;color:var(--fg);margin-bottom:4px">Apps &amp; integrations</div>
+                Agent 通道（ACP）已在用；Git 平台适配器 / MCP 属于 M5 设计线。</div>
+            </div>
+            <div class="rpane" data-rpane="settings" data-source="bot.set_permission · review policy（人工配置）">
+              <div class="card2"><div class="h2">权限与评审</div><div class="b2">
+                <div class="set-row"><div style="margin-bottom:4px">权限</div><select class="inp"><option>L0 只读</option><option>L1 工作区</option><option selected>L2 可推送工作区</option><option>L2+</option></select></div>
+                <div class="set-row"><div style="margin-bottom:4px">本仓库评审策略</div><select class="inp"><option>auto（主 Bot 自动审 + 自动集成）</option><option selected>assisted（主 Bot 审，人点集成）</option><option>manual（主 Bot 只评论）</option></select></div>
+                <div class="set-row"><label><input type="checkbox" checked> review：评论 / 批准 / 要求修改</label></div>
+                <div class="set-row"><label><input type="checkbox"> integrate：ff-only 合入 main</label></div>
+                <div class="hint" style="font-size:10.5px;color:var(--fg-muted);margin-top:6px">受保护路径永远 manual；worker L2+ 时最高 assisted。</div>
+              </div></div>
+              <div class="card2"><div class="h2">审计</div><div class="b2" style="font-size:11.5px;color:var(--fg-muted);line-height:1.6">
+                Bot 的 review / 集成动作与人的决定分别入库（<code>audit.list</code>）。</div></div>
+            </div>
+          </aside>
         </div>
       </section>
 
@@ -1153,6 +1290,54 @@ if (p) {
   }
 }
 if (qs.get('bot')) { const n = qs.get('bot'); document.querySelectorAll('.bp-name').forEach(x => x.textContent = n); }
+
+
+// ================= v3·2: repo-only rail + Rakazo-style bot surface =================
+document.querySelectorAll('[data-switch]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.bbot').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel');
+    const name = b.dataset.switch;
+    const av = document.getElementById('ch-av');
+    const nm = document.getElementById('ch-name');
+    if (nm) nm.textContent = name;
+    if (av) { av.textContent = b.dataset.av || name[0]; av.style.background = b.dataset.color || '#8250df'; }
+    const st = document.getElementById('ch-status');
+    if (st) { st.className = 'chip ' + (name === 'Builder' ? 'run' : name === 'Reviewer' ? 'wai' : 'bot'); st.textContent = name === 'Builder' ? 'running' : name === 'Reviewer' ? 'waiting review' : 'idle'; }
+    const inp = document.getElementById('ch-input');
+    if (inp) inp.placeholder = '给 ' + name + ' 发消息（当前回合内会排队）';
+    const crumb = document.querySelector('.gtop .crumb');
+    if (crumb) crumb.innerHTML = 'postel-studio <span class="sep">/</span> postel-studio <span class="sep">/</span> <span class="r">' + name + '</span> <span class="pill">Bot</span>';
+  });
+});
+document.querySelectorAll('.rtab').forEach(tb => {
+  tb.addEventListener('click', () => {
+    document.querySelectorAll('.rtab').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.rpane').forEach(x => x.classList.remove('on'));
+    tb.classList.add('on');
+    const pane = document.querySelector('.rpane[data-rpane="' + tb.dataset.rtab + '"]');
+    if (pane) pane.classList.add('on');
+  });
+});
+// focus mode: hide the GitHub tab bar while in a Bot surface
+const appEl = document.getElementById('app');
+const origShow = window.showPage;
+window.showPage = function (name) {
+  origShow(name);
+  if (appEl) appEl.classList.toggle('focus-bot', name === 'bot');
+};
+document.querySelectorAll('[data-goto]').forEach(el => {
+  el.addEventListener('click', () => {
+    if (appEl) appEl.classList.toggle('focus-bot', el.dataset.goto === 'bot');
+  });
+});
+document.querySelectorAll('.tab[data-page]').forEach(t => {
+  t.addEventListener('click', () => { if (appEl) appEl.classList.remove('focus-bot'); });
+});
+// initial load: if the Bot surface is already open (deep link / screenshot param), enter focus mode
+if (document.getElementById('pg-bot') && document.getElementById('pg-bot').classList.contains('on') && appEl) {
+  appEl.classList.add('focus-bot');
+}
 
 </script>
 </body>

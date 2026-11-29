@@ -8,7 +8,7 @@
 
 | 版本 | 文件 | 状态 |
 |---|---|---|
-| v3（M4 草稿） | [`postel-studio-proto-v3.html`](postel-studio-proto-v3.html) | M4 设计稿：v2 + 团队面板 + Bot 页 + 本地提交/评审 + 收件箱 + 评审策略；数据标注与 CONTRACT 随后补 |
+| v3（M4 草稿） | [`postel-studio-proto-v3.html`](postel-studio-proto-v3.html) | M4 设计稿：全局左栏只有仓库；仓库内团队面板 + Rakazo 式 Bot 面（内层 Bot 列表 / 会话 / Workspace·提交·Memory·设置）+ 本地提交/评审 + 收件箱；数据标注与 CONTRACT 随后补 |
 | **v2（M1–M3 基线）** | [`postel-studio-proto-v2.html`](postel-studio-proto-v2.html) | 按真实 GitHub 复刻 7 个一级 tab + Insights 11 子页 |
 | v1 | [`postel-studio-proto-v1.html`](postel-studio-proto-v1.html) | 首次全仿 GitHub，含 Inbox / Agents tab |
 | v0 | [`v0/postel-studio-proto.html`](v0/postel-studio-proto.html) | 最初骨架，仅用于留档 |
