@@ -26,12 +26,15 @@ from pathlib import Path
 
 import pytest
 
+from postel_studio import workstream_service as service_module
+from postel_studio.domain import workstreams as domain_workstreams
 from postel_studio.domain.models import Repo, repo_id
 from postel_studio.domain.state import bot_path_token
 from postel_studio.domain.workstreams import (
     INVALID_PARAMS,
     WORKSTREAM_STATES,
     WORKSTREAM_TRANSITIONS,
+    WorkstreamRecord,
     bot_slug,
     is_workstream_branch,
     is_workstream_id,
@@ -1087,22 +1090,46 @@ def test_state_machine_is_closed() -> None:
     assert workstream_transition_ok(None, "abandoned") is False
 
 
-def test_abandon_result_type_is_frozen() -> None:
-    """The typed results are immutable values (the service hands them to D04b unchanged)."""
-    record = type(
-        "Record",
-        (),
-        {
-            "workstream_id": "ws_x",
-            "repo_id": "0123456789ab",
-            "bot_id": "bot_x",
-            "branch": "bot/bot_x/01J8ZZZZZZZZZZZZZZZZZZZZZ",
-            "base_sha": "0" * 40,
-            "state": "abandoned",
-            "created_at": 1.0,
-            "updated_at": 2.0,
-        },
+def test_every_code_this_slice_emits_is_registered() -> None:
+    """D8: the slice answers with 07 §1.3 codes only — no `WORKSTREAM_*` invention.
+
+    The domain module and the service each name their codes as constants; every one of them must
+    have a row in `api/errors.ERROR_TEXT`, which `tests/test_states.py` already reconciles against
+    the 07 contract. This test closes the same loop for the new vocabulary.
+    """
+    from postel_studio.api import errors
+
+    domain_codes = {
+        value
+        for name, value in vars(domain_workstreams).items()
+        if name.isupper() and isinstance(value, str) and value == name
+    }
+    service_codes = {
+        value
+        for name, value in vars(service_module).items()
+        if name.isupper() and isinstance(value, str) and value == name
+    }
+    emitted = domain_codes | service_codes
+    assert emitted, "no codes found — the constants moved and this test stopped checking"
+    unregistered = sorted(emitted - set(errors.ERROR_TEXT))
+    assert unregistered == [], f"codes outside the 07 §1.3 table: {unregistered}"
+    assert "WORKTREE_CONFLICT" in emitted and "BUSY" in emitted
+
+
+def test_typed_results_are_immutable() -> None:
+    """The service hands frozen values to D04b: nobody can mutate a result on the way out."""
+    assert AbandonResult.__dataclass_params__.frozen  # type: ignore[attr-defined]
+    record = WorkstreamRecord(
+        workstream_id=new_workstream_id(),
+        repo_id="0123456789ab",
+        bot_id="bot_x",
+        branch="bot/bot_x/01J8ZZZZZZZZZZZZZZZZZZZZZ",
+        base_sha="0" * 40,
+        state="abandoned",
+        created_at=1.0,
+        updated_at=2.0,
     )
+    result = AbandonResult(record=record, changed=True)
     with pytest.raises(dataclasses.FrozenInstanceError):
-        AbandonResult(record=record(), changed=True).changed = False  # type: ignore[misc]
+        result.changed = False  # type: ignore[misc]
     assert INVALID_PARAMS == "INVALID_PARAMS"

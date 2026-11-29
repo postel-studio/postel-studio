@@ -283,13 +283,14 @@ and V02's real `WorktreeProvider`; no mock of the code under test.
 | A18 · abandon keeps a dirty checkout | `::test_abandon_keeps_a_dirty_checkout` |
 | A19 · allocate → acquire (V02) → abandon cycle | `::test_allocate_acquire_abandon_cycle` |
 | A20 · `main_moved` / `main_advanced` after a new commit and after a rewrite | `::test_freshness_reports_main_moved_and_advanced`, `::test_freshness_reports_a_rewritten_main` |
-| A21 · freshness is honest when it cannot be checked | `::test_freshness_is_unchecked_without_a_repo_or_base` |
+| A21 · freshness is honest when it cannot be checked, and listed per repo | `::test_freshness_is_unchecked_without_a_repo_or_base`, `::test_freshness_is_listed_for_a_repo` |
 | A22 · resolve the branch for a run | `::test_resolve_branch_for_run` |
 | A23 · lists are stable and complete | `::test_lists_by_repo_and_bot_are_stable` |
 | A24 · the slug is id-derived, not name-derived | `::test_branch_is_stable_across_a_bot_rename` |
 | A25 · the V02 request carries exactly the recorded triple | `::test_acquire_request_matches_the_workstream` |
 | A26 · errors and events carry no absolute path | `::test_errors_and_events_do_not_leak_absolute_paths` |
-| A27 · gates / layers / codemap / reverse injections | `bash scripts/check.sh all`, `tests/test_reverse_checks.py` V03 rows |
+| A27 · the pure vocabulary (branch format, id normalisation, closed state machine, frozen results, registered codes) | `::test_branch_format_matches_the_documented_policy`, `::test_workstream_id_normalisation_is_case_insensitive`, `::test_lowercase_workstream_id_hits_the_same_row`, `::test_state_machine_is_closed`, `::test_typed_results_are_immutable`, `::test_every_code_this_slice_emits_is_registered` |
+| A28 · gates / layers / codemap / reverse injections | `bash scripts/check.sh all`, `tests/test_reverse_checks.py` V03 rows |
 
 ## 6. Typed surface
 

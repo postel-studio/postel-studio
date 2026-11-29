@@ -155,7 +155,7 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 
 ## 测试
 
-- `tests/test_workstreams.py`（41 个用例，真 git + 真 SQLite + V02 的真 provider）：spec §4 的
+- `tests/test_workstreams.py`（42 个用例，真 git + 真 SQLite + V02 的真 provider）：spec §4 的
   B1–B39 边界矩阵与 §5 的 A1–A27 验收映射逐条落地。
 - 反向注入：`tests/test_reverse_checks.py` 的 V03 #1（store 不预检查 → 一个 Bot 两条活跃
   workstream）/ V03 #2（abandon 顺手删分支 → 提交不可达）。
