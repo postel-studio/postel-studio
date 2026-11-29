@@ -53,12 +53,12 @@ V01 的「绑定仓库 → 列表 → 读代码」：把 **PRP 适配器**（G06
 | `tree()` / `readme()` / `file()` | 322 / 336 / 349 | 递归扁平树、根 README（`None` 空态）、按 ref 读文本 | U04 Code 页 |
 | `commits()` | 363 | `listCommits` + G01 cursor（空仓库 → 空页） | U04 Code 页 |
 | `pull_requests()` / `issues()` | 379 / 395 | PR/issue 页；本地仓库诚实空页（G06 D11） | U04 PR/Issues 页 |
-| `post_comment()` / `create_pull_request()` / `submit_review()` | 410 / 421 / 435 | 写操作：先过 `require_capability`（G01 的事实源）再转发，绝不自己判能力 | D04/U04（G04 起 GitHub 才真能写） |
+| `post_comment()` / `create_pull_request()` / `submit_review()` | 410 / 421 / 435 | 写操作：先过 `require_capability`（G01 的事实源）再转发，绝不自己判能力 | D04/U04；GitHub 的 comment/PR 由 G04 实现，review 仍 forbidden（U31） |
 | `_local_root()` | 450 | G06 适配器验证 + S3 D2 根校正（子目录 → 根、裸仓库返回自身） | `bind` |
 | `_repo_entity()` | 468 | `Repo` 实体：`repo_id(str(root))`、origin、本地 HEAD 分支、`added_at` | `bind` |
 | `_github_binding()` | 480 | `normalize_origin` 取 owner/name → `get_repo()` 验证 → `RepoBinding` | `bind` |
 | `_reader()` | 503 | 按**存储的** `remote_kind` 选适配器（D2；绝不从 URL 猜） | 所有读/写 |
-| `_write_surface()` | 513 | `require_capability` → 转发；能力未声明时 `forbidden` 在任何请求之前 | 三个写方法 |
+| `_write_surface()` | 513 | `require_capability` → 转发；能力未声明时 `forbidden` 在任何请求之前（G06 本地全拒、G04 GitHub 的 comment/PR 放行、review 仍拒） | 三个写方法 |
 | `_read_adapter()` | 534 | 本地绑定先 `gitops.is_usable_repo`（删掉/移走 → `REPO_NOT_BOUND`） | 所有读 |
 | `_missing_ref()` | 549 | `not_found` 分类：空仓库 → 空态；ref 存在 → 数据缺失；ref 不存在 → `BAD_REF` | 树/README/文件/提交 |
 | `_bind_error()` / `_adapter_error()` | 575 / 587 | PRP 7 类错误 → 07 §1.3 码的**唯一**投影点；cursor `conflict` → `INVALID_PARAMS` | 全部错误路径 |
@@ -96,6 +96,9 @@ V01 的「绑定仓库 → 列表 → 读代码」：把 **PRP 适配器**（G06
   `remote_kind='local'`，重试同一次 bind 即可修复（spec §10「未验证」）。
 - **没有 service 级缓存**（V01 D11）：G02 适配器自带 per-instance ETag 缓存；服务层再加一层
   就多一个过期面。每次操作新建适配器 → 重绑后不可能读到上一个绑定的数据（这是本刀的硬约束）。
+- **没有替 G04 判写能力**：本服务只调用 `require_capability`（适配器自己声明的事实源）再转发。
+  G04 合并后 GitHub 的 `comment`/`pull_request` 会真的发请求，`review` 仍然 forbidden（U31）——
+  service 一行能力表都没有，所以 G04 换实现时这里不需要改。
 - **没有把「是不是仓库」的 5 条规则抄进来**：`_bindable_root` 在 `api/repository.py`（L3 handler），
   同层不许 import；直接让 G06 适配器回答「这是不是仓库」，根由 `gitops.repo_root`/`bare_root`
   给出。T25/T29/T31 的判定因此只有一份（在 G06），V01 不产生第二份。

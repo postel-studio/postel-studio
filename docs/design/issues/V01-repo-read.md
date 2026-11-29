@@ -170,13 +170,24 @@ kind when the failure came from an adapter. Projection:
 Messages come from constants and never contain a user path, a token or a raw platform body
 (05 §4.2). `retryable` is the PRP retryability (`rate_limited`/`network`) plus `ADAPTER_UNAVAILABLE`.
 
-### D10 — `/repos` writes are capability-gated through the adapter
+### D10 — `/repos` writes are capability-gated through the adapter (G04 is merged)
 
-Writes (`post_comment`, `create_pull_request`, `submit_review`) are exposed on the service only so
-the refusal is provable end to end: the adapter's `require_capability` raises `forbidden` before any
-request, and the service projects it to `PERMISSION_DENIED`. A local repository declares `read`
-only (G06 D11); G02 today declares `read` only as well, so both refuse today (G04 lifts GitHub's).
-No silent success and no local fake store.
+Writes (`post_comment`, `create_pull_request`, `submit_review`) are exposed on the service so the
+refusal **and** the forward are provable end to end: the service asks the adapter's own
+`require_capability` (G01 D11's fact source) before any request and projects `forbidden` to
+`PERMISSION_DENIED`. It never keeps a second capability table of its own.
+
+- a local repository declares `read` only (G06 D11) → all three writes are `PERMISSION_DENIED`
+  before anything is spawned or written (G06's `forbidden`, asserted by
+  `test_local_pull_requests_and_issues_are_empty_and_writes_forbidden`);
+- GitHub (G04, merged) declares `read + comment + pull_request` and **not** `review` (U31) → a
+  comment/PR write is forwarded to G02's service (whose marker idempotency/retry G04 owns), while
+  `submit_review` is `PERMISSION_DENIED`
+  (`test_github_comment_write_forwards_through_the_capability_gate`,
+  `test_github_review_write_is_forbidden_without_the_review_capability`).
+
+V01 does not own the write semantics (G04 does); it owns the seam: declared → forward, undeclared →
+refuse, never a silent success and never a local fake store.
 
 ### D11 — No service-level cache in V01
 
@@ -336,8 +347,8 @@ remote adapter choice.
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 125 collected cases on the rebased base →
-128 after this slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 128 collected cases on the rebased base —
+G04 added three next to ours — 131 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -365,7 +376,9 @@ Each injection must fail the named test on an **assertion** (the harness rejects
 
 - **Not done**: the RPC/WS/frame surface and the `remoteKind` parameter in 07 §2.2 (D04); web views
   (U04); `repo.update` for review policy / protected paths (Q3); de-dup of the same remote bound at
-  two paths (Q2); GitHub write capabilities (G04); local `comment` capability (17 §4.1, G06 Q2);
+  two paths (Q2); GitHub comment/PR **write semantics** — marker idempotency, retry/rate-limit
+  (G04 owns the implementation and its tests; V01 only proves the seam forwards a declared
+  capability and refuses an undeclared one); local `comment` capability (17 §4.1, G06 Q2);
   fetch/push (V06); worktree acquisition from a bound repo (V02).
 - **Not done**: a strict ETag cache shared across calls (D11) — the adapter's own per-instance ETag
   cache is used as-is, and its cross-call benefit is not claimed.
@@ -415,33 +428,33 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-$ python3 scripts/check-spec-first.py --base origin/main; echo "rc=$?"
-base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 9f3a20ea57d3f182e18aaa60cdc531ddde556fe9
-first commit: 9f3a20ea57 docs(v01): repo bind/list + code read service over PRP adapters
+$ python3 scripts/check-spec-first.py --base origin/main
+base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 9246fcf00db91b166efb408db40f7987dea85c54
+first commit: 9f6146ccdf docs(v01): repo bind/list + code read service over PRP adapters
 spec files in first commit: ['docs/design/issues/V01-repo-read.md']
 ✅ 09 §1.1 spec-first OK
-rc=0
 
 $ uv run pytest tests/test_repo_service.py
-....................................                                     [100%]
-36 passed in 6.10s
+.....................................                                    [100%]
+37 passed in 6.68s
 
 $ uv run pytest tests/test_reverse_checks.py -k V01
 ...                                                                      [100%]
-3 passed, 125 deselected in 1.77s
+3 passed, 128 deselected in 1.76s
 $ uv run pytest tests/test_reverse_checks.py --collect-only -q | tail -1
-tests/test_reverse_checks.py: 128
+tests/test_reverse_checks.py: 131
 
 $ uv run python scripts/gate-layers.py
-✅ 层依赖门禁通过（61 个模块，61 条登记）
+✅ 层依赖门禁通过（62 个模块，62 条登记）
 
 $ bash scripts/check.sh all
 (...)
-1471 passed, 1 skipped in 242.87s (0:04:02)
-Required test coverage of 60.0% reached. Total coverage: 89.82%
+1526 passed, 1 skipped in 261.63s (0:04:21)
+Required test coverage of 60.0% reached. Total coverage: 90.08%
 ✅ lint / format / types / test / docs / layers / codemap / secrets
 质量门禁全部通过
 ```
 
-The full-gate numbers above are from the run of the commit before this evidence sentence; the final
-run is re-done after the last edit and pasted in the PR body (09 §3.4).
+The full-gate run was executed on the rebased head (origin/main = `bd35edf`, G04 merged); its raw
+tail is also pasted in the PR body (09 §3.4). Note the rebase moved the spec commit's hash
+(`9f3a20e` → `9f6146c`): the evidence above is from the post-rebase runs, not from memory.

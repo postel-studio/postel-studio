@@ -944,25 +944,39 @@ def test_github_read_after_the_remote_breaks_degrades_honestly(
     assert _row(store, bound.repo_id) is not None
 
 
-def test_github_writes_are_refused_until_g04(
+def test_github_review_write_is_forbidden_without_the_review_capability(
     store: RepoBindingStore, github_env: GitHubEnv, tmp_path: Path
 ) -> None:
-    """G02 advertises ``read`` only; the service forwards the gate, it never invents success."""
+    """U31: GitHub never declares ``review``; the gate is the adapter's fact source, not ours."""
     github_env.connect()
     repo = _github_checkout(tmp_path)
     service = _github_service(store, github_env)
     bound = service.bind(repo, remote_kind=RemoteKind.GITHUB).repo
-    marker = MarkerEnvelope(marker="<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>")
     with pytest.raises(RepoServiceError) as caught:
-        service.post_comment(bound.repo_id, 1, "hi", marker)
+        service.submit_review(bound.repo_id, 1, ReviewEvent.APPROVE, "lgtm")
     assert caught.value.code == PERMISSION_DENIED
     assert caught.value.kind is RemoteErrorKind.FORBIDDEN
     assert not github_env.server.requests_for("POST", "/api/")
 
 
-# ---------------------------------------------------------------------------
-# A11 · the service only emits existing 07 §1.3 codes
-# ---------------------------------------------------------------------------
+def test_github_comment_write_forwards_through_the_capability_gate(
+    store: RepoBindingStore, github_env: GitHubEnv, tmp_path: Path
+) -> None:
+    """G04 is merged, so the service must **forward** a declared capability, not refuse it.
+
+    V01 does not own the write path (G04 does); this only proves the V01 seam consults the adapter's
+    capability set and forwards to it (the fake server receives the POST).
+    """
+    github_env.connect()
+    repo = _github_checkout(tmp_path)
+    service = _github_service(store, github_env)
+    bound = service.bind(repo, remote_kind=RemoteKind.GITHUB).repo
+    marker = MarkerEnvelope(marker="<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2X9>")
+    posted = service.post_comment(
+        bound.repo_id, 1, "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2X9>\nhello", marker
+    )
+    assert posted.raw_body.startswith("<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2X9>")
+    assert github_env.server.requests_for("POST", "/api/repos/octo/demo/issues/1/comments")
 
 
 def test_every_service_error_code_is_in_the_07_contract() -> None:
