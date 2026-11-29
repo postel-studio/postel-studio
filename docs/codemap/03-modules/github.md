@@ -1,0 +1,191 @@
+# 03 · github — `src/postel_studio/remote/github/`
+
+> Layer L0/L1/L2 (transport / OAuth / adapter / account / service) · 2763 lines · Upstream:
+> [module index](README.md) · Related:
+> [remote](remote.md)（G01 的 PRP seam）, [17 §4/§6/§8](../../design/17-remote-protocol.md),
+> [G02 spec](../../design/issues/G02-github-auth-read.md), [security](security.md)
+
+## Responsibility
+
+G02 的 GitHub 侧：把 GitHub REST/OAuth 归一化成 G01 冻结的 PRP，同时把 token 的生命周期收在
+vault + 本目录里。分工是**按「谁允许碰什么」切**的（D1），不是按文件大小：
+
+- `transport.py`：**唯一**碰 `urllib`/`socket` 的模块。4xx/5xx 是 `HttpResponse`（不是异常），
+  只有「没有应答」才是 `TransportError`。
+- `errors.py`：GitHub HTTP 状态 → 7 类 `RemoteErrorKind` 的**唯一**映射（adapter 与 OAuth 共用），
+  含 `retry_after` 推导与边界脱敏。
+- `adapter.py`：`RemoteAdapter` 的**读**实现（12 个操作）。它自己**不** import 网络；`Transport` 由
+  外部注入，所以可以在没有 socket 的测试里跑（`test_adapter_module_has_no_network_imports`）。
+- `oauth.py`：PKCE + loopback 回调服务器 + device flow + token exchange/refresh + `GET /user` 校验。
+- `account.py`：**不含 token** 的账户状态 JSON（D03 落地 remote 表之前的临时落点，D7）。
+- `service.py`：`GitHubService` —— 后续 WS/UI 切片唯一要调的门面：状态、连接、断开、12 个读操作、
+  以及「401 刷新一次再重放一次」。
+
+边界（G02 D8）：adapter 实现了读的一半，所以 `capabilities()` 诚实返回 `{read}`；平台事实
+`{read, comment, pull_request}`（**永不** `review`，U31）记在 `GITHUB_PLATFORM_CAPABILITIES` 里留给
+G04。写操作在**任何请求发出之前**就 `forbidden`——不存在「返回 200 但什么也没做」。
+
+## Files
+
+| File | Lines | Content |
+|---|---|---|
+| `__init__.py` | 165 | 公开面 re-exports（transport / errors / adapter / oauth / account / service） |
+| `transport.py` | 193 | `HttpResponse`、`Transport` Protocol、`UrllibTransport`、`build_url` |
+| `errors.py` | 143 | 状态 → 7 类错误、`retry_after`、错误体脱敏 |
+| `adapter.py` | 758 | `GitHubReadAdapter`：12 个读操作 + 分页 + ETag + 状态映射 |
+| `oauth.py` | 674 | PKCE、loopback callback、device flow、token exchange/refresh、`GET /user` |
+| `account.py` | 215 | 三态账户状态（token-free JSON，原子 0600） |
+| `service.py` | 615 | `GitHubService` / `OAuthFlow` / `DeviceFlowHandle` / 默认工厂 |
+
+## 符号表（`remote/github/transport.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `DEFAULT_TIMEOUT_SECONDS` | 31 | 单请求 15s；超时 = `network` | `UrllibTransport`、`service` |
+| `DEFAULT_API_VERSION` | 37 | `X-GitHub-Api-Version` 固定值 | adapter、OAuth 的 `GET /user` |
+| `HttpResponse` | 41 | status / headers / body；4xx/5xx 也走这里 | `errors.raise_for_response`、adapter |
+| `TransportError` | 53 | 没有产生 HTTP 应答（超时/连接失败）；`timed_out` 是唯一区分 | adapter 的重试、OAuth |
+| `build_url(base, path, params)` | 77 | 纯字符串：拼 base + percent-encode path + query；让 adapter 不必 import `urllib` | adapter、`service` 的测试 |
+| `Transport` | 92 | 注入 seam（`request(method, url, *, params, headers, body, timeout)`） | adapter、OAuth、测试 |
+| `UrllibTransport` | 120 | 生产实现：stdlib `urllib`，重定向交给 urllib，错误消息不含 URL | `open_github_service` |
+
+## 符号表（`remote/github/errors.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `error(kind, message, *, op, retry_after)` | 35 | 构造已脱敏的 `RemoteError`；`rate_limited` 一定带正数 `retry_after` | adapter、OAuth |
+| `malformed(op, detail)` | 50 | 文档形状不符 → `platform` | adapter、OAuth |
+| `error_message(response)` | 55 | 从错误体取 `message` 并脱敏（不含 header/URL） | `raise_for_response` |
+| `is_rate_limited(status, headers, message)` | 71 | 429 / 403 主限流（remaining=0）/ 403 次限流（Retry-After）/ message 含 rate limit | `raise_for_response` |
+| `retry_after(headers, now)` | 84 | `Retry-After`（秒或 HTTP-date）→ `X-RateLimit-Reset` → 60s，最小 1s | `raise_for_response` |
+| `raise_for_response(op, response, *, now)` | 103 | 非 2xx/304 → 对应的 7 类错误（401/403/404/409/422/429/5xx） | adapter `_checked`、OAuth `_post`/`_get` |
+
+## 符号表（`remote/github/adapter.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `DEFAULT_API_BASE` | 72 | `https://api.github.com`；测试注入 loopback base | `GitHubService.adapter` |
+| `DEFAULT_PAGE_SIZE` | 75 | `per_page=100`（GitHub 上限） | adapter、service |
+| `DEFAULT_MAX_PAGES` | 80 | 无 cursor 操作内部翻页上限 30 页；超出是 `platform`，**不是**静默截断 | adapter |
+| `ETAG_CACHE_ENTRIES` | 83 | ETag cache 上限 64（插入序淘汰），长会话不无限增长 | adapter |
+| `GITHUB_PLATFORM_CAPABILITIES` | 86 | 17 §4 的平台事实 `{read, comment, pull_request}`；**不含 review**（U31） | G04、测试 |
+| `GITHUB_READ_CAPABILITIES` | 91 | G02 实际实现的能力 `{read}`；`capabilities()` 返回它（D8） | adapter、service |
+| `GitHubReadAdapter` | 187 | 12 个读操作 + 3 个写操作（`forbidden`，G04/G05 实现）+ 分页/缓存/映射 | `GitHubService`、G07 conformance |
+| `capabilities()` | 227 | 诚实的能力集合（D8 的反向注入就打在它的返回值上） | 调用方、测试 |
+| `get_repo()` | 232 | `/repos/{o}/{n}` → `RepoRef`（`id` = `full_name`、能力 = `{read}`） | `repo.*` 视图（V01） |
+| `list_refs()` | 245 | `/branches` + `/tags`（各自内部翻完）→ `Ref`（branch/tag） | V01 分支列表 |
+| `get_tree(ref)` | 271 | `/git/trees/{ref}?recursive=1` → 递归扁平 `TreeEntry`；`truncated` = `platform` | V01 代码页 |
+| `get_file(ref, path)` | 306 | `/contents/{path}` base64 严格 UTF-8；大文件走 `/git/blobs/{sha}` | V01 文件视图 |
+| `get_readme(ref)` | 323 | `/readme` → `Readme(path, text)`；无 README = `not_found` | V01 |
+| `list_commits(ref, page)` | 336 | `/commits?sha=`；GitHub 时间戳归一化成 `YYYY-MM-DDTHH:MM:SSZ`（G01 D4） | V01 提交列表 |
+| `list_pull_requests(state, page)` | 354 | `/pulls?state=&sort=created&direction=desc`；`None` = all | G03/UI |
+| `get_pull_request(number)` | 377 | `/pulls/{n}`；fork head 用 `head.label`（`owner:branch`），同仓用 `head.ref` | G03 |
+| `list_comments(number)` | 383 | `/issues/{n}/comments`（PR 会话评论，17 §4）；body 逐字节 | G03/G05 |
+| `list_issues(state, page)` | 400 | `/issues` 并**过滤掉 PR**（GitHub 共享编号）；分页 offset 按 raw 页前进 | G03 |
+| `get_issue(number)` | 432 | `/issues/{n}`；PR 编号 → `not_found`（共享编号映射） | G03 |
+| `list_reviews(number)` | 445 | `/pulls/{n}/reviews`；5 种 state 映射，未知 state = `platform` | G03 |
+| `post_comment` / `create_pull_request` / `submit_review` | 468–484 | 先 `require_capability` → `forbidden`，**不发出请求**（G02 只读，G04/G05 实现） | 契约测试 |
+
+## 符号表（`remote/github/oauth.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `CALLBACK_PATH` | 59 | `/oauth/github/callback`（17 §6 冻结的 loopback 路径） | `LoopbackCallback`、测试 |
+| `CLIENT_ID_ENV` / `BUNDLED_CLIENT_ID` | 62 | 用户覆盖环境变量；G02 的 bundled id 是 `None`（U30） | `resolve_client_id` |
+| `DEFAULT_SCOPES` | 66 | `("repo",)`：私+公仓库，无 org/admin scope | service |
+| `DEVICE_GRANT` | 69 | device flow 的 grant type | `DeviceFlow` |
+| `OAuthEndpoints` | 85 | authorize/token/device/api 四个 base URL（测试全部指向 loopback） | service、测试 |
+| `TokenSet` | 95 | access/refresh/scope/expires_at；凭据字段 `repr=False`，不进 traceback | 各流程 |
+| `PKCEPair` | 106 | verifier（不 repr）+ S256 challenge | `new_pkce_pair`、`OAuthFlow` |
+| `GitHubIdentity` | 114 | `GET /user` 结果（无 token） | `validate_token`、service |
+| `DeviceAuthorization` | 124 | device_code/user_code/verification_uri/interval | `request_device_code` |
+| `new_pkce_pair()` | 137 | 64 随机字节 verifier + `base64url(sha256)` challenge | `OAuthFlow` |
+| `new_state()` | 145 | 32 随机字节 anti-CSRF state | `OAuthFlow` |
+| `resolve_client_id(...)` | 150 | 显式 → env → bundled → `auth` 错误（消息给两条出路） | `begin_oauth`/`begin_device_flow` |
+| `build_authorize_url(...)` | 172 | 只放 challenge（不放 verifier）的授权 URL | `OAuthFlow` |
+| `token_set_from_payload(...)` | 208 | token 响应解析；OAuth `error` → `auth` | exchange/refresh/device |
+| `exchange_code(...)` | 289 | 授权码 + PKCE verifier → `TokenSet` | `OAuthFlow.complete` |
+| `refresh_tokens(...)` | 315 | refresh grant；GitHub 轮换 refresh token 时一并返回 | `GitHubService._refresh` |
+| `validate_token(...)` | 338 | `GET /user` 校验 + `X-OAuth-Scopes`；**存任何东西之前**的唯一门 | PAT/OAuth/device 三条路 |
+| `request_device_code(...)` | 373 | device flow 第一步 | `begin_device_flow` |
+| `LoopbackCallback` | 414 | 一次性 loopback HTTP server：只在 127.0.0.1、精确路径、state 单次比对、响应页不回显 code | `OAuthFlow` |
+| `DeviceFlow` | 568 | 轮询 device token：pending / slow_down(+5s) / expired / denied / 成功；sleep/clock 注入 | `DeviceFlowHandle` |
+
+## 符号表（`remote/github/account.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `AccountStoreError` | 36 | 账户文件损坏/版本不符：**不静默重置** | `service.status` |
+| `AccountState` | 40 | 三态：`disconnected` / `connected` / `needs_reauth`（不发明第四态） | UI 切片 |
+| `AuthKind` | 48 | `oauth` / `pat` | 账户状态 |
+| `GitHubAccount` | 56 | token-free 元数据：login/平台 id/scopes/auth_kind/连接时间/过期/client_id | `AccountStore`、`AccountStatus` |
+| `AccountStatus` | 127 | `state` + account + detail；**没有 token 字段**（D7/D10） | `service.status()`、后续 UI |
+| `AccountStore` | 155 | 原子写 + 0600 的账户 JSON（`<state_root>/github/account.json`） | `service`、默认工厂 |
+
+## 符号表（`remote/github/service.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 88 | vault 里的固定条目名（D4） | service、测试 |
+| `VAULT_DIR` / `GITHUB_DIR` | 92 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
+| `TOKEN_REFRESH_SKEW_SECONDS` | 96 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
+| `OAuthFlow` | 101 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
+| `DeviceFlowHandle` | 163 | 进行中的 device flow：`user_code` / `verification_uri` / `wait()` | 后续 WS/UI |
+| `GitHubService` | 194 | 状态/连接/断开/12 读 + 401 刷新重放 + 边界脱敏 | 后续 WS/UI 切片（D04/V01） |
+| `status()` | 229 | 三态；vault/账户文件损坏 → `needs_reauth` + detail，不假装已连接 | UI 设置页 |
+| `connect_with_pat(token)` | 257 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
+| `begin_oauth(...)` / `begin_device_flow(...)` | 291/325 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
+| `disconnect()` | 350 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
+| `refresh_if_needed()` | 364 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
+| `adapter()` | 509 | 构造带 refresh-aware token provider 的 `GitHubReadAdapter` | 读操作 |
+| `open_github_service(...)` | 574 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
+
+## 关键决策与理由
+
+1. **网络只在两个文件**（D1）。`transport.py` 是 URL/HTTP 唯一事实源；`oauth.py` 额外有 loopback
+   `http.server`。`adapter.py` 只拿注入的 `Transport`，`service.py` 连 `urllib` 都不 import——这让
+   「哪一行可能把 token 发出去」是一个可枚举的小集合。`gate-layers.py` 的
+   `_GITHUB_LEAF_FORBIDDEN` / `_GITHUB_NETWORK_FORBIDDEN` / `_GITHUB_SERVICE_FORBIDDEN` 是机械检查。
+2. **4xx/5xx 是响应，不是异常**（D9）。`urllib` 的 `HTTPError` 本身是 response；transport 把它
+   展开成 `HttpResponse`，adapter 才能按状态分 401/403-rights/403-limit/404/409/422/429/5xx。
+   真正的「没有应答」才抛 `TransportError`（`network`），只对幂等 GET 重试一次。
+3. **adapter 不碰 vault**（D1/D5）。它从 `token_provider` 拿 token，因此无法持久化任何东西；刷新
+   与 401 重放属于 `service._read`。这也让 adapter 的测试不需要临时状态根。
+4. **401 刷新一次 + 重放一次**（17 §6）。第二次仍失败/没有 refresh token → 擦 token + 
+   `needs_reauth`。绝不无限重试；`platform` 永不自动重试（G01 D7）。
+5. **分页 offset 按「raw 平台条目」前进**（D9，见 06 T53）。`list_issues` 在翻页**之后**过滤 PR；
+   若按过滤后的数量前进，下一页会重复同一页。`_page(..., advanced=len(raw_items))` 是这条修复。
+6. **能力诚实**（D8）。`capabilities()` 返回实际实现的集合；G02 是 `{read}`。写操作先
+   `require_capability` 再抛 `forbidden`，测试断言此时 fake server **一个请求都没收到**。反向注入
+   把返回值改成平台集合 → 那条测试必须红（09 §2.1）。
+7. **账户状态先落 JSON**（D7）。D03 才拥有 remote 表；G02 不碰 `storage/db.py`（schema v8 冻结）。
+   损坏的账户文件报 `needs_reauth` + detail，而不是静默退出登录——「莫名其妙被登出」无法解释。
+8. **大文件走 Git blob API 而不是 `download_url`**（D9）。contents API 对 >1 MiB 文件不给内联
+   content；用同一 host 的 `/git/blobs/{sha}` 而不是从响应体里取 URL，避免把 token 发给一个由
+   response 决定的 host。
+
+## 修改须知
+
+- **改状态映射/`retry_after`**：只改 `errors.py`；adapter/OAuth 都走它。`test_status_maps_onto_the_closed_taxonomy`
+  与 `test_rate_limit_retry_after_is_positive` 是契约。
+- **加读操作**：必须同时改 G01 的 `RemoteAdapter` + `READ_OPS` + 契约测试（G01 D2 的反射对账），
+  再在这里实现并补一条 `test_op_*`；否则 `test_every_adapter_op_has_a_contract_test` 会红。
+- **改 `capabilities()`**：先读 D8/U31；平台集合 ≠ 有效集合。G04 实现写面时把
+  `GITHUB_READ_CAPABILITIES` 换成实际集合，而不是改 `capability` 的语义。
+- **别把 `storage` 引进 adapter/oauth/account**：只有 `service.py` 的默认工厂允许 `storage.paths`
+  （且禁 `storage.db`）。这条由 `gate-layers.py` 与 `test_service_module_has_no_upper_layer_imports` 守。
+- **loopback 生命周期**：`OAuthFlow.complete()` 在 `finally` 里关 server；新增失败路径也必须走
+  `close()`，否则端口/线程泄漏（测试 `test_loopback_timeout_is_auth_error_and_closes` 是这条的哨兵）。
+- **账户 JSON 字段**：加字段要同步 `GitHubAccount.to_payload` / `from_payload`（后者对任何形状错误都
+  抛 `AccountStoreError`），并保持「绝不放 token」这条。
+
+## 测试
+
+| 测试文件 | 守住什么 |
+|---|---|
+| `tests/test_github_transport.py` | 真实 loopback：200/404 是响应、超时/不可达是 `TransportError`、`build_url` 编码、query 传递 |
+| `tests/test_github_adapter.py` | 12 个读操作各一条、分页/游标绑定、ETag 304、原始 body 逐字节、状态→7 类错误（11 种状态）、一次重试、capability 诚实、token 不出现在 URL/错误、无网络 import |
+| `tests/test_github_oauth.py` | PKCE 正确/错误、loopback 状态机（正确/错 state/重放/缺 code/provider error/超时/非回调路径）、device 全状态、refresh、`GET /user` 校验 |
+| `tests/test_github_service.py` | PAT 端到端、OAuth/device 端到端、三态状态、401 刷新重放、刷新失败→needs_reauth、账户损坏、断开、12 读穿透、token 不出边界、默认工厂 |
+| `tests/test_github_live.py` | D12 opt-in live smoke：真实公开仓库的 metadata/tree/README/commits/branches 走 adapter，且 token 不出现在任何断言/输出 |
+| `tests/test_reverse_checks.py` | G02 #2 loopback 不校验 state → 错 state 测试红；G02 #3 capability 撒谎 → 能力测试红 |

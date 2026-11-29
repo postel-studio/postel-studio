@@ -28,6 +28,14 @@
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 185 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
+| L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 84 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
+| L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 143 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 758 | G02：GitHub `RemoteAdapter` 读实现（12 op + cursor 分页 + ETag） |
+| L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
+| L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
+| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 615 | G02：auth + read 门面（401 刷新一次重放、边界脱敏） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 1707 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
