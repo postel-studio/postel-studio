@@ -1222,6 +1222,39 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "G05 #3 / D8：Bot 正文不再以 <postel-b-…> 开头（G04 的 startswith 查重失去身份）",
     ),
+    # ---- R05：审批门禁的两条硬约束（09 §2.1；spec §6）----
+    # 第 1 条打在 loop 的拒绝分支上：把分支整个短路，`deny` / `require_approval`（无 park）
+    # 的调用就会直接走到执行路径 —— 目标测试必须看到「被拒的写文件真的落了盘」而变红。
+    (
+        "postel_studio/runtime/loop.py",
+        '                    if effect != "always_allow":',
+        "                    if False:  # 注入：拒绝分支被短路，被拒的工具照样执行",
+        _target_test(
+            "test_denied_write_never_executes_and_the_loop_continues",
+            file="test_runtime_approvals_loop",
+        ),
+        "R05 #1：拒绝分支失效 → 被审批拒绝的调用真的执行了（denied never executes 失守）",
+    ),
+    # 第 2 条打在 ask 恢复路径上：allow 决策先多执行一次，然后才走正常执行 —— 目标测试
+    # 数审计记录（真实 registry 每执行一次写一条）时看到 2 条而变红。
+    (
+        "postel_studio/runtime/loop.py",
+        (
+            '                        if decision is not None and decision.decision == "allow":\n'
+            "                            if _confirmed(self._gate, ask, tool_call):"
+        ),
+        (
+            '                        if decision is not None and decision.decision == "allow":\n'
+            "                            await self._execute(tool_call)"
+            "  # 注入：resume 先多执行一次\n"
+            "                            if _confirmed(self._gate, ask, tool_call):"
+        ),
+        _target_test(
+            "test_ask_parks_and_allow_resumes_exactly_once",
+            file="test_runtime_approvals_loop",
+        ),
+        "R05 #2：resume 重复执行已批准的调用 → ask 恢复后工具跑了两次（resume exactly once 失守）",
+    ),
 )
 
 
