@@ -2285,7 +2285,7 @@ document.querySelectorAll('.st-nav-item').forEach(b => {
 // ================= chat-first shell: modes + rail selection =================
 const chatViewEl = document.getElementById('chat-view');
 const repoViewEl = document.getElementById('repo-view');
-function showChatMode(){ if (chatViewEl) chatViewEl.hidden = false; if (repoViewEl) repoViewEl.hidden = true; }
+function showChatMode(){ if (chatViewEl) chatViewEl.hidden = false; if (repoViewEl) repoViewEl.hidden = true; const botPage = document.getElementById('pg-bot'); if (botPage) botPage.classList.add('on'); }
 function showRepoMode(){ if (chatViewEl) chatViewEl.hidden = true; if (repoViewEl) repoViewEl.hidden = false; document.querySelectorAll('.tab').forEach(x => x.classList.remove('on')); const bots = document.querySelector('.tab[data-page="bots"]'); if (bots) bots.classList.add('on'); document.querySelectorAll('.page').forEach(pg => pg.classList.remove('on')); const botsPage = document.getElementById('pg-bots'); if (botsPage) botsPage.classList.add('on'); }
 function selectRailBot(btn){
   document.querySelectorAll('.cbot,.cgroup').forEach(x => x.classList.remove('sel'));
@@ -2492,8 +2492,11 @@ if (repoCreateBtn) repoCreateBtn.addEventListener('click', () => {
   closeRepoDialog();
   document.querySelectorAll('.cbot,.cgroup,.crepo').forEach(x => x.classList.remove('sel'));
   row.classList.add('sel');
-  showChatMode();
-  showRepoChat(row);
+  showRepoMode();
+  const rpTitle = document.getElementById('rp-title');
+  const rpMeta = document.getElementById('rp-meta');
+  if (rpTitle) rpTitle.textContent = name;
+  if (rpMeta) rpMeta.textContent = '仓库 · ' + path + ' · main';
 });
 document.getElementById('grp-close').addEventListener('click', closeGroupForm);
 document.getElementById('grp-cancel').addEventListener('click', closeGroupForm);
