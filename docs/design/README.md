@@ -16,6 +16,7 @@
 | [07-api-contract.md](07-api-contract.md) | 方法清单、错误码表、请求/响应、事件、兼容演进 | 阶段 2 接口 |
 | [11-m4-workbench-parity.md](11-m4-workbench-parity.md) | M4：与原型对齐的 UI 契约、Bot 协作（workstream / 提交 / 返修）、评审自动化与权限配比 | 阶段 4 M4 设计 |
 | [12-rakazo-borrowing.md](12-rakazo-borrowing.md) | Rakazo 借鉴记录：参考了哪些设计/内核思路、在 Python 里如何重写、原创边界与署名 | 阶段 4 借鉴与署名 |
+| [13-rakazo-protocol.md](13-rakazo-protocol.md) | Rakazo 协议解剖（contracts / oRPC / 事件 / runtime / approvals / groups）与 Postel fork 的增删计划 | 阶段 4 决策：基于 Rakazo |
 
 ## 原型
 
