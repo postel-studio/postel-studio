@@ -109,6 +109,13 @@
 | `runtime/registry.py:ModelDescriptor.capabilities` | R02 A3/D6、`tests/test_runtime_registry.py`、反向注入 R02 #2 | 能力位写死 → 声明与实际不符（R03 按错能力注入工具、UI 承诺做不到的事） |
 | `runtime/openai_chat.py` 的 finish/usage 顺序不变量 | R02 D3、`test_usage_after_finish_is_allowed_and_kept`、06 「R02」坑位 | 把 finish 当最后一块 → OpenAI 的 trailing usage 被静默丢弃，token 账少记 |
 | `scripts/gate-layers.py` 的 runtime 登记（纯模块禁网络、`openai_chat.py` 唯一例外） | R02 D8、`tests/test_runtime_purity.py`、`tests/test_gate_layers.py` | 其他 runtime 文件也能 import 网络（纯数据承诺破）+ 包导入把 HTTP 栈拖进来 |
+| **`src/postel_studio/agent/` 已删除（A01）**：任何"恢复 ACP 客户端 / 会话工厂 / 通道登记"的改动 | A01 spec §1（A1/A8）、`tests/test_a01_no_acp.py`（AST + 子进程 `sys.modules`）、反向注入 A01 #1、`gate-layers.py` 的删登记 | **运行路径又出现一条 ACP import**：ACP 的会话工厂会绕过原生 runtime 的审批/审计；而"源码里没有"只靠 grep 是证不出来的 |
+| `run_spec.py` 的 `RunSpec` 字段 / `RunOutcome.stop_reason` 闭集 | A01 D1/D5、`Orchestrator._run_spec`、`runner.NativeSessionFactory`、`tests/test_dispatch.py` 的 `RunSpec` 断言、`tests/test_runner.py` | kernel 与 runtime 的契约对不上：新字段没人填 / 终端映射多出一个值；`error` 不带码会让任务落成无码失败 |
+| `runner.ProviderConfig` 的环境变量名 / fallback key 顺序 / `available` | A01 D2、`tests/test_runner.py::test_config_*`、`tests/test_agents_native.py`、`diagnostics.check_agent`、`tests/test_doctor.py` | **没有 key 的机器起不来**（把凭据校验放进 boot 就会）；或 `agent.list` 的 `available` 与真实配置不符；secret 进 `repr`/日志（05 §4.1） |
+| `runner.policy_for` 的权限 × 审批模式表 | A01 D3、`tests/test_runner.py::test_policy_table` + 端到端 cell、R05 A6（网络地板只有显式 command 允许能开） | **L0 能写工作区** / `ask` 变成直接执行 / L2 的 `git push origin` 被网络地板压成 deny（或反过来放开任意 push） |
+| `runner.NativeSession` 的终态映射 / 取消路径 | A01 D5/D6、`tests/test_runner.py`（事件流、park 超时、cancel-before-prompt）、`tests/test_dispatch.py`（cancelled/failed 码） | 未知终态被当成功 / 取消后 worker 挂住 / provider 错误被吞成 `succeeded` |
+| `runner.RunAudit` 的审计行形状（`source="runtime"`） | A01 D7、`tests/test_runner.py`（执行/拒绝/文件失败）、`orchestrator.audit_list` + `audit.jsonl` 的读法 | `audit.list` 从此永远为空（S16 的面悄悄失效）/ 审计写失败把 run 杀掉 |
+| `api/agents.py` 的 `agentKind` / 载荷字段 | A01 D7、`tests/test_agents_native.py`、页面 `renderAgent()` 读的键（`agentName`/`agentVersion`/`flags`…） | 页面面板显示空白或报错；新增错误码（07 §1.3 不许扩） |
 
 ---
 
@@ -148,7 +155,7 @@
 | docs | `scripts/gate-docs.py` | 是 | 相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性（S4.5）；行内 `file.py:NNN` 落点 + 表格符号↔行 + 模块页符号表（#35） |
 | layers | `scripts/gate-layers.py` | 是 | 只许向下 import；**新模块必须登记层**（S4.5，结掉 U5） |
 | codemap | `scripts/gate-codemap.sh` | 是 | `src/`+`tests/` 变了，`docs/codemap/` 也必须变 |
-| spec-first（人工，**不进** `check.sh`） | `scripts/check-spec-first.py` | 否（推分支前手动跑，见 09 §1.1） | 分支第一个 commit 必须是规格：`docs(<slice>): …` 且落 `docs/design/issues/<SLICE>-*.md`；slice 前缀为 `S` 与 wave-1 的 `R/G/D/V/U/Q`，大小写不敏感 |
+| spec-first（人工，**不进** `check.sh`） | `scripts/check-spec-first.py` | 否（推分支前手动跑，见 09 §1.1） | 分支第一个 commit 必须是规格：`docs(<slice>): …` 且落 `docs/design/issues/<SLICE>-*.md`；slice 前缀为 `S` 与 wave-1 的 `R/G/D/V/A/U/Q`，大小写不敏感 |
 | secrets | 正则 + 与 `.env` 逐值比对 | 是 | |
 
 另有 `bash scripts/check.sh build`（`uv build` + 装进干净虚拟环境跑 `postel-studio version`）：
@@ -176,7 +183,7 @@ CI 里 `origin/main` 存在的前提是 `fetch-depth: 0`——浅克隆下它会
 | 盲区 | 后果 |
 |---|---|
 | **前端 DOM 行为无自动化测试** | 状态灯是否真的变红、按钮是否真的出现，只有人工验证 |
-| `opencode` / `dsh` / `pi` 相关集成测试是 skip-gated | CI 绿 ≠ 真实 Agent 路径可用（S9/S10 起会出现） |
+| 真实模型 / 外部 Agent 的集成测试是 skip-gated（A01 起 ACP 已删；M2/M3 验收待 A02 重写到 fake provider） | CI 绿 ≠ 真实模型路径可用 |
 | 覆盖率 60% 是很低的下限 | 新模块可以「测一点点就过」——**靠 review 而非门禁守** |
 | codemap 门禁只看「动没动」，不看「写得对不对」 | **部分结掉（S4.5）**：链接/锚点/行号/行数表/页面 id 已机械检查；文字内容质量仍靠 review（U8） |
 | 文档门禁不判「说的对不对」 | 一段错误的解释（如 S4 的 T33 初版）照样能过门禁；**内容对错只能靠跑它写的复现命令**（[09 §1.1](../design/09-slice-dod.md)） |

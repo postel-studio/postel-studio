@@ -1,6 +1,6 @@
 # orchestrator.py — 派活编排（S10，L3 纪律）
 
-`src/postel_studio/orchestrator.py`（525 行）· 依赖：`agent/`、`storage/db`、`domain`、`api/frames` —— **不 import 任何同层 handler**（S10 D13）。`WorktreeService` 由 `app.py` 装配时注入（`WorktreeAcquirer` Protocol），环靠构造消掉而不是靠豁免。
+`src/postel_studio/orchestrator.py`（473 行）· 依赖：A01 的 `run_spec`（纯接缝）、`storage/db`、`domain`、`api/frames` —— **不 import 任何同层 handler**（S10 D13）。`WorktreeService` 由 `app.py` 装配时注入（`WorktreeAcquirer` Protocol），环靠构造消掉而不是靠豁免。
 
 ## 为什么有这个模块
 
@@ -12,27 +12,25 @@
 
 | 符号 | 行 | 职责 |
 |---|---|---|
-| `AUDITED_TOOL_STATUSES` | 73 | **S20**：只有 `completed` / `failed` 才进审计（`pending` 没有裁决结果） | `audit_tool_calls` |
-| `audit_tool_calls(bot, calls)` | 76 | 把终态工具调用写成 `source=agent` 的审计行，返回条数 | `_run`、`tests/test_dispatch.py` |
-| `EventHub` | 126 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
-| `Orchestrator` | 186 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时 `mark_interrupted()`（D7：重启记账） |
-| `dispatch` | 219 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
-| `wait_idle(timeout)` | 262 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
-| `status` | 276 | 按 id 取任务载荷 |
-| `latest` | 281 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
-| `audit_list` | 291 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
-| `cancel` | 298 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS` |
-| `_run` | 320 | 一任务一线程：取工作区 → 建租约 → `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → 会话 → prompt → D9 映射 → finally（回收会话、释放租约、摘除线程登记） |
+| `EventHub` | 85 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
+| `Orchestrator` | 145 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时 `mark_interrupted()`（D7：重启记账） |
+| `dispatch` | 182 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
+| `wait_idle(timeout)` | 225 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
+| `status` | 239 | 按 id 取任务载荷 |
+| `latest` | 244 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
+| `audit_list` | 254 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
+| `cancel` | 261 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS` |
+| `_run` | 283 | 一任务一线程：取工作区 → 建租约 → `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → **A01：`RunSpec` → 注入工厂 → `AgentSession.prompt()`** → 终态映射 → finally（回收会话、释放租约、摘除线程登记） |
+| `_run_spec` | 360 | **A01**：任务 + `Bot` 的 M3 权限 + `BotStore.get_global` 的 v10 存储 provider/model/审批模式 → `run_spec.RunSpec`（历史值只读转交） |
 
-### S20：审计只记**终态**工具调用
+### A01：会话接缝从 ACP 换成原生 runtime
 
-ACP 的 `tool_call_update` 是流式的：同一次调用先来 `pending` / `in_progress`、再来
-`completed` / `failed`。旧实现把每条 update 都写成审计行，`effect` 只看 `status == "failed"`，
-于是**一条被拒的 push 会先留下 ALLOW、再留下 DENY**——页面上等于「放行了一次被拒绝的 push」，
-与 S16 的结论自相矛盾（S20 的验收真跑时抓到，见 06-pitfalls）。
-
-现在 `audit_tool_calls()` 只收 `AUDITED_TOOL_STATUSES` 里的两条终态；`pending` 没有裁决结果，
-不写。任务在终态前来不及收尾的调用也就没有审计行——那是「不知道」，不是「允许」。
+`SessionFactory` / `SessionOutcome` / `audit_tool_calls`（ACP 的 `tool_call_update` 词汇）随
+`agent/` 一起删除。现在 `_run` 只做四件事：构造 `run_spec.RunSpec`（工作区、提示词、存储的
+provider/model、权限、审批模式）→ 调注入的 `SessionFactory` → `session.prompt()` 拿
+`RunOutcome`（`end_turn`/`cancelled`/`error` 的闭集）→ 迁移终态。工具调用的审计不再由编排器
+拼 ACP update，而是 runtime 的 `AuditSink`（`runner.RunAudit`）在工具执行/被拒时写
+`source=runtime` 的行（A01 D7）。`audit.list` 仍读同一份 `audit.jsonl`。
 
 ## 两条容易改坏的红线
 

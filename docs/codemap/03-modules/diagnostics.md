@@ -16,30 +16,30 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `OK` / `WARN` / `FAIL` / `SYMBOL` | 40/41/42/43 | 三档状态与对应的符号（`✓` / `⚠` / `✗`） | 全部检查、`render` |
-| `SOCKET_TIMEOUT_SECONDS` | 46 | `port` 拨号超时 0.3 秒 | `_dial` |
-| `GIT_VERSION_TIMEOUT_SECONDS` | 48 | `git --version` 超时 3 秒 | `check_git` |
-| `LOG_NAME` | 49 | `doctor.log` | `_log_run` |
-| `LOOPBACK_HOSTS` | 50 | 允许拨号的三个回环写法（05 §1.1） | `check_port` |
-| `Check` | 54 | `key / title / status / detail / fix` | 全部检查 |
-| `_is_busy(exc)` | 76 | 判别 `locked` / `busy`（「忙」不是「坏」） | `check_db`、`check_repos` |
-| `_read_only(path)` | 85 | `file:…?mode=ro` 连接；**所有**读库都走它 | `check_db`、`check_repos` |
-| `_log_files(directory)` | 482 | `logs/` 的文件数与字节数（轮转中 `OSError` 跳过） | `check_logs` |
-| `check_state()` | 100 | 状态根：在不在、是不是目录、`0700`（组外可读 / 自己缺位都算 warn） | `CHECKS` |
-| `check_kernel()` | 147 | 锁里的 pid 是否存活，且与 `server.json` 一致 | `CHECKS` |
-| `check_port()` | 192 | `server.json` 的端口能不能连（只连回环） | `CHECKS` |
-| `check_db()` | 241 | `state.db` 只读打开 + `user_version` + 可写前置条件；**被锁 → warn**（不是坏库） | `CHECKS` |
-| `_orphan_worktree_dirs(repo_ids)` | 312 | `worktrees/` 下不属于任何仓库的目录（只读目录名） | `check_repos` |
-| `check_repos()` | 323 | 绑定路径还在不在 / `.git` 是不是文件（链接工作区或子模块）/ 有没有孤儿目录；**被锁 → warn** | `CHECKS` |
-| `check_git()` | 392 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
-| `check_agent()` | 442 | 登记通道的可执行文件在不在 `PATH`（不握手） | `CHECKS` |
-| `check_logs()` | 495 | `logs/` 在不在、写不写得动、多大（状态根不在时不承诺「会建」） | `CHECKS` |
-| `check_env()` | 531 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
-| `CHECKS` | 550 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
-| `render(checks, root)` | 568 | 人读输出（每行带 `ok/warn/fail` 字样，脚本也能 grep） | `run` |
-| `_summary(checks)` | 583 | 一行摘要（`9 项（5 ok / 3 warn / 1 fail）`） | `_log_run` |
-| `_log_run(checks, root)` | 588 | 追加一行到 `logs/doctor.log`；状态根不存在就什么都不做 | `run` |
-| `collect()` | 616 | 跑完九项；单项抛异常时**只**把那一项标 FAIL | `run`、测试 |
-| `run(stream=None)` | 635 | 打印 + 落日志 + 返回退出码（0 / 1） | `__init__.main`、测试 |
+| `SOCKET_TIMEOUT_SECONDS` | 53 | `port` 拨号超时 0.3 秒 | `_dial` |
+| `GIT_VERSION_TIMEOUT_SECONDS` | 55 | `git --version` 超时 3 秒 | `check_git` |
+| `LOG_NAME` | 56 | `doctor.log` | `_log_run` |
+| `LOOPBACK_HOSTS` | 57 | 允许拨号的三个回环写法（05 §1.1） | `check_port` |
+| `Check` | 61 | `key / title / status / detail / fix` | 全部检查 |
+| `_is_busy(exc)` | 83 | 判别 `locked` / `busy`（「忙」不是「坏」） | `check_db`、`check_repos` |
+| `_read_only(path)` | 92 | `file:…?mode=ro` 连接；**所有**读库都走它 | `check_db`、`check_repos` |
+| `_log_files(directory)` | 479 | `logs/` 的文件数与字节数（轮转中 `OSError` 跳过） | `check_logs` |
+| `check_state()` | 107 | 状态根：在不在、是不是目录、`0700`（组外可读 / 自己缺位都算 warn） | `CHECKS` |
+| `check_kernel()` | 154 | 锁里的 pid 是否存活，且与 `server.json` 一致 | `CHECKS` |
+| `check_port()` | 199 | `server.json` 的端口能不能连（只连回环） | `CHECKS` |
+| `check_db()` | 248 | `state.db` 只读打开 + `user_version` + 可写前置条件；**被锁 → warn**（不是坏库） | `CHECKS` |
+| `_orphan_worktree_dirs(repo_ids)` | 319 | `worktrees/` 下不属于任何仓库的目录（只读目录名） | `check_repos` |
+| `check_repos()` | 330 | 绑定路径还在不在 / `.git` 是不是文件（链接工作区或子模块）/ 有没有孤儿目录；**被锁 → warn** | `CHECKS` |
+| `check_git()` | 399 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
+| `check_agent()` | 449 | 登记通道的可执行文件在不在 `PATH`（不握手） | `CHECKS` |
+| `check_logs()` | 492 | `logs/` 在不在、写不写得动、多大（状态根不在时不承诺「会建」） | `CHECKS` |
+| `check_env()` | 528 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
+| `CHECKS` | 547 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
+| `render(checks, root)` | 565 | 人读输出（每行带 `ok/warn/fail` 字样，脚本也能 grep） | `run` |
+| `_summary(checks)` | 580 | 一行摘要（`9 项（5 ok / 3 warn / 1 fail）`） | `_log_run` |
+| `_log_run(checks, root)` | 585 | 追加一行到 `logs/doctor.log`；状态根不存在就什么都不做 | `run` |
+| `collect()` | 613 | 跑完九项；单项抛异常时**只**把那一项标 FAIL | `run`、测试 |
+| `run(stream=None)` | 632 | 打印 + 落日志 + 返回退出码（0 / 1） | `__init__.main`、测试 |
 
 ## 关键决策与理由
 

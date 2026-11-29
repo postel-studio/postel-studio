@@ -14,12 +14,10 @@
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1056 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 311 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
-| L0 | [agent](agent.md) | `src/postel_studio/agent/acp_client.py` | 484 | ACP over stdio（S9 握手 + S10 会话）：`initialize` / `session/new` / `prompt` / `cancel`、跳过噪声行、无条件回收 |
-| L0 | [agent](agent.md) | `src/postel_studio/agent/registry.py` | 78 | 通道登记（S9）：`acp-stdio` 一条，命令是字面数组 + 进程级覆盖 |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed） |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 171 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
-| L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
+| L1 | [run-spec](run-spec.md) | `src/postel_studio/run_spec.py` | 159 | A01：kernel ⇄ 原生 runtime 的纯接缝（`RunSpec` / `RunOutcome` / `SessionFactory` Protocol；**无 IO**） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 345 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 169 | R01/R03：`RunRequest` 及请求内类型 + `Message.tool_calls`（additive）+ `AgentRuntime` Protocol（`run()` / `abort()`） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 246 | R01/R02：能力位 + 5 种归一 chunk + tool-call 组装 + `ModelProvider` Protocol |
@@ -64,15 +62,16 @@
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
-| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
+| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 175 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 起注入 `NativeSessionFactory`） |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 333 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
 | L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 283 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
 | L3 | [worktrees](worktrees.md) | `src/postel_studio/api/worktrees.py` | 300 | `worktree.acquire` / `list` / `release` 的业务编排（复用/回收状态机，**不落库**） |
-| L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 108 | `agent.list` / `agent.capabilities` 的业务编排（只读登记表 vs 真握手） |
-| L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 641 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
+| L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 103 | `agent.list` / `agent.capabilities` 的业务编排（A01：原生 runtime 回答，不起子进程） |
+| L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 638 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
-| L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 525 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**） |
+| L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
+| L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 473 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 613 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 137 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 90 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |

@@ -16,7 +16,8 @@
   │     repo_service.py   仓库读服务（V01）        │  不碰 api/web；D04 才接帧
   │     api/bots.py       Bot 与 charter 编排（S6）│  不碰 fastapi
   │     api/worktrees.py  工作区编排（S7）        │  不碰 fastapi
-  │     api/agents.py     Agent 通道编排（S9）    │  不碰 fastapi
+  │     api/agents.py     Agent 通道编排（S9/A01）│  不碰 fastapi（原生 runtime 回答）
+  │     runner.py         原生 runtime 组合根（A01）│  不碰 api/web，不 import 同层 handler
   │     orchestrator.py   派活编排 + EventHub（S10）│  不碰 fastapi、不 import 同层 handler
   │     diagnostics.py    doctor 的九项自检（S19） │  CLI 面：不碰 api / web
   ├─────────────────────────────────────────────┤
@@ -24,6 +25,7 @@
   │     remote/github/service.py GitHub 服务面（G02）│  唯一碰 storage.paths 的 GitHub 模块
   ├─────────────────────────────────────────────┤
   │ L1  api/frames.py     纯数据变换              │  无 IO、无 async、无框架
+  │     run_spec.py       kernel⇄runtime 接缝（A01）│  纯数据 + Protocol，无 IO
   │     remote/adapter.py PRP 接口 Protocol（G01）│  纯类型，不碰 IO
   │     remote/fake.py    内存假适配器（G01）     │  契约测试的对照实现
   │     remote/github/adapter.py GitHub 读适配器（G02）│  不 import 网络，Transport 注入
@@ -34,8 +36,6 @@
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
   │     gitops/worktree_provider.py 工作区生命周期（V02）│  acquire/release/reset + dirty/WIP
-  │     agent/acp_client.py ACP 客户端（S9）      │  起 Agent 子进程（第二条子进程线）
-  │     agent/registry.py   通道登记（S9）        │  
   │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
   │     storage/repo_bindings.py repos 远端列（V01）│  复用 RepoStore 写基础身份
@@ -65,18 +65,20 @@
 内核第一次改用户的仓库，允许清单见 [S7 D5](../design/issues/S7-worktree-visible.md)）。
 S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `domain`）与 `is_usable_repo`（→ `gitops`），
 就是为了不让 L3 之间互相 import（见 §3）。
-**S9 加了三个**：`agent/acp_client.py` 与 `agent/registry.py`（L0，**第二条子进程线**——与 git 的
-只读探测分开登记；`05 §3.3` 的「字面数组、无 shell、不展开 `~`/`$VAR`」同样适用于它），以及
-`api/agents.py`（L3，同款 handler）。`agent/` 这一层在 §5 的表里早就预告过，S9 只是把它兑现。
-**S10 加了一个**：`orchestrator.py`（L3，同款纪律）。它 Down-import `agent/` / `storage/` /
-`domain/` / `frames`，但**不 import 任何同层 handler**（D13）：需要 `WorktreeService` 时由
-`app` 装配注入（`WorktreeAcquirer` Protocol），环靠构造消掉——与 §3 的注入纪律同一条路，
-只是这次连「同层」都没有例外。
+**S9 加了三个**：`agent/acp_client.py` 与 `agent/registry.py`（L0，ACP 子进程线），以及
+`api/agents.py`（L3，同款 handler）。**A01 把前两个整体删除**（`agent/` 包不再存在），
+`api/agents.py` 保留帧名与载荷、改由原生 runtime 回答（D7）——**删除的模块名仍留在各层的
+forbidden 列表里**，作为「不许复活」的绊线。
+**S10 加了一个**：`orchestrator.py`（L3，同款纪律）。它 Down-import `storage/` / `domain/` /
+`frames` 与 **A01 的纯接缝 `run_spec`**，但**不 import 任何同层 handler**（D13）：需要
+`WorktreeService` 或 runtime 会话时由 `app` 装配注入（`WorktreeAcquirer` / `SessionFactory`
+Protocol），环靠构造消掉——与 §3 的注入纪律同一条路，只是这次连「同层」都没有例外。
 
 **S19 加了两个**：`logging.py`（L0，**所有层的下游**——它连 `storage/paths.py` 都不 import，
 目录与文件名由调用方传进来；两个权限常量与 `paths.py` 各一份，靠测试对账防漂）与
-`diagnostics.py`（L3 的 CLI 面：`doctor` 只向下读 `storage/` + `gitops/` + `agent/` +
-`logging`，**不碰任何 `api/*` handler**，也不许把 CLI 逻辑塞进网关）。
+`diagnostics.py`（L3 的 CLI 面：`doctor` 只向下读 `storage/` + `gitops/` + `runner` 的
+`ProviderConfig`（A01：不再探测 ACP 可执行文件）+ `logging`，**不碰任何 `api/*` handler**，
+也不许把 CLI 逻辑塞进网关）。
 
 **R01 加了四个源文件**：`runtime/` 下的 `events.py`（事件联合 + 编解码）、`contract.py`
 （`RunRequest` + `AgentRuntime` Protocol）、`providers.py`（能力数据）、`stub.py`（确定性实现）。
@@ -200,8 +202,8 @@ graph TD
     PA["storage/paths.py<br/>状态根/文件 IO"]
     GO["gitops/repo.py<br/>git 只读探测"]
     GW2["gitops/worktrees.py<br/>git 写面（S7）"]
-    AC["agent/acp_client.py<br/>ACP 客户端（S9）"]
-    AR["agent/registry.py<br/>通道登记（S9）"]
+    RUN["runner.py<br/>原生 runtime 组合根（A01）"]
+    RSP["run_spec.py<br/>kernel⇄runtime 接缝（A01）"]
     DM["domain/models.py<br/>实体与纯派生"]
     LOG["logging.py<br/>日志轮转 + 脱敏（S19）"]
     DOC["diagnostics.py<br/>doctor 自检（S19）"]
@@ -235,13 +237,13 @@ graph TD
     WT --> FR
     WT --> GW2
     APP -->|"构造 AgentsService"| AGT
-    AGT --> AC
-    AGT --> AR
+    AGT --> RUN
     AGT --> FR
     APP -->|"构造 Orchestrator<br/>并注入 WorktreeService"| ORC
+    APP -->|"构造 NativeSessionFactory<br/>并注入 Orchestrator"| RUN
+    RUN --> RSP
+    ORC -->|"RunSpec → AgentSession"| RSP
     ORC --> DB
-    ORC -->|"worker 线程里<br/>建会话/发 prompt"| AC
-    ORC --> AR
     ORC --> DM
     ORC --> FR
     APP -->|"构造 CandidateService<br/>注入 CandidateMaker"| CAN
@@ -256,7 +258,7 @@ graph TD
     DOC --> PA
     DOC --> DB
     DOC --> GO
-    DOC --> AR
+    DOC --> RUN
     DOC --> LOG
     SRV --> LOG
     RSV --> STR
@@ -281,7 +283,8 @@ graph TD
 | `app → assets` | 渲染页面 | 否 |
 | `gateway → frames` | 帧编解码 | 否 |
 | `CLI → diagnostics`（S19，函数内） | 同 `serve`：`version` / `--help` 不该为 doctor 加载 sqlite3 / socket / gitops | **别删** |
-| `diagnostics → paths` / `db` / `gitops` / `agent/registry`（S19） | 九项检查各自要读的那一层（只读） | 否 |
+| `diagnostics → paths` / `db` / `gitops`（S19） | 九项检查各自要读的那一层（只读） | 否 |
+| `diagnostics → runner`（A01） | `agent` 检查读 `ProviderConfig.from_env()`（不联网、不起进程） | 否 |
 | `diagnostics → logging`（S19） | 写 `logs/doctor.log` 的那一行 | 否 |
 | `server → logging`（S19） | 轮转文件 handler 与脱敏 formatter | 否 |
 | `repo_service → storage/repo_bindings`（V01） | 落库/读回 `repos` 的远端列（基础身份仍走 `RepoStore`） | 否 |
@@ -312,14 +315,16 @@ graph TD
 | `worktrees → domain`（S7） | `bot_id` / `bot_name_ok` / `ref_name_ok` | 否 |
 | `worktrees → frames`（S7） | 抛 `FrameError` | 否 |
 | `gitops/worktrees → gitops/repo`（S7） | 复用 `git_env` / `git_executable` / 三个异常（**环境只许一份**） | 否 |
-| `app → agents`（S9） | 构造 `AgentsService` 注入网关 | 否 |
-| `agents → agent/acp_client`（S9） | 起进程、握手、回收 | 否 |
-| `agents → agent/registry`（S9） | 读通道表与命令 | 否 |
+| `app → agents`（S9） | 构造 `AgentsService(config)` 注入网关（A01：配置来自 `runner.ProviderConfig`） | 否 |
+| `app → runner`（A01） | 构造 `NativeSessionFactory`（provider/凭据/策略/审计的装配点） | 否 |
+| `agents → runner`（A01） | 读 `ProviderConfig` 与能力位（不握手、不联网） | 否 |
+| `runner → run_spec` / `runtime` / `runtime.tools` / `runtime.openai_chat`（A01） | 构造一次 run 的 provider、registry、gate、park、audit，并把事件流折成 `RunOutcome` | 否 |
+| `runner → domain/state`（A01） | D04a `provider_for_new_run`（`acp-legacy` 读时映射） | 否 |
+| `runner → storage/paths`（A01） | 追加既有 `audit.jsonl` 行（`source="runtime"`） | 否 |
 | `agents → frames`（S9） | 抛 `FrameError`（与 repository / bots / worktrees 同款） | 否 |
-| `app → orchestrator`（S10） | 构造 `Orchestrator`（TaskStore/LeaseStore/EventHub + `WorktreeService` 注入） | 否 |
+| `app → orchestrator`（S10） | 构造 `Orchestrator`（TaskStore/LeaseStore/EventHub + `WorktreeService` + A01 的 `SessionFactory` 注入） | 否 |
 | `orchestrator → db`（S10） | `TaskStore` / `LeaseStore` / `BotStore` 读写 | 否 |
-| `orchestrator → agent/acp_client`（S10） | worker 线程里建会话、发 prompt、取消、回收 | 否 |
-| `orchestrator → agent/registry`（S10） | `_channel_for`：`bot.agentKind` 优先，缺省第一条通道 | 否 |
+| `orchestrator → run_spec`（A01） | 构造 `RunSpec`、调 `AgentSession.prompt()`；不认识 provider/ACP | 否 |
 | `orchestrator → domain`（S10） | `Task` / `WorktreeLease` / `ulid` / `prompt_ok` / 状态机 / `permission_covers` | 否 |
 | `orchestrator → frames`（S10） | 抛 `FrameError`（同款） | 否 |
 | `security/__init__ → security.{redact,vault}`（G02） | 包公开面 re-export | 否 |
@@ -382,7 +387,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `storage/paths.py`、`storage/db.py` | `api` / `web` / `gitops` |
 | `domain/models.py` | `api` / `web` / `gitops` / `storage` |
 | `gitops/repo.py` | `api` / `web` / `storage` / `domain` |
-| `agent/acp_client.py`、`agent/registry.py`（S9，L0） | `api` / `web` / `storage` / `domain` / `gitops` |
+| `run_spec.py`（A01，L1 纯接缝） | `api` / `web` / `storage` / `gitops` / `orchestrator` / `candidates` / `diagnostics` + 框架 / 子进程 / `sqlite3` / 网络栈（与 runtime 纯文件共用 `_RUNTIME_PURE_FORBIDDEN`） |
+| `runner.py`（A01，L2 组合根） | `api` / `web` / `orchestrator` / `candidates` / `diagnostics` + 框架——被 `api/app.py` 装配，反向即环；**允许** `runtime`（含 `openai_chat`/`tools`）、`domain.state`、`storage.paths` |
 | `api/frames.py`（L1，纯数据变换） | 上面全部 + `fastapi` / `starlette` / `uvicorn` / `websockets` / `subprocess` / `sqlite3` |
 | `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表 |
 | `logging.py`（S19，L0） | 任何包内模块（含 `diagnostics`）：它不知道状态根在哪，目录由调用方传 |
@@ -394,7 +400,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `api/gateway.py` | `api/app.py`（T14：能力靠 `Providers` 注入）/ `api/server.py` / `repository` / `web` / `storage` / `gitops` / `domain` |
 | `api/repository.py` | `app` / `gateway` / `server` / `web` / `fastapi` / `starlette` / `uvicorn` |
 | `api/bots.py`（S6，L3） | `web`（被 app 装配、被 gateway 注入调用；碰页面就是反向） |
-| `api/agents.py`（S9，L3） | `web` + 同层其它 handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees`） |
+| `api/agents.py`（S9/A01，L3） | `web` + 同层其它 handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees`） |
 | `candidates.py`（S11，L3） | `web` + 同层**全部** handler（含 `orchestrator`）——`CandidateMaker` Protocol 注入（D13） |
 | `orchestrator.py`（S10，L3） | `web` + 同层**全部** handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees` / `agents`）——`WorktreeService` 靠 `WorktreeAcquirer` Protocol 注入（D13） |
 | `remote/types.py`、`remote/errors.py`（G01，L0） | **任何** `postel_studio` 包（含 remote 自己）+ 框架 + IO 模块——纯数据才能被一行断言验证 |
@@ -425,6 +431,10 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 2. **新模块必须登记层**：`src/postel_studio/` 下新增任何 `.py` 而没在
    `scripts/gate-layers.py` 的 `LAYERS` 里登记，门禁直接失败（不登记 = 没有规则）。
 
+**A01 的绊线**：被删除的 `agent/` 包仍留在各层的 forbidden 列表里（`_RUNTIME_FORBIDDEN` /
+`_RUNNER_FORBIDDEN` 等）——「已经没有这个模块」和「不许把它 import 回来」是两件事，
+`tests/test_a01_no_acp.py` 用 AST 断言后者。
+
 **注意**：`paths → __version__` 那条是**故意允许**的（`__version__` 是包级常量而不是一层），
 所以不在任何 forbiddin 列表里。
 
@@ -441,7 +451,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | ~~`store/`~~ → **已出现**：`storage/db.py`（S3，**有意不叫 `store/`**：`RepoStore` 是类名，包名会让"store 模块"和"store 对象"混淆） | L0 | `api/app.py`、`api/repository.py` |
 | ~~后续 bot 表~~ → **已出现**（S6）：`bots` | `storage/db.py` 的 `_MIGRATIONS` v3 | `api/bots.py` |
 | ~~后续 task/candidate 表~~ → **已出现**：`tasks` + `worktree_leases`（S10 v4）、`candidates`（S11 v5） | 加到 `storage/db.py` 的 `_MIGRATIONS` | `orchestrator.py` / `candidates.py` |
-| ~~`agent/`（ACP 客户端、子进程）~~ → **已出现（S9）**：`agent/acp_client.py`（协议）+ `agent/registry.py`（通道表） | L0 | `api/agents.py` |
+| ~~`agent/`（ACP 客户端、子进程）~~ → **出现过（S9）又删除（A01）**：`agent/acp_client.py` / `registry.py` / `gate.py` 已不在树里；kernel 改走 `run_spec`（L1 接缝）+ `runner`（L2 组合根）+ `runtime/` | — | — |
 | `permission/`（纯函数判定） | L1（**无 IO**） | 执行前 |
 | ~~`memory/`（charter 与上下文注入）~~ → **S6 拆成两处**：charter 文件 IO 在 `storage/paths.py`（L0）、编排在 `api/bots.py`（L3）。**S17 新增 `memory/inject.py`**（只读上下文装配：实时读 AGENTS.md/README.md/charter，不复制；冲突/预算判定）——与 S6 的「charter IO 在 paths」不冲突：paths 只管 charter 文件，inject 管仓库规范层的只读装配 | L0（只读 IO + 纯函数，禁 import api/web/gitops/agent） | `storage/paths.py`、`api/bots.py`、`orchestrator.py` |
 | ~~`runtime/`~~ → **已出现（R01–R05）**：`events.py` 事件联合 + `contract.py` 请求/接口契约（含 R03 `tool_calls`）+ `providers.py` provider 接缝 + `registry.py` 模型表 + `fake.py` 假 provider + `stub.py` 确定性实现 + **`loop.py` 真实 turn loop（R03，R05 加 ask/park）** + `openai_chat.py` 唯一网络适配器 + **`tools/` 子包（R04，第二个显式 IO 边界）** + **`approvals.py`（R05 权限判定/parking/决策，纯）** | L0（纯数据 + 两条显式 IO 边界） | 测试与后续 runtime 切片（R06–R09）；由未来的 `app`/调度器注入 provider/executor/gate/park/store |
