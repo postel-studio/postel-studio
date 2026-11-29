@@ -39,7 +39,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ storage-db.md     └ storage/db.py（state.db）
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
-   │     ├─ runtime.md        └ runtime/（R01 原生 runtime 契约 + 事件联合 + 确定性 stub）
+   │     ├─ runtime.md        └ runtime/（R01 契约/事件/stub + R02 provider 接缝与唯一 IO 适配器）
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置

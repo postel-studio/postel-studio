@@ -204,8 +204,141 @@ Every command in this section was run **after** the implementation commit, in th
 real output (09 §3.4: numbers are pasted from commands, never from memory). They are recorded in a
 separate evidence commit on this branch so the spec-first commit stays first.
 
-> Placeholder for the evidence commit: this section is filled with the real command output before
-> the PR is opened.
+### 5.1 Provider-seam tests
+
+```bash
+uv run pytest tests/test_runtime_providers.py tests/test_runtime_fake.py \
+  tests/test_runtime_registry.py tests/test_runtime_openai_chat.py tests/test_runtime_purity.py \
+  --no-cov -o addopts="--strict-markers --strict-config" -q
+```
+```text
+........................................................................ [ 60%]
+................................................                         [100%]
+120 passed in 20.81s
+```
+
+### 5.2 A live fake-provider stream (no network)
+
+```bash
+uv run python -c '
+import asyncio
+from postel_studio.runtime import (
+    FakeProvider, Message, ModelRef, ProviderRequest,
+    assemble_tool_calls, canonical_script, parallel_tool_call_script,
+)
+request = ProviderRequest(
+    model=ModelRef(provider="fake", model_id="fake-model"),
+    system_prompt="",
+    messages=(Message(role="user", content="hi"),),
+)
+async def main():
+    chunks = [chunk async for chunk in FakeProvider(script=canonical_script()).stream(request)]
+    print("canonical:", [type(chunk).__name__ for chunk in chunks])
+    print("text:", "".join(chunk.delta for chunk in chunks if type(chunk).__name__ == "TextChunk"))
+    calls = assemble_tool_calls(
+        [chunk async for chunk in FakeProvider(script=parallel_tool_call_script()).stream(request)]
+    )
+    print("parallel calls:", [(call.id, call.name, call.arguments) for call in calls])
+asyncio.run(main())
+'
+```
+```text
+canonical: ['ThinkingChunk', 'TextChunk', 'TextChunk', 'UsageChunk', 'FinishChunk']
+text: fake reply
+parallel calls: [('call_1', 'fs.read', '{"path": "a.txt"}'), ('call_2', 'fs.read', '{"path": "b.txt"}')]
+```
+
+### 5.3 The wire adapter against a real local HTTP server
+
+```bash
+uv run python -c '
+import asyncio
+from postel_studio.runtime import ProviderCapabilities, ProviderError
+from postel_studio.runtime.openai_chat import OpenAIChatConfig, OpenAIChatProvider
+from tests.openai_stub import OpenAIChatStub, StubResponse, sse_chunks
+from tests.provider_util import make_provider_request
+CAPS = ProviderCapabilities(tools=True, parallel_tool_calls=True, reasoning=True)
+def make_provider(base_url):
+    return OpenAIChatProvider(OpenAIChatConfig(
+        base_url=base_url, api_key="sk-demo-not-a-real-key", model_id="test-model",
+        capabilities=CAPS, timeout_seconds=2.0,
+    ))
+async def main():
+    with OpenAIChatStub(StubResponse(chunks=sse_chunks(
+        {"choices": [{"delta": {"content": "Hello"}}]},
+        {"choices": [{"delta": {}, "finish_reason": "stop"}],
+         "usage": {"prompt_tokens": 5, "completion_tokens": 1}},
+    ))) as stub:
+        provider = make_provider(stub.base_url)
+        chunks = [chunk async for chunk in provider.stream(make_provider_request())]
+        print("wire path:", stub.requests[0].path)
+        print("chunks:", [type(chunk).__name__ for chunk in chunks])
+    with OpenAIChatStub(StubResponse(
+        status=429, body=b'{"error": {"code": "rate_limit_exceeded"}}'
+    )) as stub:
+        try:
+            [chunk async for chunk in make_provider(stub.base_url).stream(make_provider_request())]
+        except ProviderError as error:
+            print("error:", error.code, "| status:", error.status_code, "|", error.message)
+asyncio.run(main())
+'
+```
+```text
+wire path: /v1/chat/completions
+chunks: ['TextChunk', 'FinishChunk', 'UsageChunk']
+error: provider_rate_limit | status: 429 | provider rate limit exceeded (rate_limit_exceeded)
+```
+
+### 5.4 Layer / docs gates
+
+```bash
+uv run python scripts/gate-layers.py
+```
+```text
+✅ 层依赖门禁通过（40 个模块，40 条登记）
+```
+```bash
+uv run python scripts/gate-docs.py
+```
+```text
+✅ 文档门禁通过（md 文件 80 / 内联行号 92 / 模块符号行 501 / 模块符号跳过 72 / 符号行 15 / 行数表 32 / 链接 389 / 页面 id 1）
+```
+
+### 5.5 Full gate (`bash scripts/check.sh all`)
+
+```text
+All checks passed!
+175 files already formatted
+Success: no issues found in 85 source files
+Required test coverage of 60.0% reached. Total coverage: 88.99%
+927 passed in 159.58s (0:02:39)
+✅ test
+
+✅ docs
+
+✅ layers
+
+✅ codemap
+
+✅ secrets
+
+质量门禁全部通过
+```
+
+New runtime files are well covered: `providers.py` 100%, `registry.py` 100%, `fake.py` 100%,
+`openai_chat.py` 93% (the uncovered lines are defensive parser branches).
+
+### 5.6 Reverse checks
+
+```bash
+uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q -k "R02"
+```
+```text
+.....                                                                    [100%]
+5 passed, 101 deselected in 1.90s
+```
+Each of the five injected defects (see §6) turns its named test red for the right reason; the
+earlier R01/S/D01 entries in `INJECTIONS` are untouched.
 
 ## 6. Reverse checks (09 §2.1)
 

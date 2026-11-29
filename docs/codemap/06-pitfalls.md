@@ -1212,6 +1212,21 @@ Agent 完全可以拒绝执行、或压根没调用工具，这条验收**照样
 「做了某事」的检测**（这与 S19 的「脱敏测试只写 `token=<值>`」是同一类：守卫的判定口径比
 它想守的行为更宽）。
 
+### R02 ⚠️ OpenAI 兼容流的 usage 可能出现在 finish **之后**；而 `urllib` 的 `HTTPError` 本身是一个 response
+
+OpenAI Chat Completions 在 `stream_options.include_usage` 下会先发带 `finish_reason` 的块，再发一个
+`choices: []` + `usage` 的尾块；把 finish 当成「最后一块」就会把 token 账静默丢掉。R02 的规则是
+**finish 恰好一次、是最后一个内容块，usage 可以在前也可以在后**（`tests/test_runtime_openai_chat.py::
+test_usage_after_finish_is_allowed_and_kept`）。
+
+另一半：`urllib.request.urlopen()` 对 4xx/5xx 抛 `urllib.error.HTTPError`，而**它自己就是一个可读的
+response**（要 `read()` 拿 body 再 `close()`）；不读它就拿不到 provider 错误码，不 close 会漏连接。
+本刀的错误归一因此分两条：状态行/连接阶段抛 `URLError`/`TimeoutError`，响应阶段抛 `HTTPError`。
+
+**修法**：SSE 读取循环里显式维护 `finished` 记号（不靠「最后一行」），并且把 `HTTPError` 当 response
+读完再关。**别再踩**：凡是「协议约定了一个终止块」的流（SSE finish、多段响应、分页 token），都要先
+问「终止块之后还允许什么」——把「之后」当成不存在，是最常见的静默丢数据。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**
