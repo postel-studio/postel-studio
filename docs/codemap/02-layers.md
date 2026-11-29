@@ -33,11 +33,13 @@
   │ L0  markers/*.py     标记序列化/解析/信任/墓碑渲染（G05）│  纯契约（store.py 是唯一的存储边界）
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
+  │     gitops/worktree_provider.py 工作区生命周期（V02）│  acquire/release/reset + dirty/WIP
   │     agent/acp_client.py ACP 客户端（S9）      │  起 Agent 子进程（第二条子进程线）
   │     agent/registry.py   通道登记（S9）        │  
   │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
   │     storage/repo_bindings.py repos 远端列（V01）│  复用 RepoStore 写基础身份
+  │     storage/worktree_store.py worktrees 行（V02）│  自有连接；只写 v9 worktrees 表
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
   │     remote/types.py   PRP 归一化类型（G01）   │  无 IO、无包内依赖
   │     remote/errors.py  7 类错误 + 码投影（G01）│  无 IO、无包内依赖
@@ -167,6 +169,15 @@ permission 写闭集 / provider 读时映射）。它与 `models.py` 同层、�
 `domain/models.py` 一个字节没动。它的判定返回 **07 §1.3 已登记的码**（或 `None`），
 `storage/` 把它包成 `StateError`，`api/` 再翻成帧错误——码只在 domain 回答一次，三层不各写一遍。
 
+**V02 加了两个文件**：`gitops/worktree_provider.py`（doc-19 工作区生命周期：acquire/release/
+reset、dirty/WIP、fix checkout 上限；**gitops 里第二个写面**，仅它允许 `reset --hard`，且只在
+`confirm=True` 且 lease 空闲时）与 `storage/worktree_store.py`（`worktrees` 行的唯一写边界：
+租约耦合、一个 Bot 一条活跃租约、claim 幂等；**不改 `storage/db.py`**——D02 的 DDL/索引仍是唯一
+schema 事实源）。**这是全仓库唯一一条 `storage → gitops.*` 的边**：store 要实现 provider 的
+Protocol 并返回它的 `WorktreeRecord`，所以只放行 `postel_studio.gitops.worktree_provider` 这个
+**值/接缝模块**，git 子进程模块（`gitops.repo` / `gitops.worktrees`）在 `LAYERS` 里对它仍然禁止；
+反方向（provider → storage）不存在。
+
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
 ## 2. 当前真实的 import 边
@@ -278,6 +289,9 @@ graph TD
 | `repo_service → domain/models + domain/repos`（V01） | `Repo` 实体、`repo_id`、`remote_kind`/`review_policy` 词汇 | 否 |
 | `repo_service → remote`（V01） | 本地适配器（G06）与 G02 `open_github_service`；**读操作全部转发，不自己实现** | 否 |
 | `storage/repo_bindings → db + domain`（V01） | 复用 `RepoStore` 的基础身份写入 + 纯词汇/`BoundRepo` | 否 |
+| `worktree_provider → gitops/repo + gitops/worktrees`（V02） | 复用 `git_env`/`git_executable`/异常族与 `add/remove/prune/list`——环境与写面事实源只许一份 | 否 |
+| `storage/worktree_store → gitops/worktree_provider`（V02） | **同层 peer 的唯一例外**：store 实现 provider 的 `WorktreeStateStore` Protocol、返回 `WorktreeRecord`；gitops 永不反向 import storage | 否 |
+| `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
 | `paths → __version__`（函数内） | 锁文件要写版本号 | **别删**：版本号只允许一个事实源（包根） |
 | `app → repository`（S3） | 构造 `RepositoryService` 注入网关 | 否 |
 | `app → db`（S3） | 构造 `RepoStore`（`state.db` 在状态根） | 否 |
@@ -397,6 +411,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `remote/local.py`（G06，L1-git） | 其它包 + 框架 + `sqlite3` + **网络模块**（`socket` / `ssl` / `urllib` / `http` / `httpx` / `requests` / `aiohttp`）；**允许** `subprocess` / `pathlib`（它就是本地 git 子进程边界）+ `remote.{types,errors,pagination,adapter}` |
 | `domain/repos.py`（V01，L0） | `api` / `web` / `gitops` / `storage` / `remote`——与 `models.py` 同款纯词汇 |
 | `storage/repo_bindings.py`（V01，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` |
+| `gitops/worktree_provider.py`（V02，L0） | `api` / `web` / `storage` / `domain` / `remote` + 整条网络栈（`socket`/`ssl`/`urllib`/`http`/`httpx`/`requests`/`aiohttp`）——无网络是门禁可查的边，不是口号 |
+| `storage/worktree_store.py`（V02，L0） | `api` / `web` / `gitops.repo` / `gitops.worktrees` / `remote` / `agent` / `runtime` / `orchestrator` + `subprocess` / `socket`——只允许 provider 的**值类型/Protocol**（见上） |
 | `repo_service.py`（V01，L3） | `api`（全部，含 `frames`——D04 才接帧）/ `web` / `runtime` / 同层编排 + 框架 + `subprocess` / `sqlite3` / `socket` / `urllib` / `http` |
 | `markers/{tokens,serializer,parser,trust,render}.py`（G05，L0 纯） | **任何**其它 `postel_studio` 包 + 框架 + `subprocess`/`sqlite3` + 网络模块 + `pathlib`——composer 与渲染器都要 import 它，拉起 IO 就把纯契约变重 |
 | `markers/store.py`（G05，L1） | `api`/`web`/`gitops`/`domain`/`agent`/`remote`/`runtime`/… + 框架 + 网络模块 + `subprocess`——只允许 D03 的两张表（`remote_comment_refs` / `bots`） |

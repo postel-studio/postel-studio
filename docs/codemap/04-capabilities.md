@@ -349,6 +349,7 @@
 | ~~S7~~ | **已完成**：分配 / 复用 / 回收一个真 worktree（脏工作区回收被拒、分支保留） | `gitops/worktrees.py`（**第一个写面**）、`api/worktrees.py`、前端 `#workspace`；`tools/acceptance/s7_worktree.mjs` | 新增 C17；内核第一次写用户仓库 → 逼出 **T40**（sha 交给 `worktree add` 会游离 HEAD） |
 | ~~S8~~ | **已完成**：新建 Bot（名字 + 权限），刷新后仍在，事后能改权限 | `domain.Permission`、`BotStore.set_permission`、`api/bots.py` 的 `create` / `set_permission`、前端新建表单 + charter 权限下拉 | 新增 C18；**删掉惰性播种**（U17 第一半结案）→ 逼出 **T41**（`disabled` 抢走焦点，form 上的 Escape 失联） |
 | S9 | 检测 Agent | `agent/`（ACP 握手） | **第二个进程模型出现，01-overview 重画** |
+| V02 | **服务层已完成，RPC 未接**：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）——`worktree.*` 帧由 D04b 暴露，页面由 U06/U09 做 | `gitops/worktree_provider.py`、`storage/worktree_store.py`（新 `worktrees` 行写边界） | 新增 [worktree-provider](03-modules/worktree-provider.md) 模块页；**唯一允许 `reset --hard` 的地方**（confirm 门控 + WIP 先落盘 + 审计） |
 | S10 | 派活跑起来 | 任务状态机、流式输出 | `dispatch()` 会明显变长 |
 | S11 | 收件箱出现候选 | diff → candidate | |
 | S12 | 收件箱列表 | 前端大幅扩张 | `assets.py` 会超 400 行 → **考虑拆文件** |

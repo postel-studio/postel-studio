@@ -1298,6 +1298,23 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_fake_adapter_passes_the_conformance_suite", file="test_conformance"),
         "G07 #2 / D9：list_comments 把 marker 转义后再返回（逐字节原文被破坏）",
     ),
+    # ---- V02：worktree provider 的两条新硬约束（09 §2.1）----
+    # 一条证明「脏工作区被保住」是真的（不是只写了测试），一条证明「路径不出状态根」是真的。
+    (
+        "postel_studio/gitops/worktree_provider.py",
+        '        return "dirty" if self._status_lines(checkout) else "ready"',
+        '        return "ready"  # V02 注入：脏工作区被报告成 clean',
+        "tests/test_worktree_provider.py::"
+        "test_release_keeps_dirty_checkout_and_records_dirty_state",
+        "V02 #1：释放时把脏工作区判成 clean（未提交改动看起来从未存在）",
+    ),
+    (
+        "postel_studio/gitops/worktree_provider.py",
+        "        if resolved != root / repo_id / bot_token or not resolved.is_relative_to(root):",
+        "        if False:  # V02 注入：id 派生路径的包含检查被绕过",
+        "tests/test_worktree_provider.py::test_outside_state_root_paths_are_refused",
+        "V02 #2：去掉路径包含检查（符号链接的 <root>/<repo> 可把 checkout 建到状态根之外）",
+    ),
 )
 
 
