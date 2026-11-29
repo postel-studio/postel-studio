@@ -14,9 +14,13 @@ The **PRP seam** (doc 17 §1): the app core only ever talks to normalised domain
 and every remote platform (GitHub today, the local adapter, future Gitee/GitCode) is an
 implementation of the same interface. G01 built the seam itself — types, interface, error taxonomy,
 pagination, and a deterministic fake adapter with its contract suite. G06 added the first **real**
-adapter: the offline local git adapter, backed by the real `git` executable. Neither has a caller
-yet: G02 wires the first remote adapter, V01 consumes the local one, G07 runs one conformance suite
-across all of them.
+adapter: the offline local git adapter, backed by the real `git` executable. A caller arrives with
+G02 (the GitHub service) and V01 (repo reads). G07 adds the missing cross-adapter gate: one reusable
+conformance suite in `tests/conformance/` runs the same 12 PRP checks against the fake, local and
+GitHub adapters, with documented exceptions encoded as profile data (local = read-only, GitHub =
+no `review`). It is **test-level** code — no source module, no layer edge, no `gate-layers.py`
+change — and the Gitee/GitCode seam is design-only
+([21-prp-adapter-seam](../../design/21-prp-adapter-seam.md)).
 
 Six of the seven files are IO-free (no network, no filesystem, no SQLite, no process); the contract
 test `test_remote_package_has_no_io_imports` AST-scans **those six** and fails on an IO import. The
@@ -201,6 +205,12 @@ introduces network in a *new* module and re-decides the layer table rather than 
 
 ## 修改须知
 
+- **加一个适配器（Gitee/GitCode）**：不要改 `tests/conformance/checks.py`，只在
+  `tests/conformance/profiles.py`（或新切片自己的测试模块）加一个 `AdapterProfile`：构造方式
+  （declared + `{read}` gated）、fixture facts、`object_support`、7 类错误的可产生场景与不可产生
+  原因、`expected_skips`（带理由）、`marker_idempotency`、`read_back`。runner 会强制"跳过集合 ==
+  声明例外集合"，因此不能靠少写检查让新平台变绿；步骤见
+  [21-prp-adapter-seam](../../design/21-prp-adapter-seam.md)。
 - **改类型/字段**：先改 `docs/design/17-remote-protocol.md`（它是权威来源），再改 dataclass；
   否则 `test_doc17_type_fields_match_the_dataclasses` 会红。这是故意的：协议变更必须留文档痕迹。
 - **加错误分类/操作**：分类要同时改 17 §3、`ERROR_KINDS`、`APP_ERROR_CODE`（且码必须在 07 表内）；
@@ -230,4 +240,5 @@ introduces network in a *new* module and re-decides the layer table rather than 
 | `tests/test_remote_contract.py` | 每个操作一条契约（Protocol 反射对账）、三种写操作门控、7 类错误各一个场景、分页翻完不重不漏、marker 逐字节透传、确定性/离线、错误注入 API |
 | `tests/test_local_adapter.py` | G06：真实临时仓库上的 12 个边界维度（普通/空/裸/游离/链接工作区/删除/非仓库；ref/path/cursor/二进制/非 UTF-8/超限；PATH shim 的边界审计；仓库零改动） |
 | `tests/test_local_contract.py` | G06：复用 G01 的契约表（`OP_CONTRACT` 对账 + 每操作一条本地检查）、cursor 语义与假适配器同款、**故意差异**（假适配器写成功 vs 本地 `forbidden`）、可达错误种类 |
+| `tests/conformance/` + `tests/test_conformance.py` | G07：**一个 runner 跑三个适配器**（fake / 本地真实仓库 / loopback GitHub 服务器）。12 项检查：能力声明、读面（缺对象时诚实空态/`not_found`）、7 类错误归一化（可产生 + 已文档化的不可产生）、cursor 查询绑定、分页不重不漏且确定性、raw body 逐字节（读写两条）、能力门控先于请求、三种写的能力诚实性、marker 幂等。**跳过契约**：实际跳过集合必须等于 profile 声明的例外集合（意外跳过/过期声明都算失败）。六个说谎适配器双（谎报发帖/改写 marker/裸异常/错种类/忽略查询 cursor/声明能力却拒绝）证明 runner 不是装饰；反向注入见 `tests/test_reverse_checks.py` 的两条 G07 行 |
 | `tests/test_reverse_checks.py` | 三条 G01 注入（marker 归一化 / 写门控 / cursor 查询绑定）+ 五条 G06 注入（能力门控 / ref 校验 / 路径点段 / 子命令白名单 / git 环境），每条都要求指定测试变红 |
