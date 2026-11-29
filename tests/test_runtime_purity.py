@@ -22,6 +22,21 @@ from typing import cast
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_DIR = REPO_ROOT / "src" / "postel_studio" / "runtime"
+TOOLS_DIR = RUNTIME_DIR / "tools"
+TOOLS_MODULES = frozenset(
+    {
+        "__init__.py",
+        "types.py",
+        "schema.py",
+        "workspace.py",
+        "process.py",
+        "fs.py",
+        "exec.py",
+        "git.py",
+        "registry.py",
+    }
+)
+TOOLS_PACKAGE = "postel_studio.runtime.tools"
 GATE_LAYERS = REPO_ROOT / "scripts" / "gate-layers.py"
 
 # R02 D8: the runtime files that must stay pure, and the one file allowed to speak HTTP.
@@ -103,9 +118,15 @@ def _match(module: str, prefixes: Iterable[str]) -> str | None:
     return None
 
 
+def _tools_files() -> set[str]:
+    return {path.name for path in TOOLS_DIR.glob("*.py")}
+
+
 def test_every_runtime_file_is_classified() -> None:
     """A new runtime file must be classified here: silence is how an IO file would escape."""
     assert _runtime_files() == set(PURE_MODULES | IO_MODULES)
+    # R04: the tools subpackage is the second IO boundary and is classified file by file.
+    assert _tools_files() == set(TOOLS_MODULES)
 
 
 def test_pure_modules_import_no_io() -> None:
@@ -185,6 +206,75 @@ def test_package_import_does_not_load_the_wire_adapter() -> None:
     assert loaded.stdout.strip() == "True", loaded.stdout
 
 
+def _tools_imports() -> dict[str, list[tuple[int, str]]]:
+    return {name: _imported_modules(TOOLS_DIR / name) for name in sorted(TOOLS_MODULES)}
+
+
+def test_tools_package_is_the_second_io_boundary() -> None:
+    """R04-A10/D1: fs + process capability exists only in the registered tools files.
+
+    * no tools file imports the network stack, an upper layer, sqlite or the wire adapter;
+    * the **only** file that imports ``subprocess`` is ``process.py`` (the one shell);
+    * ``schema.py`` is pure: it imports neither ``pathlib``/``os``/``subprocess`` nor IO at all.
+    """
+    problems: list[str] = []
+    subprocess_importers: list[str] = []
+    for name, imports in _tools_imports().items():
+        for lineno, module in imports:
+            if _match(module, FORBIDDEN_UPPER) is not None:
+                problems.append(f"tools/{name}:{lineno} imports upper layer {module}")
+            if _match(module, NETWORK_MODULES) is not None:
+                problems.append(f"tools/{name}:{lineno} imports network module {module}")
+            if _match(module, ("sqlite3",)) is not None:
+                problems.append(f"tools/{name}:{lineno} imports sqlite3")
+            if _match(module, (WIRE_ADAPTER_MODULE,)) is not None:
+                problems.append(f"tools/{name}:{lineno} imports the wire adapter")
+            if _match(module, ("subprocess",)) is not None:
+                subprocess_importers.append(name)
+    assert problems == []
+    assert subprocess_importers == ["process.py"]
+    schema_imports = [module for _, module in _tools_imports()["schema.py"]]
+    for forbidden in ("pathlib", "os", "subprocess", "tempfile", "socket"):
+        assert not any(_match(module, (forbidden,)) for module in schema_imports), forbidden
+    # Positive control: the process shell really does own the subprocess capability.
+    process_imports = [module for _, module in _tools_imports()["process.py"]]
+    assert "subprocess" in process_imports
+
+
+def test_package_import_does_not_load_the_tools_package() -> None:
+    """R04-A10/D1: ``import postel_studio.runtime`` must not pull fs/process capability in."""
+    probe = (
+        "import sys\n"
+        "import postel_studio.runtime  # noqa: F401\n"
+        f"print({TOOLS_PACKAGE!r} in sys.modules)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "False", result.stdout
+    probe_tools = (
+        "import sys\n"
+        f"import {TOOLS_PACKAGE}\n"
+        "print('pathlib' in sys.modules and 'subprocess' in sys.modules)\n"
+    )
+    loaded = subprocess.run(
+        [sys.executable, "-c", probe_tools],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert loaded.returncode == 0, loaded.stderr
+    assert loaded.stdout.strip() == "True", loaded.stdout
+
+
 def _gate_layers_dict() -> dict[str, tuple[str, ...]]:
     spec = importlib.util.spec_from_file_location("r02_gate_layers", GATE_LAYERS)
     assert spec is not None and spec.loader is not None
@@ -208,3 +298,13 @@ def test_gate_layer_registration_covers_every_runtime_file() -> None:
         forbidden = layers[f"runtime/{name}"]
         assert _match("urllib.request", forbidden) is not None
         assert _match(WIRE_ADAPTER_MODULE, forbidden) is not None
+    # R04: every tools file is registered, and the boundary is expressed in the gate as well.
+    for name in sorted(TOOLS_MODULES):
+        rel = f"runtime/tools/{name}"
+        assert rel in layers, f"{rel} is not registered in scripts/gate-layers.py"
+        forbidden = layers[rel]
+        assert _match("postel_studio.api", forbidden) is not None
+        assert _match("urllib.request", forbidden) is not None
+        assert _match(WIRE_ADAPTER_MODULE, forbidden) is not None
+    assert _match("subprocess", layers["runtime/tools/process.py"]) is None
+    assert _match("subprocess", layers["runtime/tools/schema.py"]) is not None

@@ -1018,6 +1018,12 @@ def test_git_subprocess_shell_is_disabled() -> None:
     **G06 扩展**：`remote/local.py` 是 PRP 的离线本地适配器——它自己起 `git` 子进程（不 import
     `gitops`，包要自成一体的 seam，见 G06 D1）。同一套 `subprocess.run` 断言对它原样适用，
     白名单因此从 3 个文件扩到 4 个：**范围扩大，强度不变**。
+
+    **R04 扩展**：`runtime/tools/process.py` 是 runtime 的进程外壳（`exec.run` + 只读 git
+    工具共用）。它和 S20 的 `repo.py:_run_git_capped` 一样用 `Popen` 边读边卡字节上限，但超时
+    来自**工具描述符**（`timeout_ms`）而不是模块常量，所以断言换成等价强度：显式
+    `shell=False`、命令是字面数组、无 f-string / 拼接、同一函数里有 `threading.Timer` 且它的
+    间隔**不是数字字面量**（防止把超时写死）。白名单随之扩到 5 个文件：**范围扩大，强度不变**。
     """
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
@@ -1115,6 +1121,63 @@ def test_git_subprocess_shell_is_disabled() -> None:
             assert not isinstance(first, ast.JoinedStr), f"{where}：命令里有 f-string"
             assert not isinstance(first, ast.BinOp), f"{where}：命令里有字符串拼接"
 
+    # R04：runtime 的进程外壳。同款行（Popen + 边读边卡 + Timer），但超时来自描述符，
+    # 所以「Timer 间隔必须是 *TIMEOUT_SECONDS 常量」这条换成「Timer 间隔不能是数字字面量」。
+    capped_sources = [REPO_ROOT_SRC / "postel_studio" / "runtime" / "tools" / "process.py"]
+    for source in capped_sources:
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        assigned_capped: dict[str, ast.expr] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target = node.targets[0]
+                if isinstance(target, ast.Name):
+                    assigned_capped[target.id] = node.value
+        calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"run", "Popen", "check_output", "call"}
+        ]
+        assert calls, f"{source.name}：找不到子进程调用（代码结构变了？）"
+        for call in calls:
+            if not isinstance(call.func, ast.Attribute):  # 只为让类型收窄；过滤条件已保证
+                continue
+            where = f"{source.name} 第 {call.lineno} 行"
+            keywords = {kw.arg: kw.value for kw in call.keywords}
+            assert "shell" in keywords, f"{where}：必须显式写 shell="
+            shell = keywords["shell"]
+            assert isinstance(shell, ast.Constant), f"{where}：shell 必须是字面量"
+            assert shell.value is False, f"{where}：shell 必须为 False（05 §3.3）"
+            assert call.args, f"{where}：没有命令参数"
+            first = call.args[0]
+            if isinstance(first, ast.Name):
+                assert first.id in assigned_capped, f"{where}：命令变量 {first.id} 找不到赋值"
+                first = assigned_capped[first.id]
+            assert isinstance(first, ast.List), f"{where}：命令必须是字面数组"
+            for element in first.elts:
+                assert not isinstance(element, ast.JoinedStr), f"{where}：命令里有 f-string"
+                assert not isinstance(element, ast.BinOp), f"{where}：命令里有字符串拼接"
+            if call.func.attr == "Popen":
+                holder = _smallest_enclosing_function(tree, call)
+                timers = [
+                    item
+                    for item in ast.walk(holder)
+                    if isinstance(item, ast.Call)
+                    and isinstance(item.func, ast.Attribute)
+                    and item.func.attr == "Timer"
+                ]
+                assert timers, f"{where}：Popen 没有 timeout=，同一函数里必须有 threading.Timer"
+                for timer in timers:
+                    assert timer.args, f"{where}：Timer 没有间隔参数"
+                    interval = timer.args[0]
+                    hardcoded = isinstance(interval, ast.Constant) and isinstance(
+                        interval.value, (int, float)
+                    )
+                    assert not hardcoded, (
+                        f"{where}：Timer 间隔不能是数字字面量（超时必须来自描述符，不能写死）"
+                    )
+
     # 2) 全项目只有这几个文件起子进程
     #    包目录从**被测文件**反推（`repo.py` → `gitops` → `postel_studio`），不要从测试文件的
     #    位置反推：反向验证在源码**副本**里跑这条测试，那时测试文件还在仓库里、被测文件在 /tmp，
@@ -1122,7 +1185,7 @@ def test_git_subprocess_shell_is_disabled() -> None:
     #    断言空过——一个自己会被镀金的守卫）。
     package_root = sources[0].parent.parent
     assert (package_root / "__init__.py").exists(), f"反推不到包目录：{package_root}"
-    allowed = {*sources, *popen_sources}
+    allowed = {*sources, *popen_sources, *capped_sources}
     offenders = [
         str(path.relative_to(package_root))
         for path in package_root.rglob("*.py")

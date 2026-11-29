@@ -46,7 +46,7 @@
   │     security/redact.py  凭据脱敏（G02）       │  纯 `re`，无 IO、无包内 import
   │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
-  │     runtime/         原生 runtime（R01–R03）  │  纯数据 + 唯一 IO 边界（openai_chat.py）
+  │     runtime/         原生 runtime（R01–R04）  │  纯数据 + 两条显式 IO 边界（openai_chat/tools）
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
 ```
@@ -90,6 +90,17 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 `loop → contract/events/providers`。`Message` 在 `contract.py` 里被**加法扩展**
 （`tool_calls`，默认 `()`），`openai_chat.py` 相应地把 assistant 历史里的 `tool_calls` 回放到
 wire——这是 R03 唯一的跨文件契约改动（事件联合未变）。
+
+**R04 加了一个子包、九个文件**：`runtime/tools/`。工具必须碰文件与进程，所以它是 runtime 的
+**第二个显式 IO 边界**（第一个是 `openai_chat.py` 的网络）：`workspace.py`（confinement + 文件
+IO）、`process.py`（唯一进程外壳）用到 `pathlib` / `os` / `subprocess`，其余文件只做数据与校验。
+纪律和网络那条一模一样——**能力只存在于登记过的文件**：`gate-layers.py` 用
+`_RUNTIME_TOOLS_FORBIDDEN` 放行三种 IO 能力，同时禁上层/框架/`sqlite3`/整条网络栈；
+`schema.py` 额外用 `_RUNTIME_TOOLS_PURE_FORBIDDEN`（连 pathlib 都不碰）；`runtime/__init__.py`
+**不** import 这个子包，组合根显式 `import postel_studio.runtime.tools`；
+`tests/test_runtime_purity.py` 用子进程探针证明「导入 runtime ≠ 拖进文件/进程能力」。
+包内边只有 `tools/* → runtime.loop/contract/events`（下），没有反向边——`loop.py` 依旧不知道
+具体工具，R03 的注入接缝没有被破坏。
 
 **R02 加了三个纯文件 + 一个 IO 文件**：`providers.py` 扩成完整 provider 接缝（chunk 联合、
 tool-call 组装、`ProviderError`、`ModelProvider` Protocol），新增 `registry.py`（配置声明的模型表，
@@ -301,6 +312,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表 |
 | `logging.py`（S19，L0） | 任何包内模块（含 `diagnostics`）：它不知道状态根在哪，目录由调用方传 |
 | `runtime/*.py`（R01–R03，L0 纯契约/接缝/loop） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + `fastapi` / `starlette` / `uvicorn` / `subprocess` / `sqlite3`（8 个纯文件共用 `_RUNTIME_PURE_FORBIDDEN`，其中还禁 `socket/ssl/http/urllib/...` 与 `openai_chat`；`runtime/openai_chat.py` 单独登记为唯一允许网络的例外） |
+| `runtime/tools/*.py`（R04，L0，第二个显式 IO 边界） | 上层（`api`/`web`/`storage`/`gitops`/`agent`/`orchestrator`/`candidates`/`diagnostics`/`memory`/`remote`/`security`）+ 框架 + `sqlite3` + **整条网络栈**（`socket`/`ssl`/`http`/`urllib`/`httpx`/`requests`/`aiohttp`/`websockets`）+ `openai_chat`；**允许** `pathlib`/`os`/`subprocess`/`tempfile`（`schema.py` 例外：用 `_RUNTIME_TOOLS_PURE_FORBIDDEN`，连 `pathlib`/`os`/`subprocess`/`tempfile` 都不许碰） |
 | `diagnostics.py`（S19，CLI 面） | `api`（全部）/ `web` / `orchestrator` / `candidates` + 框架——CLI 不许复用 handler 的判定 |
 | `api/server.py`（L2） | `repository` / `web` / `storage.db` |
 | `api/app.py` | `api/server.py`（反向会成环） |
@@ -350,7 +362,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | ~~`agent/`（ACP 客户端、子进程）~~ → **已出现（S9）**：`agent/acp_client.py`（协议）+ `agent/registry.py`（通道表） | L0 | `api/agents.py` |
 | `permission/`（纯函数判定） | L1（**无 IO**） | 执行前 |
 | ~~`memory/`（charter 与上下文注入）~~ → **S6 拆成两处**：charter 文件 IO 在 `storage/paths.py`（L0）、编排在 `api/bots.py`（L3）。**S17 新增 `memory/inject.py`**（只读上下文装配：实时读 AGENTS.md/README.md/charter，不复制；冲突/预算判定）——与 S6 的「charter IO 在 paths」不冲突：paths 只管 charter 文件，inject 管仓库规范层的只读装配 | L0（只读 IO + 纯函数，禁 import api/web/gitops/agent） | `storage/paths.py`、`api/bots.py`、`orchestrator.py` |
-| ~~`runtime/`~~ → **已出现（R01–R03）**：`events.py` 事件联合 + `contract.py` 请求/接口契约（含 R03 `tool_calls`）+ `providers.py` provider 接缝 + `registry.py` 模型表 + `fake.py` 假 provider + `stub.py` 确定性实现 + **`loop.py` 真实 turn loop（R03）** + `openai_chat.py` 唯一 IO 适配器 | L0（纯数据 + 一条显式网络边界） | 测试与后续 runtime 切片（R04–R09）；由未来的 `app`/调度器注入 provider/executor/gate |
+| ~~`runtime/`~~ → **已出现（R01–R03）**：`events.py` 事件联合 + `contract.py` 请求/接口契约（含 R03 `tool_calls`）+ `providers.py` provider 接缝 + `registry.py` 模型表 + `fake.py` 假 provider + `stub.py` 确定性实现 + **`loop.py` 真实 turn loop（R03）** + `openai_chat.py` 唯一网络适配器 + **`tools/` 子包（R04，第二个显式 IO 边界：六个原生工具 + confinement + 审计接缝）** | L0（纯数据 + 两条显式 IO 边界） | 测试与后续 runtime 切片（R05–R09）；由未来的 `app`/调度器注入 provider/executor/gate |
 | ~~`security/`~~ → **已出现（G02）**：`redact.py`（纯脱敏）+ `vault.py`（AES-256-GCM，keyring/机器绑定 keyfile） | L0（本地文件 IO + crypto，无网络） | `remote/github/service.py`、将来的设置页 |
 | 新的 `api/*.py` handler 模块 | L3 | app/gateway |
 
