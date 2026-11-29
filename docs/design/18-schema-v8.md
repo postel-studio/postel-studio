@@ -60,6 +60,32 @@ branch, `body` = empty. `candidates` is then frozen: new writes go to `submissio
 rows remain possible through a view or direct table. `candidates.candidate_id` is recorded on the
 submission as `legacy_candidate_id`.
 
+### 2.3.1 Amendment (D02, 2026-11-30): the vocabulary M3 actually wrote
+
+The mapping above is the contract this document intended, but **the shipped M3 kernel never wrote
+`proposed`, `pending` or `merged`**: `REVIEW_STATES` in `domain/models.py` is
+`local_only | pushed | pr_open | approved | rejected` (and `REVIEW_TRANSITIONS` only moves between
+those). A migration that followed the paragraph above alone would leave every real `local_only` /
+`pushed` / `pr_open` candidate without a target state — history silently lost behind a green
+migration.
+
+The v9 migration (D02, ruling D6 in
+[D02-repo-schema](issues/D02-repo-schema.md)) therefore maps the **union** of both vocabularies:
+
+| `candidates.review_state` | `submissions.state` | why |
+|---|---|---|
+| `proposed`, `pending`, `local_only`, `pushed` | `open` | review not started / local work only (doc 18's vocabulary + M3's two pre-PR states) |
+| `pr_open` | `in_review` | a pull request is open ⇒ review is in progress |
+| `approved` | `accepted` | doc 18 |
+| `rejected` | `rejected` | doc 18 |
+| `merged` | `merged` | doc 18 |
+| anything else | `abandoned` | fail-safe: not an active submission; the distinct values are recorded in the migration report's `unmapped` list |
+
+`candidates` itself stays **byte-for-byte frozen** as the paragraph above requires: the migration
+copies, never rewrites it, the one-to-one link is `submissions.legacy_candidate_id`, and a count
+guard aborts the upgrade if a copy join would drop a row. The original state of every historical
+candidate can always be read back from the untouched table.
+
 ### 2.4 `tasks`, `worktree_leases`
 
 Kept as-is for the dispatch queue and historical checkout leases. New work uses `runs` and

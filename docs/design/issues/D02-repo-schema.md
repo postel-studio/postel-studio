@@ -507,10 +507,14 @@ bash scripts/check.sh all
 
 ## 11. Open questions / notes for the wave-1 lead
 
-1. **Doc 18 §2.3 vocabulary is wrong against the shipped kernel** — it maps `proposed|pending` and
-   `merged`, while M3 wrote `local_only|pushed|pr_open|approved|rejected`. Ruling D6 implements the
-   union and records unmapped states. Doc 18 §2.3 should be corrected in a docs-only commit; this
-   slice deliberately did **not** edit §1–§5 (lead's instruction).
+1. ~~**Doc 18 §2.3 vocabulary is wrong against the shipped kernel**~~ — **closed in this PR** at
+   the lead's review request: [18 §2.3.1](../18-schema-v8.md#231-amendment-d02-2026-11-30-the-vocabulary-m3-actually-wrote)
+   is an amendment paragraph recording (a) the vocabulary M3 actually wrote
+   (`local_only|pushed|pr_open|approved|rejected`), (b) the union mapping this slice implements
+   (`proposed|pending|local_only|pushed → open`, `pr_open → in_review`, `approved → accepted`,
+   `rejected → rejected`, `merged → merged`, anything else → `abandoned` + reported), and
+   (c) that `candidates` stays byte-for-byte frozen. §2.3's original rows are untouched, so §1–§5
+   contracts were not rewritten — the correction is recorded additively, like §6.1.
 2. ~~**Spec-first guard** only accepted `docs(sN):` + `S<N>-*.md`~~ — **closed on main**: #49
    (`chore(gates): accept wave-1 slice names in the spec-first guard`) widened the prefixes to
    `S/R/G/D/V/U/Q`, which this branch merged before publishing. `scripts/check-spec-first.py` now
