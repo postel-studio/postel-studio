@@ -514,10 +514,10 @@ $ bash scripts/check.sh all
 === format ===   ✅ format
 === types ===    ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 89.84%
-1979 passed, 5 skipped in 217.56s (0:03:37)
-=== docs ===     ✅ 文档门禁通过（md 文件 111 / 内联行号 94 / 模块符号行 1145 / 模块符号跳过 183 / 符号行 15 / 行数表 77 / 链接 628 / 页面 id 1）
-=== layers ===   ✅ 层依赖门禁通过（87 个模块，87 条登记）
+Required test coverage of 60.0% reached. Total coverage: 89.15%
+2091 passed, 5 skipped in 224.11s (0:03:44)
+=== docs ===     ✅ 文档门禁通过（md 文件 117 / 内联行号 127 / 内联行号跳过 1 / 模块符号行 1274 / 模块符号跳过 212 / 符号行 18 / 行数表 88 / 链接 700 / 页面 id 1）
+=== layers ===   ✅ 层依赖门禁通过（98 个模块，98 条登记）
 === codemap ===  ✅ 代码与代码地图同时改动
 === secrets ===  ✅ secrets
 质量门禁全部通过
