@@ -816,6 +816,34 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_failed_v8_step_leaves_the_v7_database_unchanged", file="test_schema_v8"),
         "D01 #3：migrate() 吞掉函数步骤的失败并写 user_version=8 → 半套 schema 被标成迁移完成",
     ),
+    # ---- D02：schema v9 的三条仓库域硬约束（09 §2.1）----
+    (
+        "postel_studio/storage/db.py",
+        "        CHECK ((state = 'leased') = (lease_run_id IS NOT NULL))\n",
+        "        CHECK (1)  -- 注入：拆掉 worktree 的 lease 状态耦合\n",
+        _target_test("test_worktree_states_and_leases_are_constrained", file="test_schema_v9"),
+        "D02 #1：拆掉 worktrees 的 lease 耦合 CHECK → 'leased' 可以没有 run、"
+        "'ready' 可以留着旧 lease（doc 19 §1 的非法状态被放进来）",
+    ),
+    (
+        "postel_studio/storage/db.py",
+        "CREATE UNIQUE INDEX submissions_active_per_workstream ON submissions (workstream_id)",
+        "CREATE INDEX submissions_active_per_workstream_off ON submissions (workstream_id)",
+        _target_test(
+            "test_submission_states_ff_only_data_and_active_uniqueness", file="test_schema_v9"
+        ),
+        "D02 #2：v9 漏建 submissions_active_per_workstream → 同一 workstream 可以并发两条活跃提交"
+        "（doc 19 §3 的数据级保险丝没了）",
+    ),
+    (
+        "postel_studio/storage/db.py",
+        "        candidates = _v9_copy_candidates(conn)\n",
+        '        candidates = {"copied": 0, "by_state": {}, "unmapped": []}  # 注入：不复制候选\n',
+        _target_test(
+            "test_candidates_are_copied_into_submissions_with_mapped_states", file="test_schema_v9"
+        ),
+        "D02 #3：v9 跳过 candidates → submissions 复制 → 历史候选在 v9 的提交视图里全部消失",
+    ),
 )
 
 

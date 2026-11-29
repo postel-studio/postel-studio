@@ -358,6 +358,21 @@ def _migrate_to_v9(conn):
 | `tests/test_schema_v8.py::test_thread_requires_exactly_one_target` / `::test_one_active_run_per_bot` / `::test_message_and_event_sequences_and_tool_calls_are_unique` | **AC7**：exactly-one-target、kind/author_kind/run.state 的 CHECK、每 Bot 一个活跃 run、每线程唯一 seq、每 run 唯一 call（反向注入 `D01 #1`/`#2`） |
 | `tests/test_schema_v8.py::test_foreign_keys_are_enforced` | **AC7/D4**：子行必须有父行；被 `threads` 引用的 Bot **删不掉**（one-target 排除了 SET NULL） |
 | `tests/test_schema_v8.py::test_newer_schema_is_refused_by_doctor_and_left_untouched` | **AC8**：`user_version>8` → `doctor` fail 且库文件一个字节没变（降级拒绝，不是"试试看"） |
+| `tests/test_schema_v9.py::test_v8_database_upgrades_to_v9_and_keeps_every_row` | **D02 AC1**：真 v8 库（`_MIGRATIONS[:8]` 回放 + 种 v7/v8 行）→ v9，五张 v7 表与四张 v8 表逐行不变、`repos` 八列吃默认值、`candidates` 原样、`audit_log` 两行报告 |
+| `tests/test_schema_v9.py::test_fresh_database_is_created_at_v9_with_all_repo_tables` | **AC2**：全新库直接 v9（六表十索引八列）、无 `.bak`、v9 报告 `backup=None` |
+| `tests/test_schema_v9.py::test_reopening_a_v9_database_is_a_no_op` | **AC3**：重开不改 schema/行、不重写报告、**不重复复制候选** |
+| `tests/test_schema_v9.py::test_failed_v9_step_leaves_the_v8_database_unchanged` | **AC4**：冲突表让 DDL 失败 → 版本 8、无残留表/列、旧行不变、`.v8.bak` 已在、异常抛出；修好后可重试 |
+| `tests/test_schema_v9.py::test_crash_between_v9_commit_and_version_write_is_reentrant` | **AC5**：DDL 已提交但版本仍是 8 → 重开成功、备份不被覆盖、候选不重复复制 |
+| `tests/test_schema_v9.py::test_upgrade_leaves_a_restorable_v8_backup_with_a_checksum_report` | **AC6**：`.v8.bak` 是**可打开的真实 v8 库**（逐行等于升级前、且**没有** `submissions` 表）、0600、报告 sha256/size 与文件一致 |
+| `tests/test_schema_v9.py::test_worktree_states_and_leases_are_constrained` | **AC7**：worktree 状态闭集、`leased` 必须有 run、非 leased 不许留 lease、每 Bot 一条活跃 lease、每 `(repo,bot)` 一个 worktree（反向注入 `D02 #1`） |
+| `tests/test_schema_v9.py::test_workstream_branch_collision_is_refused` | **AC8**：workstream 状态闭集、分支按仓库唯一（含 abandoned/merged）、`base_sha` 必填 |
+| `tests/test_schema_v9.py::test_submission_states_ff_only_data_and_active_uniqueness` | **AC9**：提交七态闭集、ff-only 前置数据（head/base）不可为 NULL、每 workstream 一条活跃提交、历史 NULL-workstream 豁免、legacy 一对一（反向注入 `D02 #2`） |
+| `tests/test_schema_v9.py::test_review_round_ordering_and_decisions_are_constrained` | **AC10**：轮次 1 起、`(submission, round_no)` 唯一、评论/决定必须有轮次、`decision`/`decided_by` 必填 |
+| `tests/test_schema_v9.py::test_repos_remote_columns_get_defaults_and_enums` | **AC11**：`remote_kind`/`review_policy` 闭集、老行默认值 `local`/`auto`/`[]` |
+| `tests/test_schema_v9.py::test_candidates_are_copied_into_submissions_with_mapped_states` | **AC12**：六种候选状态逐一映射、`legacy:` id 命名空间、title/created_at 保留、未映射值 → `abandoned` 且进报告、`candidates` 原样、一对一索引（反向注入 `D02 #3`） |
+| `tests/test_schema_v9.py::test_repo_domain_indices_exist_and_are_used` | **AC13**：十个索引存在、部分/唯一定义从 `sqlite_master` 读回、`EXPLAIN QUERY PLAN` 证明六条访问路径真的走索引 |
+| `tests/test_schema_v9.py::test_newer_schema_is_refused_by_doctor_and_left_untouched` | **AC14**：`user_version=10` → `doctor` fail 且库文件一个字节没变 |
+| `tests/test_reverse_checks.py` 的 `D02 #1..#3` | 反向锁：拆 lease 耦合 CHECK / 不建活跃提交唯一索引 / 跳过候选复制 → 对应具名用例必须红在断言上 |
 
 
 ### v5（S11）：候选表与 CandidateStore
