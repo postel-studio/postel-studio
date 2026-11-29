@@ -188,7 +188,7 @@
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
-| M1 收口 | `scripts/accept_m1.py` 一条命令跑通 S1–S6 + 家具（真内核 / 真 git / 真 WS），由 `tests/test_accept_m1.py` 子进程验收 |
+| M1 收口 | `scripts/accept_m1.py` 一条命令跑通 S1–S6 + 家具 + **R1/R2**（真内核 / 真 git / 真 WS / 假 provider，零凭据）：R1 断言流式 `text.delta`、一次 `tool.started`/`tool.done(ok)` 的文件真的落在**分配的工作区**里、审计 `source=runtime`；R2 断言 `task.cancel` → `cancelled` 且不再问模型。由 `tests/test_accept_m1.py` 子进程验收 |
 | ⚠️ UI 行为 | pytest 里只有文本断言；D8 的 DOM 行为由 `node tools/acceptance/s6_bots.mjs` 在真实 Chrome 里跑（T9） |
 
 ### C17 · 分配 / 回收工作区（`worktree.acquire` / `list` / `release`）—— S7
@@ -236,8 +236,8 @@
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
 | 安全 | 帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，S9 D5 在原生下更该守）；本模块只读 `ProviderConfig.available`，**不读 secret** |
 | 错误码 | `ADAPTER_UNAVAILABLE`（未配置凭据）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增**；`ADAPTER_TIMEOUT` 不再是本面板的答案 |
-| 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP 模块） |
-| ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs` 仍会跑（A01 不改页面），但页面文案「握手（最多 30 秒）」已不准确——记录为 U lane 的收尾项（A01 spec §7） |
+| 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP） |
+| ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs` 等浏览器脚本**仍按 ACP 写**（`command -v opencode`、`agent_env.py` 的凭据快照、`acp-stdio` 断言），A01 之后它们没有消费方——重写是 U lane 的活，状态记在 `tools/acceptance/README.md` 与 A02 spec §7 |
 | 未做 | 不建会话、不发 prompt；`bot.agentKind` 仍不可写；检测结果不落库（D12） |
 
 ### C20 · 聊天优先壳的左栏三段（`bot.list` / `folder.list` / `group.list` / `repo.list`）—— U01a
@@ -253,21 +253,33 @@
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
 | 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
 
-### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14）
+### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14 / A02 重写）
 
-> **A03 现状标注**：这个脚本仍属 **ACP 时代**（它需要 `opencode` + deepseek 凭据，并把
-> `OPENCODE_CONFIG_CONTENT` 注进子进程）。A01 之后内核里没有 ACP 线了，但脚本的**驱动方式**
-> 还是旧的——A02 负责把它改写到原生 runtime + 假 provider。产品路径本身不需要 `opencode`。
+> **A02 已改写完毕**：这个脚本不再是 ACP 时代的那份。内核由 `scripts/accept_kernel.py` 起
+> （产品自己的 `serve()`，只注入模型 seam），模型由 plan 驱动的 R02 `FakeProvider` 回答，
+> **不需要 `opencode`、不需要任何凭据、不联网**。A03 加的「现状标注」在这里失效了，留作历史。
 
 | | |
 |---|---|
-| 验收入口 | `uv run python scripts/accept_m2.py`（**ACP 时代验收器**，A02 改写中）：真内核子进程 + 真 WS + 真 opencode（deepseek 付费模型），十步 `✓ <step> (<sec>s)`；成功 `M2 OK (10/10 steps)`，失败 `M2 FAILED at <step>` + 非零退出 |
-| 十步 | 建临时仓库 → `repo.bind` → `bot.create` → `worktree.acquire` → `agent.capabilities` → `task.dispatch` → `task.status` 等终态 → `candidate.list` 见候选 → `repo.diff(base=baseSha,head=headSha)` 非空 → `candidate.approve` 后复读 `reviewState == approved` |
-| 凭据（D3，ACP 时代） | 真实 opencode.db 以 `sqlite3.Connection.backup`（源 `mode=ro`）**快照**进临时目录；`XDG_DATA_HOME` 指向快照、`OPENCODE_CONFIG_CONTENT` 选 `deepseek/deepseek-flash`；只读 `integration_id`/`active`，**从不读 key 值**；真实库不被写 |
-| SKIP（D4） | 没装 opencode / 快照里没有 active deepseek → `SKIP M2: …` + exit 0，绝不输出 `M2 OK`；其它异常一律真失败 |
+| 验收入口 | `uv run python scripts/accept_m2.py`：真内核子进程 + 真 WS，十步 `✓ <step> (<sec>s)`；成功 `M2 OK (10/10 steps)`，失败 `M2 FAILED at <step>` + 非零退出 |
+| 十步 | 建临时仓库 → `repo.bind` → `bot.create` → `worktree.acquire` → `agent.list`/`agent.capabilities`（**原生通道**）→ `task.dispatch` → `task.status` 等终态 → `candidate.list` 见候选 → `repo.diff(base=baseSha,head=headSha)` 非空且内容就是工具写的那一行 → `candidate.approve` 后复读 `reviewState == approved` |
+| 模型（A02 D1/D3） | 内核由 `scripts/accept_kernel.py` 起（产品自己的 `api.server.serve()`，只注入 `create_app(provider_factory=…)`）；模型脚本是 plan JSON（`POSTEL_ACCEPT_PLAN`），每轮由 R02 的 `FakeProvider` 执行，事件流与模型轮次写进 `POSTEL_ACCEPT_TRACE`。**没有凭据、不联网**：真实 key 变量从子进程环境移除，base URL 指向关闭端口 `http://127.0.0.1:9/v1` |
+| 证据 | 派活那一步同时断言：候选里 1 个文件、diff 里是工具写的内容、审计有 `fs.write` 的 `ALLOW` 行且 `source="runtime"`、trace 里这次运行的模型轮次全是假 provider 服务 |
+| 真模型（A02 A02-A5） | `POSTEL_ACCEPT_REAL_MODEL=1` 时额外跑一轮**不注入任何 seam** 的 `postel-studio serve`；没开 → `SKIP 真模型: <原因>` + `跳过 1 项：真模型`，**绝不算通过**；开了但没凭据/跑不通 → `M2 FAILED` |
 | 清理（D6） | `worktree.release` + 内核 SIGTERM→SIGKILL + 删临时目录；验证无残留进程与目录，失败计入 `M2 FAILED at 清理` |
-| 由谁守住 | `tests/test_accept_m2.py`：子进程真跑（绿 / 单步失败 / SKIP / 不碰真实 HOME / 清理）；`scripts/accept_m2.py` 每步自带断言（框架不会替它验证语义） |
-| 边界 | `src/` 零改动；不新增帧方法、错误码、依赖；U21 已在 S13 收口，U4 保持到 S20 |
+| 由谁守住 | `tests/test_accept_m2.py`：子进程真跑（绿 / 零凭据 / 单步失败 / 不碰真实 HOME / 清理 / 静态契约）；`scripts/accept_m2.py` 每步自带断言 |
+| 边界 | `src/` 零改动（A02 只改 `scripts/` 与 `tests/`）；不新增帧方法、错误码、依赖 |
+
+### M3 收口 · 重启恢复 / 越权拦截 / 上下文 / 空态 / doctor（S20 / A02 重写）
+
+| | |
+|---|---|
+| 验收入口 | `uv run python scripts/accept_m3.py`：五步 `✓ <step> (<N>s)`，成功 `M3 OK (5/5 steps)` |
+| 重启恢复（A02-A4） | **真的在跑**：第一任内核上派一条 plan=hold 的任务，等它进 `running`、假 provider 真的开始 hold，再 `SIGKILL`；第二任内核启动后该任务必须 `interrupted`，而种子里的 `succeeded` 行不许被改名（候选仍在）。S20 之前这一步只种行，只证明迁移不证明重启 |
+| 越权拦截（A02-A4） | 门是**按调用**判的：模型先发 `exec.run(["git","push","origin","main"])`（`DENY`，bare remote 0 refs、审计 `DENY` + `source=runtime`、call id 对得上），再发 `exec.run(["touch","sentinel.txt"])`（`ALLOW`，哨兵真的出现）。用**另一个** Bot：崩溃那一轮还留着活跃租约（回收是 R08 的事） |
+| 其它三步 | 上下文 `memory.context.preview` 只读（preview 前后仓库字节不变）；空态/错误帧脱敏；`doctor` 九项 + 新状态根跑完仍不存在 |
+| 由谁守住 | `tests/test_accept_m3.py`（真跑 + 失败语义 + 静态契约）；`tests/test_accept_native.py` 验 launcher 本身（plan 坏掉先报错、离线跑通、取消语义） |
+| 边界 | `src/` 零改动；PLAYWRIGHT 无关（不吃浏览器） |
 
 ---
 

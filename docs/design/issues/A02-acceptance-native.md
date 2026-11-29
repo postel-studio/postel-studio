@@ -101,6 +101,24 @@ network must still produce `M1/M2/M3 OK`. The real-model verdict is reported by 
 plus a `跳过 N 项：…` summary line, so the long-standing `M1 OK（…）` / `M2 OK (…)` / `M3 OK (…)` lines
 keep exactly the shape their wrappers already parse.
 
+**D8 — The acceptance may not fix a product bug it trips over; it must route around it and say so.**
+M3's step 2 needs a Bot it can dispatch to, and the Bot from step 1 is left with an **active worktree
+lease**: `Orchestrator` inserts a `worktree_leases` row per run and releases it in `finally`, but a
+`SIGKILL`ed kernel leaves that row `released_at IS NULL`, and nothing reclaims it on boot
+(`Orchestrator.__init__` only calls `mark_interrupted()`; lease reclamation is R08's scheduler work).
+The next dispatch for that Bot therefore dies inside the worker thread on
+`leases_active_per_bot` and the task stays `queued` forever — a real product gap, out of A02's write
+scope and out of its mandate. A02 keeps M3 honest by dispatching the denial step from a **second**
+Bot (`reviewer`) and records the gap here and in §7 rather than papering over it in the assertion.
+The step also proves the gap's shape: it is a *lease* leak, not a *gate* problem.
+
+**D9 — Failures are injectable, so the failure path itself is testable.**
+Each script accepts `POSTEL_ACCEPT_FAULT=<step name>`: the named step then fails with
+`注入的故障（POSTEL_ACCEPT_FAULT=…）`. That is how `M1 FAILED（1 处）` / `M2 FAILED at <step>` /
+`M3 FAILED at <step>` × "cleanup still runs" × "`SKIP` never coexists with a pass line" get
+exercised in CI without relying on a broken machine. The hook is a documented env flag, not a
+backdoor: unset (the default, and what every normal run uses) it does nothing.
+
 ## 3. Boundary matrix
 
 The old suites enumerated "opencode installed / not installed", which is no longer a state of this
@@ -129,15 +147,15 @@ system. The states that exist now:
 
 | Acceptance | Test(s) |
 |---|---|
-| A02-A1 | `tests/test_accept_m1.py::test_accept_m1_script_runs_to_green`, `::test_accept_m1_runs_without_any_credential`, `::test_accept_m1_never_touches_real_home` |
-| A02-A2 | `tests/test_accept_m1.py::test_accept_m1_streams_and_writes_in_the_worktree`, `::test_accept_m1_cancels_a_live_run`; `tests/test_accept_native.py::test_launcher_runs_a_planned_task_offline` |
-| A02-A3 | `tests/test_accept_m2.py::test_accept_m2_script_runs_to_green`, `::test_accept_m2_step_failure_names_step_and_exits_nonzero`, `::test_accept_m2_cleanup_contract_in_script`, `::test_accept_m2_output_contract_in_script` |
-| A02-A4 | `tests/test_accept_m3.py::test_accept_m3_script_runs_to_green`, `::test_accept_m3_output_contract_in_script`; `tests/test_accept_native.py::test_cancelled_run_ends_the_task_cancelled` |
-| A02-A5 | `tests/test_accept_native.py::test_real_model_step_is_skipped_with_a_reason`, `::test_real_model_step_fails_when_opted_in_without_credentials`; the skip line assertions in all three wrappers |
+| A02-A1 | `tests/test_accept_m1.py::test_accept_m1_script_runs_to_green`, `::test_accept_m1_runs_without_any_credential`, `::test_accept_m1_never_touches_real_home`; `tests/test_accept_native.py::test_offline_env_removes_every_real_credential` |
+| A02-A2 | `tests/test_accept_m1.py::test_accept_m1_streams_and_writes_in_the_worktree`; `tests/test_accept_native.py::test_launcher_runs_a_planned_task_offline` (the event stream shape is asserted on the trace) |
+| A02-A3 | `tests/test_accept_m2.py::test_accept_m2_script_runs_to_green`, `::test_accept_m2_runs_without_any_credential`, `::test_accept_m2_step_failure_names_step_and_exits_nonzero`, `::test_accept_m2_cleanup_contract_in_script`, `::test_accept_m2_output_contract_in_script` |
+| A02-A4 | `tests/test_accept_m3.py::test_accept_m3_script_runs_to_green`, `::test_accept_m3_recovery_and_denial_details`, `::test_accept_m3_output_contract_in_script`, `::test_accept_m3_step_failure_names_step_and_exits_nonzero`; `tests/test_accept_native.py::test_cancelled_run_ends_the_task_cancelled` |
+| A02-A5 | `tests/test_accept_native.py::test_real_model_step_is_skipped_with_a_reason`, `::test_real_model_step_fails_when_opted_in_without_credentials`, `::test_real_model_step_runs_when_opted_in_with_credentials`, `::test_skip_report_names_every_skipped_item`, `::test_report_skips_prints_nothing_when_nothing_was_skipped` |
 | A02-A6 | `tests/test_accept_m1.py::test_no_acp_surface_in_the_acceptance_scripts`, `tests/test_accept_m2.py::test_accept_m2_output_contract_in_script`, `tests/test_accept_m3.py::test_accept_m3_output_contract_in_script` |
-| A02-A7 | `tests/test_reverse_checks.py::test_injected_defect_turns_the_target_test_red` (`A02 #1`), `::test_composite_injected_defect_turns_the_target_test_red` (`A02 #2`) |
-| A02-A8 | `bash scripts/check.sh all` (the pytest gate runs all of the above) |
-| A02-A9 | `tests/test_accept_m3.py::test_versions_agree`, `::test_readme_states_the_version`; `bash scripts/check.sh docs codemap` |
+| A02-A7 | `tests/test_reverse_checks.py::test_injected_defect_turns_the_target_test_red` (`A02 #1`, `A02 #2`) |
+| A02-A8 | `bash scripts/check.sh all` (the pytest gate runs all of the above); `tests/test_accept_m1.py::test_accept_m1_fault_injection_names_the_step_and_exits_nonzero` covers the failure path without needing a broken environment |
+| A02-A9 | `tests/test_accept_m3.py::test_versions_agree`, `::test_readme_states_the_version`; `bash scripts/check.sh docs codemap`; `scripts/gate-codemap.sh` |
 
 ## 5. Executable evidence (run on this branch)
 
@@ -190,7 +208,12 @@ opt-in semantics), two reverse injections, and the codemap/README updates.
 3. **A frame for the run event stream.** `R1` reads the stream through the launcher's wrapper because no
    RPC exposes it. When the chat UI's stream lands (U lane), the wrapper can be deleted and the
    acceptance can read the same events from the wire.
-4. **`Ask`/L0 acceptance.** The offline suites pin `auto` so write paths run; the `ask` park and the L0
+4. **Stale leases after a crash (D8).** A `SIGKILL`ed kernel leaves `worktree_leases` rows with
+   `released_at IS NULL`; the next dispatch for that Bot parks forever (worker thread dies on
+   `leases_active_per_bot`, task stays `queued`) and the UI has no way to see why. Reclaiming them on
+   boot belongs with the scheduler/lease work ("R08"), not with acceptance. Recorded here because
+   A02 is where it was found.
+5. **`Ask`/L0 acceptance.** The offline suites pin `auto` so write paths run; the `ask` park and the L0
    floor stay unit-tested in `tests/test_runner.py`. An acceptance-level `ask` round needs the approval
    *frames* (R05's `approval.*`), which the gateway does not expose yet.
 

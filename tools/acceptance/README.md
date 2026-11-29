@@ -11,6 +11,26 @@ S3 实施期间这两条只能靠手工点；手工点 = 不可复现 = 下一�
 
 它**不**替代 pytest：断言都在 pytest 里（可 CI、可反向验证），这里只验"眼睛能看到的那一层"。
 
+## 两族验收脚本，别混着读（A02）
+
+仓库里有**两族**验收，前置条件和可信度来源完全不同：
+
+| 族 | 文件 | 跑什么 | 需要什么 |
+|---|---|---|---|
+| **协议/端到端验收**（Python，**进 CI**） | `scripts/accept_m1.py` / `accept_m2.py` / `accept_m3.py`（共用 `scripts/accept_common.py`，内核由 `scripts/accept_kernel.py` 起） | 真内核子进程 + 真 WS 帧 + 真 git + 真工作区；模型由 plan 驱动的 R02 `FakeProvider` 回答 | 只要 `uv sync`。**没有凭据、不联网、不需要 opencode**。真模型那一步是 `POSTEL_ACCEPT_REAL_MODEL=1` 的 opt-in，没开就 `SKIP 真模型: <原因>` |
+| **浏览器验收**（Node，**不进 CI**） | 本目录的 `s*.mjs` | 真 Chrome + 真内核，点真按钮、读真 DOM、截图 | `uv sync` + Chrome + `puppeteer-core` |
+
+A02（`docs/design/issues/A02-acceptance-native.md`）只重写了第一族：A01 删掉 ACP 之后，
+`accept_m1/2/3` 原本要"装 opencode + 快照 opencode 凭据库"才跑得起来，那条路已经没有消费方了。
+第一族现在的口径是「**零凭据、零网络，仍然是真内核**」。
+
+**已知状态（不是本刀的活，别当成回归）**：本目录里 `s9_agent.mjs` / `s10_dispatch.mjs` /
+`s11_candidate.mjs` / `s12_inbox.mjs` / `s13_review.mjs` 仍按 ACP 时代写——它们
+`command -v opencode` 前置、用 `agent_env.py` 导出 `OPENCODE_CONFIG_CONTENT` 与 opencode
+凭据快照、并断言 `acp-stdio` 通道。A01 之后这些 knob 在内核里**没有消费者**，所以那几条即使
+`opencode` 装在本机也过不了真实派活；重写它们是 UI 车道（需要浏览器才能验）的收尾项，
+记录在 A02 规格 §7。`s3`–`s8`、`s15`、`s17`、`s18` 与 ACP 无关，照旧可用。
+
 ## 怎么跑
 
 前置（一次）：
