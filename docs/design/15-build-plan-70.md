@@ -203,9 +203,19 @@ DoD (09); "acceptance" below is the user-visible proof.
 | D01 | Schema v8 runtime tables + migration | P04 | migration up/down test; old DB upgrades |
 | D02 | Repo/worktree/workstream/submission/review schema | P05 | migration + state constraints tested |
 | D03 | Bots/folders/groups/tombstones/remote refs schema | P04, P05 | deletion/rename/marker refs tested |
-| D04 | RPC methods + events + caps + error codes | D01–D03 | contract test per method; caps enforced |
+| D04a | State normalization: global bot ids, tombstones, account store, review vocabularies | D03 | legacy+ULID bot ids, account JSON→`remote_accounts`, closed review vocabularies; real-DB tests |
+| D04 | RPC methods + events + caps + error codes | D01–D03, D04a | contract test per method; caps enforced |
 | D05 | Backup/restore + migration safety | D01–D03 | restore round-trip; failed migration rolls back |
 | D06 | Protocol conformance suite | D04 | every method/event covered by fixtures |
+
+**Plan amendment 2026-11-30 (wave 1, lead).** **D04 is split**: D03's review left state decisions
+that D04's RPC must not invent mid-protocol — global bot identity (new ULID ids while legacy
+`{repo}/{name}` ids keep working), tombstone lifecycle, the G02 account JSON → D03
+`remote_accounts` migration, the closed `review_rounds.state`/`review_decisions.decision`
+vocabularies, and `permission` validation. Those live in **D04a** (state normalization, real-DB
+tests, no WS surface). **D04** then defines RPC methods/events/caps/error codes over normalized
+state. D04a appends no migration unless a genuinely additive column is unavoidable (v10 stays the
+final M4 schema). This is a scheduling/ownership split, not a frozen-shape change.
 
 ### E4 — Remote platform
 
@@ -328,7 +338,8 @@ flowchart TD
   subgraph E3[E3 data and protocol]
     D01[D01 runtime schema] --> D04[D04 RPC+events]
     D02[D02 repo schema] --> D04
-    D03[D03 identity schema] --> D04
+    D03[D03 identity schema] --> D04a[D04a state normalization]
+    D04a --> D04
     D01 --> D05[D05 backup]
     D02 --> D05
     D03 --> D05
@@ -401,7 +412,7 @@ flowchart TD
 ```
 
 **Critical path:** P01 → P02 → R01 → R02 → R03 → R04 → R05 → A01 → A02 → U02 → U03 →
-U09 → Q01 → Q05, with the data branch P04 → D01 → D04 → U01 and the remote/repo branch
+U09 → Q01 → Q05, with the data branch P04 → D01 → D03 → D04a → D04 → U01 and the remote/repo branch
 P03 → G01 → G02 → G04 → V01 → V04 → V05 → U05 feeding Q01.
 
 ---
