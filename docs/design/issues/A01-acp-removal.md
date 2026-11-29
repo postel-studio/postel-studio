@@ -46,7 +46,7 @@ New pure module `src/postel_studio/run_spec.py` (no IO, no framework, no storage
 `stored_model`, `permission`, `approval_mode`), `RunOutcome` (`stop_reason` in
 `end_turn|cancelled|error`, `text`, `error_code`, `events`), the `AgentSession` protocol
 (`prompt()`, `cancel()`, `close()`) and the `SessionFactory` protocol (`__call__(spec) ->
-AgentSession`), plus `RunFailure(code, message)` for pre-flight failures. `orchestrator.py` imports
+AgentSession`), plus `RunStartError(code, message)` for pre-flight failures. `orchestrator.py` imports
 only this vocabulary; the composition lives in `runner.py` and is injected by `api/app.py`. This is
 what lets `Orchestrator` keep its "no workflow handler imports" charter while the runtime is a real
 component.
@@ -64,16 +64,20 @@ so boot never touches wall-clock env or the network. The factory accepts an inje
 
 | permission | `never` | `auto` | `ask` |
 |---|---|---|---|
-| L0 | deny `fs.write`/`fs.patch`/`exec.run` (floor) | same floor | same floor |
-| L1 | read-only only (no rules → mode default denies writes) | allow `category=fs`, allow `exec.run` | read-only auto-allowed; writes/exec `require_approval` → park |
-| L2 | read-only only + explicit allow `git push origin` | explicit allow `git push origin`, then allow `category=fs`, allow `exec.run` | read-only auto-allowed + explicit allow `git push origin`; other writes/exec park |
-| L2+ | read-only only | allow `category=fs`, allow `exec.run` | read-only auto-allowed; writes/exec park |
-| unknown | no rules, mode `never` (all non-read-only denied) | no rules, mode `never` | no rules, mode `never` |
+| L0 | floor rules deny `fs.write`/`fs.patch`/`exec.run`; everything else denied by the mode | same floor; read-only tools allowed by `auto`'s low-risk default | same floor; read-only tools allowed; writes/exec denied before any ask |
+| L1 | no rules → R05's `never` denies **everything** (read-only included, R05 A1) | allow `category=fs`, allow `exec.run`; read-only allowed by default | read-only auto-allowed; writes/exec `require_approval` → park |
+| L2 | explicit allow `git push origin` only; everything else denied | explicit allow `git push origin`, then allow `category=fs`, allow `exec.run` | read-only auto-allowed + explicit allow `git push origin`; other writes/exec park |
+| L2+ | no rules → everything denied | allow `category=fs`, allow `exec.run` | read-only auto-allowed; writes/exec park |
+| unknown | no rules, mode `never` (everything denied) | no rules, mode `never` | no rules, mode `never` |
 
 The rules are ordered: L2's `command_pattern` allow for `git push origin` is emitted **before** any
 blanket `exec.run` allow, because R05 narrows a blanket allow on a network command. Read-only tools
 (`fs.read`/`git.status`/`git.diff`, risk `low`) are auto-allowed in `auto`/`ask` and denied in
-`never` by the mode default. Dangerous commands stay a hard deny floor in every mode (R05).
+`never` by the mode default. Dangerous commands stay a hard deny floor in every mode (R05). Note the `never` column: R05's
+`never` is "refuse anything not explicitly allowed", so a write-authorized Bot in `never` mode does
+**not** get to edit files — that is the mode doing its job, not a bug. Conversely a rule can lift
+`never`: L2's explicit `git push origin` allow executes in all three modes (rules override the mode
+default; only the network floor and the dangerous floor cannot be lifted by a blanket allow).
 
 **D4 — Approval mode comes from the Bot's v10 row, not from the M3 entity.**
 `Orchestrator` keeps a `BotStore`; per run it reads `BotStore.get_global(bot_id)` (the D04a
@@ -86,7 +90,7 @@ approval mode" and resolves to `ask` (the DDL default). The M3 `Bot` entity is u
 `run.error` → `failed`; its code maps to the registered 07 §1.3 set: provider transport failures
 (`provider_network`) → `ADAPTER_UNAVAILABLE`, every other provider error and every protocol anomaly
 → `INTERNAL` (07's table is not extended in this slice; A03/A04 may refine the mapping). A resolver
-that raises (missing adapter, unsupported provider, missing credentials) raises `RunFailure` whose
+that raises (missing adapter, unsupported provider, missing credentials) raises `RunStartError` whose
 code is one of `ADAPTER_UNAVAILABLE` / `INTERNAL`.
 
 **D6 — Cancellation crosses the thread boundary through the loop, not a process kill.**
@@ -140,13 +144,13 @@ Enumerated from the entities/protocol this slice touches (09 §1.3), not from th
 | B5 | unsupported configured provider | run → `ADAPTER_UNAVAILABLE`; boot OK | `test_runner.py::test_unsupported_provider_fails_the_run` |
 | B6 | permission L0/L1/L2/L2+/unknown × approval never/auto/ask | D3 table exactly | `test_runner.py::test_policy_table` + end-to-end cells |
 | B7 | missing executor / missing park | fail closed: call `tool.done(denied)`, run continues, exactly one terminal | `test_runner.py::test_missing_executor_and_park_fail_closed` |
-| B8 | `ask` with no decision arriving | park timeout ends the run `cancelled` (never "executed by default") | `test_runner.py::test_ask_without_a_consumer_ends_cancelled` |
+| B8 | `ask` with no decision arriving | park timeout ends the run `cancelled` (never "executed by default") | `test_runner.py::test_ask_mode_parks_and_times_out_cancelled` |
 | B9 | cancel before / during a run | before: `cancelled` without provider call; during: `run.cancelled` | `test_runner.py::test_cancel_before_prompt_never_calls_provider`, `test_dispatch.py::test_cancel_running_sends_session_cancel` |
-| B10 | unknown terminal / provider anomaly | `failed`+`INTERNAL`, never `succeeded` | `test_dispatch.py::test_unknown_stop_reason_fails_closed` |
+| B10 | unknown terminal / provider anomaly | `failed`+`INTERNAL`, never `succeeded` | `test_dispatch.py::test_unknown_session_outcome_fails_closed`, `test_run_outcome_rejects_an_unknown_stop_reason` |
 | B11 | app boot with an empty environment | `create_app()` + `GET /api/health` OK; `sys.modules` has no ACP | `test_a01_no_acp.py::test_app_boots_without_model_credentials` |
 | B12 | audit trail when the file is unwritable | in-memory sink still records; file write failure is logged, never crashes the run | `test_runner.py::test_audit_file_failure_does_not_kill_the_run` |
-| B13 | browser page still asks `agent.list`/`agent.capabilities` | both RPC methods answer natively, same payload field names | `test_agents_native.py::test_list_and_capabilities_are_native` |
-| B14 | doctor `agent` check without credentials | WARN (not FAIL), names the env vars | `test_doctor.py` (adapted) |
+| B13 | browser page still asks `agent.list`/`agent.capabilities` | both RPC methods answer natively, same payload field names | `test_agents_native.py::test_list_reports_one_native_channel`, `test_capabilities_are_native_and_do_not_negotiate` |
+| B14 | doctor `agent` check without credentials | WARN (not FAIL), names the env vars | `tests/test_doctor.py::test_warns_without_model_credentials`, `test_reports_the_configured_native_runtime` |
 
 ## 4. Acceptance → test mapping
 
@@ -154,10 +158,10 @@ Enumerated from the entities/protocol this slice touches (09 §1.3), not from th
 |---|---|
 | A01-A1 | `tests/test_a01_no_acp.py::test_agent_package_is_gone`, `test_runtime_path_source_has_no_acp_imports`, `test_app_boot_loads_no_acp_module` |
 | A01-A2 | `tests/test_a01_no_acp.py::test_app_boots_without_model_credentials`; `tests/test_runner.py::test_config_from_env_never_requires_a_key` |
-| A01-A3 | `tests/test_runner.py::test_fake_provider_run_streams_events_end_to_end`, `test_run_done_stop_maps_to_end_turn`, `test_run_error_maps_to_failed`; `tests/test_dispatch.py::test_session_sees_the_acquired_worktree_and_native_spec` |
-| A01-A4 | `tests/test_runner.py::test_native_session_wires_registry_gate_and_park`, `test_missing_executor_and_park_fail_closed` |
+| A01-A3 | `tests/test_runner.py::test_fake_provider_run_streams_events_end_to_end`, `test_missing_credentials_fail_the_run_not_the_boot`, `test_unsupported_provider_fails_the_run`; `tests/test_dispatch.py::test_session_sees_the_acquired_worktree_and_native_spec` |
+| A01-A4 | `tests/test_runner.py::test_auto_mode_writes_the_worktree`（真 registry/gate/park）, `test_missing_executor_and_park_fail_closed` |
 | A01-A5 | `tests/test_runner.py::test_acp_legacy_bot_runs_on_the_configured_native_provider`, `test_stored_native_provider_is_kept_verbatim`; `tests/test_states.py`/`test_schema_v10.py` unchanged pass (history columns untouched) |
-| A01-A6 | `tests/test_runner.py::test_policy_table`, `test_l0_bot_cannot_write_end_to_end`, `test_l2_origin_push_is_explicitly_allowed`, `test_auto_mode_writes_the_worktree` |
+| A01-A6 | `tests/test_runner.py::test_policy_table`, `test_l0_bot_cannot_write_end_to_end`, `test_l2_origin_push_is_explicitly_allowed_but_other_networks_are_not`, `test_auto_mode_writes_the_worktree` |
 | A01-A7 | `tests/test_runner.py::test_tool_calls_and_denials_reach_the_audit_sink`, `test_audit_file_failure_does_not_kill_the_run` |
 | A01-A8 | `tests/test_a01_no_acp.py`, `tests/test_agents_native.py`, `tests/test_reverse_checks.py` (2 new injections), `bash scripts/check.sh all`, `python scripts/check-spec-first.py` |
 
@@ -218,6 +222,85 @@ the two new modules and an A01 change-impact row.
 3. Subagents: `LoopRuntime` accepts `limits.max_subagent_depth` but the session does not wire
    subagent starts; unchanged from R03/R05 and out of A01's acceptance.
 
-## 9. Evidence
+## 9. Evidence (raw output tails, this branch)
 
-Filled in with the final gate run before the merge request (raw output tails only).
+**Full gate** — `bash scripts/check.sh all` (exit 0):
+
+```text
+TOTAL                                           9084    707   2290    318    90%
+
+6 empty files skipped.
+Required test coverage of 60.0% reached. Total coverage: 90.44%
+1781 passed, 5 skipped in 200.39s (0:03:20)
+✅ test
+✅ 文档门禁通过（md 文件 100 / 内联行号 92 / 模块符号行 994 / 模块符号跳过 164 / 符号行 15 / 行数表 68 / 链接 546 / 页面 id 1）
+✅ docs
+✅ 层依赖门禁通过（78 个模块，78 条登记）
+✅ layers
+✅ 代码与代码地图同时改动
+✅ codemap
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+```
+
+**A01 suites** — `uv run pytest tests/test_a01_no_acp.py tests/test_runner.py tests/test_agents_native.py -q --no-cov`:
+
+```text
+...................................                                      [100%]
+35 passed
+```
+
+**Boot offline + no ACP module loaded** (empty credential env, `POSTEL_HOME` in `/tmp`):
+
+```text
+$ env -u POSTEL_API_KEY -u DEEPSEEK_API_KEY -u OPENAI_API_KEY POSTEL_HOME=/tmp/a01-evidence-home \
+    uv run python -c "from postel_studio.api.app import create_app; ..."
+health: 200 ok
+acp modules loaded: []
+```
+
+**Bot run through the kernel with the fake provider** — `pytest tests/test_runner.py -k "kernel_dispatch or fake_provider_run_streams" -q`:
+
+```text
+..                                                                       [100%]
+```
+`test_fake_provider_run_streams_events_end_to_end` asserts the stream is
+`run.started` → text deltas → `tool.started`/`tool.done` → exactly one `run.done`, and
+`test_kernel_dispatch_runs_through_the_native_session` dispatches through `Orchestrator` with a real
+`NativeSessionFactory` (fake provider) and finds `hello.txt` written inside the acquired worktree.
+
+**Reverse injections** — `uv run pytest tests/test_reverse_checks.py -q -k A01 -v`:
+
+```text
+2 passed, 130 deselected in 0.42s
+```
+
+Injection-case accounting (09 §2.1, append-only): `main` has 127 `INJECTIONS` + 9
+`COMPOSITE_INJECTIONS` = 136 cases. This branch deletes 9 + 1 = 10 cases whose subject was deleted
+with `agent/` (S9 #1/#2, S16 #1–#6, S16 #7 composite, S20 #3) and adds the two A01 cases, leaving
+120 + 8 = 128 cases (the file's total test count is 132 including its four non-injection guards).
+Deleting an injection whose target file no longer exists is not a weakening: the constraint itself
+is gone, and the two new injections cover the two constraints A01 adds.
+
+**Spec-first** — `uv run python scripts/check-spec-first.py`:
+
+```text
+first commit: 34d398c1cf docs(a01): spec for removing the ACP client/session factory
+spec files in first commit: ['docs/design/issues/A01-acp-removal.md']
+✅ 09 §1.1 spec-first OK
+```
+
+**Acceptance suites** — real-model M2/M3 cases are explicitly skipped with the A02 reason (A01 spec
+§1 table, `tests/test_accept_m2.py` / `test_accept_m3.py`):
+
+```text
+SKIPPED [1] tests/test_accept_m2.py:42: A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)
+SKIPPED [1] tests/test_accept_m2.py:78: A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)
+SKIPPED [1] tests/test_accept_m2.py:106: A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)
+SKIPPED [1] tests/test_accept_m3.py:43: A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)
+```
+
+`tests/test_accept_m1.py` (the one acceptance suite that does not need a model) still runs the real
+kernel subprocess end to end and is green inside the full gate above.
