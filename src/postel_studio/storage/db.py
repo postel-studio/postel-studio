@@ -5,9 +5,9 @@
 1. **位置**：只在状态根下（`~/.postel/state.db`，`POSTEL_HOME` 覆盖），**绝不**写进用户仓库
    （S3 禁止事项）。路径由 `storage/paths.py` 的唯一事实源 `state_root()` 决定，本模块不自己拼。
 2. **schema 版本**：`PRAGMA user_version`（06-data-model §7），迁移函数**只增不减**、可重入。
-   建表要**到期才建**（建错的表比没有表更难改回来），但一旦建就是契约：v8 的会话/运行时表
-   见 `docs/design/18-schema-v8.md` §3.1，由 D01 一次建齐；`bots` 重建与远程表属于 D03，
-   `repos` 远程列与提交/评审表属于 D02，**不要**在这里提前建。
+   建表要**到期才建**（建错的表比没有表更难改回来），但一旦建就是契约：v8 = D01 的会话/运行时
+   表（doc 18 §3.1），v9 = D02 的仓库/工作区/工作流/提交/评审表（doc 18 §2.1/§2.3/§3.2）。
+   `bots` 重建与远程表属于 D03（v10），**不要**在这里提前建。
 3. **权限**：文件 `0600`、所在目录 `0700`（05-security §4.1 与 paths 的约定一致）。
 
 为什么用标准库 `sqlite3` 而不是 ORM / 迁移框架：S3 的禁止事项明确不许新增依赖
@@ -52,7 +52,11 @@ from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
 # 所以这是 §7 的一次显式例外，理由记在 06 §7 与 06-pitfalls U17②。
 # v8 = D01：会话 / 运行时十二张表（doc 18 §3.1）一次建齐，`tasks` 补 `thread_id`；
 # 同时把 v7 库备份成 `state.db.v7.bak` 并写一条迁移报告（`_migrate_to_v8`）。
-SCHEMA_VERSION: Final = 8
+# v9 = D02：仓库领域（doc 18 §2.1/§2.3/§3.2）——`repos` 补八列远程/评审策略、六张
+# worktrees/workstreams/submissions/review 表 + 十个索引，并把历史 `candidates` 复制成
+# `submissions`；同时把 v8 库备份成 `state.db.v8.bak`（`_migrate_to_v9`）。
+# D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，M4 终版 = 10）。
+SCHEMA_VERSION: Final = 9
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -490,6 +494,366 @@ def _migrate_to_v8(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# v9（D02）：仓库 / 工作区 / 工作流 / 提交 / 评审（doc 18 §2.1/§2.3/§3.2）
+# ---------------------------------------------------------------------------
+#
+# 契约在 docs/design/issues/D02-repo-schema.md；迁移机制逐步复刻 v8（函数步骤、自管事务、
+# 后置条件可重入、写前备份、外键两道校验、audit_log 迁移报告），理由见 `_migrate_to_v9`。
+# v8 步骤是历史，**一个字符都不改**：D01 的反向注入锚点就钉在那段源码上。
+#
+# 对象清单只写一份：可重入判断、外键校验、`PRAGMA foreign_key_check` 都从这几份元组派生。
+_V9_TABLES: Final = (
+    "worktrees",
+    "workstreams",
+    "submissions",
+    "review_rounds",
+    "review_comments",
+    "review_decisions",
+)
+
+_V9_INDICES: Final = (
+    "worktrees_repo_bot",
+    "worktrees_lease_run",
+    "worktrees_active_lease_per_bot",
+    "workstreams_repo_branch",
+    "submissions_repo_state_updated",
+    "submissions_active_per_workstream",
+    "submissions_legacy_candidate",
+    "review_rounds_submission_round",
+    "review_comments_round",
+    "review_decisions_round",
+)
+
+# doc 18 §2.1 的八列。`repos` 只加列、不重建：老行由默认值补齐（remote_kind='local'、
+# review_policy='auto'、protected_paths_json='[]'），`updated_at` 保持 NULL（没发生过更新）。
+# `review_policy` 的三值来自 doc 19 §4 的模式表；`protected_paths_json` **不**做 json_valid
+# CHECK（JSON1 只在 SQLite ≥3.38 内建，本仓库只承诺 ≥3.15 的可移植性）。
+_V9_REPOS_COLUMNS: Final = (
+    "remote_kind",
+    "remote_owner",
+    "remote_name",
+    "remote_id",
+    "default_remote_branch",
+    "review_policy",
+    "protected_paths_json",
+    "updated_at",
+)
+
+_V9_REPOS_DDL: Final[tuple[str, ...]] = (
+    "ALTER TABLE repos ADD COLUMN remote_kind TEXT NOT NULL DEFAULT 'local'"
+    " CHECK (remote_kind IN ('local', 'github'))",
+    "ALTER TABLE repos ADD COLUMN remote_owner TEXT",
+    "ALTER TABLE repos ADD COLUMN remote_name TEXT",
+    "ALTER TABLE repos ADD COLUMN remote_id TEXT",
+    "ALTER TABLE repos ADD COLUMN default_remote_branch TEXT",
+    "ALTER TABLE repos ADD COLUMN review_policy TEXT NOT NULL DEFAULT 'auto'"
+    " CHECK (review_policy IN ('auto', 'assisted', 'manual'))",
+    "ALTER TABLE repos ADD COLUMN protected_paths_json TEXT NOT NULL DEFAULT '[]'",
+    "ALTER TABLE repos ADD COLUMN updated_at REAL",
+)
+
+# 建表顺序 = 父表在前。`worktrees.lease_run_id` 指向 v8 的 `runs`（v9 开始时已存在）。
+# 两条 `CHECK` 是 doc 19 的状态机约束：state 闭集 + "leased 状态必须带着 lease_run_id"
+# （a run holds the lease；release 必须清掉它，否则就是非法状态）。
+# 键列 NOT NULL：doc 18 声明了 UNIQUE(repo_id, bot_id) / UNIQUE(repo_id, branch)，而 SQLite
+# 把 NULL 当互不相等——可空的键列会让这条唯一性名存实亡。
+_V9_TABLE_DDL: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE worktrees (
+        worktree_id  TEXT PRIMARY KEY,
+        repo_id      TEXT NOT NULL REFERENCES repos(repo_id),
+        bot_id       TEXT NOT NULL REFERENCES bots(bot_id),
+        path         TEXT NOT NULL,
+        branch       TEXT,
+        base_sha     TEXT,
+        state        TEXT NOT NULL CHECK (state IN (
+                         'absent', 'ready', 'dirty', 'leased', 'released')),
+        lease_run_id TEXT REFERENCES runs(run_id),
+        created_at   REAL NOT NULL,
+        updated_at   REAL NOT NULL,
+        CHECK ((state = 'leased') = (lease_run_id IS NOT NULL))
+    )
+    """,
+    """
+    CREATE TABLE workstreams (
+        workstream_id TEXT PRIMARY KEY,
+        repo_id       TEXT NOT NULL REFERENCES repos(repo_id),
+        bot_id        TEXT NOT NULL REFERENCES bots(bot_id),
+        branch        TEXT NOT NULL,
+        base_sha      TEXT NOT NULL,
+        state         TEXT NOT NULL CHECK (state IN ('active', 'abandoned', 'merged')),
+        created_at    REAL NOT NULL,
+        updated_at    REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE submissions (
+        submission_id       TEXT PRIMARY KEY,
+        repo_id             TEXT REFERENCES repos(repo_id),
+        workstream_id       TEXT REFERENCES workstreams(workstream_id),
+        bot_id              TEXT REFERENCES bots(bot_id),
+        head_sha            TEXT NOT NULL,
+        base_sha            TEXT NOT NULL,
+        title               TEXT NOT NULL,
+        body                TEXT,
+        state               TEXT NOT NULL CHECK (state IN (
+                                'open', 'in_review', 'changes_requested', 'accepted',
+                                'merged', 'rejected', 'abandoned')),
+        legacy_candidate_id TEXT,
+        created_at          REAL NOT NULL,
+        updated_at          REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE review_rounds (
+        round_id        TEXT PRIMARY KEY,
+        submission_id   TEXT NOT NULL REFERENCES submissions(submission_id),
+        round_no        INTEGER NOT NULL CHECK (round_no >= 1),
+        state           TEXT NOT NULL,
+        reviewer_bot_id TEXT REFERENCES bots(bot_id),
+        started_at      REAL,
+        finished_at     REAL,
+        decision        TEXT,
+        UNIQUE (submission_id, round_no)
+    )
+    """,
+    """
+    CREATE TABLE review_comments (
+        comment_id  TEXT PRIMARY KEY,
+        round_id    TEXT NOT NULL REFERENCES review_rounds(round_id),
+        path        TEXT,
+        line        INTEGER,
+        body        TEXT NOT NULL,
+        author_kind TEXT NOT NULL,
+        bot_id      TEXT REFERENCES bots(bot_id),
+        severity    TEXT,
+        created_at  REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE review_decisions (
+        decision_id TEXT PRIMARY KEY,
+        round_id    TEXT NOT NULL REFERENCES review_rounds(round_id),
+        decision    TEXT NOT NULL,
+        body        TEXT,
+        decided_by  TEXT NOT NULL,
+        created_at  REAL NOT NULL
+    )
+    """,
+)
+
+# doc 18 §4 的"最小索引" + doc 19 状态机的两条部分唯一索引 + 候选一对一 + 评审子查询。
+# 唯一性写成**具名**唯一索引（D01 D5）：测试与后续切片要能按名字引用。
+_V9_INDEX_DDL: Final[tuple[str, ...]] = (
+    "CREATE UNIQUE INDEX worktrees_repo_bot ON worktrees (repo_id, bot_id)",
+    "CREATE INDEX worktrees_lease_run ON worktrees (lease_run_id)",
+    # doc 19 §1：一个 Bot 同时只持有一条 lease（并按状态字符串精确匹配，同 D01 D4）。
+    "CREATE UNIQUE INDEX worktrees_active_lease_per_bot ON worktrees (bot_id)"
+    " WHERE state = 'leased'",
+    "CREATE UNIQUE INDEX workstreams_repo_branch ON workstreams (repo_id, branch)",
+    "CREATE INDEX submissions_repo_state_updated ON submissions (repo_id, state, updated_at DESC)",
+    # doc 19 §3：一个 workstream 同时只有一条"活跃"提交。`changes_requested` 也算活跃——
+    # 同一条提交带着新一轮继续走，不是换一条新提交。历史候选的 workstream_id 是 NULL，
+    # 由 SQLite 的 NULL-distinct 天然豁免。
+    "CREATE UNIQUE INDEX submissions_active_per_workstream ON submissions (workstream_id)"
+    " WHERE state IN ('open', 'in_review', 'changes_requested')",
+    # doc 18 §2.3：一条历史候选只对应一条 submission（复制永远不可能重复/丢行）。
+    "CREATE UNIQUE INDEX submissions_legacy_candidate ON submissions (legacy_candidate_id)"
+    " WHERE legacy_candidate_id IS NOT NULL",
+    "CREATE UNIQUE INDEX review_rounds_submission_round ON review_rounds (submission_id, round_no)",
+    "CREATE INDEX review_comments_round ON review_comments (round_id)",
+    "CREATE INDEX review_decisions_round ON review_decisions (round_id)",
+)
+
+_V9_AUDIT_ID: Final = "schema.migrate.v9"
+_V9_BACKUP_SUFFIX: Final = ".v8.bak"
+
+# doc 18 §2.3 的映射 **并集**：doc 只写了 proposed/pending/approved/rejected/merged，
+# 而 M3 实际写的是 REVIEW_STATES（local_only|pushed|pr_open|approved|rejected，见
+# domain/models.py）。只按 doc 18 映射会让每一个真实的 local_only 候选没有状态，所以取并集；
+# 真出现两者都没有的状态 → 'abandoned'（不是活跃提交），并把值记进迁移报告的 `unmapped`。
+_V9_CANDIDATE_STATE_MAP: Final[dict[str, str]] = {
+    "proposed": "open",
+    "pending": "open",
+    "local_only": "open",
+    "pushed": "open",
+    "pr_open": "in_review",
+    "approved": "accepted",
+    "rejected": "rejected",
+    "merged": "merged",
+}
+
+# CASE 分支由映射表生成（一份事实源）：手写 SQL 与 Python 映射漂移的话，只有测试能发现。
+_V9_CANDIDATE_COPY_SQL: Final = (
+    "INSERT INTO submissions"
+    " (submission_id, repo_id, workstream_id, bot_id, head_sha, base_sha, title, body,"
+    "  state, legacy_candidate_id, created_at, updated_at)"
+    " SELECT 'legacy:' || c.candidate_id, b.repo_id, NULL, t.bot_id, c.head_sha, c.base_sha,"
+    " c.branch, NULL, CASE c.review_state"
+    + "".join(
+        f" WHEN '{source}' THEN '{target}'" for source, target in _V9_CANDIDATE_STATE_MAP.items()
+    )
+    + " ELSE 'abandoned' END, c.candidate_id, c.created_at, c.created_at"
+    " FROM candidates AS c"
+    " JOIN tasks AS t ON t.task_id = c.task_id"
+    " JOIN bots AS b ON b.bot_id = t.bot_id"
+)
+
+
+def _v9_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v9 步骤的**后置条件**：六张表 + 十个索引 + `repos` 的八列全在。
+
+    可重入判据（同 v8）：SIGKILL 落在 DDL 提交与 `user_version` 推进之间时，对象全在、
+    版本号还是 8，下一任连接会重跑本步——只认后置条件才能区分"这一步真的做完了"与
+    "库里有个残留对象"（后者应让 DDL 报错并整体回滚）。
+    """
+    if not set(_V9_TABLES) <= _table_names(conn):
+        return False
+    if not set(_V9_INDICES) <= _index_names(conn):
+        return False
+    return set(_V9_REPOS_COLUMNS) <= _table_columns(conn, "repos")
+
+
+def _v9_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v9 备份文件路径（`<state.db>.v8.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V9_BACKUP_SUFFIX)
+
+
+def _write_v9_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v9 DDL 之前把库复制成 `<state.db>.v8.bak`，返回写进迁移报告的元数据。
+
+    机制逐条复刻 v8 的 D7：**first run wins**（崩溃重跑时覆盖会把唯一的 v8 还原点换成
+    已迁移的库）、**原子**（`.tmp` + 同目录 rename）、**0600**（含全部用户数据）、
+    **没有用户数据就不写**（全新安装不该出现 `.bak` 垃圾）、走 SQLite 备份 API 而不是
+    `shutil.copy`（WAL 里已提交的内容也在内）。
+
+    "有没有用户数据"直接复用 `_v8_has_user_data`：这个定义与版本无关——它就是 v8 之前那五张
+    存用户数据的表；v9 开始前 v8 的表同样由迁移写入过，不需要单独算。
+    """
+    target = _v9_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)  # 上次崩溃留下的半截文件不可信
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v9_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """v9 表声明的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    `PRAGMA foreign_key_check` 对**空**子表什么都查不出来（实测父表缺失也返回零行），
+    而 v9 刚建的表在复制候选之前可能是空的——"父表忘了建"只能按 `foreign_key_list` 逐条核。
+    """
+    tables = _table_names(conn)
+    missing: list[str] = []
+    for table in _V9_TABLES:
+        for row in conn.execute(f"PRAGMA foreign_key_list({table})"):
+            parent = str(row[2])
+            if parent not in tables:
+                missing.append(f"{table} -> {parent}")
+    if missing:
+        raise sqlite3.IntegrityError(f"v9 migration 引用了不存在的表：{sorted(missing)}")
+
+
+def _v9_copy_candidates(conn: sqlite3.Connection) -> dict[str, object]:
+    """doc 18 §2.3：把历史 `candidates` 复制成 `submissions`，返回写进报告的结果摘要。
+
+    **不丢行**：复制后 `submissions` 的行数必须等于 `candidates` 的行数（表是本次事务刚建的，
+    所以这个计数就是复制出来的行数）。`candidates` 表本身不动——doc 18 §2.3 把它冻结成只读
+    历史，真正的原始状态永远还能从那张表读回来。
+    """
+    source_rows = conn.execute(
+        "SELECT review_state, COUNT(*) FROM candidates GROUP BY review_state"
+    ).fetchall()
+    by_state = {str(state): int(count) for state, count in source_rows}
+    unmapped = sorted(state for state in by_state if state not in _V9_CANDIDATE_STATE_MAP)
+    expected = sum(by_state.values())
+    conn.execute(_V9_CANDIDATE_COPY_SQL)
+    copied = int(conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
+    if copied != expected:  # 复制的 join 丢行 = 迁移把历史吃掉了，宁可失败也不静默
+        raise sqlite3.IntegrityError(f"v9 候选复制丢行：candidates={expected} submissions={copied}")
+    return {"copied": copied, "by_state": by_state, "unmapped": unmapped}
+
+
+def _migrate_to_v9(conn: sqlite3.Connection) -> None:
+    """v9（D02）：仓库/工作区/工作流/提交/评审（doc 18 §2.1/§2.3/§3.2）。
+
+    **可重入**：先看后置条件（`_v9_postcondition_met`），全在就直接返回。v8 步骤是历史、
+    不在这里重跑，也不修改它一个字符（D02 spec D2）。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。SQLite 的 DDL 在 Python
+    sqlite3 的 legacy 事务模式下是自动提交的，六张表 + 十个索引 + 八条 `ALTER TABLE` 失败一半
+    就是半套 schema；而这个半成品还会被 `migrate()` 的"对象已存在"兜底误读成"这一步做完了"。
+
+    **失败即回滚**：任何一步抛错都 ROLLBACK 再原样抛出，库停在 v8 且用户数据完好（AC4）。
+    备份在事务外先写，所以即使本步失败，`.v8.bak` 还原点也已经在了。
+
+    **迁移报告**：成功后写一条 `audit_log`（备份 sha256/size、表/索引/列清单、候选复制结果）。
+    """
+    if _v9_postcondition_met(conn):
+        return
+    backup = _write_v9_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in _V9_REPOS_DDL:
+            conn.execute(statement)
+        for statement in _V9_TABLE_DDL:
+            conn.execute(statement)
+        for statement in _V9_INDEX_DDL:
+            conn.execute(statement)
+        candidates = _v9_copy_candidates(conn)
+        _v9_foreign_keys_resolve(conn)
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v9 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V9_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v8->v9",
+                json.dumps(
+                    {
+                        "from_version": 8,
+                        "to_version": 9,
+                        "tables": list(_V9_TABLES),
+                        "indices": list(_V9_INDICES),
+                        "repos_columns": list(_V9_REPOS_COLUMNS),
+                        "candidates": candidates,
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                time.time(),
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
 
@@ -594,6 +958,10 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # v8（D01）：会话/运行时十二张表 + `tasks.thread_id`。**函数式**迁移：自管事务才能
     # 一条 DDL 失败就整体回滚（理由见 `_migrate_to_v8`）；同时备份 v7 库、写迁移报告。
     _migrate_to_v8,
+    # v9（D02）：仓库领域（`repos` 八列 + 六张仓库/工作区/提交/评审表 + 十个索引 +
+    # `candidates → submissions` 复制）。同样是函数式迁移：自管事务、可重入、写前备份 v8 库、
+    # 外键两道校验、写迁移报告（理由见 `_migrate_to_v9`）；v8 步骤一个字符都不改。
+    _migrate_to_v9,
 )
 
 

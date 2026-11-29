@@ -60,6 +60,32 @@ branch, `body` = empty. `candidates` is then frozen: new writes go to `submissio
 rows remain possible through a view or direct table. `candidates.candidate_id` is recorded on the
 submission as `legacy_candidate_id`.
 
+### 2.3.1 Amendment (D02, 2026-11-30): the vocabulary M3 actually wrote
+
+The mapping above is the contract this document intended, but **the shipped M3 kernel never wrote
+`proposed`, `pending` or `merged`**: `REVIEW_STATES` in `domain/models.py` is
+`local_only | pushed | pr_open | approved | rejected` (and `REVIEW_TRANSITIONS` only moves between
+those). A migration that followed the paragraph above alone would leave every real `local_only` /
+`pushed` / `pr_open` candidate without a target state — history silently lost behind a green
+migration.
+
+The v9 migration (D02, ruling D6 in
+[D02-repo-schema](issues/D02-repo-schema.md)) therefore maps the **union** of both vocabularies:
+
+| `candidates.review_state` | `submissions.state` | why |
+|---|---|---|
+| `proposed`, `pending`, `local_only`, `pushed` | `open` | review not started / local work only (doc 18's vocabulary + M3's two pre-PR states) |
+| `pr_open` | `in_review` | a pull request is open ⇒ review is in progress |
+| `approved` | `accepted` | doc 18 |
+| `rejected` | `rejected` | doc 18 |
+| `merged` | `merged` | doc 18 |
+| anything else | `abandoned` | fail-safe: not an active submission; the distinct values are recorded in the migration report's `unmapped` list |
+
+`candidates` itself stays **byte-for-byte frozen** as the paragraph above requires: the migration
+copies, never rewrites it, the one-to-one link is `submissions.legacy_candidate_id`, and a count
+guard aborts the upgrade if a copy join would drop a row. The original state of every historical
+candidate can always be read back from the untouched table.
+
 ### 2.4 `tasks`, `worktree_leases`
 
 Kept as-is for the dispatch queue and historical checkout leases. New work uses `runs` and
@@ -172,6 +198,27 @@ the contract table in the same slice. Caps: page size ≤ 100, message body ≤ 
 
 Acceptance: v7 fixture upgrades with bots/tasks/candidates intact; a downgrade attempt refuses
 cleanly (`diagnostics.py` already guards newer schema); re-running v8 is a no-op.
+
+### 6.1 Amendment (D02, 2026-11-30): one step per slice, append-only
+
+Steps 1–7 above are the **D01** step (v7 → v8) and stay as written: a database that ran it is
+history and the step is never edited again. The wave-1 lead's ruling on D01 Q2 is that the
+remaining M4 schema slices **append new versions** instead of extending `_MIGRATIONS[7]`:
+
+| Slice | Version | Objects |
+|---|---|---|
+| D01 (merged) | **v8** | §3.1 conversation/runtime tables + `tasks.thread_id` |
+| D02 | **v9** | §2.1 `repos` remote/review columns, §2.3 `candidates → submissions`, §3.2 worktrees/workstreams/submissions/review; backup `<state.db>.v8.bak` |
+| D03 | **v10** | §2.2 `bots` rebuild + tombstones, §3.3 remote/identity tables |
+
+**Final M4 schema version is 10.** Each appended step repeats the same contract as v8: its own
+`BEGIN IMMEDIATE` transaction (function step), a re-entrant postcondition, a previous-version
+backup written first (`.v8.bak` for v9, `.v9.bak` for v10) that is never overwritten, structural
+FK validation plus `PRAGMA foreign_key_check`, and one `audit_log` migration report. Append-only
+means: never rewrite or reorder a merged step, never reuse a version number, and never edit the
+DDL or constraints of an older step — a later slice that needs a different shape adds a new step.
+Slice-specific rulings for v9 live in
+[D02-repo-schema](issues/D02-repo-schema.md).
 
 ## 7. Tests
 

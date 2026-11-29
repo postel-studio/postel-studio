@@ -10,6 +10,14 @@ The v7 fixture is built by running the **shipped historical migration code** (`_
 against a raw connection, including the v7 table rebuild. That is the closest thing to "a real
 user's database" that a test can have: it is the same sequence of statements that created every
 M3 installation.
+
+**Version pins (D02, schema v9).** D02 appended `_MIGRATIONS[8]` and moved `SCHEMA_VERSION` to 9,
+so a database opened here now lands at v9. This file is the **v8 step's** proof, so the pins were
+relaxed the way D01 relaxed `tests/test_bot_charter.py`'s v6 pin: "the old database reaches the
+*current* version" (`== state_db.SCHEMA_VERSION`, `>= 8`), never "the current version is 8". The
+v8 contract objects (twelve tables, seven indices, `tasks.thread_id`) and the v7 fixture stay
+exact, and the migration report is now selected **by `audit_id`** instead of assuming a single
+row — a v9 database legitimately carries one report per migration step.
 """
 
 from __future__ import annotations
@@ -49,6 +57,9 @@ V8_INDICES = (
     "tool_calls_run_call",
 )
 V7_TABLES = ("repos", "bots", "tasks", "worktree_leases", "candidates")
+# The v8 migration report row (D01 D8). A v9 database also carries the v9 report, so tests that
+# want "the v8 report" must say so by id instead of taking whichever row comes first.
+V8_AUDIT_ID = "schema.migrate.v8"
 
 REPO_ID = "deadbeefcafe"
 BOT_ID = f"{REPO_ID}/builder"
@@ -201,8 +212,11 @@ def _build_v7_database(path: Path) -> None:
     assert set(_table_names(path)) == set(V7_TABLES)
 
 
-def _fresh_v8(tmp_path: Path) -> sqlite3.Connection:
-    """A brand-new state.db opened (and therefore migrated) by the kernel's own entry point."""
+def _fresh_current(tmp_path: Path) -> sqlite3.Connection:
+    """A brand-new state.db opened (and therefore migrated) by the kernel's own entry point.
+
+    Since D02 that means schema v9: this file keeps proving the v8 objects exist there too.
+    """
     return state_db.open_state_db(tmp_path / "state.db")
 
 
@@ -259,11 +273,15 @@ def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     _build_v7_database(path)
     before = _dump(path)
-    assert len(state_db._MIGRATIONS) == state_db.SCHEMA_VERSION == 8
+    # The v8 step exists and the table of steps stays aligned with SCHEMA_VERSION. Since D01 Q2's
+    # ruling the current version is 9 (v9 appended by D02); this test only guards the v8 objects.
+    assert len(state_db._MIGRATIONS) == state_db.SCHEMA_VERSION
+    assert state_db.SCHEMA_VERSION >= 8
 
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 8
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) >= 8
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V8_TABLES) <= tables
@@ -291,7 +309,7 @@ def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
     finally:
         conn.close()
     # On disk, not in memory: the migration committed.
-    assert _user_version(path) == 8
+    assert _user_version(path) == state_db.SCHEMA_VERSION
 
 
 # ---------------------------------------------------------------------------
@@ -306,14 +324,15 @@ def test_fresh_database_is_created_at_v8_with_all_runtime_tables(tmp_path: Path)
 
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 8
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V8_TABLES) <= tables
         indices = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V8_INDICES) <= indices
         report = conn.execute(
-            "SELECT actor, action, subject, payload_json FROM audit_log"
+            "SELECT actor, action, subject, payload_json FROM audit_log WHERE audit_id = ?",
+            (V8_AUDIT_ID,),
         ).fetchall()
         assert len(report) == 1
         actor, action, subject, payload_json = report[0]
@@ -325,7 +344,7 @@ def test_fresh_database_is_created_at_v8_with_all_runtime_tables(tmp_path: Path)
     finally:
         conn.close()
 
-    assert _user_version(path) == 8
+    assert _user_version(path) == state_db.SCHEMA_VERSION
     assert not (tmp_path / "state.db.v7.bak").exists(), "fresh install must not leave a backup"
     assert list(tmp_path.glob("*.bak")) == []
 
@@ -346,17 +365,23 @@ def test_reopening_a_v8_database_is_a_no_op(tmp_path: Path) -> None:
     conn = state_db.open_state_db(path)
     try:
         audit_before = [
-            tuple(row) for row in conn.execute("SELECT audit_id, payload_json FROM audit_log")
+            tuple(row)
+            for row in conn.execute(
+                "SELECT audit_id, payload_json FROM audit_log ORDER BY audit_id"
+            )
         ]
     finally:
         conn.close()
-    assert len(audit_before) == 1
+    assert any(row[0] == V8_AUDIT_ID for row in audit_before), "the v8 step must report itself"
 
     conn = state_db.open_state_db(path)  # second open = the "restart" case
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 8
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         audit_after = [
-            tuple(row) for row in conn.execute("SELECT audit_id, payload_json FROM audit_log")
+            tuple(row)
+            for row in conn.execute(
+                "SELECT audit_id, payload_json FROM audit_log ORDER BY audit_id"
+            )
         ]
     finally:
         conn.close()
@@ -420,8 +445,11 @@ def test_failed_v8_step_leaves_the_v7_database_unchanged(tmp_path: Path) -> None
         raw.execute("DROP TABLE threads")
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 8
-        assert int(conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]) == 1
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
+        reports = conn.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE audit_id = ?", (V8_AUDIT_ID,)
+        ).fetchone()[0]
+        assert int(reports) == 1
     finally:
         conn.close()
 
@@ -453,8 +481,11 @@ def test_crash_between_v8_commit_and_version_write_is_reentrant(tmp_path: Path) 
     except sqlite3.DatabaseError as exc:  # pragma: no cover - only a non-reentrant step gets here
         pytest.fail(f"the v8 step is not re-entrant (re-open after the crash point failed): {exc}")
     try:
-        assert int(reopened.execute("PRAGMA user_version").fetchone()[0]) == 8
-        assert int(reopened.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]) == 1
+        assert int(reopened.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
+        reports = reopened.execute(
+            "SELECT COUNT(*) FROM audit_log WHERE audit_id = ?", (V8_AUDIT_ID,)
+        ).fetchone()[0]
+        assert int(reports) == 1
         tables = {str(row[0]) for row in reopened.execute("SELECT name FROM sqlite_master")}
         assert set(V8_TABLES) <= tables
     finally:
@@ -480,7 +511,9 @@ def test_upgrade_leaves_a_restorable_v7_backup_with_a_checksum_report(tmp_path: 
 
     conn = state_db.open_state_db(path)
     try:
-        payload_json = conn.execute("SELECT payload_json FROM audit_log").fetchone()[0]
+        payload_json = conn.execute(
+            "SELECT payload_json FROM audit_log WHERE audit_id = ?", (V8_AUDIT_ID,)
+        ).fetchone()[0]
     finally:
         conn.close()
     payload = json.loads(str(payload_json))
@@ -508,7 +541,7 @@ def test_upgrade_leaves_a_restorable_v7_backup_with_a_checksum_report(tmp_path: 
 
 def test_thread_requires_exactly_one_target(tmp_path: Path) -> None:
     """AC7: doc 18's two thread constraints are enforced by the database, not only by code."""
-    conn = _fresh_v8(tmp_path)
+    conn = _fresh_current(tmp_path)
     try:
         _seed_repo_and_bot(conn)
         _insert_thread(conn, "t-bot", kind="bot", bot_id=BOT_ID)  # valid target
@@ -548,7 +581,7 @@ def test_thread_requires_exactly_one_target(tmp_path: Path) -> None:
 
 def test_one_active_run_per_bot(tmp_path: Path) -> None:
     """AC7: the partial unique index keeps one active run per bot — and only in those states."""
-    conn = _fresh_v8(tmp_path)
+    conn = _fresh_current(tmp_path)
     try:
         _seed_repo_and_bot(conn)
         _exec(
@@ -601,7 +634,7 @@ def test_one_active_run_per_bot(tmp_path: Path) -> None:
 
 def test_message_and_event_sequences_and_tool_calls_are_unique(tmp_path: Path) -> None:
     """AC7: per-thread seq is unique for messages and events; tool calls are unique per run."""
-    conn = _fresh_v8(tmp_path)
+    conn = _fresh_current(tmp_path)
     try:
         _seed_repo_and_bot(conn)
         _insert_thread(conn, "t-1", kind="bot", bot_id=BOT_ID)
@@ -676,7 +709,7 @@ def test_message_and_event_sequences_and_tool_calls_are_unique(tmp_path: Path) -
 
 def test_foreign_keys_are_enforced(tmp_path: Path) -> None:
     """AC7: children need their parents, and a referenced bot cannot be deleted (D4)."""
-    conn = _fresh_v8(tmp_path)
+    conn = _fresh_current(tmp_path)
     try:
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
         _seed_repo_and_bot(conn)
@@ -719,20 +752,27 @@ def test_foreign_keys_are_enforced(tmp_path: Path) -> None:
 def test_newer_schema_is_refused_by_doctor_and_left_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC8: `diagnostics.check_db` reports fail for `user_version > 8`; the file is not altered."""
+    """AC8: `diagnostics.check_db` reports fail for `user_version > SCHEMA_VERSION`.
+
+    The literal used to be 9 ("one past v8"); since D02 v9 is the current version, so the probe is
+    `SCHEMA_VERSION + 1` (= 10) — the downgrade refusal has to work for *any* newer schema.
+    """
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("POSTEL_HOME", str(home))
     path = home / "state.db"
     conn = state_db.open_state_db(path)
     conn.close()
+    newer = state_db.SCHEMA_VERSION + 1
     with sqlite3.connect(path) as raw:
-        raw.execute("PRAGMA user_version = 9")
+        raw.execute(f"PRAGMA user_version = {newer}")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
 
     check = check_db()
     assert check.status == FAIL
-    assert "v9" in check.detail and "v8" in check.detail, check.detail
+    assert f"v{newer}" in check.detail and f"v{state_db.SCHEMA_VERSION}" in check.detail, (
+        check.detail
+    )
     # Read-only promise: the kernel (and doctor) must not touch a newer database.
-    assert _user_version(path) == 9
+    assert _user_version(path) == newer
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
