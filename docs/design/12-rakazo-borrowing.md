@@ -48,9 +48,11 @@ protocol hop; the computer is an interface with pluggable providers.
 | Routines, subagents, memory, skills, MCP | Portable as M5+ ideas: scheduled dispatch, worker/maintainer delegation, charter/memory |
 | Monochrome + bot identity colours, semantic tokens, calm density | Visual language for **product surfaces** (Bot tab, inbox, submission, settings) |
 
-A deliberate split follows from the product's own §3 distinction: the GitHub-shaped **reference
-area** stays faithful to GitHub (its purpose is parity), while the **product area** adopts the
-calm, token-driven language above. One shell, two visual registers, each with a clear reason.
+A deliberate split still follows from the product's own §3 distinction, but only at the level of
+**structure**: the GitHub-shaped reference area keeps GitHub's layout, tab names, component
+structure and information architecture (its purpose is parity of behavior and content), while the
+**visual language — palette, radii, type rhythm and control sizes — is Rakazo-derived across the
+whole prototype**. One shell, one visual system; the clone is recognizable by shape, not by colour.
 
 ## What stays original to Postel
 
@@ -65,8 +67,10 @@ calm, token-driven language above. One shell, two visual registers, each with a 
 
 ## First ported surface (prototype)
 
-The Bot tab in `prototype/postel-studio-proto-v3.html` is the first surface rewritten in this
-language: monochrome ink with per-bot identity colours, Rakazo web palette values (dark default),
+The whole prototype now runs on this language: `--rk-*`-style values replaced the GitHub/Primer
+palette under the existing component vocabulary (`.btn`, `.box`, `.tab`, labels, charts), the
+default theme is dark, and bot identity colours are the only hues in chrome. The Bot tab was the
+first surface rebuilt from scratch in it: monochrome ink with per-bot identity colours, Rakazo web palette values (dark default),
 12–16px radii, the calm type scale, blob-shaped bot avatars, a continuous conversation with tool
 activity and approval-style cards, and a right panel of quiet cards. The tokens are implemented as
 `--rk-*` CSS variables scoped to the product area of the prototype; the reference area (Code,

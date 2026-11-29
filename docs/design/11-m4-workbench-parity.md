@@ -199,9 +199,9 @@ Selection state is `(repoId, botId?, branch?)`.
 
 ### 7.3 Bot tab
 
-Three columns, all inside the repo's Bot tab. The surface uses the Rakazo-derived product tokens
-(§13 D17, dark by default), not the GitHub/Primer tokens of the reference area; the reference area
-keeps its own faithful palette.:
+Three columns, all inside the repo's Bot tab. The surface uses the Rakazo-derived tokens
+(§13 D17, dark by default); the reference area shares the same palette but keeps its GitHub-shaped
+layout and information architecture.
 
 1. **Inner Bot list** — this repo's Bots: avatar, name, last activity snippet, relative time,
    status dot; select one; "new Bot" row. This list exists only inside the Bot surface; the global
@@ -341,7 +341,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D14 | Bot tab | the repo gets a **Bot tab before Code, and it is the default landing tab**; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events; the former right-column team panel is removed, and the seven reference tab names stay verbatim after Bot |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced separately |
-| D17 | Product-area visual language | product surfaces (Bot tab, inbox, submission, settings) use a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default; the GitHub reference area keeps GitHub/Primer tokens |
+| D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |
 
 ## 14. Non-goals
 

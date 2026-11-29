@@ -11,35 +11,35 @@
   --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
   --cjk:"Noto Sans SC",var(--font);
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
-  --r6:6px; --rail:250px; --rail-min:60px; --tr:200ms cubic-bezier(.25,.46,.45,.94);
+  --r6:10px; --r-sm:8px; --r-md:10px; --r-lg:12px; --r-xl:16px; --rail:248px; --rail-min:60px; --tr:200ms cubic-bezier(.25,.46,.45,.94);
 }
 [data-theme="light"]{
-  --fg:#1f2328; --fg-muted:#59636e; --fg-subtle:#6e7781;
-  --link:#0969da; --link-hover:#0550ae;
-  --success:#1a7f37; --danger:#d1242f; --attention:#9a6700;
-  --bg:#fff; --bg-muted:#f6f8fa; --bg-inset:#f6f8fa; --bg-emphasis:#dfe2e6;
-  --border:#d1d9e0; --border-muted:#d1d9e099;
-  --btn-bg:#f6f8fa; --btn-hover:#eff2f5; --btn-border:#d1d9e0;
-  --prim:#1f883d; --prim-hover:#1a7f37; --prim-border:#1f232826;
-  --row-hover:#f6f8fa; --sel:#ddf4ff;
-  --lbl-open:#1a7f37; --lbl-bg:#dafbe1; --lbl-closed:#cf222e; --lbl-closebg:#ffebe9;
-  --lbl-neutral:#59636e; --lbl-neubg:#eff2f5;
-  --shadow:0 1px 0 rgba(31,35,40,.04);
-  --chart-grid:#d1d9e0; --chart-bar:#54aeff;
+  --fg:#1C1C1C; --fg-muted:#1C1C1CAD; --fg-subtle:#1C1C1C8F;
+  --link:#0B6DD3; --link-hover:#0A5CB0;
+  --success:#00854A; --danger:#CD2834; --attention:#AA6300;
+  --bg:#FFFFFF; --bg-muted:#F5F5F5; --bg-inset:#FAFAFA; --bg-emphasis:#E6E6E6;
+  --border:#1C1C1C1F; --border-muted:#1C1C1C0F;
+  --btn-bg:#1C1C1C0F; --btn-hover:#1C1C1C14; --btn-border:#1C1C1C1F;
+  --prim:#1C1C1C; --prim-fg:#FCFCFC; --prim-hover:#363636; --prim-border:transparent;
+  --row-hover:#1C1C1C0A; --sel:#1C1C1C14;
+  --lbl-open:#00854A; --lbl-bg:#00854A1F; --lbl-closed:#CD2834; --lbl-closebg:#CD28341F;
+  --lbl-neutral:#1C1C1CAD; --lbl-neubg:#1C1C1C0F;
+  --shadow:0 1px 0 rgba(0,0,0,.03);
+  --chart-grid:#1C1C1C1F; --chart-bar:rgba(28,28,28,.22);
 }
 [data-theme="dark"]{
-  --fg:#e6edf3; --fg-muted:#9198a1; --fg-subtle:#8b949e;
-  --link:#4493f8; --link-hover:#6cb6ff;
-  --success:#3fb950; --danger:#f85149; --attention:#d29922;
-  --bg:#0d1117; --bg-muted:#151b23; --bg-inset:#010409; --bg-emphasis:#3d444d;
-  --border:#3d444d; --border-muted:#3d444d80;
-  --btn-bg:#212830; --btn-hover:#262c36; --btn-border:#3d444d;
-  --prim:#238636; --prim-hover:#2ea043; --prim-border:rgba(240,246,252,.1);
-  --row-hover:#161b22; --sel:#1c2b41;
-  --lbl-open:#3fb950; --lbl-bg:#1f3b28; --lbl-closed:#f85149; --lbl-closebg:#3d1618;
-  --lbl-neutral:#9198a1; --lbl-neubg:#212830;
+  --fg:#F5F5F5; --fg-muted:#F5F5F5A8; --fg-subtle:#F5F5F58A;
+  --link:#4D9BFF; --link-hover:#7AB8FF;
+  --success:#00BA69; --danger:#FF6463; --attention:#E28600;
+  --bg:#0A0A0A; --bg-muted:#141414; --bg-inset:#0F0F0F; --bg-emphasis:#2A2A2A;
+  --border:#F5F5F51A; --border-muted:#F5F5F50F;
+  --btn-bg:#F5F5F514; --btn-hover:#F5F5F51F; --btn-border:#F5F5F51A;
+  --prim:#F5F5F5; --prim-fg:#121212; --prim-hover:#DBDBDB; --prim-border:transparent;
+  --row-hover:#F5F5F50F; --sel:#F5F5F51A;
+  --lbl-open:#00BA69; --lbl-bg:#00BA691F; --lbl-closed:#FF6463; --lbl-closebg:#FF64631F;
+  --lbl-neutral:#F5F5F5A8; --lbl-neubg:#F5F5F514;
   --shadow:0 0 transparent;
-  --chart-grid:#3d444d; --chart-bar:#4493f8;
+  --chart-grid:#F5F5F51A; --chart-bar:rgba(245,245,245,.24);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -54,7 +54,7 @@ table{border-collapse:collapse;width:100%}
 .app.collapsed{grid-template-columns:var(--rail-min) 1fr}
 .rail{display:flex;flex-direction:column;min-height:0;background:var(--bg-muted);border-right:1px solid var(--border)}
 .rail-brand{display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid var(--border-muted)}
-.logo{width:26px;height:26px;border-radius:var(--r6);background:#24292f;color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.logo{width:26px;height:26px;border-radius:var(--r6);background:var(--fg);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
 .brand-txt{font-size:13px;font-weight:600;white-space:nowrap}
 .rail-toggle{margin-left:auto;width:26px;height:26px;border-radius:var(--r6);display:grid;place-items:center;color:var(--fg-muted)}
 .rail-toggle:hover{background:var(--border-muted)}
@@ -70,12 +70,12 @@ table{border-collapse:collapse;width:100%}
 .bot,.repo{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:var(--r6);width:100%;text-align:left}
 .bot:hover,.repo:hover{background:var(--border-muted)}
 .bot.active,.repo.active{background:var(--bg);box-shadow:0 0 0 1px var(--border)}
-.avatar{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;flex:none;background:#8250df;color:#fff}
+.avatar{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;flex:none;background:#6A6BF5;color:#fff}
 .bot .nm,.repo .nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .repo .nm{font-weight:500}
 .bot .rl,.repo .grp{font-size:11.5px;color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:8px;height:8px;border-radius:50%;flex:none;margin-left:auto;box-shadow:0 0 0 2px var(--bg-muted)}
-.dot.idle{background:#8c959f}.dot.run{background:#1f883d}.dot.wait{background:#bf8700}
+.dot.idle{background:var(--fg-muted)}.dot.run{background:var(--success)}.dot.wait{background:var(--attention)}
 .cnt{font-size:11px;font-weight:600;padding:0 6px;border-radius:999px;background:var(--border);color:var(--fg);margin-left:auto;line-height:18px}
 .app.collapsed .brand-txt,.app.collapsed .sec-head .tt,.app.collapsed .bot>div,
 .app.collapsed .repo>div,.app.collapsed .cnt{display:none}
@@ -100,7 +100,7 @@ table{border-collapse:collapse;width:100%}
 .tab{display:flex;align-items:center;gap:7px;padding:0 9px;height:48px;font-size:14px;color:var(--fg);border-bottom:2px solid transparent;white-space:nowrap}
 .tab .oct{color:var(--fg-muted)}
 .tab:hover{border-bottom-color:var(--border)}
-.tab.on{font-weight:600;border-bottom-color:#fd8c73}
+.tab.on{font-weight:600;border-bottom-color:var(--fg)}
 .tab .cn{font-size:12px;color:var(--fg-muted);padding:0 6px;border-radius:999px;background:var(--border);line-height:18px}
 .body{flex:1;min-height:0;overflow:auto}
 .page{display:none;padding:16px 24px 60px}
@@ -119,9 +119,9 @@ table{border-collapse:collapse;width:100%}
 .lbl.open{background:var(--lbl-bg);color:var(--lbl-open)}
 .lbl.closed{background:var(--lbl-closebg);color:var(--lbl-closed)}
 .lbl.neutral{background:var(--lbl-neubg);color:var(--lbl-neutral)}
-.lbl.pr{background:#fbefff;color:#8250df}
-.lbl.bug{background:#ffebe9;color:#a40e26}
-.lbl.enh{background:#ddf4ff;color:#0550ae}
+.lbl.pr{background:rgba(106,107,245,.14);color:#6A6BF5}
+.lbl.bug{background:rgba(255,100,99,.14);color:var(--danger)}
+.lbl.enh{background:rgba(77,155,255,.14);color:#0550ae}
 .box{border:1px solid var(--border);border-radius:var(--r6);overflow:hidden;background:var(--bg)}
 .box-h{padding:8px 16px;background:var(--bg-muted);border-bottom:1px solid var(--border);font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
 .box-b{padding:16px}
@@ -142,20 +142,20 @@ table{border-collapse:collapse;width:100%}
 .toolbar .grow{margin-left:auto;display:flex;gap:8px}
 .tabbar{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--border);margin-bottom:12px;font-size:13px}
 .tabbar a{color:var(--fg);display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:2px solid transparent}
-.tabbar a.on{border-bottom-color:#fd8c73;font-weight:600}
+.tabbar a.on{border-bottom-color:var(--fg);font-weight:600}
 .tabbar .n{font-size:12px;color:var(--fg-muted);padding:0 6px;border-radius:999px;background:var(--border);line-height:18px}
 .filters{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:12px;color:var(--fg-muted);flex-wrap:wrap}
 .iss{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
 .iss:last-child{border-bottom:none}
 .iss:hover{background:var(--row-hover)}
 .iss .ico{flex:none;margin-top:3px}
-.iss .ico.open{color:var(--success)} .iss .ico.closed{color:#8250df} .iss .ico.pr{color:var(--success)}
+.iss .ico.open{color:var(--success)} .iss .ico.closed{color:#6A6BF5} .iss .ico.pr{color:var(--success)}
 .iss .mid{flex:1;min-width:0}
 .iss .title{font-size:14px;font-weight:600;color:var(--fg);display:block;margin-bottom:4px}
 .iss .title:hover{color:var(--link)}
 .iss .meta{font-size:12px;color:var(--fg-muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .iss .tags{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
-.iss .avatar-mini{width:16px;height:16px;border-radius:50%;background:#8c959f;color:#fff;display:inline-grid;place-items:center;font-size:9px;flex:none}
+.iss .avatar-mini{width:16px;height:16px;border-radius:50%;background:var(--fg-muted);color:#fff;display:inline-grid;place-items:center;font-size:9px;flex:none}
 .iss .cmt{display:flex;align-items:center;gap:4px;color:var(--fg-muted);font-size:12px}
 .empty{padding:48px;text-align:center;color:var(--fg-muted)}
 
@@ -187,7 +187,7 @@ table{border-collapse:collapse;width:100%}
 /* ===== Insights（含子导航）===== */
 .ins-nav{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:20px;overflow-x:auto;font-size:13px}
 .ins-nav a{padding:8px 10px;color:var(--fg);border-bottom:2px solid transparent;white-space:nowrap}
-.ins-nav a.on{border-bottom-color:#fd8c73;font-weight:600}
+.ins-nav a.on{border-bottom-color:var(--fg);font-weight:600}
 .ins-page{display:none} .ins-page.on{display:block}
 .stat-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
 @media(max-width:1000px){.stat-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -222,7 +222,7 @@ table{border-collapse:collapse;width:100%}
 .split .btn{border-radius:0} .split .btn:first-child{border-right:1px solid var(--prim-border)}
 .statline{font-size:12px;color:var(--fg-muted);display:flex;align-items:center;gap:6px;margin-left:auto}
 .sha{font-family:var(--mono);font-size:12px;padding:1px 6px;border:1px solid var(--border);border-radius:var(--r6)}
-.avatar-mini{width:18px;height:18px;border-radius:50%;background:#57606a;color:#fff;display:inline-grid;place-items:center;font-size:10px;font-weight:600;flex:none}
+.avatar-mini{width:18px;height:18px;border-radius:50%;background:var(--bg-emphasis);color:#fff;display:inline-grid;place-items:center;font-size:10px;font-weight:600;flex:none}
 .files{border:1px solid var(--border);border-radius:var(--r6);overflow:hidden}
 .files thead th{text-align:left;font-size:12px;font-weight:600;padding:8px 16px;background:var(--bg-muted);border-bottom:1px solid var(--border)}
 .files tbody tr{border-bottom:1px solid var(--border)} .files tbody tr:last-child{border-bottom:none}
@@ -436,7 +436,7 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 .rtab{white-space:nowrap;flex:none}
 .rtab{padding:6px 8px;font-size:11.5px;color:var(--fg-muted);border-bottom:2px solid transparent}
 .rtab:hover{color:var(--fg)}
-.rtab.on{color:var(--fg);font-weight:600;border-bottom-color:#fd8c73}
+.rtab.on{color:var(--fg);font-weight:600;border-bottom-color:var(--fg)}
 .rpane{display:none;padding:12px;overflow:auto;flex:1}
 .rpane.on{display:block}
 .card2{border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:12px;overflow:hidden}
@@ -596,6 +596,46 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 .rkb-check{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;padding:6px 0;color:var(--rk-fg)}
 .rkb-hint{font-size:11px;line-height:16px;color:var(--rk-faint);margin-top:2px}
 
+
+/* ================= Rakazo-derived restyle (prototype-wide) =================
+   Values above are Rakazo web palettes under Postel's component vocabulary.
+   The GitHub-shaped reference pages keep their layout and information
+   architecture; colour, type rhythm and radii follow Rakazo. */
+body{font-family:var(--font);font-size:14px}
+.logo{background:var(--fg);color:var(--bg)}
+.btn{height:32px;padding:0 12px;border-radius:var(--r-md);font-size:13px;font-weight:500;gap:6px}
+.btn.primary{color:var(--prim-fg)}
+.btn.primary:hover{background:var(--prim-hover)}
+.btn:hover{background:var(--btn-hover)}
+.btn.danger{color:var(--danger)}
+.box,.team,.card2{border-radius:var(--r-lg)}
+.box-h{background:var(--bg-muted);font-size:13px;font-weight:600}
+.tab.on,.tabbar a.on,.ins-nav a.on{border-bottom-color:var(--fg);font-weight:600}
+.rtab.on{border-bottom-color:var(--fg)}
+.crumb .o{color:var(--fg-muted);font-weight:400}
+.crumb .r{color:var(--fg)}
+.crumb .o:hover,.crumb .r:hover{color:var(--link)}
+.lbl{font-weight:500}
+.lbl.wait{background:rgba(226,134,0,.14);color:var(--attention)}
+.lbl.run{background:rgba(0,186,105,.14);color:var(--success)}
+.tab .cn,.cnt,.n{background:var(--bg-emphasis);color:var(--fg-muted)}
+.search{border-radius:var(--r-md);background:var(--bg-muted);border-color:var(--border)}
+.gtop{padding:12px 16px 10px}
+.side h2{font-size:15px;font-weight:600}
+.side h2 .sub{color:var(--fg-muted)}
+h1,h2,h3{letter-spacing:-.012em}
+.iss,.inbox-row,.sub-row,.rkb-subrow{transition:background .12s linear}
+.tabbar{border-bottom:1px solid var(--border)}
+.filters .search{height:30px}
+.pbar{background:var(--bg-emphasis)}
+.topic{background:var(--bg-muted)}
+.topic:hover{background:var(--bg-emphasis)}
+.tag,.lbl{border-radius:999px}
+.kbd,code{font-family:var(--mono)}
+.diffbox{border-radius:var(--r-md)}
+.decide .btn{justify-content:center}
+.newbadge,.pill{border-color:var(--border)}
+
 </style>
 </head>
 <body>
@@ -697,7 +737,7 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
             </div>
             <div><h2>Releases <span style="font-weight:400;color:var(--fg-muted)">3</span></h2><div class="side-link"><span><b>0.1.2</b></span><span class="pill">Latest</span><span class="sub">· 昨天</span></div></div>
             <div><h2>Packages <span style="font-weight:400;color:var(--fg-muted)">1</span></h2><div class="side-link"><a href="#">postel-studio</a><span class="sub">· PyPI</span></div></div>
-            <div><h2>Contributors <span style="font-weight:400;color:var(--fg-muted)">1</span></h2><div style="display:flex;gap:4px;margin-top:6px"><span class="avatar-mini" style="width:26px;height:26px;background:#8250df">M</span></div></div>
+            <div><h2>Contributors <span style="font-weight:400;color:var(--fg-muted)">1</span></h2><div style="display:flex;gap:4px;margin-top:6px"><span class="avatar-mini" style="width:26px;height:26px;background:#6A6BF5">M</span></div></div>
             <div><h2>Languages</h2><div class="pbar"><span style="width:88%;background:#3572a5"></span><span style="width:10%;background:#89e051"></span><span style="width:2%;background:#ededed"></span></div>
               <ul class="langlist"><li><span class="ldot" style="background:#3572a5"></span>Python 88.0%</li><li><span class="ldot" style="background:#89e051"></span>Shell 10.0%</li><li><span class="ldot" style="background:#ededed"></span>Other 2.0%</li></ul>
             </div>
@@ -998,19 +1038,19 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
               <div class="box-h">评审记录<span class="sub">2 轮 · 2 条评论 · 1 条回复</span></div>
               <div class="round">
                 <div class="round-h">第 1 轮 <span class="lbl closed">要求修改</span><span class="meta">Maintainer · 2 小时前</span></div>
-                <div class="comment"><span class="avatar-mini" style="background:#bc4c00">M</span><div class="body">
+                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
                   <span class="who">Maintainer</span><span class="loc">candidates.py:104</span>
                   <div>拒绝理由没有长度上限，2000 字节的契约在 <code>07 §4.8</code> 里；补边界和测试。</div></div></div>
                 <div class="comment"><span class="avatar-mini">B</span><div class="body">
                   <span class="who">Builder</span><span class="loc">reply</span>
                   <div>已加 <code>INVALID_PARAMS</code>，并在 <code>test_review.py</code> 补了 2000/2001 字节两侧。</div></div></div>
-                <div class="comment"><span class="avatar-mini" style="background:#bc4c00">M</span><div class="body">
+                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
                   <span class="who">Maintainer</span><span class="loc">assets.py:1634</span>
                   <div>空态在 ready 时没隐藏，S18 的 data-state 规则要一致；这一处补上。</div></div></div>
               </div>
               <div class="round">
                 <div class="round-h">第 2 轮 <span class="lbl open">通过</span><span class="meta">Maintainer · 12 分钟前 · 增量为上方的 2 个文件</span></div>
-                <div class="comment"><span class="avatar-mini" style="background:#bc4c00">M</span><div class="body">
+                <div class="comment"><span class="avatar-mini" style="background:#F5A03C">M</span><div class="body">
                   <span class="who">Maintainer</span>
                   <div>增量只包含这两处修复；契约与测试一致，可以集成。<span style="color:var(--fg-muted)">（策略 assisted：等待人点集成）</span></div></div></div>
               </div>
