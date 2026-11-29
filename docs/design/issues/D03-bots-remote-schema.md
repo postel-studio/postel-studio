@@ -456,11 +456,11 @@ $ uv run pytest tests/test_dispatch.py tests/test_recovery.py tests/test_inbox_l
 
 # The reverse locks (09 §2.1): each injected defect turns its named test red.
 $ uv run pytest tests/test_reverse_checks.py -k "D03"
-2 passed, 115 deselected in 0.40s
+2 passed, 120 deselected in 0.38s
 
 # Every historical reverse lock still works (the v10 anchors did not disarm any of them).
 $ uv run pytest tests/test_reverse_checks.py
-117 passed in 40.96s
+122 passed in 42.75s
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
@@ -468,8 +468,8 @@ $ uv run python scripts/check-spec-first.py
 
 # Quality gates.
 $ bash scripts/check.sh all
-Required test coverage of 60.0% reached. Total coverage: 89.43%
-1261 passed, 1 skipped in 211.72s (0:03:31)
+Required test coverage of 60.0% reached. Total coverage: 89.39%
+1371 passed, 1 skipped in 229.45s (0:03:49)
 质量门禁全部通过
 ```
 
