@@ -799,6 +799,53 @@ h1,h2,h3{letter-spacing:-.012em}
 .sh9{border-radius:45% 55% 40% 60% / 55% 45% 55% 45%}
 .sh10{border-radius:35% 65% 65% 35% / 65% 35% 65% 35%}
 
+
+/* ================= large settings dialog (Rakazo pattern) ================= */
+.st-panel{position:relative;width:1040px;max-width:calc(100vw - 40px);height:700px;max-height:calc(100vh - 60px);display:grid;grid-template-columns:232px minmax(0,1fr);overflow:hidden;background:var(--bg);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.st-nav{display:flex;flex-direction:column;gap:1px;padding:14px 10px;background:var(--bg-muted);border-right:1px solid var(--border);overflow:auto}
+.st-nav-h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-muted);padding:4px 10px 10px}
+.st-nav-item{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:9px;font-size:13px;color:var(--fg);text-align:left;white-space:nowrap}
+.st-nav-item svg{color:var(--fg-muted);flex:none}
+.st-nav-item:hover{background:var(--border-muted)}
+.st-nav-item.on{background:var(--bg);box-shadow:0 0 0 1px var(--border);font-weight:500}
+.st-nav-item.on svg{color:var(--fg)}
+.st-nav-foot{margin-top:auto;padding:10px;font-size:11px;color:var(--fg-subtle)}
+.st-body{display:flex;flex-direction:column;min-width:0;min-height:0}
+.st-head{display:flex;align-items:flex-start;gap:12px;padding:20px 26px 14px;border-bottom:1px solid var(--border-muted)}
+.st-head h2{margin:0;font-size:17px;font-weight:600}
+.st-head p{margin:4px 0 0;font-size:12px;color:var(--fg-muted)}
+.st-x{margin-left:auto;width:28px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--fg-muted);font-size:13px}
+.st-x:hover{background:var(--bg-muted);color:var(--fg)}
+.st-panes{flex:1;overflow:auto;padding:18px 26px 26px}
+.st-pane{display:none}
+.st-pane.on{display:block}
+.st-sec{margin-bottom:20px}
+.st-sec-h{font-size:12px;font-weight:600;color:var(--fg-muted);padding:0 2px 8px}
+.st-card{border:1px solid var(--border);border-radius:14px;background:var(--bg);overflow:hidden}
+.st-row{display:flex;align-items:center;gap:14px;padding:12px 16px;min-height:52px}
+.st-row + .st-row{border-top:1px solid var(--border-muted)}
+.st-lab{min-width:0;flex:1;font-size:13px;line-height:19px}
+.st-sub{font-size:11.5px;line-height:16px;color:var(--fg-muted);margin-top:2px}
+.st-seg{display:inline-flex;background:var(--bg-muted);border-radius:999px;padding:3px;gap:2px;flex:none}
+.st-seg button{height:26px;padding:0 12px;border-radius:999px;font-size:12px;color:var(--fg-muted);white-space:nowrap}
+.st-seg button:hover{color:var(--fg)}
+.st-seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:500}
+.st-switch{position:relative;display:inline-flex;width:40px;height:24px;flex:none;cursor:pointer}
+.st-switch input{position:absolute;opacity:0;width:0;height:0}
+.st-switch i{position:absolute;inset:0;border-radius:999px;background:var(--bg-emphasis);transition:background .15s ease}
+.st-switch i::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}
+.st-switch input:checked + i{background:var(--fg)}
+.st-switch input:checked + i::after{transform:translateX(16px);background:var(--bg)}
+.st-select{height:30px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font:inherit;font-size:12.5px;padding:0 10px;min-width:180px}
+.st-btn{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--btn-bg);font-size:12px;color:var(--fg);flex:none}
+.st-btn:hover{background:var(--btn-hover)}
+.st-btn:disabled{opacity:.5}
+.st-tag{font-size:11px;line-height:17px;padding:1px 8px;border-radius:999px;border:1px solid var(--border);color:var(--fg-muted);flex:none}
+.st-tag.ok{color:var(--success);border-color:var(--success)}
+.st-mono{font-family:var(--mono);font-size:11.5px;color:var(--fg-muted);white-space:nowrap}
+.st-empty{padding:60px 20px;text-align:center;color:var(--fg-muted);font-size:12.5px;line-height:20px;border:1px dashed var(--border);border-radius:14px}
+.st-empty-t{font-size:14px;font-weight:600;color:var(--fg);margin-bottom:4px}
+
 </style>
 </head>
 <body>
@@ -1612,33 +1659,121 @@ h1,h2,h3{letter-spacing:-.012em}
 
 <div class="modal" id="settings-modal" hidden>
   <div class="modal-mask" data-close-settings></div>
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-label="设置">
-    <div class="modal-h">设置<button class="modal-x" data-close-settings title="关闭">✕</button></div>
-    <div class="modal-b">
-      <div class="set-sec">
-        <div class="set-sec-h">外观</div>
-        <div class="set-sec-d">主题可以跟随系统，或固定为亮色 / 暗色。</div>
-        <div class="seg" id="theme-seg">
-          <button data-theme-choice="system">跟随系统</button>
-          <button data-theme-choice="light">亮色</button>
-          <button data-theme-choice="dark">暗色</button>
+  <div class="st-panel" role="dialog" aria-modal="true" aria-label="设置">
+    <aside class="st-nav">
+      <div class="st-nav-h">设置</div>
+      <button class="st-nav-item on" data-st="general" data-title="通用" data-desc="账户、外观和聊天偏好。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a1.75 1.75 0 0 1 1.75 1.75v.3c.48.13.94.32 1.36.56l.21-.21a1.75 1.75 0 0 1 2.47 2.47l-.21.21c.24.42.43.88.56 1.36h.3a1.75 1.75 0 0 1 0 3.5h-.3c-.13.48-.32.94-.56 1.36l.21.21a1.75 1.75 0 0 1-2.47 2.47l-.21-.21c-.42.24-.88.43-1.36.56v.3a1.75 1.75 0 0 1-3.5 0v-.3a6.3 6.3 0 0 1-1.36-.56l-.21.21a1.75 1.75 0 0 1-2.47-2.47l.21-.21a6.3 6.3 0 0 1-.56-1.36h-.3a1.75 1.75 0 0 1 0-3.5h.3c.13-.48.32-.94.56-1.36l-.21-.21a1.75 1.75 0 0 1 2.47-2.47l.21.21c.42-.24.88-.43 1.36-.56v-.3A1.75 1.75 0 0 1 8 0Zm0 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg>通用</button>
+      <button class="st-nav-item" data-st="model" data-title="模型" data-desc="你的 Bot 使用哪些模型与通道。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M4.75 0h6.5A2.75 2.75 0 0 1 14 2.75v10.5A2.75 2.75 0 0 1 11.25 16h-6.5A2.75 2.75 0 0 1 2 13.25V2.75A2.75 2.75 0 0 1 4.75 0Zm0 1.5c-.69 0-1.25.56-1.25 1.25v10.5c0 .69.56 1.25 1.25 1.25h6.5c.69 0 1.25-.56 1.25-1.25V2.75c0-.69-.56-1.25-1.25-1.25ZM5.5 4h5v1.5h-5Zm0 3h5v1.5h-5Zm0 3h3v1.5h-3Z"/></svg>模型</button>
+      <button class="st-nav-item" data-st="approval" data-title="审批" data-desc="Bot 何时在行动前先征求你的确认。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M7.467.133a1.748 1.748 0 0 1 1.066 0l5.25 1.68A1.75 1.75 0 0 1 15 3.48V7c0 1.566-.32 3.182-1.303 4.682-.983 1.498-2.585 2.813-5.032 3.855a1.7 1.7 0 0 1-1.33 0c-2.447-1.042-4.049-2.357-5.032-3.855C1.32 10.182 1 8.566 1 7V3.48a1.75 1.75 0 0 1 1.217-1.667Z"/></svg>审批</button>
+      <button class="st-nav-item" data-st="repo" data-title="仓库" data-desc="绑定的仓库、默认评审策略和上游。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>仓库</button>
+      <button class="st-nav-item" data-st="memory" data-title="记忆" data-desc="你的 Bot 在会话之间记住的内容。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM4.5 11.5a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5Zm0-3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5Zm0-3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5Z"/></svg>记忆</button>
+      <button class="st-nav-item" data-st="workspace" data-title="工作区" data-desc="Bot 的电脑：git worktree 的位置与上限。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2.75 1A2.75 2.75 0 0 0 0 3.75v7.5A2.75 2.75 0 0 0 2.75 14h4.5v-2.5H2.25a.75.75 0 0 1-.75-.75v-7c0-.69.56-1.25 1.25-1.25h10.5c.69 0 1.25.56 1.25 1.25v7a.75.75 0 0 1-.75.75H8.75V14h4.5A2.75 2.75 0 0 0 16 11.25v-7.5A2.75 2.75 0 0 0 13.25 1ZM5 15.25a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Z"/></svg>工作区</button>
+      <button class="st-nav-item" data-st="routines" data-title="例程" data-desc="定时和事件触发的派活。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0ZM8.75 3.75a.75.75 0 0 0-1.5 0v4.5c0 .2.08.39.22.53l2.25 2.25a.75.75 0 1 0 1.06-1.06L8.75 7.94Z"/></svg>例程</button>
+      <button class="st-nav-item" data-st="update" data-title="更新" data-desc="版本与发布通道。"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 1-6.29 8.13.75.75 0 1 1 1.45-.38A5 5 0 1 0 3.5 8v-1.5H2a.75.75 0 0 1 0-1.5h3.5v3.5H4A.75.75 0 0 1 3.25 8h.75A6.5 6.5 0 0 1 8 1.5Z"/></svg>更新</button>
+      <div class="st-nav-foot">Postel Studio · 0.2.0</div>
+    </aside>
+    <div class="st-body">
+      <div class="st-head"><div><h2 id="st-title">通用</h2><p id="st-desc">账户、外观和聊天偏好。</p></div>
+        <button class="st-x" data-close-settings title="关闭">✕</button></div>
+      <div class="st-panes">
+        <section class="st-pane on" data-stpane="general">
+        <div class="st-sec"><div class="st-sec-h">本机账户</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">本机身份<div class="st-sub">local · 仅本机回环，没有远端账户。</div></div><button class="st-btn">编辑</button></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">偏好设置</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">外观</div><div class="st-seg"><button data-theme-choice="system">系统</button><button data-theme-choice="light">浅色</button><button data-theme-choice="dark">深色</button></div></div>
+          <div class="st-row"><div class="st-lab">侧栏密度</div><div class="st-seg"><button class="on">舒适</button><button class="">紧凑</button></div></div>
+          <div class="st-row"><div class="st-lab">语言</div><select class="st-select"><option>简体中文</option></select></div>
+          <div class="st-row"><div class="st-lab">时区</div><select class="st-select"><option>Asia/Shanghai</option></select></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">聊天</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">按 Enter 发送</div><label class="st-switch"><input type="checkbox" checked><i></i></label></div>
+          <div class="st-row"><div class="st-lab">流式回复</div><label class="st-switch"><input type="checkbox" checked><i></i></label></div>
+          <div class="st-row"><div class="st-lab">显示工具活动</div><label class="st-switch"><input type="checkbox" checked><i></i></label></div>
+          <div class="st-row"><div class="st-lab">自动加载网络图片</div><label class="st-switch"><input type="checkbox"><i></i></label></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">安全</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">仅本地回环<div class="st-sub">内核只绑定 127.0.0.1，不开放远程访问。</div></div><span class="st-tag ok">已启用</span></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">数据</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">导出 / 导入<div class="st-sub">本地数据打包与恢复，M5 落地。</div></div><span class="st-tag">M5</span></div>
+          </div>
         </div>
-      </div>
-      <div class="set-sec">
-        <div class="set-sec-h">环境</div>
-        <div class="set-kv"><span>状态根</span><code>~/.postel</code></div>
-        <div class="set-kv"><span>内核</span><span style="color:var(--success)">已连接</span></div>
-        <div class="set-kv"><span>Agent 通道</span><code>acp-stdio</code></div>
-      </div>
-      <div class="set-sec">
-        <div class="set-sec-h">仓库</div>
-        <div class="set-kv"><span>已绑定</span><span>2 个</span></div>
-        <div class="set-kv"><span>默认评审策略</span><span>assisted</span></div>
-      </div>
-      <div class="set-sec">
-        <div class="set-sec-h">关于</div>
-        <div class="set-kv"><span>版本</span><code>0.2.0 · M3</code></div>
-        <div class="set-kv"><span>访问</span><span>仅本地回环</span></div>
+        </section>
+        <section class="st-pane" data-stpane="model">
+        <div class="st-sec"><div class="st-sec-h">主模型</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">通道</div><span class="st-mono">acp-stdio · OpenCode 1.19.6</span></div>          <div class="st-row"><div class="st-lab">备用模型<div class="st-sub">主通道不可用时按顺序回退（M5）。</div></div><button class="st-btn">添加</button></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">提供商</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">acp-stdio<div class="st-sub">Agent 适配器；权限门禁仍在执行前生效。</div></div><span class="st-tag ok">已连接</span></div>          <div class="st-row"><div class="st-lab">模型提供商<div class="st-sub">OpenCode / 本地模型（M5）。</div></div><button class="st-btn">添加</button></div>
+          </div>
+        </div>
+        </section>
+        <section class="st-pane" data-stpane="approval">
+        <div class="st-sec"><div class="st-sec-h">模式</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">审批模式<div class="st-sub">自动：符合任务的动作直接执行，越界或不可逆时询问。</div></div><div class="st-seg"><button class="">从不询问</button><button class="on">自动</button><button class="">询问</button></div></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">规则</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">受保护路径<div class="st-sub">.github/、AGENTS.md、安全与权限模块。</div></div><span class="st-tag">永远询问</span></div>          <div class="st-row"><div class="st-lab">添加规则</div><button class="st-btn">添加</button></div>
+          </div>
+        </div>
+        </section>
+        <section class="st-pane" data-stpane="repo">
+        <div class="st-sec"><div class="st-sec-h">仓库</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">已绑定</div><span class="st-mono">2 个</span></div>          <div class="st-row"><div class="st-lab">默认评审策略</div><div class="st-seg"><button class="">manual</button><button class="on">assisted</button><button class="">auto</button></div></div>          <div class="st-row"><div class="st-lab">main 集成者</div><span class="st-mono">Maintainer</span></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">上游</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">upstream<div class="st-sub">只读展示；同步与 PR 是 M5。</div></div><span class="st-tag">未配置</span></div>          <div class="st-row"><div class="st-lab">fork 源</div><span class="st-mono">postel-studio/postel-studio</span></div>
+          </div>
+        </div>
+        </section>
+        <section class="st-pane" data-stpane="memory">
+        <div class="st-sec"><div class="st-sec-h">共享记忆</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">MEMORY.md<div class="st-sub">所有 Bot 读取并更新这份笔记。</div></div><button class="st-btn">打开</button></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">上下文</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">charter 注入</div><span class="st-tag ok">已启用</span></div>          <div class="st-row"><div class="st-lab">预算</div><span class="st-mono">12.4 / 64 KiB</span></div>
+          </div>
+        </div>
+        </section>
+        <section class="st-pane" data-stpane="workspace">
+        <div class="st-sec"><div class="st-sec-h">工作区</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">状态根</div><span class="st-mono">~/.postel</span></div>          <div class="st-row"><div class="st-lab">每个 Bot</div><span class="st-mono">1 个 worktree</span></div>          <div class="st-row"><div class="st-lab">checkout 上限<div class="st-sub">工作流 + 修复分支；回收需要干净。</div></div><span class="st-mono">2 个</span></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">回收</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">受控 reset<div class="st-sub">用户主工作区永不被 reset。</div></div><span class="st-tag ok">仅 Bot 工作区</span></div>
+          </div>
+        </div>
+        </section>
+        <section class="st-pane" data-stpane="routines">
+        <div class="st-empty"><div class="st-empty-t">例程</div>定时 / 邮件 / webhook 触发派活，带运行历史。<br>M5 才做，这是诚实空态。</div>
+        </section>
+        <section class="st-pane" data-stpane="update">
+        <div class="st-sec"><div class="st-sec-h">版本</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">当前版本</div><span class="st-mono">0.2.0 · M3</span></div>          <div class="st-row"><div class="st-lab">发布通道</div><span class="st-mono">本地构建</span></div>
+          </div>
+        </div>        <div class="st-sec"><div class="st-sec-h">更新</div>
+          <div class="st-card">
+          <div class="st-row"><div class="st-lab">检查更新<div class="st-sub">自动更新属于 M5。</div></div><button class="st-btn" disabled>已是最新</button></div>
+          </div>
+        </div>
+        </section>
       </div>
     </div>
   </div>
@@ -1945,6 +2080,22 @@ if (new URLSearchParams(location.search).get('side') === 'hidden') {
   appShell.classList.add('side-hidden');
   syncSideToggles();
 }
+
+// settings dialog: left nav switches panes
+document.querySelectorAll('.st-nav-item').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.st-nav-item').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.st-pane').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    const pane = document.querySelector('.st-pane[data-stpane="' + b.dataset.st + '"]');
+    if (pane) pane.classList.add('on');
+    const title = document.getElementById('st-title');
+    const desc = document.getElementById('st-desc');
+    if (title) title.textContent = b.dataset.title;
+    if (desc) desc.textContent = b.dataset.desc;
+  });
+});
+
 </script>
 
 </body>
