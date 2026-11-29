@@ -300,11 +300,146 @@ lives.
 
 ## 7. Executable evidence
 
-> Every number below is pasted from a real run (09 §3.4). Run from the worktree root on branch
-> `feat/g04-github-write`. The section is refreshed in the final commit of the branch, after the
-> implementation and the gate runs; the commands are the ones that produced the quoted output.
+> Every number below is pasted from a real run (09 §3.4), not remembered. The branch was **rebased
+> onto `main` = `76bb89e`** (G06 local adapter #53/D03 v10 #57/R03 turn loop #56 merged, plus the
+> G03-absorption and D04-split plan amendments) before these runs; every output below is from that
+> rebased head, not carried over from an earlier base. `head` below is the commit the evidence
+> commands ran against — the doc-only evidence commit is the tip after this refresh.
 
-_To be refreshed with the real command tails before the PR is opened._
+```bash
+# 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
+python3 scripts/check-spec-first.py; echo "rc=$?"
+```
+
+```text
+base: 76bb89e4502217bc5c327c2d51d72e3022232527  head: cd086b1935cc187e02501562603a8a7bb02399dc
+first commit: 4e2fc8791a docs(g04): spec for GitHub comment/PR writes, marker idempotency and retry policy
+spec files in first commit: ['docs/design/issues/G04-github-write.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+```
+
+```bash
+# 2) marker byte-equality + retry trace against the real fake GitHub server (a script, not a mock:
+#    the adapter performs real urllib POSTs; the assertions read the server's request log)
+uv run python - <<'PY'
+import json
+
+from postel_studio.remote import MarkerEnvelope
+from postel_studio.remote.github.adapter import GitHubAdapter
+from postel_studio.remote.github.retry import RetryPolicy
+from postel_studio.remote.github.transport import UrllibTransport
+from tests.fixtures.fake_github import BOT_ULID, TEST_TOKEN, FakeGitHub
+from tests.fixtures.loopback import Response
+
+marker = f"<postel-b-{BOT_ULID}>"
+body = marker + "\r\n收到，开始改。\r\n```text\nquoted\n```\n"
+sleeps: list[float] = []
+with FakeGitHub(page_size=2) as server:
+    adapter = GitHubAdapter(
+        "octo", "demo", token_provider=lambda: TEST_TOKEN,
+        transport=UrllibTransport(timeout=5.0), api_base=server.api_base, page_size=2,
+        retry_policy=RetryPolicy(jitter=0.0), sleep=sleeps.append, rand=lambda: 0.0,
+    )
+    server.arm_error(
+        "POST", r"/api/repos/octo/demo/issues/3/comments",
+        Response.json(
+            {"message": "You have exceeded a secondary rate limit."},
+            status=429, headers=(("Retry-After", "2"),),
+        ),
+    )
+    first = adapter.post_comment(3, body, MarkerEnvelope(marker=marker))
+    second = adapter.post_comment(3, body, MarkerEnvelope(marker=marker))
+    posts = server.requests_for("POST", "/api/repos/octo/demo/issues/3/comments")
+    wire = json.loads(posts[0].body.decode("utf-8"))["body"]
+    print("wire body == sent body:", wire == body)
+    print("wire bytes == sent bytes:", wire.encode("utf-8") == body.encode("utf-8"))
+    print("'@' inserted:", "@" in wire)
+    print("POSTs for two calls with the same marker:", len(posts))
+    print("Retry-After sleeps:", sleeps)
+    print("same comment id:", first.id == second.id)
+PY
+```
+
+```text
+wire body == sent body: True
+wire bytes == sent bytes: True
+'@' inserted: False
+POSTs for two calls with the same marker: 2
+Retry-After sleeps: [2.0]
+same comment id: True
+```
+
+What that run shows, in the slice's own terms:
+
+- the body GitHub received is **byte-for-byte** what the caller passed in (CRLF, non-ASCII, a fenced
+  block and the leading `<postel-b-…>` marker all intact), and **no `@` was inserted** (doc 14 §2);
+- the first call's POST was answered `429` + `Retry-After: 2`; the adapter waited **2.0 s** and
+  retried — the two POSTs are that rate-limited attempt plus the successful one, not two comments;
+- the second call with the **same marker** was served entirely by the lookup path and returned the
+  same platform id (zero additional POSTs for it), which is the idempotency acceptance.
+
+```bash
+# 3) the G04 write tests + the G02 read/service tests they must not break
+uv run python -m pytest --no-cov -o addopts= tests/test_github_write.py \
+  tests/test_github_adapter.py tests/test_github_service.py
+```
+
+```text
+======================== 125 passed in 60.34s (0:01:00) ========================
+```
+
+```bash
+# 4) 09 §2.1: the three G04 reverse injections (marker byte-integrity / capability gating /
+#    token redaction). The whole INJECTIONS tuple (18 pre-existing + G06's 5 + D03/R03's + G04's
+#    3) runs green as part of the full gate below.
+uv run python -m pytest --no-cov -o addopts= tests/test_reverse_checks.py -k "G04"
+```
+
+```text
+====================== 3 passed, 125 deselected in 2.08s =======================
+```
+
+```bash
+# 5) full gate (lint / format / types / test+cov / docs / layers / codemap / secrets)
+bash scripts/check.sh all; echo "rc=$?"
+```
+
+```text
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+226 files already formatted
+✅ format
+=== types ===
+Success: no issues found in 126 source files
+✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 90.00%
+1486 passed, 1 skipped in 242.56s (0:04:02)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 90 / 内联行号 94 / 模块符号行 768 / 模块符号跳过 96 / 符号行 15 / 行数表 48 / 链接 474 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（59 个模块，59 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+rc=0
+```
+
+**What is *not* in this evidence**: no real `api.github.com` write was performed. Every exchange is
+real loopback HTTP (`127.0.0.1`) against the fixture server, and the live smoke from G02
+(`tests/test_github_live.py`) remains read-only and opt-in — writing to a real repository from CI is
+not acceptable (see §10).
 
 ## 8. Files touched
 
