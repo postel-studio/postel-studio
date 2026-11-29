@@ -214,15 +214,17 @@ Three columns, all inside the repo's Bot tab. The surface uses the Rakazo-derive
 layout and information architecture.
 
 1. **Inner Bot list** — this repo's Bots: avatar, name, last activity snippet, relative time,
-   status dot; select one; "new Bot" row. This list exists only inside the Bot surface; the global
-   rail never grows a Bot list.
+   status dot; select one. Creating a Bot is the `+` in the list header (Rakazo's pattern), not a
+   full-width row. This list exists only inside the Bot surface; the global rail never grows a Bot
+   list.
 2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
    branch (no action buttons: the repo is reachable from the rail and breadcrumb, and stop lives in
    the composer). Body: turn stream — user and Bot messages, tool
    cards (read / edit / run), diff cards, submission and review-round event cards, policy system
-   chips. Footer: composer with queue semantics ("queued in the current turn"); one circular
-   control sends when there is text and turns into stop when the box is empty during a running
-   turn (the DSH pattern), so there is no separate interrupt button.
+   chips. Footer: one Rakazo-style composer pill — `+` on the left, the input in the middle, and
+   one circular control on the right that sends when there is text and turns into stop when the
+   box is empty during a running turn (the DSH pattern); no separate interrupt button. Messages
+   typed during a turn queue ("queued in the current turn").
 3. **Right panel** with tabs (collapsible with the top-bar right-sidebar toggle):
 
 | Tab | Content | Data source |

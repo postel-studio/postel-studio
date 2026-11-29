@@ -749,6 +749,19 @@ h1,h2,h3{letter-spacing:-.012em}
 .icobtn.on{background:var(--bg-muted);color:var(--fg)}
 #side-toggle{transition:color .12s ease,background .12s ease}
 
+
+/* ================= Rakazo-style composer pill + header actions ================= */
+.rkb-composer{padding:12px 20px 16px}
+.rkb-pill{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:5px 6px 5px 8px;background:var(--rk-card);border:1px solid var(--rk-border);border-radius:999px}
+.rkb-pill:focus-within{border-color:var(--rk-input)}
+.rkb-plus{width:34px;height:34px;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;color:var(--rk-muted-fg);flex:none}
+.rkb-plus:hover{background:var(--rk-secondary);color:var(--rk-fg)}
+.rkb-input{flex:1;min-width:0;height:36px;padding:0 4px;border:0;background:transparent;color:var(--rk-fg);font:inherit;font-size:14px;outline:none}
+.rkb-input::placeholder{color:var(--rk-faint)}
+.rkb-send{width:36px;height:36px;border-radius:50%;background:var(--rk-primary);color:var(--rk-primary-fg);flex:none;display:grid;place-items:center}
+.rkb-send:disabled{opacity:.35;cursor:default}
+.rkb-icobtn{width:26px;height:26px}
+
 </style>
 </head>
 <body>
@@ -945,7 +958,7 @@ h1,h2,h3{letter-spacing:-.012em}
             <div class="rkb-list-h">Bots
               <div class="acts">
                 <button class="rkb-icobtn" title="搜索 Bot"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></svg></button>
-                <button class="rkb-icobtn" title="新建 Bot"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg></button>
+                <button class="rkb-icobtn" id="new-bot" title="新建 Bot" aria-label="新建 Bot"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg></button>
               </div>
             </div>
             <div class="rkb-sec">仓库 · postel-studio/postel-studio</div>
@@ -964,7 +977,6 @@ h1,h2,h3{letter-spacing:-.012em}
               <span class="mid"><span class="nm">Maintainer</span><span class="snip">主 Bot · 空闲</span></span>
               <span class="right"><span class="t">昨天</span><span class="rkb-dot idle"></span></span>
             </button>
-            <button class="rkb-new"><span class="plus">+</span>新建 Bot</button>
           </aside>
 
           <!-- 会话 -->
@@ -1024,11 +1036,15 @@ h1,h2,h3{letter-spacing:-.012em}
             </div>
 
             <div class="rkb-composer">
-              <button class="rkb-plus" title="添加内容">+</button>
-              <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息（当前回合内会排队）">
-              <button class="rkb-send stop" id="rkc-send" title="停止当前回合">
-                <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
-              </button>
+              <div class="rkb-pill">
+                <button class="rkb-plus" title="添加内容" aria-label="添加内容">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg>
+                </button>
+                <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息（当前回合内会排队）">
+                <button class="rkb-send stop" id="rkc-send" title="停止当前回合">
+                  <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
+                </button>
+              </div>
             </div>
           </div>
 
