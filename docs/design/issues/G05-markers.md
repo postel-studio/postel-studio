@@ -357,9 +357,11 @@ mistaken for "a test holds".
 
 ## 7. Executable evidence
 
-> Every number below is pasted from a real run (09 §3.4), not remembered. The branch started from
-> `origin/main = bd35edf` (G04 merge #59); every output below is from that base, before the doc-only
-> evidence commit.
+> Every number below is pasted from a real run (09 §3.4), not remembered. The branch was **rebased
+> onto `origin/main = 931336f`** (G04 #59 + R04 tool registry #62) before these runs; every output
+> below is from the rebased head, not carried over from the earlier base. The `head` quoted by the
+> spec-first command is the branch tip at run time — this doc-only evidence refresh is the commit
+> after it.
 
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
@@ -367,8 +369,8 @@ python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
 ```text
-base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 47d0eb572ee085a3f7a6e642e50c081f0a69b217
-first commit: 47d0eb5722 docs(g05): spec for marker serializer/parser, trust boundary and deleted-Bot rendering
+base: 931336fe8891bfe493da175d87dc2edd553cffc1  head: d7424f88f476ff82686ba0b7be8f6b3f38427d0f
+first commit: ff77d04d2d docs(g05): spec for marker serializer/parser, trust boundary and deleted-Bot rendering
 spec files in first commit: ['docs/design/issues/G05-markers.md']
 ✅ 09 §1.1 spec-first OK
 rc=0
@@ -412,7 +414,7 @@ uv run python -m pytest --no-cov -o addopts= tests/test_markers.py tests/test_ma
 
 ```text
 ................................................                         [100%]
-48 passed in 0.09s
+48 passed in 0.34s
 ```
 
 ```bash
@@ -422,7 +424,7 @@ uv run python -m pytest --no-cov -o addopts= tests/test_reverse_checks.py -k "G0
 
 ```text
 ...                                                                      [100%]
-3 passed, 128 deselected in 0.57s
+3 passed, 130 deselected in 0.57s
 ```
 
 ```bash
@@ -431,7 +433,7 @@ uv run python -m pytest --no-cov -o addopts= tests/test_github_write.py tests/te
 ```
 
 ```text
-125 passed in 60.34s (0:01:00)
+125 passed in 60.33s (0:01:00)
 ```
 
 ```bash
@@ -443,8 +445,8 @@ bash scripts/check.sh all
 ✅ lint
 ✅ format
 ✅ types
-Required test coverage of 60.0% reached. Total coverage: 90.19%
-1537 passed, 1 skipped in 270.07s (0:04:30)
+Required test coverage of 60.0% reached. Total coverage: 90.32%
+1614 passed, 1 skipped in 247.55s (0:04:07)
 ✅ test
 ✅ docs
 ✅ layers
@@ -468,8 +470,8 @@ bash scripts/check.sh build
 - [x] Spec is the **first commit** of the branch (`docs(g05): …`), branch `feat/g05-markers`, one PR.
 - [x] Every acceptance criterion has a test (§6) and the boundary matrix enumerates the data-model
       states (§5).
-- [x] New hard constraints have reverse injections (D11 #1–#3); the 126 existing entries are
-      untouched (append-only).
+- [x] New hard constraints have reverse injections (D11 #1–#3); the 126 pre-existing entries plus
+      R04's two are untouched (append-only; 131 injections total).
 - [x] Code map updated: new `03-modules/markers.md`, module index rows + tree, `02-layers.md` edges,
       one `06-pitfalls.md` entry, `05-change-impact.md` row.
 - [x] `bash scripts/check.sh all` green; tail quoted in the PR body; `build` note.
