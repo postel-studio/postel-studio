@@ -1,0 +1,21 @@
+Postel Studio — attribution notice
+
+Postel Studio's product design language and agent-core architecture were studied
+from and adapted from Rakazo:
+
+  Rakazo (https://github.com/elie222/rakazo)
+  Copyright 2026 Inbox Zero Inc.
+  Licensed under the Apache License, Version 2.0.
+  Studied at commit fd3075a1619f0d8ad4d093d7643bd613205d2d93 (2026-11-29).
+
+No Rakazo source code is bundled in this repository. The UI is reimplemented in
+the project's own Python-served HTML/CSS/JS; the agent core is reimplemented in
+Python. Ideas, screen structure, interaction patterns and token roles were
+adapted, not copied as source.
+
+If any Rakazo source, text or asset is copied into this repository in the
+future, the Apache License 2.0 terms apply to that material, this notice must be
+kept, the copied files keep their license headers, and the change must be
+recorded in docs/design/12-rakazo-borrowing.md.
+
+See docs/design/12-rakazo-borrowing.md for the detailed borrowing record.

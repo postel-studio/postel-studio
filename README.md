@@ -142,6 +142,14 @@ For the code side of the same picture, see the [code map](docs/codemap/).
 - 中文说明: see [README.zh.md](README.zh.md)
 - Language policy (English artifacts, migration plan): [docs/LANGUAGE.md](docs/LANGUAGE.md)
 
+## Acknowledgements
+
+The product design language and agent-core architecture draw on [Rakazo](https://github.com/elie222/rakazo)
+(Apache-2.0, Copyright 2026 Inbox Zero Inc.). Ideas were reimplemented in this project's Python
+stack; no Rakazo source code is bundled. See [NOTICE](NOTICE) and
+[docs/design/12-rakazo-borrowing.md](docs/design/12-rakazo-borrowing.md) for what was borrowed and
+what stays original.
+
 ## License
 
 [MIT](LICENSE) © 2026 MaoZhiqin

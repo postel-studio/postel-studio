@@ -14,6 +14,16 @@
 | [05-security.md](05-security.md) | 威胁模型、认证、权限、输入校验、密钥管理、供应链、隐私、PR 验收清单 | 阶段 2 安全底线 |
 | [06-data-model.md](06-data-model.md) | 五个实体、字段与约束、状态机、关系、落盘一致性、迁移 | 阶段 2 数据 |
 | [07-api-contract.md](07-api-contract.md) | 方法清单、错误码表、请求/响应、事件、兼容演进 | 阶段 2 接口 |
+| [11-m4-workbench-parity.md](11-m4-workbench-parity.md) | M4：与原型对齐的 UI 契约、Bot 协作（workstream / 提交 / 返修）、评审自动化与权限配比 | 阶段 4 M4 设计 |
+| [12-rakazo-borrowing.md](12-rakazo-borrowing.md) | Rakazo 借鉴记录：参考了哪些设计/内核思路、在 Python 里如何重写、原创边界与署名 | 阶段 4 借鉴与署名 |
+| [13-rakazo-protocol.md](13-rakazo-protocol.md) | Rakazo 协议解剖（contracts / oRPC / 事件 / runtime / approvals / groups）与 Postel fork 的增删计划 | 阶段 4 决策：基于 Rakazo |
+| [14-agent-comment-markers.md](14-agent-comment-markers.md) | Agent 评论标记（GitHub 隐形的 `<postel-…>` 标签）、渲染管线与已删除 Bot 的历史/墓碑处理 | 阶段 4 协议设计 |
+| [15-build-plan-70.md](15-build-plan-70.md) | 通往 70–80% 完整产品的构建计划：目标定义、原生 runtime 移植、PRP 适配链、ACP 删除、切片与依赖 DAG、里程碑 | 执行契约 |
+| [16-runtime-design.md](16-runtime-design.md) | 原生 agent runtime（P02）：契约/事件、turn loop、三家 provider 适配、工具与审批、会话/压缩、调度与安全边界 | E0 设计冻结 |
+| [17-remote-protocol.md](17-remote-protocol.md) | PRP 远端协议 + 内置 loopback MCP server + GitHub OAuth + 评论标记/删除 Bot（P03） | E0 设计冻结 |
+| [18-schema-v8.md](18-schema-v8.md) | Schema v8 迁移与协议增补（P04）：表、索引、迁移、RPC/事件/错误码 | E0 设计冻结 |
+| [19-repo-domain.md](19-repo-domain.md) | Repo 域状态机（P05）：worktree/workstream/submission/review、auto 门禁与保护路径、ff-only 集成 | E0 设计冻结 |
+| [20-design-freeze.md](20-design-freeze.md) | E0 设计冻结清单：已定决策、未决问题、验收与变更控制（P06） | E0 设计冻结 |
 
 ## 原型
 

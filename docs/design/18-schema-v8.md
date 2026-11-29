@@ -1,0 +1,183 @@
+# 18 · Schema v8 and protocol addendum (P04)
+
+**Status:** design freeze draft, 2026-11-30. Single-user SQLite (no Postgres). Builds on the shipped
+schema **v7** (`storage/db.py`): `repos`, `bots`, `tasks`, `worktree_leases`, `candidates`.
+Slices D01–D06 in [15](15-build-plan-70.md).
+
+## 1. Principles for v8
+
+1. **Additive first.** New domains get new tables. Two existing tables must change shape:
+   `bots` (become global, not repo-bound, per the chat-first IA) and `candidates` (superseded by
+   submissions). Both are rebuilt with explicit column lists, not `SELECT *`.
+2. **No user-data loss.** `bots` rows are preserved (repo binding becomes nullable legacy
+   `origin_repo_id`); `candidates` rows are migrated into `submissions` and the old table stays
+   read-only for history.
+3. **One migration, re-entrant.** v8 runs in a single transaction per step, backs up the DB first,
+   and is safe to re-run after a crash (each step checks its postcondition).
+4. **SQLite ≥ 3.15 only** (no `ALTER TABLE DROP COLUMN`); table rebuild + column add only.
+5. **Events are append-only.** `events.seq` is per thread, assigned inside the write transaction.
+
+## 2. Existing tables that change
+
+### 2.1 `repos` (add columns, no rebuild)
+
+`remote_kind TEXT NOT NULL DEFAULT 'local'` (`local|github`),
+`remote_owner TEXT`, `remote_name TEXT`, `remote_id TEXT`, `default_remote_branch TEXT`,
+`review_policy TEXT NOT NULL DEFAULT 'auto'`, `protected_paths_json TEXT NOT NULL DEFAULT '[]'`,
+`updated_at REAL`. `path` remains unique; `origin_url`/`origin_hash` stay. Existing rows become
+`remote_kind='local'` with default protected paths applied at read time when `protected_paths_json`
+is `[]`.
+
+### 2.2 `bots` (rebuild → global identity)
+
+New shape:
+
+| Column | Type / constraint |
+|---|---|
+| `bot_id` | TEXT PK |
+| `name` | TEXT NOT NULL, unique case-insensitive (`UNIQUE INDEX bots_name_nocase`) |
+| `folder_id` | TEXT REFERENCES `bot_folders(folder_id)` ON DELETE SET NULL |
+| `origin_repo_id` | TEXT REFERENCES `repos(repo_id)` ON DELETE SET NULL — legacy hint only |
+| `color` | TEXT NOT NULL DEFAULT '#6A6BF5' |
+| `avatar_seed` | TEXT |
+| `provider` | TEXT, `model` TEXT |
+| `permission` | TEXT NOT NULL DEFAULT 'L1' |
+| `approval_mode` | TEXT NOT NULL DEFAULT 'ask' (`never|auto|ask`) |
+| `deleted_at` | REAL NULL (tombstone; renderer includes deleted bots, roster excludes) |
+| `created_at` | REAL NOT NULL |
+
+Migration: copy `(bot_id, name, permission, agent_kind, created_at, repo_id)`; `origin_repo_id =
+repo_id`; duplicate names across repos get a suffix (`name`, `name (2)`, …) in deterministic order,
+logged in the migration report. `agent_kind` is folded into the `provider`/`model` pair (old ACP kind
+maps to `provider='acp-legacy'`, model NULL, readable history only).
+
+### 2.3 `candidates` → `submissions`
+
+New `submissions` table (below). Migration copies each candidate:
+`state` mapping `proposed|pending → open`, `approved → accepted`, `rejected → rejected`,
+`merged → merged`; `branch`, `base_sha`, `head_sha`, diff stats, `created_at` preserved; `title` =
+branch, `body` = empty. `candidates` is then frozen: new writes go to `submissions`, reads of old
+rows remain possible through a view or direct table. `candidates.candidate_id` is recorded on the
+submission as `legacy_candidate_id`.
+
+### 2.4 `tasks`, `worktree_leases`
+
+Kept as-is for the dispatch queue and historical checkout leases. New work uses `runs` and
+`worktrees`; `tasks` gains `thread_id TEXT REFERENCES threads(thread_id)` (nullable) so a dispatch
+can be traced to its conversation. `worktree_leases` is legacy audit only after v8.
+
+## 3. New tables
+
+### 3.1 Conversation / runtime
+
+- `bot_folders(bot_folder_id PK, name, position INTEGER, created_at)`.
+- `chat_groups(chat_group_id PK, name, created_at, updated_at)`.
+- `chat_group_members(chat_group_id FK, bot_id FK, position, PRIMARY KEY(group_id, bot_id))`.
+- `threads(thread_id PK, kind TEXT NOT NULL CHECK(kind IN ('bot','group','repo')), bot_id FK,
+  group_id FK, repo_id FK, title, created_at, updated_at, last_message_at, CHECK(one target))`.
+- `messages(message_id PK, thread_id FK, seq INTEGER NOT NULL, role TEXT NOT NULL,
+  author_kind TEXT NOT NULL ('user|bot|system'), bot_id FK NULL, body TEXT NOT NULL,
+  content_json TEXT, created_at, UNIQUE(thread_id, seq))`.
+- `events(event_id PK, thread_id FK, seq INTEGER NOT NULL, run_id FK NULL, type TEXT NOT NULL,
+  payload_json TEXT NOT NULL, created_at, UNIQUE(thread_id, seq))`.
+- `runs(run_id PK, thread_id FK, bot_id FK, state TEXT NOT NULL, origin TEXT NOT NULL,
+  provider TEXT, model TEXT, parent_run_id FK NULL, checkpoint_json TEXT, error_code TEXT,
+  created_at, started_at, finished_at)`.
+  States: `queued|running|waiting_approval|done|failed|cancelled|interrupted`.
+  Partial unique index: one active run per bot (`WHERE state IN ('queued','running','waiting_approval')`).
+- `tool_calls(tool_call_id PK, run_id FK, call_id TEXT NOT NULL, name TEXT NOT NULL,
+  input_json TEXT NOT NULL, result_json TEXT, state TEXT NOT NULL, approval_id FK NULL,
+  started_at, finished_at, output_bytes INTEGER, UNIQUE(run_id, call_id))`.
+- `approvals(approval_id PK, run_id FK, tool_call_id FK, mode TEXT, decision TEXT,
+  rule_id TEXT, requested_at, decided_at, decided_by TEXT)`.
+- `sessions(session_id PK, thread_id FK, bot_id FK, state TEXT, transcript_path TEXT,
+  last_checkpoint_json TEXT, created_at, updated_at)`.
+- `usage(usage_id PK, run_id FK, prompt_tokens INTEGER, completion_tokens INTEGER,
+  cached_tokens INTEGER, cost_micros INTEGER, created_at)`.
+- `audit_log(audit_id PK, actor TEXT, action TEXT, subject TEXT, payload_json TEXT, created_at)`.
+
+### 3.2 Repos / worktrees / submissions / review
+
+- `worktrees(worktree_id PK, repo_id FK, bot_id FK, path TEXT NOT NULL, branch TEXT,
+  base_sha TEXT, state TEXT NOT NULL ('absent|ready|dirty|leased|released'),
+  lease_run_id FK NULL, created_at, updated_at, UNIQUE(repo_id, bot_id))`.
+- `workstreams(workstream_id PK, repo_id FK, bot_id FK, branch TEXT NOT NULL,
+  base_sha TEXT NOT NULL, state TEXT NOT NULL ('active|abandoned|merged'),
+  created_at, updated_at, UNIQUE(repo_id, branch))`.
+- `submissions(submission_id PK, repo_id FK, workstream_id FK, bot_id FK, head_sha TEXT NOT NULL,
+  base_sha TEXT NOT NULL, title TEXT NOT NULL, body TEXT, state TEXT NOT NULL,
+  legacy_candidate_id TEXT, created_at, updated_at)`.
+  States: `open|in_review|changes_requested|accepted|merged|rejected|abandoned`.
+- `review_rounds(round_id PK, submission_id FK, round_no INTEGER NOT NULL, state TEXT NOT NULL,
+  reviewer_bot_id FK, started_at, finished_at, decision TEXT, UNIQUE(submission_id, round_no))`.
+- `review_comments(comment_id PK, round_id FK, path TEXT, line INTEGER, body TEXT NOT NULL,
+  author_kind TEXT NOT NULL, bot_id FK NULL, severity TEXT, created_at)`.
+- `review_decisions(decision_id PK, round_id FK, decision TEXT NOT NULL, body TEXT,
+  decided_by TEXT NOT NULL, created_at)`.
+
+### 3.3 Remote / identity
+
+- `remote_accounts(account_id PK, platform TEXT NOT NULL, login TEXT NOT NULL, display_name TEXT,
+  avatar_url TEXT, scopes TEXT, token_ref TEXT NOT NULL, created_at, last_used_at,
+  UNIQUE(platform, login))`.
+- `remote_comment_refs(ref_id PK, account_id FK, repo_id FK, platform_comment_id TEXT NOT NULL,
+  thread_id FK, run_id FK, body_hash TEXT NOT NULL, trusted INTEGER NOT NULL DEFAULT 0,
+  created_at, UNIQUE(account_id, platform_comment_id))`.
+- Secrets themselves never live in SQLite rows; `token_ref` points into the local vault (doc 17).
+
+### 3.4 Settings
+
+`settings(key TEXT PK, value_json TEXT NOT NULL, updated_at)`; the existing file-based config remains
+the source for bootstrap values, DB wins after first launch.
+
+## 4. Indices (minimum)
+
+`messages(thread_id, seq)` unique; `events(thread_id, seq)` unique; `events(run_id)`;
+`runs(state)`; partial `runs_active_per_bot`; `threads(kind, last_message_at DESC)`;
+`worktrees(repo_id, bot_id)` unique; `worktrees(lease_run_id)`; `workstreams(repo_id, branch)`
+unique; `submissions(repo_id, state, updated_at DESC)`; `review_rounds(submission_id, round_no)`
+unique; `remote_comment_refs(platform_comment_id)`; `bots(deleted_at)`.
+
+## 5. Protocol addendum (D04)
+
+RPC methods (names follow the existing `api/*` style; one method = one PRP/domain operation):
+
+| Group | Methods |
+|---|---|
+| bots/folders/groups | `bot.list/get/create/update/delete`, `folder.list/create/rename/delete`, `group.list/get/create/update/delete`, `group.members.add/remove` |
+| threads/messages | `thread.list/get/create`, `thread.messages`, `thread.read`, `thread.send`, `thread.interrupt`, `thread.subscribe` (events) |
+| runtime | `run.status`, `run.approve`, `run.cancel`, `run.retry`, `session.get`, `model.list` |
+| repos | `repo.list/get/bind/unbind/update`, `repo.tree/readme/commits/branches` |
+| worktrees/workstreams | `worktree.list/get/acquire/release/reset`, `workstream.list/get/allocate/abandon` |
+| submissions/review | `submission.list/get/create`, `submission.diff`, `review.start/comment/decide`, `submission.integrate` |
+| remote | `remote.account.list/connect/disconnect`, `remote.pr.list/get/create`, `remote.comment.post` |
+| settings | `settings.get/set` |
+
+Events reuse the existing envelope; new topics: `run.*`, `thread.message.*`, `agent.tool.*`,
+`approval.*`, `workspace.*`, `submission.*`, `remote.*`. Error codes reuse `07 §1.3`; new codes
+(`RUN_BUSY`, `WORKTREE_DIRTY`, `PROTECTED_PATH`, `REVIEW_PENDING`, `REMOTE_AUTH`) must be added to
+the contract table in the same slice. Caps: page size ≤ 100, message body ≤ 200k chars, tool output
+≤ 1 MiB per call, max 10 mentions per message.
+
+## 6. Migration plan (v7 → v8)
+
+1. Backup `state.db` to `state.db.v7.bak` (checksum + size recorded in audit).
+2. Create new tables (3.x) and indices; add `repos`/`tasks` columns.
+3. Rebuild `bots` (global shape; name dedupe report).
+4. Copy `candidates` → `submissions` with state mapping; leave `candidates` intact.
+5. Create a default bot folder for existing bots? No — bots with no folder render at the root of the
+   Bots rail; folders are optional.
+6. Set `user_version = 8`; validate foreign keys; write migration report.
+7. Rollback on any error; on success keep the backup for one release.
+
+Acceptance: v7 fixture upgrades with bots/tasks/candidates intact; a downgrade attempt refuses
+cleanly (`diagnostics.py` already guards newer schema); re-running v8 is a no-op.
+
+## 7. Tests
+
+- Migration: v7 fixture → v8; bot names deduped deterministically; candidate state mapping;
+  FK check; backup exists.
+- Uniqueness: active run per bot; thread seq; event seq; worktree per (repo, bot); branch uniqueness.
+- Cascade: deleting a repo doesn't delete global bots; deleting a bot keeps threads/messages,
+  sets tombstones; deleting a group keeps messages (thread target nullable).
+- Protocol: one test per RPC method; event fixtures for every new topic; new error codes mapped.
