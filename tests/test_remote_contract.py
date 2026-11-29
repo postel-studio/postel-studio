@@ -62,7 +62,9 @@ EXISTING_MARKER = f"<postel-b-{BOT_ULID}>"
 #: A marker the fixture does not contain (so posting it must create a comment).
 FRESH_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2X5>"
 
-#: Modules the remote package must never import in G01 (D13: no IO, no network, no storage).
+#: Modules the remote package must never import (G01 D13: no IO, no network, no storage).
+#: G06 narrows this scan to the files that stay IO-free: ``remote/local.py`` is the one documented
+#: exception (it *is* the git subprocess boundary) and is scanned by tests/test_local_adapter.py.
 FORBIDDEN_IO_MODULES: frozenset[str] = frozenset(
     {
         "aiohttp",
@@ -668,20 +670,37 @@ def _imported_modules(path: Path) -> set[str]:
     return names
 
 
-def test_remote_package_files_are_the_registered_six() -> None:
+#: G06's one documented IO exception: the offline local adapter spawns real git (D1). Every other
+#: file in the package must stay IO-free, and this file's imports are checked in
+#: ``tests/test_local_adapter.py::test_source_imports_are_local_only``.
+LOCAL_ADAPTER = REMOTE_DIR / "local.py"
+
+#: The files G01 declared IO-free (all of them except the G06 adapter).
+IO_FREE_FILES = tuple(path for path in sorted(REMOTE_DIR.glob("*.py")) if path != LOCAL_ADAPTER)
+
+
+def test_remote_package_files_are_the_registered_seven() -> None:
+    """The package surface is registered file by file; a new file must be accounted for here."""
     assert [path.name for path in sorted(REMOTE_DIR.glob("*.py"))] == [
         "__init__.py",
         "adapter.py",
         "errors.py",
         "fake.py",
+        "local.py",
         "pagination.py",
         "types.py",
     ]
+    assert len(IO_FREE_FILES) == 6
 
 
 def test_remote_package_has_no_io_imports() -> None:
-    """验收 5 / D13: G01's remote package is an IO-free leaf; a network import means scope creep."""
-    for path in sorted(REMOTE_DIR.glob("*.py")):
+    """验收 5 / D13: the PRP package is an IO-free leaf apart from the G06 adapter.
+
+    A network import anywhere means scope creep; the local adapter's ``subprocess`` import is the
+    one exception G06 registered (D1) and it is only allowed to run read-only local git subcommands
+    (``tests/test_local_adapter.py::test_only_local_git_subcommands_are_allowed``).
+    """
+    for path in IO_FREE_FILES:
         roots = {name.split(".")[0] for name in _imported_modules(path)}
         assert not (roots & FORBIDDEN_IO_MODULES), (
             f"{path.name} imports IO module(s): {sorted(roots & FORBIDDEN_IO_MODULES)}"
@@ -689,8 +708,13 @@ def test_remote_package_has_no_io_imports() -> None:
 
 
 def test_remote_package_imports_nothing_outside_itself() -> None:
-    """D13/D14: no caller, no api/web/storage dependency — the seam is standalone in G01."""
-    for path in sorted(REMOTE_DIR.glob("*.py")):
+    """D13/D14: no caller, no api/web/storage dependency — the seam stays standalone.
+
+    G06's local adapter is the only file that imports a sibling package's submodule (it imports
+    ``postel_studio.remote.*`` like everyone else — it must not import the kernel's ``gitops``
+    layer; D1), so the scan keeps covering the whole package.
+    """
+    for path in IO_FREE_FILES:
         internal = {
             name
             for name in _imported_modules(path)
