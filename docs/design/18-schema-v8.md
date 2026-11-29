@@ -231,6 +231,28 @@ Events reuse the existing envelope; new topics: `run.*`, `thread.message.*`, `ag
 the contract table in the same slice. Caps: page size ≤ 100, message body ≤ 200k chars, tool output
 ≤ 1 MiB per call, max 10 mentions per message.
 
+#### Amendment (D04, 2026-11-30): what D04 actually ships
+
+The table above is the full M4 surface; D04 ships its **core** and the rest is deferred to D04b
+(plan amendment 2026-11-30, wave 2). Frozen by the D04 spec
+([D04-rpc-core](issues/D04-rpc-core.md)) and listed method-by-method with payloads in
+[07 §4.14](07-api-contract.md#414-d04-rpc-core方法--事件--caps全部为新增行):
+
+- **Shipped by D04**: bots, folders, groups, threads/messages, runs (status/cancel/retry/approve),
+  session.get, model.list, repo (get/bind/unbind/update/tree/readme/commits; `repo.list`,
+  `repo.branches`, `repo.diff` stay the shipped S3–S5 handlers), remote account/PR/comment,
+  settings. Events `run.*`, `thread.message.*`, `agent.tool.*`, `approval.*`, `workspace.*`,
+  `remote.*`.
+- **Already shipped before D04 (unchanged)**: `worktree.list/get?` — `worktree.acquire`,
+  `worktree.list`, `worktree.release` are S7's; D04b adds `worktree.get` / `worktree.reset`.
+- **Deferred to D04b**: `worktree.get/reset`, `workstream.*`, `submission.*`, `review.*` (V02–V05
+  services do not exist yet; D04 registers **no** placeholder — they answer `UNKNOWN_METHOD`).
+- **New error codes are exactly two**: `RUN_BUSY` and `REMOTE_AUTH`. The other three names in the
+  sentence above (`WORKTREE_DIRTY`, `PROTECTED_PATH`, `REVIEW_PENDING`) stay **unregistered** until
+  the slices that need them land in the same PR as their contract row.
+- **`run.approve`** is registered and validates its parameters, but answers `NOT_SUPPORTED` until
+  R05 (approval gate) is merged; the `ApprovalDecisionSink` seam is part of D04.
+
 ## 6. Migration plan (v7 → v8)
 
 1. Backup `state.db` to `state.db.v7.bak` (checksum + size recorded in audit).

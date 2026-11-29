@@ -21,13 +21,13 @@
 | `INVALID_PARAMS` | 34 | 稳定错误码 |
 | `UNKNOWN_METHOD` | 35 | 稳定错误码 |
 | `INTERNAL` | 36 | 稳定错误码 |
-| `FrameError(code, message, reply_id)` | 44 | 帧不合法。`reply_id is None` = 「有错但没 id 可回」 |
-| `ReqFrame` | 55 | frozen dataclass：`id` / `method` / `params` |
-| `decode_incoming(text)` | 63 | `str → ReqFrame`，失败抛 `FrameError` |
-| `encode_response(id, seq=, data)` | 104 | 成功帧 |
-| `encode_error(id, code, message)` | 113 | 失败帧；`message` 先过 `errors.message_safe`（S18 D4） |
-| `encode_event(topic, seq=, data)` | 131 | 推送帧（**S10 起有真实调用方**：网关的 pump task） |
-| `KNOWN_TOPICS` | 41 | 订阅白名单：`("task.updated", "candidate.proposed")`（S10/S11）；`subscribe` 的入参校验与 `_topics_of` 都读它 |
+| `FrameError(code, message, reply_id)` | 64 | 帧不合法。`reply_id is None` = 「有错但没 id 可回」 |
+| `ReqFrame` | 75 | frozen dataclass：`id` / `method` / `params` |
+| `decode_incoming(text)` | 83 | `str → ReqFrame`，失败抛 `FrameError` |
+| `encode_response(id, seq=, data)` | 124 | 成功帧 |
+| `encode_error(id, code, message)` | 133 | 失败帧；`message` 先过 `errors.message_safe`（S18 D4） |
+| `encode_event(topic, seq=, data)` | 151 | 推送帧（**S10 起有真实调用方**：网关的 pump task） |
+| `KNOWN_TOPICS` | 41 | 订阅白名单：S10/S11 的 `task.*` / `candidate.*` + D04 的 14 个 `run.*` / `thread.message.*` / `agent.tool.*` / `approval.*` / `workspace.*` / `remote.*`；`subscribe`、`_topics_of` 与 `thread.subscribe` 都读它 |
 
 ## 关键决策与理由
 

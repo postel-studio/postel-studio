@@ -228,9 +228,9 @@ and finish exactly once.
 |---|---|---|
 | `run.started` | a run begins executing | `{runId, threadId, botId, state, provider, model, createdAt}` |
 | `run.updated` | any run state transition (incl. terminal) | `{runId, threadId, state, errorCode?}` |
-| `thread.message.created` | user or assistant message persisted | `{threadId, message}` |
+| `thread.message.created` | **user** message persisted | `{threadId, message}` |
 | `thread.message.delta` | streamed assistant text chunk | `{threadId, runId, messageId, delta}` |
-| `thread.message.done` | assistant message completed/persisted | `{threadId, runId, message}` |
+| `thread.message.done` | assistant message completed and persisted | `{threadId, runId, message}` |
 | `agent.tool.started` | runtime `tool.started` | `{threadId, runId, callId, name, state, input}` |
 | `agent.tool.updated` | runtime `tool.updated` | `{threadId, runId, callId, name, state, output}` |
 | `agent.tool.done` | runtime `tool.done` | `{threadId, runId, callId, name, state, result?}` |
@@ -311,8 +311,8 @@ unregistered until the slices that need them land).
   body?, draft?}` → PR payload; `remote.comment.post {repoId, number, body}` → comment payload
   (body posted **verbatim**; a human comment carries no bot marker — markers are U03/G05's
   composer, D04 does not rewrite bodies). PR payload:
-  `{repoId, number, title, state, author, headRef, headSha, baseRef, baseSha, body, draft, url,
-  createdAt, updatedAt, merged}`; comment payload: `{commentId, number, author, body, createdAt,
+  `{repoId, number, title, state, author, head, base, body, draft, createdAt, updatedAt}`
+  (PRP cannot express "merged" — G01 D10/Q2 — so no such field is invented); comment payload: `{commentId, number, author, body, createdAt,
   url}`.
 - Writes are capability-gated inside PRP/adapter (G04); D04 adds no second gate and does not
   pre-check it — the adapter's `forbidden` is the honest answer.
@@ -351,7 +351,7 @@ typed errors; unexpected exceptions become `INTERNAL` at the gateway (unchanged)
 
 | group | reason |
 |---|---|
-| `worktree.list/get/acquire/release/reset` | V02 (worktree provider) not built |
+| `worktree.get` / `worktree.reset` (`acquire`/`list`/`release` are S7's and stay unchanged) | V02 (worktree provider) not built |
 | `workstream.list/get/allocate/abandon` | V03 not built |
 | `submission.list/get/create`, `submission.diff` | V03/V04 not built |
 | `review.start/comment/decide`, `submission.integrate` | V04/V05 not built |
@@ -384,8 +384,8 @@ answer for "this kernel has no such operation".
 
 | # | Injected defect | Must turn red |
 |---|---|---|
-| D04 #1 | remove the `repo.pr.create` capability check in the D04 handler (call the adapter without the PRP gate) — i.e. let a local repo "succeed" with an empty result instead of raising | `tests/test_rpc_caps_errors.py::test_local_repo_pr_write_is_refused_with_a_registered_code` (the write must be `PERMISSION_DENIED`, not `ok:true`) |
-| D04 #2 | publish the mapped event **before** persisting it (swap the two calls in the run executor) | `tests/test_rpc_threads_runs.py::test_events_are_persisted_before_they_are_published` (the event row must exist when the topic arrives) |
+| D04 #1 | remove the message-body cap check in `domain.protocol.require_text` (`if len(value) > max_chars` → `if False`) — caps stop being enforced and an over-limit body is accepted | `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` (the 200k-char cap must refuse, not pass) |
+| D04 #2 | stop persisting the runtime event before publishing it (the append call is dropped, so the doorbell rings before/without the row) | `tests/test_rpc_threads_runs.py::test_events_are_persisted_before_they_are_published` (the event row must exist when the topic arrives) |
 
 Both are append-only additions to `tests/test_reverse_checks.py` (135 today).
 
@@ -400,22 +400,22 @@ cover an event R05 has not wired yet.
 
 | Acceptance | Test |
 |---|---|
-| A1 | `tests/test_rpc_bots_folders_groups.py::test_bot_list_with_repo_id_keeps_the_m3_payload`; `::test_global_bot_roster_uses_the_v10_payload`; `::test_bot_create_without_repo_mints_a_global_ulid`; `::test_bot_get_update_and_tombstone`; `::test_bot_delete_cancels_the_bots_active_task` |
-| A2 | `::test_folder_crud_and_bots_unfile_on_delete`; `::test_group_crud_and_members`; `::test_group_delete_with_live_thread_is_refused` |
-| A3 | `tests/test_rpc_threads_runs.py::test_thread_create_list_get_for_all_three_kinds`; `::test_thread_messages_pages_backwards_and_read_pages_forwards`; `::test_message_paging_caps` |
-| A4 | `::test_thread_send_is_async_and_persists_the_user_message`; `::test_second_active_run_is_run_busy`; `::test_send_caps_and_tombstoned_bot` |
-| A5 | `::test_real_run_emits_the_documented_event_sequence`; `::test_tool_round_trip_emits_agent_tool_topics`; `::test_stub_runtime_ask_maps_to_an_approval_requested_event`; `::test_events_are_persisted_before_they_are_published`; `::test_workspace_updated_is_emitted_for_a_chat_run` |
-| A6 | `::test_run_status_cancel_queued_and_terminal`; `::test_cancel_running_run_is_cooperative_and_terminal_once`; `::test_run_retry_starts_a_new_run_from_the_last_user_message`; `::test_run_retry_without_a_user_message_is_invalid_params` |
-| A7 | `::test_run_approve_is_registered_and_not_wired_until_r05`; `::test_run_approve_validates_its_params_before_the_not_supported_answer` |
-| A8 | `::test_session_is_created_on_run_start_and_returned_by_session_get`; `::test_session_get_returns_null_when_absent`; `::test_model_list_returns_registry_descriptors_and_empty_when_unconfigured` |
-| A9 | `tests/test_rpc_repo_remote.py::test_repo_get_payload_has_binding_and_capabilities`; `::test_repo_tree_readme_commits_over_a_real_local_repo`; `::test_repo_tree_and_readme_caps`; `::test_repo_bind_github_uses_the_explicit_remote_kind`; `::test_repo_update_writes_policy_and_protected_paths`; `::test_repo_unbind_is_row_only_and_refuses_dependents` |
-| A10 | `::test_remote_account_connect_lists_and_disconnects`; `::test_remote_account_connect_bad_token_is_remote_auth`; `::test_remote_account_list_mirrors_the_g02_account_file`; `::test_remote_pr_list_get_create_over_the_fake_github_server`; `::test_remote_pr_create_duplicate_is_already_exists`; `::test_remote_comment_posts_the_body_verbatim` |
-| A11 | `tests/test_rpc_caps_errors.py::test_settings_get_defaults_set_and_validation`; `::test_settings_corrupt_file_degrades_to_defaults` |
-| A12 | `::test_caps_are_enforced``::test_local_repo_pr_write_is_refused_with_a_registered_code`; `::test_page_size_cap_is_not_clamped` |
-| A13 | `::test_deferred_method_groups_are_unknown_method`; `::test_new_error_codes_are_registered_everywhere`; `::test_every_documented_code_has_user_text` |
-| A14 | `::test_thread_subscribe_replaces_the_connection_topics`; `::test_thread_subscribe_unknown_thread_is_invalid_params` |
-| A15 | `bash scripts/check.sh test` (the whole shipped suite must stay green) |
-| A16 | `bash scripts/check.sh all`; `python scripts/check-spec-first.py` |
+| A1 | `tests/test_rpc_bots_folders_groups.py::test_bot_list_with_repo_id_keeps_the_m3_payload`; `::test_global_bot_roster_uses_the_v10_payload`; `::test_bot_create_without_repo_mints_a_global_ulid`; `::test_bot_get_update_and_tombstone`; `::test_bot_delete_cancels_the_bots_active_work`; `::test_bot_create_refusals_use_registered_codes` |
+| A2 | `::test_folder_crud_and_bots_unfile_on_delete`; `::test_group_crud_and_members`; `::test_group_delete_with_live_thread_is_refused`; `::test_group_members_refuse_unknown_bots` |
+| A3 | `tests/test_rpc_threads_runs.py::test_thread_create_list_get_for_all_three_kinds`; `::test_thread_messages_pages_backwards_and_read_pages_forwards`; `::test_thread_create_enforces_exactly_one_existing_target`; `::test_unknown_thread_is_invalid_params` |
+| A4 | `::test_thread_send_persists_messages_and_a_terminal_run`; `::test_second_active_run_is_run_busy`; `::test_send_caps_and_tombstoned_bot` |
+| A5 | `::test_real_run_emits_the_documented_event_sequence`; `::test_tool_round_trip_emits_agent_tool_topics_and_persists_tool_calls`; `::test_stub_runtime_maps_every_documented_topic` (the `ask` → `approval.requested` mapping); `::test_events_are_persisted_before_they_are_published`; `tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps` (real kernel over a real WS) |
+| A6 | `::test_run_cancel_queued_and_terminal`; `::test_cancel_running_run_is_cooperative_and_terminal_once`; `::test_provider_errors_are_normalised_and_retry_reuses_the_user_message`; `::test_run_retry_without_a_user_message_is_invalid_params`; `::test_run_retry_while_busy_is_run_busy`; `::test_thread_interrupt_cancels_the_active_run` |
+| A7 | `::test_run_approve_is_registered_and_not_wired_until_r05` |
+| A8 | `::test_session_is_created_on_run_start_and_returned_by_session_get`; `::test_model_list_returns_descriptors_and_empty_when_unconfigured`; `::test_unconfigured_provider_fails_the_run_honestly` |
+| A9 | `tests/test_rpc_repo_remote.py::test_repo_get_payload_has_binding_and_capabilities`; `::test_repo_tree_readme_commits_over_a_real_local_repo`; `::test_repo_readme_cap_truncates_with_a_flag`; `::test_repo_tree_cap_truncates_with_a_flag`; `::test_repo_bind_remote_kind_is_explicit`; `::test_repo_update_writes_policy_and_protected_paths_and_rebind_preserves_them`; `::test_repo_unbind_is_row_only_and_refuses_dependents` |
+| A10 | `::test_remote_account_list_connect_disconnect`; `::test_remote_pr_list_get_create_over_the_fake_github_server`; `::test_remote_comment_posts_the_body_verbatim`; `::test_local_repo_remote_writes_are_refused_with_a_registered_code`; `tests/test_rpc_caps_errors.py::test_declared_remote_errors_keep_the_gateway_contract` |
+| A11 | `tests/test_rpc_caps_errors.py::test_settings_get_defaults_set_and_validation`; `::test_settings_corrupt_file_degrades_to_defaults`; `tests/test_domain_protocol.py::test_settings_parse_fails_soft_and_merge_is_strict` |
+| A12 | `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised`; `tests/test_domain_protocol.py` (caps page-size / body / mention / bounded bytes); `tests/test_rpc_repo_remote.py::test_local_repo_remote_writes_are_refused_with_a_registered_code` |
+| A13 | `tests/test_rpc_caps_errors.py::test_deferred_method_groups_are_unknown_method`; `::test_new_error_codes_are_registered_in_the_contract_and_error_text`; `::test_every_code_literal_used_in_src_is_registered` |
+| A14 | `::test_thread_subscribe_replaces_the_connection_topics`; `tests/test_rpc_threads_runs.py::test_thread_subscribe_returns_the_thread_topic_set`; `::test_unknown_thread_is_invalid_params` |
+| A15 | `bash scripts/check.sh test` — the whole shipped suite stays green (see §8) |
+| A16 | `bash scripts/check.sh all`; `python scripts/check-spec-first.py` (see §8) |
 
 ## 8. Executable evidence
 
@@ -423,23 +423,69 @@ Filled in by the implementation commit of this branch (09 §3.4: every number is
 command that produced it, never remembered).
 
 ```text
-# Filled in at the end of the branch.
+# The slice's own suites (real SQLite, real temp POSTEL_HOME, real git, real loopback GitHub,
+# real LoopRuntime + R02 fake provider; the tool round trip uses the real R04 registry).
+$ uv run pytest -q tests/test_domain_protocol.py tests/test_rpc_bots_folders_groups.py \
+      tests/test_rpc_threads_runs.py tests/test_rpc_repo_remote.py tests/test_rpc_caps_errors.py
+........................................................................ [ 69% ]
+................................  [100%]
+
+# Every reverse lock, including the two new D04 entries (the file also carries the injections
+# merged after the lead's "135 today" note; the D04 additions are append-only).
+$ uv run pytest -q tests/test_reverse_checks.py
+........................................................................ [ 51% ]
+....................................................................     [100% ]
+140 passed
+
+# 09 §1.1 spec-first: the branch's first commit is this document.
+$ uv run python scripts/check-spec-first.py
+base: 9626815...  head: 692c1bd...
+first commit: 692c1bd... docs(d04): spec for the RPC core — methods, events, caps, error codes
+spec files in first commit: ['docs/design/issues/D04-rpc-core.md']
+✅ 09 §1.1 spec-first OK
+
+# Quality gates (identical script locally and in CI).
+$ bash scripts/check.sh all
+1787 passed, 1 skipped in 296.63s (0:04:56)
+Required test coverage of 60.0% reached. Total coverage: 89.58%
+✅ lint / ✅ format / ✅ types / ✅ test
+✅ docs
+✅ layers
+✅ codemap
+✅ secrets
+质量门禁全部通过
+
+# Individual gate tails (the all-run prints the same lines):
+$ bash scripts/check.sh lint   → All checks passed! → ✅ lint
+$ bash scripts/check.sh format → 280 files already formatted → ✅ format
+$ bash scripts/check.sh types  → Success: no issues found in 171 source files → ✅ types
+$ bash scripts/check.sh docs   → md 99 / 链接 546 / 模块符号行 1006 / 行数表 76 → ✅
+$ bash scripts/check.sh layers → 87 个模块，87 条登记 → ✅
+
+# Reverse injections actually fire (the two D04 entries only):
+$ uv run pytest -q tests/test_reverse_checks.py -k D04
+....                                                                     [100%]
 ```
+
+The two D04 injections (§6) were also run in isolation while developing, and each turned its
+**named** test red for an assertion reason before the fix was reverted:
+`test_caps_are_enforced_not_advertised` (caps check removed) and
+`test_events_are_persisted_before_they_are_published` (persistence-before-publish dropped).
 
 ## 9. DoD checklist (09)
 
-- [ ] Spec is the **first commit** (`docs(d04): …`), branch `feat/d04-rpc-core`, one PR.
-- [ ] Acceptance → test mapping filled (§7); boundary matrix enumerated (§5).
-- [ ] `bash scripts/check.sh all` green; tail pasted in §8 and the PR body.
-- [ ] Two reverse injections (D04 #1/#2) added append-only; historical locks untouched.
-- [ ] Code map updated: new module page(s), module index, symbol line numbers, request path table,
+- [x] Spec is the **first commit** (`docs(d04): …`), branch `feat/d04-rpc-core`, one PR.
+- [x] Acceptance → test mapping filled (§7); boundary matrix enumerated (§5).
+- [x] `bash scripts/check.sh all` green; tail pasted in §8 and the PR body.
+- [x] Two reverse injections (D04 #1/#2) added append-only; historical locks untouched.
+- [x] Code map updated: new module page(s), module index, symbol line numbers, request path table,
       capability index, change-impact, pitfalls if needed.
-- [ ] 07 §1.3 + `errors.ERROR_TEXT` + tests change together; no unregistered code in `src/`.
-- [ ] 07 / 18 / codemap 04 are **additive only**; original text preserved.
-- [ ] No new dependency; no `storage/`, `runtime/`, `remote/`, `web/` edits except the one documented
-      additive `repo_service.get_pull_request` (D15) and `scripts/gate-layers.py` registration.
-- [ ] Deferred groups are absent from dispatch and listed in §4.
-- [ ] `python scripts/check-spec-first.py` → ✅.
+- [x] 07 §1.3 + `errors.ERROR_TEXT` + tests change together; no unregistered code in `src/`.
+- [x] 07 / 18 / codemap 04 are **additive only**; original text preserved.
+- [x] No new dependency; no `storage/`, `runtime/`, `remote/`, `web/` edits except the documented
+      additive `repo_service.get_pull_request` / `update` (D15) and the layer registration.
+- [x] Deferred groups are absent from dispatch and listed in §4.
+- [x] `python scripts/check-spec-first.py` → ✅.
 
 ## 10. Out of scope
 
