@@ -457,18 +457,18 @@ tests/test_rpc_threads_runs.py::test_park_approve_resumes_the_tool_exactly_once 
 tests/test_rpc_threads_runs.py::test_park_deny_feeds_the_denial_back_and_continues PASSED [ 50%]
 tests/test_rpc_threads_runs.py::test_run_approve_refuses_unknown_expired_wrong_run_and_second_decisions PASSED [ 75%]
 tests/test_rpc_threads_runs.py::test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask PASSED [100%]
-4 passed, 21 deselected in 0.20s
+4 passed, 21 deselected in 0.19s
 
 # Every reverse lock, including the two new D04 entries (append-only).
 $ uv run pytest -q tests/test_reverse_checks.py
 ........................................................................ [100%]
-145 passed
+147 passed
 
 # Quality gates (identical script locally and in CI), on the rebased tree
-# (origin/main da19b3b, after R05/C01/G07/V02/R06/A01/R07 merged).
+# (origin/main f38c03f, after R05/C01/G07/V02/R06/A01/R07/R08 merged).
 $ bash scripts/check.sh all
-2021 passed, 5 skipped in 224.63s (0:03:44)
-Required test coverage of 60.0% reached. Total coverage: 89.32%
+2056 passed, 5 skipped in 221.81s (0:03:41)
+Required test coverage of 60.0% reached. Total coverage: 89.16%
 ✅ lint / ✅ format / ✅ types / ✅ test
 ✅ docs
 ✅ layers
@@ -476,8 +476,8 @@ Required test coverage of 60.0% reached. Total coverage: 89.32%
 ✅ secrets
 质量门禁全部通过
 
-$ bash scripts/check.sh docs   → md 110 / 链接 621 / 模块符号行 1181 / 行数表 84 → ✅
-$ bash scripts/check.sh layers → 94 个模块，94 条登记 → ✅
+$ bash scripts/check.sh docs   → md 112 / 链接 634 / 模块符号行 1240 / 行数表 87 → ✅
+$ bash scripts/check.sh layers → 97 个模块，97 条登记 → ✅
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
 $ uv run python scripts/check-spec-first.py
