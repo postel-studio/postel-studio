@@ -1,19 +1,21 @@
-"""GitHub auth + read service surface for later WS/UI slices (G02 D10).
+"""GitHub auth + read + write service surface for later WS/UI slices (G02 D10, G04 D6).
 
 This is the layer a later slice calls. It composes four pieces that are individually testable:
 
 - the **vault** (``github.access_token`` / ``github.refresh_token``) — tokens only ever live here;
 - the **account store** (non-secret metadata, tri-state status);
 - the **OAuth client** (PKCE loopback / device flow / refresh) from ``oauth.py``;
-- the **read adapter** from ``adapter.py``.
+- the **adapter** from ``adapter.py`` (12 reads + the 2 writes of G04).
 
 The service owns the three behaviours that need all of them together:
 
 1. **Validate before store** — a PAT/OAuth token is verified with ``GET /user`` *before* it enters
    the vault, so "connected" always means "GitHub accepted this token just now".
 2. **One refresh + one retry on 401** (17 §6) — the adapter raises ``auth``; the service refreshes
-   once and replays the read exactly once. A second failure means the credential is dead: the tokens
-   are erased and the account becomes ``needs_reauth`` (never a silent `disconnected`).
+   once and replays the operation exactly once (reads *and* writes: a 401 means GitHub did not
+   execute the call, so the replay cannot duplicate). A second failure means the credential is
+   dead: the tokens are erased and the account becomes ``needs_reauth`` (never a silent
+   `disconnected`).
 3. **Nothing token-shaped leaves this module** — every error message is passed through the single
    redactor (D5) at the boundary, and :class:`AccountStatus` has no token field at all.
 

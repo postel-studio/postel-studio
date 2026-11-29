@@ -1,11 +1,12 @@
-"""GitHub read adapter: REST → PRP (doc 17 §4, G02 D8/D9).
+"""GitHub adapter: REST ↔ PRP (doc 17 §4, G02 D8/D9, G04 D1–D5).
 
 What this module owns is **normalisation**, and nothing else:
 
 - GitHub REST payloads → the frozen PRP types of G01 (``remote/types.py``);
 - HTTP status / transport failure → exactly one of the 7 ``RemoteErrorKind`` values;
 - GitHub's ``page`` + ``Link: rel="next"`` → the G01 opaque, query-bound cursor contract;
-- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache (a 304 reuses the cached payload).
+- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache (a 304 reuses the cached payload);
+- for writes, the retry/idempotency *decisions* (the arithmetic itself lives in ``retry.py``).
 
 It deliberately contains **no network code**: it takes a
 :class:`postel_studio.remote.github.transport.Transport` and the tests hand it one backed by a real
@@ -13,11 +14,20 @@ loopback server (D11). It also never talks to the vault: it takes a ``token_prov
 the refresh-on-401 logic lives in ``service.py`` and the adapter cannot accidentally persist a
 token.
 
-Scope ruling D8: this slice implements the whole **read** half of ``RemoteAdapter`` (all 12 read
-operations) because the protocol is one interface; the write half is G04/G05. The adapter therefore
-advertises honestly what it can do: ``capabilities() == {read}``. The *platform* fact of doc 17 §4
-(``read + comment + pull_request``, never ``review`` per U31) is recorded in
-:data:`GITHUB_PLATFORM_CAPABILITIES` for G04 to build on.
+Two classes, by capability ruling (G02 D8, G04 D1):
+
+- :class:`GitHubReadAdapter` — the shipped G02 read half (all 12 read operations), advertising
+  honestly ``capabilities() == {read}``. A read-only adapter instance is a real implementation of
+  ``RemoteAdapter`` (G06's local adapter is read+comment), so it stays exactly as it was.
+- :class:`GitHubAdapter` — the same reads **plus** ``post_comment`` / ``create_pull_request``,
+  advertising the platform truth of doc 17 §4 (``read + comment + pull_request``; never ``review``
+  per U31). ``submit_review`` is inherited and refuses before any request.
+
+The write path's three invariants (G04 D3/D5): the comment body is sent **byte-for-byte** (markers
+are identity evidence, doc 14); a comment retry is **idempotent by marker** (the marker is the body
+prefix identity, looked up before posting and again after a lost reply); and a **rate limit is a
+budget** (bounded attempts, honoured ``Retry-After``, additive jitter; a non-idempotent PR create
+is never retried on a transport failure).
 """
 
 from __future__ import annotations
@@ -89,7 +99,8 @@ GITHUB_PLATFORM_CAPABILITIES: Final[Capabilities] = frozenset(
     {Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST}
 )
 
-#: What the G02 read adapter can actually do (D8). G04 grows this by implementing the write half.
+#: What :class:`GitHubReadAdapter` can actually do (G02 D8). G04 adds a write-capable subclass
+#: (:class:`GitHubAdapter`) instead of growing this set — a read-only instance stays honest.
 GITHUB_READ_CAPABILITIES: Final[Capabilities] = frozenset({Capability.READ})
 
 #: GitHub review state → PRP state (closed mapping; an unknown state is a ``platform`` error).

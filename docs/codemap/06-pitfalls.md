@@ -1090,7 +1090,7 @@ G06 的本地适配器不重新实现 git，只解析 CLI 输出。四处形状�
 `--is-bare-repository` → `--absolute-git-dir`（`.git` 目录两者都是 false，要拒绝）；游离 HEAD
 时 `symbolic-ref` 退出码是 1 而不是空串，`default_branch` 的兜底要按退出码判（G06 D3）。
 
-### T56 ❌ 评论按 marker 「查重」用子串会把围栏里的引用当成已发过（G04 已处理）
+### T57 ❌ 评论按 marker 「查重」用子串会把围栏里的引用当成已发过（G04 已处理）
 
 GitHub 的 issue comment 没有幂等键，G04 用正文里的 bot marker 当身份：POST 之前先查有没有
 `raw_body` 以该 marker 开头的评论。第一版很自然写成 `marker in comment.raw_body`——**那是个坑**：
