@@ -87,6 +87,10 @@
 | `assets.py` 左栏的 DOM 结构 / 数据来源 | **`node tools/acceptance/s3_bind.mjs`**（真实浏览器） | pytest 看不出来（T9） |
 | `tests/test_reverse_checks.py` 的注入锚点 | 被改的那段源码一旦变形，锚点就找不到（会红，不是静默）；S5 的 5 条（D12 表）分别钉 `DIFF_FLAGS` 的两个 flag / `run_git` 缺省 `decode_errors` / `resolve_commit` 的 `^{commit}` / diff 行的 `textContent` | 反向验证失效——但**是响的** |
 | `runtime/providers.py` 的 `ProviderChunk` 联合 / `assemble_tool_calls` / `ProviderErrorCode` | R02 规格 D2/D4/D5、`tests/test_runtime_providers.py`、反向注入 R02 #3 | tool-call 参数片段被覆盖 → 工具调用坏；错误码与 `PROVIDER_ERROR_CODES` 漂移 → R03 无法按码重试/提示 |
+| `runtime/loop.py` 的「唯一终态」纪律（`_turn_loop` 里每条终态 `yield` 后必须 `return`；辅助函数只抛 `ProviderError`） | R03 D6/A4、`tests/test_runtime_loop.py::test_every_scenario_emits_exactly_one_terminal_event`、反向注入 R03 #1 | 运行结束两次（UI 收尾两次、store 两条终态行） |
+| `runtime/loop.py` 的 provider 错误分支（保留 `provider_*.code`，绝不降级成 `run.done`） | R03 A3/D7、`tests/test_runtime_loop.py::test_provider_error_before_first_chunk_is_a_normalised_run_error`、反向注入 R03 #2 | 可重试的 rate-limit / 鉴权错误变成「正常结束」，R07 无法重试、UI 不提示 |
+| `contract.Message.tool_calls` / `ToolCallRef`（R03 additive）+ `openai_chat._wire_messages` 回放 | R03 D3/A6、`tests/test_runtime_loop.py::test_tool_history_is_replayed_to_the_next_round`、`tests/test_runtime_openai_chat.py::test_assistant_tool_calls_are_mapped_to_the_wire`、反向注入 R03 #3 | 多轮工具调用的第二次请求缺 `tool_calls` → 真实 provider 400；历史丢调用 |
+| `runtime/loop.py` 的 `ApprovalGate`/`ToolExecutor` fail-closed 分支 | R03 D4/D5、`tests/test_runtime_loop.py::test_denied_tool_never_executes` 等 | 未获批准的调用被执行；缺 executor 被静默跳过 |
 | `runtime/openai_chat.py` 的状态码归一表 / 安全文案 | R02 D5 状态表、`tests/test_runtime_openai_chat.py`、反向注入 R02 #1/#4、05 §4.1 | 401 被并进 `provider_invalid`；响应体（可能回显 api key / prompt）进日志或错误消息 |
 | `runtime/registry.py:ModelDescriptor.capabilities` | R02 A3/D6、`tests/test_runtime_registry.py`、反向注入 R02 #2 | 能力位写死 → 声明与实际不符（R03 按错能力注入工具、UI 承诺做不到的事） |
 | `runtime/openai_chat.py` 的 finish/usage 顺序不变量 | R02 D3、`test_usage_after_finish_is_allowed_and_kept`、06 「R02」坑位 | 把 finish 当最后一块 → OpenAI 的 trailing usage 被静默丢弃，token 账少记 |

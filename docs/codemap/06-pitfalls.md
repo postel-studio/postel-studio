@@ -1290,6 +1290,20 @@ response**（要 `read()` 拿 body 再 `close()`）；不读它就拿不到 prov
 读完再关。**别再踩**：凡是「协议约定了一个终止块」的流（SSE finish、多段响应、分页 token），都要先
 问「终止块之后还允许什么」——把「之后」当成不存在，是最常见的静默丢数据。
 
+### R03 ⚠️ turn loop 的「恰好一个终态」是**生成器里一对 `yield` + `return`**，加一行就破
+
+`LoopRuntime._turn_loop` 是 async generator：终态事件（`run.done` / `run.error` / `run.cancelled`）
+在每条分支里都是 `yield …; return`。往任何一条终态路径后面**再加一个 `yield` 而忘 `return`**，
+循环会进入下一轮/继续执行，第二次吐出终态——测试通常还是绿的（它只断言「有终态」），直到消费者
+（store、UI）发现一次运行结束了两次。
+
+R03 因此把「终态出口」收敛成两条纪律：**只有 `_turn_loop` 里能 yield 终态**，辅助函数
+（`_stream_turn`）发现异常只 `raise ProviderError`；并加反向注入 R03 #1（往 stop 路径塞第二个
+`run.done`）守住 `test_every_scenario_emits_exactly_one_terminal_event`。
+
+**别再踩**：给 generator 加终止路径时，先写反向注入再写实现；「恰好一次」这类不变量，
+靠新增用例是守不住的（每个新用例都自带一个 happy path），只能靠「改坏它必须红」的那条注入。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

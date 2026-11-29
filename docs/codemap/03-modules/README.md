@@ -17,11 +17,12 @@
 | L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 339 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 144 | R01：`RunRequest` 及请求内类型 + `AgentRuntime` Protocol（`run()` / `abort()`） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 169 | R01/R03：`RunRequest` 及请求内类型 + `Message.tool_calls`（additive）+ `AgentRuntime` Protocol（`run()` / `abort()`） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 246 | R01/R02：能力位 + 5 种归一 chunk + tool-call 组装 + `ModelProvider` Protocol |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/registry.py` | 183 | R02：配置声明的模型表（`ModelDescriptor` / `Cost` / `ProviderRegistry`，无网络无凭据） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/fake.py` | 175 | R02：确定性 `FakeProvider`（脚本化 chunk 流 + 五种错误注入 + 能力诚实） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 524 | R02：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一（stdlib HTTP） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 558 | R03：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：依赖全部注入） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 543 | R02/R03：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
