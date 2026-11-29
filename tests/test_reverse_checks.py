@@ -1393,6 +1393,29 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C02 / D1：304 + 缓存 header 重新决定「列表结束」→ 追加的评论被隐藏（写入后读不到）",
     ),
+    # ---- D04：caps 强制执行 + 事件「先落库后发布」 ----
+    (
+        "postel_studio/domain/protocol.py",
+        "    if len(value) > max_chars:",
+        "    if False:  # 注入：正文字符上限被拆（超长 body 静默通过）",
+        _target_test("test_caps_are_enforced_not_advertised", file="test_rpc_caps_errors"),
+        "D04 #1 / D13：message body 的 200k 字符上限被拆（caps 不再强制执行）",
+    ),
+    (
+        "postel_studio/api/runs.py",
+        """                self._store.append_event(
+                    run.thread_id,
+                    run_id=run.run_id,
+                    event_type=event.type,
+                    payload=event_to_dict(event),
+                )""",
+        "                pass  # 注入：发布前不再落库（门铃先响、事件行不存在）",
+        _target_test(
+            "test_events_are_persisted_before_they_are_published",
+            file="test_rpc_threads_runs",
+        ),
+        "D04 #2 / D19：运行时事件不再先落库再发布（顺序规则被拆）",
+    ),
 )
 
 

@@ -17,10 +17,17 @@
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `ERROR_TEXT` | 21 | 19 个码（07 §1.3 的 18 个协议码 + S18 补登记的 `FRAME_TOO_LARGE`）→ 一句人话 | `api/app.py`（注入页面）、`test_states.py` |
-| `UNKNOWN_CODE_TEXT` | 44 | 表外码的兜底；**不是**绑定表单的「绑定失败」 | `app.py` 注入 → 页面 `errorText()` |
-| `DOCUMENTED_CODES` | 47 | 码集合（测试对账用，避免再手写一份清单） | `test_states.py` |
-| `message_safe(text)` | 66 | 删堆栈尾巴 → 擦 `~/` / 盘符 / POSIX 绝对路径 → 擦凭据取值；幂等 | `frames.encode_error` |
-| `user_text(code)` | 88 | 码 → 文案（表外回兜底）；服务端若要在日志里写人话可用 | 目前只有测试 |
+| `UNKNOWN_CODE_TEXT` | 49 | 表外码的兜底；**不是**绑定表单的「绑定失败」 | `app.py` 注入 → 页面 `errorText()` |
+| `DOCUMENTED_CODES` | 52 | 码集合（测试对账用，避免再手写一份清单） | `test_states.py` |
+| `message_safe(text)` | 71 | 删堆栈尾巴 → 擦 `~/` / 盘符 / POSIX 绝对路径 → 擦凭据取值；幂等 | `frames.encode_error` |
+| `user_text(code)` | 93 | 码 → 文案（表外回兜底）；服务端若要在日志里写人话可用 | 目前只有测试 |
+
+### D04 追加的两个码
+
+`RUN_BUSY`（429，该 Bot 已有活跃 run）与 `REMOTE_AUTH`（401，远程账号缺失/过期/无效）由 D04
+登记；07 §1.3 表、本模块的 `ERROR_TEXT` 与契约测试（`tests/test_rpc_caps_errors.py` 的三方对账）
+必须同一个 PR 一起改。**`WORKTREE_DIRTY` / `PROTECTED_PATH` / `REVIEW_PENDING` 仍未登记**——
+它们属于 D04b/V02–V05，谁先用谁登记。
 
 ## 关键决策与理由
 

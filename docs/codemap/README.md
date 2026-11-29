@@ -47,6 +47,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
    │     ├─ repo-service.md   └ repo_service.py + storage/repo_bindings.py + domain/repos.py（V01 仓库 bind/list/读）
    │     ├─ worktree-provider.md └ gitops/worktree_provider.py + storage/worktree_store.py（V02 工作区生命周期：acquire/release/reset、dirty/WIP）
+   │     ├─ protocol.md      └ api/protocol_*.py + api/runs.py + api/repo_rpc.py + api/remote_rpc.py（D04 RPC 核心：方法/事件/caps/错误码）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置
@@ -87,7 +88,8 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例；例外是 G07 的 `tests/conformance/`（一个可复用 runner + profile 描述符，属测试层工具而非某个用例，见 [remote.md](03-modules/remote.md)） |
 | `scripts/check.sh` | ✅ 简短 | 门禁入口，规则见 [05 §门禁](05-change-impact.md#门禁) |
 | `scripts/gate-codemap.sh` + `scripts/hooks/pre-commit` | ✅ 简短 | 本目录的**强制执行者**；改它必须同时跑 `tests/test_gate_codemap.py` |
-| **尚未存在**：订阅流式输出、设置表 | ⛔ 无 | SQLite / git 已在 S3 出现；ACP 在 A01 被删除（`run_spec`/`runner` 取代）；**新模块必须同时新增本目录对应条目** |
+| D04 协议核心 | ✅ 完整 | bots/folders/groups/threads/runs/repos/remote/settings 的帧方法 + 事件 topic + caps + 两个新码；`worktree.get/reset`、workstream/submission/review 是 D04b（**故意未注册**） |
+| **尚未存在**：订阅流式输出、设置表 | ⛔ 无 | SQLite / git 已在 S3 出现；ACP 在 A01 被删除（`run_spec`/`runner` 取代）；**任务调度在 R08 已落地**；**新模块必须同时新增本目录对应条目** |
 
 ## 维护规则（合并前的硬要求）
 

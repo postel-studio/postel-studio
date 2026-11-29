@@ -90,6 +90,9 @@ gateway.handler
    │     · "system.health" → providers.health()（由 app 注入）
    │     · "repo.bind"     → providers.repo_bind(params)
    │     · "repo.list"     → providers.repo_list()      ← 这两个也由 app 注入
+   │     · D04（bots/folders/groups/threads/runs/repo 读/remote/settings）→ providers.*
+   │     · "thread.subscribe" 连接级特判：替换本连接的订阅集合（不进 dispatch）
+   │     · D04b 的 worktree.get/reset、workstream.*、submission.*、review.* → 未注册 → UNKNOWN_METHOD
    │     · 其它            → raise FrameError(UNKNOWN_METHOD)
    └─ state.take_seq()  → frames.encode_response(id, seq, data)
    ▼
@@ -166,6 +169,12 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py:142` | 06 §2.2 的 Bot 名字白名单（进路径前必须过，S6 D3） |
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:68` | S6 D5：charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py:25` | 06 §2.1 / 07 §4.1 |
+| `PAGE_SIZE_MAX` / `PAGE_SIZE_DEFAULT` | 100 / 50 | `protocol.py:37-38` | D04 caps：页上限；越界报错不夹紧（07 §4.14） |
+| `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:42` | D04 caps：`thread.send` / `remote.comment.post` 正文 |
+| `MENTIONS_MAX` | 10 | `protocol.py:45` | D04 caps：每条消息的 mention 数 |
+| `TOOL_OUTPUT_MAX_BYTES` | 1 MiB | `protocol.py:49` | D04 caps：单次工具输出（超出带标记截断） |
+| `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 1000 / 256 KiB | `protocol.py:53-54` | D04 caps：`repo.tree` / `repo.readme` 截断上限 |
+| `RUN_BUSY` / `REMOTE_AUTH` | 新增错误码 | `errors.py:32-35` | D04 唯一新增的两个码（07 §1.3 同 PR 登记） |
 
 > `HEARTBEAT_INTERVAL_MS + RECONNECT_DELAY_MS < 3000` 是被测试断言的关系
 > （S2 验收：断连 ≤3 秒可见）。改心跳间隔会连带打破这个预算。
@@ -216,6 +225,9 @@ S3 也没有退出收场（连接不显式 close，靠进程退出回收；WAL �
 |---|---|---|
 | 其余业务方法（task/candidate/memory/agent、`repo.unbind`、`bot.delete`） | S4~S13 | `dispatch()` 已从 4 个分支长到 **13 个**（S8 结束）→ **已经到该考虑改注册表的时候**了（S10 的 `task.*` 会再加 4 个） |
 | Bot / Task / Candidate / WorktreeLease 表 | 后续切片 | 现在只有 `repos` 一张表；新表 append 一版迁移 |
+| D04b：`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*` | D04b（V02–V05 之后） | 帧方法现在回 `UNKNOWN_METHOD`；D04b 才注册，**不要加占位 handler** |
+| 生产 provider 接线（`RunFactory`） | A01 | D04 的 `thread.send` 会落消息 + `queued` run，但没有工厂时 run 诚实失败为 `ADAPTER_UNAVAILABLE` |
+| 审批决策（`run.approve` 真接线） | R05 | `run.approve` 已注册、参数校验完成，但回 `NOT_SUPPORTED`；`ApprovalDecisionSink` 接缝已在 D04 |
 | 订阅/topic 机制 | S10 前后 | `encode_event` 已存在但**从未被调用** |
 | `seq` 的跨连接语义 | — | 现在每连接独立从 1 开始（D4） |
 | ~~数据库~~ | **S3 已有**（`state.db`，只有 `repos`） | 后续加表要 append 一版迁移 |

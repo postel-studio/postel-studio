@@ -49,6 +49,8 @@
 | `CONTEXT_CONFLICT` | 409 | 规范冲突，阻断任务 | 人工解决后 |
 | `SCOPE_VIOLATION` | 409 | 会话越界（切分支/越界写） | 人工评估后 |
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
+| `RUN_BUSY` | 429 | 该 Bot 已有活跃 run（会话回答中）；D04 新增，与 `BUSY` 分开是因为 UI 文案不同 | 稍后 |
+| `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 
 #### 进程启动错误码（非协议帧，由 CLI 输出到 stderr）
@@ -710,6 +712,90 @@ schema v7 删除（#38 / 06 U17②）；`memory.charter.set`（S22）尚未实�
 | 不做 | `push` / `open_pr` 属 S16；**永不提供合并** |
 
 ---
+
+## 4.14 D04 RPC core（方法 / 事件 / caps，全部为新增行）
+
+> 本节的正文由 D04 追加；上文 §1–§4 的原文未改动。命名与包络沿用 §1，字段 `camelCase`，
+> 数据模型层仍是 `snake_case`。错误码只用 §1.3 表内的（D04 只新增 `RUN_BUSY` / `REMOTE_AUTH`）。
+
+### 4.14.1 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| bots | `bot.list` | `repoId?`（给了走 S6 载荷，没给走全局名册） | `bot[]` |
+| | `bot.get` | `botId` | `bot`（v10，含 `deletedAt`） |
+| | `bot.create` | `repoId?`（给了走 S8；没给走全局）、`name`、`permission?`、`approvalMode?`、`color?`、`avatarSeed?`、`provider?`、`model?`、`originRepoId?`、`folderId?` | `bot` |
+| | `bot.update` | `botId` + 可选 `name`/`permission`/`color`/`avatarSeed`/`provider`/`model`/`approvalMode`/`folderId` | `bot` |
+| | `bot.delete` | `botId` | `{removed, botId, deletedAt, cancelledTaskIds}` |
+| folders | `folder.list` | — | `folder[]` |
+| | `folder.create` | `name`, `position?` | `folder` |
+| | `folder.rename` | `folderId, name` | `folder` |
+| | `folder.delete` | `folderId` | `{removed, folderId}` |
+| groups | `group.list` / `group.get` | — / `groupId` | `group[]` / `group` |
+| | `group.create` / `group.update` / `group.delete` | `name` / `groupId, name` / `groupId` | `group` / `group` / `{removed, groupId}` |
+| | `group.members.add` / `group.members.remove` | `groupId, botIds` | `group` |
+| threads | `thread.list` | `kind?`, `botId?`, `groupId?`, `repoId?`, `limit?` | `thread[]` |
+| | `thread.get` / `thread.create` | `threadId` / `kind` + 目标 + `title?` | `thread` |
+| | `thread.messages` | `threadId, beforeSeq?, limit?` | `{messages, hasMore, nextBefore}` |
+| | `thread.read` | `threadId, afterSeq?, limit?` | `{messages, hasMore, nextAfter}` |
+| | `thread.send` | `threadId, body, mentions?` | `{message, run}`（run 是 `queued` 载荷） |
+| | `thread.interrupt` | `threadId` | `{threadId, runId, interrupted}` |
+| | `thread.subscribe` | **连接级**（不进方法表）：`threadId` | `{threadId, topics}` |
+| runtime | `run.status` / `run.cancel` / `run.retry` | `runId` | `run` / `run` / `{run}` |
+| | `run.approve` | `runId, approvalId, decision`(`allow`/`deny`), `scope?`(`once`/`run`) | `{approvalId, runId, threadId, decision, scope, decidedAt, decidedBy}`；未知/过期/已处理/别的 run 的审批 → `INVALID_PARAMS`（park 的一次性语义；R05 已合入，D04 只做帧↔park 的接线） |
+| | `session.get` | `threadId, botId?` | `session` 或 `null` |
+| | `model.list` | — | `model[]` |
+| repos | `repo.get` | `repoId` | `repo`（v10 绑定载荷） |
+| | `repo.bind` | `path`, `remoteKind?`(`local`/`github`), `reviewPolicy?` | `repo`（给 `remoteKind` 时是 v10 载荷；缺省保持 S3 五字段载荷） |
+| | `repo.unbind` / `repo.update` | `repoId` / `repoId` + `reviewPolicy?`/`protectedPaths?` | `{removed, repoId}` / `repo` |
+| | `repo.tree` / `repo.readme` / `repo.commits` | `repoId, ref?` / 同 / `repoId, ref?, cursor?` | `{entries, truncated}` / `readme|null` / `{commits, nextCursor}` |
+| remote | `remote.account.list` | — | `account[]` |
+| | `remote.account.connect` | `token` | `account`（token 永不回显） |
+| | `remote.account.disconnect` | — | `{connected:false, disconnected:N}` |
+| | `remote.pr.list` / `remote.pr.get` / `remote.pr.create` | `repoId, state?, cursor?` / `repoId, number` / `repoId, head, base, title, body?, draft?` | `{pullRequests, nextCursor}` / `pr` / `pr` |
+| | `remote.comment.post` | `repoId, number, body` | `comment`（正文逐字入库） |
+| settings | `settings.get` / `settings.set` | — / 部分对象 | `settings` |
+
+`bot`（v10，12 字段）：`botId, name, permission, color, avatarSeed, provider, model,
+approvalMode, folderId, originRepoId, deletedAt, createdAt`。
+`folder`：`folderId, name, position, createdAt`。`group`：`groupId, name, memberIds, createdAt,
+updatedAt`。`thread`：`threadId, kind, botId, groupId, repoId, title, createdAt, updatedAt,
+lastMessageAt, lastSeq`。`message`：`messageId, threadId, seq, role, authorKind, botId, body,
+content, createdAt`。`run`：`runId, threadId, botId, state, origin, provider, model, errorCode?,
+createdAt, startedAt?, finishedAt?, usage?`。`session`：`sessionId, threadId, botId, state,
+transcriptPath, lastCheckpoint, createdAt, updatedAt`。`repo`（v10）：`repoId, name, path,
+originUrl, defaultBranch, remoteKind, remoteOwner, remoteName, remoteId, defaultRemoteBranch,
+defaultRef, reviewPolicy, protectedPaths, capabilities, addedAt, updatedAt`。`pr`：`repoId, number,
+title, body, state, draft, head, base, author, createdAt, updatedAt`（PRP 无法表达 `merged`，
+G01 D10/Q2，故不发明该字段）。`account`：`accountId, platform, login, displayName, avatarUrl,
+scopes, connected, connectedAt, lastUsedAt`（绝不含 `token_ref`）。`model`：`provider, modelId,
+maxContext, tools, parallelToolCalls, reasoning, images, streaming, cost?`。`settings`：
+`defaultProvider, defaultModel, defaultApprovalMode`。
+
+**caps**（D04 冻结）：page ≤ 100（越界报错不夹紧）、message body ≤ 200 000 字符、每条消息
+mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`repo.tree` ≤ 1000 项、
+`repo.readme` ≤ 256 KiB、`repo.commits` 每页 ≤ 100。不支持的适配器操作返回已登记的码
+（本地仓库的 PR 写 = `PERMISSION_DENIED`，未连接账号 = `REMOTE_AUTH`），绝无静默成功。
+
+### 4.14.2 事件（新增 topic）
+
+| topic | 触发 | 载荷 |
+|---|---|---|
+| `run.started` | run 开始执行 | `{runId, threadId, botId, state, provider, model, createdAt}` |
+| `run.updated` | run 状态迁移（含终态） | `{runId, threadId, state, errorCode?}` |
+| `thread.message.created` | **用户**消息落库 | `{threadId, message}` |
+| `thread.message.delta` | 助手流式文本 | `{threadId, runId, messageId, delta}` |
+| `thread.message.done` | 助手消息完成并落库 | `{threadId, runId, message}` |
+| `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件 | `{threadId, runId, callId, name, state, input/output/result?}` |
+| `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
+| `approval.resolved` | 一个 parked ask 被决策 | `{threadId, runId, approvalId, decision, scope}` |
+| `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch}` |
+| `remote.account.updated` | 连接/断开 | `{platform, login, connected}` |
+| `remote.pr.created` / `remote.comment.created` | 远程写成功 | `{repoId, number}` / `{repoId, number, commentId}` |
+
+每个运行时事件**先落 `events` 表（线程内 `seq` 严格递增）再发布**；`evt.seq` 仍是 02b 的连接级
+计数器，两者不同。`thread.subscribe` 把本连接的订阅替换为该会话的 topic 集合
+（`thread.message.*` / `run.*` / `agent.tool.*` / `approval.*` / `workspace.updated`）。
 
 ## 5. 兼容与演进
 

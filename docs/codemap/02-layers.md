@@ -405,6 +405,14 @@ graph TD
 **判断标准**：函数内 import 只有在「为了性能/懒加载」或「为了单一事实源」时才正当。
 **为了绕开循环依赖不正当**——循环依赖说明分层错了，应该改结构（S2 就是这么修的）。
 
+**D04 加了八个源文件**：`domain/protocol.py`（L0 纯协议词汇）、`api/protocol_store.py`（D04
+状态绑定，L0 形状但住在 `api/`——U-D04-1：R06 会搬进 `storage/`，只写 D04 拥有的表）、
+`api/protocol_payload.py` / `api/protocol_errors.py`（纯/近纯小工具）、以及四个 L3 handler：
+`api/protocol_rpc.py` / `api/runs.py` / `api/repo_rpc.py` / `api/remote_rpc.py`。handler 的纪律
+与既有 `api/*` 相同：只向下、不反向 import `app`/`gateway`/`server`、不碰 `web`、不 import 同层
+其它 handler；`runs.py` 是唯一允许 import `runtime/` 的 handler（run 编排就是它）。八个模块全部
+在 `scripts/gate-layers.py` 登记。
+
 ## 3. 同层 import 的唯一例外
 
 `api/app.py` 与 `api/gateway.py` 是同层，但 `app` 必须 import `gateway`（挂载网关）。

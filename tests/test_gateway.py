@@ -234,7 +234,8 @@ def test_unknown_method_is_unknown_method_not_subscribe(kernel: Kernel):
     `repo.bind`（S3）/ `repo.branches`（S4）/ `repo.diff`（S5）/ `bot.list`（S6）**都已实现**，
     不再是反例——它们收到空 params 时正确回 `INVALID_PARAMS`（或 `REPO_NOT_BOUND`）。
     反例保留 5 个仍未实现的方法（D7 要求至少 4 个；S6 把 `bot.list` 换成了 `bot.create`，
-    S8 又把 `bot.create` 换成了 `bot.delete`——一个方法被实现就要从反例里退出）。
+    S8 又把 `bot.create` 换成了 `bot.delete`；D04 实现了 `bot.delete`，换成同样未登记的
+    `worktree.reset`（D04b 才随 V02 落地）——一个方法被实现就要从反例里退出）。
     """
     ticket, _ = kernel.fetch_page()
 
@@ -243,7 +244,7 @@ def test_unknown_method_is_unknown_method_not_subscribe(kernel: Kernel):
         async with websockets.connect(kernel.ws_url(ticket)) as ws:
             for i, method in enumerate(
                 [
-                    "bot.delete",
+                    "worktree.reset",  # D04 实现了 bot.delete；worktree.* 留到 D04b
                     "task.list",  # S10：task.dispatch/status/cancel 已是真方法，换 S11 的
                     "memory.charter.set",  # S9：agent.list 已变成真方法，换一个还没实现的（S22）
                     "candidate.push",  # S13：approve/reject 已实现，push 属 S16
@@ -265,7 +266,9 @@ def test_unknown_method_does_not_close_connection(kernel: Kernel):
 
     async def mixed() -> list[dict[str, object]]:
         async with websockets.connect(kernel.ws_url(ticket)) as ws:
-            await ws.send(json.dumps({"type": "req", "id": "bad", "method": "bot.list"}))
+            # D04：`bot.list` 无参数现在回全局名册（成功）；换成缺 repoId 的
+            # `repo.branches`（INVALID_PARAMS），验证「回错不断连」这条纪律不变。
+            await ws.send(json.dumps({"type": "req", "id": "bad", "method": "repo.branches"}))
             bad = decode_frame(await ws.recv())
             await ws.send(json.dumps({"type": "req", "id": "good", "method": "system.echo"}))
             good = decode_frame(await ws.recv())

@@ -75,7 +75,7 @@
 |---|---|
 | 用户路径 | 无 UI 入口；是通道自检与心跳的基础 |
 | 方法表 | `api/gateway.py:152` `dispatch()` |
-| 编解码 | `api/frames.py:63` / `:104` |
+| 编解码 | `api/frames.py:83` / `:124` |
 | 由谁守住 | `test_gateway.py::test_echo_roundtrip_returns_data_and_seq`、`test_frames.py`（18 例） |
 
 ### C8 · 连接认证（一次性 ticket）
@@ -198,7 +198,7 @@
 | 用户路径 | 选中仓库 → 在基础分支输入框（预填默认分支）点「分配工作区」→ 页面显示**路径 / 分支 / Bot**，磁盘上真有那个 worktree → 点「回收工作区」→ 目录消失、`git worktree list` 里不再出现（分支保留） |
 | 前端入口 | `web/assets.py` 的 `#workspace` 卡片：`loadWorkspace()` / `submitWorkspace()` / `releaseWorkspace()`；断连 / 切仓库的收口是 `resetWorkspace()` |
 | DOM 契约 | `#workspace[data-state]` + `#workspace-form` / `#workspace-base` / `#workspace-acquire` / `#workspace-bot` / `#workspace-path` / `#workspace-branch` / `#workspace-release` / `#workspace-empty` / `#workspace-error`（S7 D9） |
-| 方法表 | `api/gateway.py:176` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
+| 方法表 | `api/gateway.py:231` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
 | 业务编排 | `api/worktrees.py:77` `WorktreeService`：复用/修复/创建状态机（D7）、Bot 归属校验、错误码（D6）——**不落库**（D4） |
 | 写面（L0） | `gitops/worktrees.py:140` `add_worktree` / `:167` `remove_worktree` / `:176` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5 |
 | 路径 | `storage/paths.py:344` `worktree_dir()` / `:360` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
@@ -230,7 +230,7 @@
 | 用户路径 | 主区顶部点「检测 Agent」→ 显示 `通道：native`、`Agent：Postel native runtime <版本>`、`protocolVersion：native/1`、实测耗时、以及能力 flag；没配模型凭据时显示可重试的错误（`ADAPTER_UNAVAILABLE`）。**不再有 30 秒握手等待**：A01 删掉了 ACP 子进程 |
 | 前端入口 | `web/assets.py:530` 的 `#agent` 卡片：`detectAgent()`（:1864）/ `renderAgent()`（:1827）/ `resetAgent()`（:1817）/ `agentErrorText()`（:1807）——A01 不改页面（帧名/字段名保持） |
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
-| 方法表 | `api/gateway.py:182` `agent.list` / `api/gateway.py:184` `agent.capabilities`（**帧名未变**） |
+| 方法表 | `api/gateway.py:237` `agent.list` / `api/gateway.py:239` `agent.capabilities`（**帧名未变**） |
 | 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
 | 组合根（L2） | `runner.py:123` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:180` `build_provider`（run 时才构造） |
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
@@ -368,3 +368,25 @@
 `变更收件箱`入口挂在左栏仓库条目下（Q1 裁决 ②），列表显示标题/Bot/状态标签/
 `+/−`/相对时间，0 条显示「暂无待审变更」。状态筛选的五个值与 06 §3.2 的
 `REVIEW_STATES` 一一对应；审批动作（批准/拒绝/推送/开 PR）仍属 S13，本刀只做读。
+
+### D04 RPC 核心能力
+
+D04 把「已有服务支撑」的协议面接上 WS 帧；每个能力都有一页契约（07 §4.14）和一组契约测试。
+deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*`）**故意不注册**
+（D04b），收到 `UNKNOWN_METHOD` 而不是假成功。
+
+| # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
+|---|---|---|---|
+| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:77`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
+| C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:233`、`api/protocol_rpc.py:267` | 同上 |
+| C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
+| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:475` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
+| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:211`、`api/runs.py:219`、`api/runs.py:410` | 同上（含真 R03 协作式取消） |
+| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:370` | 同上 |
+| C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:78` | `tests/test_rpc_repo_remote.py` |
+| C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:164` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
+| C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
+| C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
+| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:37`、`domain/protocol.py:303` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:475`、`api/protocol_store.py:839` | 反向注入 D04 #2 + 顺序用例 |
+| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:475`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |

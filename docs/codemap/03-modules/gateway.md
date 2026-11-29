@@ -14,17 +14,27 @@ WebSocket 网关：**认证 → 接受 → 分派 → 回帧**。
 | `TICKET_TTL_SECONDS` | 43 | `60.0` | `TicketRegistry` |
 | `CLOSE_FRAME_INVALID` | 45 | `4002` 关闭码 | `handler` |
 | `SUBSCRIBE_METHOD` | 49 | **S10**：`"subscribe"`——连接级方法，**不进 `dispatch()`**（特判在 `handler` 里，D11） | `handler` |
-| `TicketRegistry` | 52 | 一次性 ticket 签发/消费 | `app.create_app` |
-| `ConnectionState` | 85 | 每连接的 `seq` 计数器（D4） | `handler` |
-| `Providers` | 94 | frozen dataclass，注入依赖（S3~S9 逐刀加的字段 + S10 的 `task_dispatch` / `task_status` / `task_cancel`，共 23 个注入字段（含 `health`）；S15 加 `task_latest`，S16 加 `audit_list`，S17 加 `memory_context_preview`） | `app.create_app` |
-| `EventHubLike` | 131 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
-| `active_connection_count()` | 146 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
-| `dispatch(method, params, providers)` | 152 | 方法表（**23 个分支**（不含 `system.echo` 自检；含则为 24，可用 `grep -c '    if method == '` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
-| `_topics_of(params)` | 205 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
-| `install(app, path, tickets, providers, hub=None)` | 222 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
+| `TicketRegistry` | 55 | 一次性 ticket 签发/消费 | `app.create_app` |
+| `ConnectionState` | 88 | 每连接的 `seq` 计数器（D4） | `handler` |
+| `Providers` | 102 | frozen dataclass，注入依赖（S3~S9 逐刀加的字段 + S10 的 `task_dispatch` / `task_status` / `task_cancel`，共 23 个注入字段（含 `health`）；S15 加 `task_latest`，S16 加 `audit_list`，S17 加 `memory_context_preview`） | `app.create_app` |
+| `EventHubLike` | 186 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
+| `active_connection_count()` | 201 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
+| `dispatch(method, params, providers)` | 207 | 方法表（**23 个分支**（不含 `system.echo` 自检；含则为 24，可用 `grep -c '    if method == '` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
+| `_topics_of(params)` | 346 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
+| `install(app, path, tickets, providers, hub=None)` | 379 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
 | `handler` 内的 `pump()` | 256 | **S10**：每连接的事件泵 task——从队列取 evt、经 `send_lock` 发出 | `handler` |
 | `handler` 内的 `send_frame()` | 262 | **S10**：经 `send_lock` 发一帧（res 与 evt 串行化，两个协程并发写同一条 WS 不保证原子） | `handler` |
 | `_ACTIVE` / `_ACTIVE_LOCK` | 80/81 | 活动连接表（模块级） | 内部 |
+
+### D04 追加（RPC 核心）
+
+- `dispatch()` 从 S13 的 24 个分支长到 **66 个**（D04 加 42 个：bots 3 / folders 4 /
+  groups 7 / threads 7 / runs 4 / session 1 / model 1 / settings 2 / repo 6 / remote 7）。
+- `thread.subscribe` 与 `subscribe` 同类：**连接级**特判（改本连接的订阅集合，需要队列、loop、
+  订阅句柄），不进 `dispatch()`；未知会话由注入的 `thread_subscribe` provider 校验并抛帧错误。
+- `_documented_error()`：D04 的纯协议层（`ProtocolError`）与状态绑定（`StoreStateError`）不能
+  import 帧层，所以「带码拒绝」由网关统一转发——但**只转发 `errors.DOCUMENTED_CODES` 里的码**，
+  未登记的异常仍然变 `INTERNAL`（不给「往协议里塞新码」开后门）。
 
 ## 关键决策与理由
 

@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 from types import TracebackType
-from typing import Final
+from typing import Any, Final, cast
 
 import httpx
 
@@ -182,7 +182,7 @@ def frame_seq(frame: dict[str, object]) -> int:
 class InProcessKernel:
     """后台线程里跑一个真 uvicorn（真 socket、真端口），`with` 退出时收摊。"""
 
-    def __init__(self, ws_path: str) -> None:
+    def __init__(self, ws_path: str, *, app_kwargs: dict[str, object] | None = None) -> None:
         import socket
         import threading
         import time
@@ -200,7 +200,12 @@ class InProcessKernel:
         self.port = int(sock.getsockname()[1])
         self.ws_path = ws_path
         config = uvicorn.Config(
-            create_app(ws_path, host=self.host, port=self.port),
+            create_app(
+                ws_path,
+                host=self.host,
+                port=self.port,
+                **cast(Any, app_kwargs or {}),
+            ),
             log_config=log_config(),
             log_level="warning",
             access_log=False,
@@ -248,6 +253,12 @@ class InProcessKernel:
         self.stop()
 
 
-def in_process_kernel(ws_path: str) -> InProcessKernel:
-    """`with in_process_kernel("/gateway/x") as k: ...`（与 `Kernel(home)` 的用法对齐）。"""
-    return InProcessKernel(ws_path)
+def in_process_kernel(
+    ws_path: str, *, app_kwargs: dict[str, object] | None = None
+) -> InProcessKernel:
+    """`with in_process_kernel("/gateway/x") as k: ...`（与 `Kernel(home)` 的用法对齐）。
+
+    `app_kwargs`（D04 加）透传给 `create_app`，用于注入 `run_factory` / `spawn` /
+    `github_factory` / `provider_registry`——都是组合根的接缝，不是被替换的实现。
+    """
+    return InProcessKernel(ws_path, app_kwargs=app_kwargs)
