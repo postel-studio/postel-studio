@@ -20,10 +20,13 @@
   │     diagnostics.py    doctor 的九项自检（S19） │  CLI 面：不碰 api / web
   ├─────────────────────────────────────────────┤
   │ L2  api/server.py     进程生命周期            │  唯一拥有 socket / 信号
+  │     remote/github/service.py GitHub 服务面（G02）│  唯一碰 storage.paths 的 GitHub 模块
   ├─────────────────────────────────────────────┤
   │ L1  api/frames.py     纯数据变换              │  无 IO、无 async、无框架
   │     remote/adapter.py PRP 接口 Protocol（G01）│  纯类型，不碰 IO
   │     remote/fake.py    内存假适配器（G01）     │  契约测试的对照实现
+  │     remote/github/adapter.py GitHub 读适配器（G02）│  不 import 网络，Transport 注入
+  │     remote/github/errors.py 状态→7 类错误（G02）│  纯映射，不碰网络
   ├─────────────────────────────────────────────┤
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
@@ -35,8 +38,13 @@
   │     remote/types.py   PRP 归一化类型（G01）   │  无 IO、无包内依赖
   │     remote/errors.py  7 类错误 + 码投影（G01）│  无 IO、无包内依赖
   │     remote/pagination.py cursor/分页（G01）   │  无 IO
+  │     remote/github/transport.py HTTP 外壳（G02）│  唯一 urllib/socket；4xx/5xx 是响应
+  │     remote/github/oauth.py PKCE/loopback（G02）│  唯一的 loopback http.server
+  │     remote/github/account.py 账户状态（G02）  │  token-free JSON，原子 0600
+  │     security/redact.py  凭据脱敏（G02）       │  纯 `re`，无 IO、无包内 import
+  │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
-  │     runtime/         原生 runtime 契约（R01）  │  纯数据：事件联合/请求/能力/stub
+  │     runtime/         原生 runtime（R01/R02）   │  纯数据 + 唯一 IO 边界（openai_chat.py）
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
 ```
@@ -73,6 +81,21 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 `adapter.py` / `fake.py` 是 L1（只向下依赖同包 L0）。本刀**没有调用方**——G02 起由 L3 的装配层
 经 `RemoteAdapter` 调用，边那时才出现；`remote/` 里的任何文件都**不许**反向 import 上层包，也不碰
 框架/子进程/SQLite/socket（脚本里的 `_PRP_LEAF_FORBIDDEN` / `_PRP_PURE_FORBIDDEN` 是这条的事实源）。
+
+**R02 加了三个纯文件 + 一个 IO 文件**：`providers.py` 扩成完整 provider 接缝（chunk 联合、
+tool-call 组装、`ProviderError`、`ModelProvider` Protocol），新增 `registry.py`（配置声明的模型表，
+无网络无凭据）与 `fake.py`（确定性 fake provider）；包内边仍是向下/同层：`registry → providers`、
+`fake → providers/events`、`openai_chat → providers/contract/events`。**`openai_chat.py` 是
+runtime 里唯一允许 import 网络栈的文件**（`urllib`/`http.client`），其余文件在
+`scripts/gate-layers.py` 里额外禁掉网络模块与 `openai_chat` 自身——「网络能力只存在于一个
+登记过的文件」由门禁 + `tests/test_runtime_purity.py` 双锁。
+
+**G02 加了两个包、十个文件**：`security/`（`redact.py` 纯正则 + `vault.py` AES-256-GCM 加密存储）
+与 `remote/github/`（transport / errors / adapter / oauth / account / service，外加两个 `__init__`）。
+G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github/transport.py`（`urllib`/`socket`）与
+`remote/github/oauth.py`（loopback `http.server`）两个文件；`adapter.py` 拿注入的 `Transport`，
+`service.py` 连 `urllib` 都不 import。`security/vault.py` 是 L0：碰 `cryptography` 与本地文件，
+但不知道状态根在哪（目录注入，和 `logging.py` 同款），也不碰任何上层包或网络。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -199,6 +222,15 @@ graph TD
 | `orchestrator → agent/registry`（S10） | `_channel_for`：`bot.agentKind` 优先，缺省第一条通道 | 否 |
 | `orchestrator → domain`（S10） | `Task` / `WorktreeLease` / `ulid` / `prompt_ok` / 状态机 / `permission_covers` | 否 |
 | `orchestrator → frames`（S10） | 抛 `FrameError`（同款） | 否 |
+| `security/__init__ → security.{redact,vault}`（G02） | 包公开面 re-export | 否 |
+| `remote/github/errors → remote.errors + security.redact`（G02） | 7 类错误 + 边界脱敏；adapter 与 OAuth 共用 | 否 |
+| `remote/github/adapter → remote.{adapter,errors,pagination,types}`（G02） | PRP 类型、错误、cursor 契约 | 否 |
+| `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
+| `remote/github/oauth → remote/github.{transport,errors}`（G02） | OAuth HTTP 走同一个 transport / 同一个状态映射 | 否 |
+| `remote/github/account → security.vault`（G02） | 复用 `write_atomic_private`（0600 原子写） | 否 |
+| `remote/github/service → security.vault + remote/github/* + storage.paths`（G02） | 门面：vault、OAuth、账户状态、adapter、默认工厂 | 否 |
+| **`remote/github/adapter → urllib/socket/http`** | **不存在，也不许有**（D1）：网络只在 transport/oauth，adapter 用注入的 `Transport` | — |
+| **`security/vault → 任何 postel_studio 包`** | **不存在，也不许有**：它连状态根都不知道，目录由调用方传 | — |
 | **`orchestrator → worktrees`** | **不存在，也不许有**（D13）：只持有 `WorktreeAcquirer` Protocol，实例由 `app` 注入 | — |
 | **`gateway → repository`** | **不存在，也不许有**：网关只收到 `Providers` 里的两个函数 | — |
 
@@ -261,6 +293,14 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `orchestrator.py`（S10，L3） | `web` + 同层**全部** handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees` / `agents`）——`WorktreeService` 靠 `WorktreeAcquirer` Protocol 注入（D13） |
 | `remote/types.py`、`remote/errors.py`（G01，L0） | **任何** `postel_studio` 包（含 remote 自己）+ 框架 + IO 模块——纯数据才能被一行断言验证 |
 | `remote/pagination.py`、`remote/adapter.py`、`remote/fake.py`（G01，L0/L1） | `postel_studio` 的其它包（`api` / `web` / `storage` / `gitops` / `domain` / `agent` / …）+ 框架 + IO 模块；只许向下依赖 `remote.{types,errors,pagination}` |
+| `security/redact.py`（G02，L0） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3`/`socket`/`pathlib`/`os`/`io`——纯正则才能被一行断言验证 |
+| `security/vault.py`（G02，L0） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3`/`socket`/`http`/`urllib`——本地加密存储不该顺带拉起网络栈 |
+| `security/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / `domain` / `agent` / `remote` / `runtime` + 框架 |
+| `remote/github/transport.py`（G02） | **任何** `postel_studio` 包 + 框架 + `subprocess`/`sqlite3`——唯一的 stdlib HTTP 外壳 |
+| `remote/github/{adapter,errors,account}.py`（G02，L1/L0） | GitHub 包以外的上层 + 框架 + `subprocess`/`sqlite3` + `urllib`/`socket`/`http`/`ssl`——网络只许在 transport/oauth |
+| `remote/github/oauth.py`（G02，L0） | `api` / `web` / `storage` / `gitops` / `domain` / `agent` / `orchestrator` / … + 框架；允许 `http.server`/`urllib`（loopback 回调是它的职责） |
+| `remote/github/service.py`（G02，L2） | `api` / `web` / `gitops` / `domain` / `agent` / … + `storage.db` + 框架 + `urllib`/`socket`——只允许 `storage.paths`（默认工厂） |
+| `remote/github/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / … + 框架 |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
 
 两条比旧片段更严的地方：
@@ -289,7 +329,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | ~~`agent/`（ACP 客户端、子进程）~~ → **已出现（S9）**：`agent/acp_client.py`（协议）+ `agent/registry.py`（通道表） | L0 | `api/agents.py` |
 | `permission/`（纯函数判定） | L1（**无 IO**） | 执行前 |
 | ~~`memory/`（charter 与上下文注入）~~ → **S6 拆成两处**：charter 文件 IO 在 `storage/paths.py`（L0）、编排在 `api/bots.py`（L3）。**S17 新增 `memory/inject.py`**（只读上下文装配：实时读 AGENTS.md/README.md/charter，不复制；冲突/预算判定）——与 S6 的「charter IO 在 paths」不冲突：paths 只管 charter 文件，inject 管仓库规范层的只读装配 | L0（只读 IO + 纯函数，禁 import api/web/gitops/agent） | `storage/paths.py`、`api/bots.py`、`orchestrator.py` |
-| ~~`runtime/`~~ → **已出现（R01）**：`events.py` 事件联合 + `contract.py` 请求/接口契约 + `providers.py` 能力数据 + `stub.py` 确定性实现 | L0（纯数据，无 IO） | 测试与后续 runtime 切片（R02–R09）；由未来的 `app`/调度器注入依赖 |
+| ~~`runtime/`~~ → **已出现（R01/R02）**：`events.py` 事件联合 + `contract.py` 请求/接口契约 + `providers.py` provider 接缝 + `registry.py` 模型表 + `fake.py` 假 provider + `stub.py` 确定性实现 + `openai_chat.py` 唯一 IO 适配器 | L0（纯数据 + 一条显式网络边界） | 测试与后续 runtime 切片（R03–R09）；由未来的 `app`/调度器注入依赖 |
+| ~~`security/`~~ → **已出现（G02）**：`redact.py`（纯脱敏）+ `vault.py`（AES-256-GCM，keyring/机器绑定 keyfile） | L0（本地文件 IO + crypto，无网络） | `remote/github/service.py`、将来的设置页 |
 | 新的 `api/*.py` handler 模块 | L3 | app/gateway |
 
 **关键约束（来自 05-security）**：`permission/` 必须是**纯函数、无 IO**，且判定发生在执行之前。

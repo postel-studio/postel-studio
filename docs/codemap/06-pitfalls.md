@@ -1027,6 +1027,44 @@ rejected），修正后 14/14。**通用**：验收脚本的 `✓` 也要反向�
 断言每个 `row[2]`（父表名）都在 `sqlite_master` 里；再跑全库 `foreign_key_check` 查行级违规。
 真库证据：`tests/test_schema_v8.py` 的迁移用例（建表顺序 + AC4 回滚）。
 
+## 远端与凭据（G02 首次出现）
+
+### T52 ⚠️ 40-hex commit sha 与 classic OAuth access token **同形**（G02 已接受这个取舍）
+
+经典 GitHub OAuth access token 是 40 位十六进制，commit sha 也是。`security/redact.py` 把 40-hex
+一律当 token 擦掉，所以错误消息里出现 commit sha 时也会变成 `***`。这不是 bug，是刻意的
+「宁可误伤 sha 也不放过 token」（G02 D5）：两者的区分在密码学上不存在，任何「只在 token 上下文里
+才擦」的规则都会漏掉 `print(token)` 这种最危险的形态。
+
+**症状**：live smoke 把最新 commit sha 放进 summary 再用 `contains_secret()` 断言时失败（实测
+`contains_secret('{"latest_commit": "a1a4f0d1…"}') == True`）。**处理**：live smoke 把 sha 从
+「必须无 token 形态」的 blob 里移出，但每个字段仍单独断言真实 token 不出现。
+**不要**为了少擦几个 sha 去放宽 `_TOKEN_PATTERNS`——先读 G02 D5 与 `tests/test_security_redact.py`。
+
+### T53 ❌ 翻页后再过滤时，cursor 的 offset 必须按 **raw** 条目前进（G02 已修）
+
+`list_issues` 先按 GitHub 的 `page` 取一页，再**在本地过滤掉 PR**（GitHub 的 issue 列表包含 PR）。
+G02 第一版用 `offset + len(filtered_items)` 生成 next cursor：某页 2 条里 1 条是 PR 时 offset 只前进
+1，下一页又被算回第 1 页 → 实测得到 `[3, 3, 4]`（issue 3 出现两次）。
+
+**修法**：`_page(..., advanced=len(raw_items))`——分页 offset 描述的是「平台消费了多少条」，不是
+「过滤后剩多少条」。新适配器只要做「翻页后过滤」就必须同样处理，否则就会静默重复/丢行。
+测试：`tests/test_github_adapter.py::test_list_issues_excludes_pull_requests_and_keeps_labels`。
+
+### T54 ❌ `urllib` 的 `HTTPError` **本身是 response**，不是裸异常（G02 已处理）
+
+`urllib.request.urlopen` 对 4xx/5xx 抛 `HTTPError`，而它带着 status/headers/body。如果先
+`except URLError` 把它当连接失败，G02 的 7 类错误就会退化成只剩 `network`——401 分不出
+「token 失效」、403 分不出「没权限 / 主限流 / 次限流」，`retry_after` 也拿不到。
+**修法**：`transport.py` 先 `except HTTPError` 把 body 读出来返回 `HttpResponse`，只有「没有应答」
+才抛 `TransportError`。测试：`tests/test_github_transport.py::test_4xx_is_a_response_not_an_exception`。
+
+### T55 ⚠️ OAuth loopback 回调页**不能回显 code/state**（G02 已处理）
+
+授权码是一次性凭据；如果回调响应页把它回显出来，浏览器历史、截图、代理日志都会变成凭据泄漏面。
+`LoopbackCallback` 的响应是固定 HTML，且 `log_message` 被覆盖成不打印 query string（query 里就有
+code）。新增回调端点时照抄这两条。
+
 ## 已知未决问题
 
 **S4.5 起的规则**：每项必须有「到期切片」——到那一刀开工前，要么修掉，要么明确豁免并写清后果。
@@ -1211,6 +1249,21 @@ Agent 完全可以拒绝执行、或压根没调用工具，这条验收**照样
 什么」的声明之前，先 grep 一遍守卫会按文本扫的词——**「声明没做某事」的句子，可能正好触发
 「做了某事」的检测**（这与 S19 的「脱敏测试只写 `token=<值>`」是同一类：守卫的判定口径比
 它想守的行为更宽）。
+
+### R02 ⚠️ OpenAI 兼容流的 usage 可能出现在 finish **之后**；而 `urllib` 的 `HTTPError` 本身是一个 response
+
+OpenAI Chat Completions 在 `stream_options.include_usage` 下会先发带 `finish_reason` 的块，再发一个
+`choices: []` + `usage` 的尾块；把 finish 当成「最后一块」就会把 token 账静默丢掉。R02 的规则是
+**finish 恰好一次、是最后一个内容块，usage 可以在前也可以在后**（`tests/test_runtime_openai_chat.py::
+test_usage_after_finish_is_allowed_and_kept`）。
+
+另一半：`urllib.request.urlopen()` 对 4xx/5xx 抛 `urllib.error.HTTPError`，而**它自己就是一个可读的
+response**（要 `read()` 拿 body 再 `close()`）；不读它就拿不到 provider 错误码，不 close 会漏连接。
+本刀的错误归一因此分两条：状态行/连接阶段抛 `URLError`/`TimeoutError`，响应阶段抛 `HTTPError`。
+
+**修法**：SSE 读取循环里显式维护 `finished` 记号（不靠「最后一行」），并且把 `HTTPError` 当 response
+读完再关。**别再踩**：凡是「协议约定了一个终止块」的流（SSE finish、多段响应、分页 token），都要先
+问「终止块之后还允许什么」——把「之后」当成不存在，是最常见的静默丢数据。
 
 ## 一条通用教训（如果只能记住一句）
 

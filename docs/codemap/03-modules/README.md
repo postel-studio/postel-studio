@@ -18,13 +18,24 @@
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 339 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 144 | R01：`RunRequest` 及请求内类型 + `AgentRuntime` Protocol（`run()` / `abort()`） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 26 | R01：`ProviderCapabilities` 六个能力位（适配器在 R02） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 246 | R01/R02：能力位 + 5 种归一 chunk + tool-call 组装 + `ModelProvider` Protocol |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/registry.py` | 183 | R02：配置声明的模型表（`ModelDescriptor` / `Cost` / `ProviderRegistry`，无网络无凭据） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/fake.py` | 175 | R02：确定性 `FakeProvider`（脚本化 chunk 流 + 五种错误注入 + 能力诚实） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 524 | R02：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一（stdlib HTTP） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 185 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
+| L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 84 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
+| L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 143 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 758 | G02：GitHub `RemoteAdapter` 读实现（12 op + cursor 分页 + ETag） |
+| L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
+| L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
+| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 615 | G02：auth + read 门面（401 刷新一次重放、边界脱敏） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2157 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |

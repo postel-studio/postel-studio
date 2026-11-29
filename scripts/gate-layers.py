@@ -85,6 +85,121 @@ _PRP_LEAF_FORBIDDEN: tuple[str, ...] = (
     "pathlib",
 )
 
+# R02：runtime 里除 wire adapter 外的文件都**不许** import 网络栈，也不许 import 唯一的 IO
+# 模块（`openai_chat`）。网络能力因此只存在于一个登记过的文件里——这是 R02 D8「wire 适配器
+# 是唯一 IO 边界」的机械版本（`tests/test_runtime_purity.py` 是第二道锁）。
+_RUNTIME_PURE_FORBIDDEN: tuple[str, ...] = (
+    *_RUNTIME_FORBIDDEN,
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "websockets",
+    "postel_studio.runtime.openai_chat",
+)
+
+# G02：本地安全包。redact 是纯正则（连 pathlib/os 都不碰），vault 碰 cryptography 与本地文件，
+# 但**绝不碰网络、上层包或 sqlite**——token 存储不该顺带把网络栈拉进来。
+_SECURITY_INIT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.remote",
+    "postel_studio.runtime",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+)
+_SECURITY_REDACT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "pathlib",
+    "os",
+    "io",
+)
+_SECURITY_VAULT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "http",
+    "urllib",
+)
+
+# G02：GitHub 侧。**网络只允许出现在 transport / oauth 两个模块**：adapter 拿注入的 Transport，
+# 所以它自己不许 import urllib/socket/http；service 也不许直接起网络（传输对象由调用方注入）。
+_GITHUB_UPPER_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.runtime",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+)
+_GITHUB_LEAF_FORBIDDEN: tuple[str, ...] = (
+    *_GITHUB_UPPER_FORBIDDEN,
+    "urllib",
+    "socket",
+    "http",
+    "ssl",
+)
+# transport 是唯一真正碰 urllib/socket 的模块：它连包内模块都不 import（纯 HTTP 外壳）。
+_GITHUB_NETWORK_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+)
+# service 是唯一允许读 storage.paths 的 GitHub 模块（默认工厂），但绝不许碰 storage.db。
+_GITHUB_SERVICE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.runtime",
+    "postel_studio.storage.db",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "urllib",
+    "socket",
+    "http",
+    "ssl",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -119,12 +234,18 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.agent",
     ),
-    # ---- R01：原生 runtime 契约（L0，纯数据；新模块必须登记）----
-    "runtime/__init__.py": _RUNTIME_FORBIDDEN,
-    "runtime/contract.py": _RUNTIME_FORBIDDEN,
-    "runtime/events.py": _RUNTIME_FORBIDDEN,
-    "runtime/providers.py": _RUNTIME_FORBIDDEN,
-    "runtime/stub.py": _RUNTIME_FORBIDDEN,
+    # ---- R01/R02：原生 runtime（L0；R01 纯契约，R02 provider seam）----
+    # 纯模块：不认识任何上层，也不许自己起子进程、碰 SQLite、框架或网络（R02 D8）。
+    "runtime/__init__.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/contract.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/events.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/providers.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/registry.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/fake.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/stub.py": _RUNTIME_PURE_FORBIDDEN,
+    # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
+    # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
+    "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,
     # ---- G01：PRP（远端兼容层）----
     # 这一刀是 **IO 自由的叶子包**：types/errors 连包内模块都不 import（禁止前缀就是
     # `postel_studio` 本身），pagination 只允许往下碰 remote.errors，adapter/fake 再往下一层。
@@ -135,6 +256,18 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "remote/pagination.py": _PRP_LEAF_FORBIDDEN,
     "remote/adapter.py": _PRP_LEAF_FORBIDDEN,
     "remote/fake.py": _PRP_LEAF_FORBIDDEN,
+    # ---- G02：本地 vault + 凭据脱敏（L0 叶子，网络只到 adapter/vault 之外的模块）----
+    "security/__init__.py": _SECURITY_INIT_FORBIDDEN,
+    "security/redact.py": _SECURITY_REDACT_FORBIDDEN,
+    "security/vault.py": _SECURITY_VAULT_FORBIDDEN,
+    # ---- G02：GitHub 适配器 / OAuth / 账户状态 / 服务面 ----
+    "remote/github/__init__.py": _GITHUB_UPPER_FORBIDDEN,
+    "remote/github/transport.py": _GITHUB_NETWORK_FORBIDDEN,
+    "remote/github/errors.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/adapter.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/oauth.py": _GITHUB_UPPER_FORBIDDEN,
+    "remote/github/account.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/service.py": _GITHUB_SERVICE_FORBIDDEN,
     "gitops/repo.py": (
         "postel_studio.api",
         "postel_studio.web",
