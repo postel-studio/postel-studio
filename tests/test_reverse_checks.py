@@ -863,6 +863,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_failed_v8_step_leaves_the_v7_database_unchanged", file="test_schema_v8"),
         "D01 #3：migrate() 吞掉函数步骤的失败并写 user_version=8 → 半套 schema 被标成迁移完成",
     ),
+    # ---- G01：PRP seam 的三条硬约束（09 §2.1）----
+    # 这一刀没有页面、没有网络，能被「改坏却不被发现」的只有三处语义：marker 原样透传、
+    # 写操作的 capability 门控、cursor 的查询绑定。各注入一条。
+    (
+        "postel_studio/remote/types.py",
+        "        return self.raw_body\n",
+        '        return self.raw_body.replace("<postel-", "")  # 注入：body 开始归一化 marker\n',
+        _target_test("test_marker_bodies_pass_through_byte_for_byte", file="test_remote_contract"),
+        "G01 #1 / D3：Comment.body 归一化（剥掉 marker）→ 原始 body 不再逐字节透传",
+    ),
+    (
+        "postel_studio/remote/fake.py",
+        '        require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")\n',
+        "        pass  # 注入：评论不再受 capability 门控\n",
+        _target_test(
+            "test_write_ops_are_capability_gated[post_comment]", file="test_remote_contract"
+        ),
+        "G01 #2 / D11：post_comment 取消 capability 门控（只读适配器也能发评论）",
+    ),
+    (
+        "postel_studio/remote/pagination.py",
+        "    if decoded_query != query:\n",
+        "    if False:  # 注入：cursor 不再绑定查询\n",
+        _target_test("test_foreign_cursor_is_conflict", file="test_remote_contract"),
+        "G01 #3 / D8：cursor 不再校验查询指纹（别人查询的游标静默返回另一段窗口）",
+    ),
 )
 
 

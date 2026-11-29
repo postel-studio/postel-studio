@@ -22,6 +22,8 @@
   │ L2  api/server.py     进程生命周期            │  唯一拥有 socket / 信号
   ├─────────────────────────────────────────────┤
   │ L1  api/frames.py     纯数据变换              │  无 IO、无 async、无框架
+  │     remote/adapter.py PRP 接口 Protocol（G01）│  纯类型，不碰 IO
+  │     remote/fake.py    内存假适配器（G01）     │  契约测试的对照实现
   ├─────────────────────────────────────────────┤
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
@@ -30,6 +32,9 @@
   │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
+  │     remote/types.py   PRP 归一化类型（G01）   │  无 IO、无包内依赖
+  │     remote/errors.py  7 类错误 + 码投影（G01）│  无 IO、无包内依赖
+  │     remote/pagination.py cursor/分页（G01）   │  无 IO
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
   │     runtime/         原生 runtime 契约（R01）  │  纯数据：事件联合/请求/能力/stub
   │     __init__.py       CLI 入口                │
@@ -62,6 +67,12 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 调用方注入（R02+），正是 doc 16 §1「runtime 不直接碰网络、GitHub 或 DB」的机械版本。它对外
 **零依赖**——包内只有 `contract → events`、`stub → contract/events` 两条边，所以事件联合可以
 在没有网络、没有数据库、没有子进程的进程里被逐字段断言。
+
+**G01 加了一个包、五个文件**：`remote/`（PRP，远端兼容层）。它是**自成一体的叶子包**：
+`types.py` / `errors.py` / `pagination.py` 是 L0（纯数据；前两个连 `postel_studio` 都不 import），
+`adapter.py` / `fake.py` 是 L1（只向下依赖同包 L0）。本刀**没有调用方**——G02 起由 L3 的装配层
+经 `RemoteAdapter` 调用，边那时才出现；`remote/` 里的任何文件都**不许**反向 import 上层包，也不碰
+框架/子进程/SQLite/socket（脚本里的 `_PRP_LEAF_FORBIDDEN` / `_PRP_PURE_FORBIDDEN` 是这条的事实源）。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -248,6 +259,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `api/agents.py`（S9，L3） | `web` + 同层其它 handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees`） |
 | `candidates.py`（S11，L3） | `web` + 同层**全部** handler（含 `orchestrator`）——`CandidateMaker` Protocol 注入（D13） |
 | `orchestrator.py`（S10，L3） | `web` + 同层**全部** handler（`app` / `gateway` / `server` / `repository` / `bots` / `worktrees` / `agents`）——`WorktreeService` 靠 `WorktreeAcquirer` Protocol 注入（D13） |
+| `remote/types.py`、`remote/errors.py`（G01，L0） | **任何** `postel_studio` 包（含 remote 自己）+ 框架 + IO 模块——纯数据才能被一行断言验证 |
+| `remote/pagination.py`、`remote/adapter.py`、`remote/fake.py`（G01，L0/L1） | `postel_studio` 的其它包（`api` / `web` / `storage` / `gitops` / `domain` / `agent` / …）+ 框架 + IO 模块；只许向下依赖 `remote.{types,errors,pagination}` |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
 
 两条比旧片段更严的地方：
