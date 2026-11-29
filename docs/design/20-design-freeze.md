@@ -1,6 +1,8 @@
 # 20 · E0 design freeze: decisions closed, checklist, change control (P06)
 
-**Status:** design freeze draft, 2026-11-30. This is the gate for E0 (P01–P06). Once signed off,
+**Status:** **design frozen 2026-11-30 (signed off by the user; wave-1 scheduling by the user).**
+
+This is the gate for E0 (P01–P06). Once signed off,
 runtime/schema/protocol/domain shapes are frozen; changes require an amendment to this document.
 
 ## 1. Frozen decisions
@@ -41,7 +43,8 @@ runtime/schema/protocol/domain shapes are frozen; changes require an amendment t
 - [x] P04 schema v8 + protocol addendum (doc 18) — migration, tables, indices, RPC caps
 - [x] P05 repo/worktree/workstream/submission/review state machines (doc 19)
 - [x] P06 decisions closed + change control (this doc)
-- [ ] Sign-off (user): design freeze accepted; E1/E2/E3/E4/E5/E6 slices may start
+- [x] Sign-off (user, 2026-11-30): design freeze accepted. Wave 1 is **not started yet** — the user is
+  arranging execution; slices start only when the user schedules them.
 
 ## 4. Change control
 

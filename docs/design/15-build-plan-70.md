@@ -401,7 +401,7 @@ P03 → G01 → G02 → G03 → G04 → V01 → V04 → V05 → U05 feeding Q01.
 
 | Milestone | User-visible result | Gate |
 |---|---|---|
-| **M0 — design frozen** | docs 14/15 approved; runtime/PRP/schema/state designs merged | P01–P06 done; no open design blocker for wave 1 |
+| **M0 — design frozen** (signed off 2026-11-30) | docs 14–20 approved; runtime/PRP/schema/state designs merged | P01–P06 done; no open design blocker for wave 1; wave-1 scheduling by the user |
 | **M1 — runtime vertical** | a Bot answers with streaming text and a worktree tool card, stop works | R01–R05, R07, R09, D01, A01; fake provider acceptance |
 | **M2 — local full loop** | bind local repo → dispatch Bot → worktree → tools → artifact → submission → review → integrate main | R06, R08, V01–V05, D02, A02; API acceptance |
 | **M3 — remote + markers** | connect GitHub, read repo/PRs, post comment/PR with invisible markers, render bot identity & tombstones | G01–G07, D03, U03, U08; marker trust tests |
