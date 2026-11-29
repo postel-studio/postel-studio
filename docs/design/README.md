@@ -14,6 +14,7 @@
 | [05-security.md](05-security.md) | 威胁模型、认证、权限、输入校验、密钥管理、供应链、隐私、PR 验收清单 | 阶段 2 安全底线 |
 | [06-data-model.md](06-data-model.md) | 五个实体、字段与约束、状态机、关系、落盘一致性、迁移 | 阶段 2 数据 |
 | [07-api-contract.md](07-api-contract.md) | 方法清单、错误码表、请求/响应、事件、兼容演进 | 阶段 2 接口 |
+| [11-m4-workbench-parity.md](11-m4-workbench-parity.md) | M4：与原型对齐的 UI 契约、Bot 协作（workstream / 提交 / 返修）、评审自动化与权限配比 | 阶段 4 M4 设计 |
 
 ## 原型
 

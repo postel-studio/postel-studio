@@ -1,0 +1,327 @@
+# 11 · M4 — Workbench parity, Bot collaboration, and review automation (design)
+
+**Status:** draft for review (2026-11-29). This document is the design half of M4; the final
+prototype (`postel-studio-proto-v3.html`) and the frozen contract (`prototype/CONTRACT.md`) land on
+the same branch. No implementation code is part of this design.
+
+Upstream discussion: issue #42. Prototype baseline: [`prototype/README.md`](prototype/README.md)
+(v2) and [`03-ui-spec.md`](03-ui-spec.md) §7.
+
+## 1. Why this milestone exists
+
+M1–M3 shipped the kernel, protocol, gates and acceptance harness (`v0.2.0` on PyPI), but the
+workbench does not look or behave like the design prototype: it is one centered card with twelve
+stacked panels, it has no left rail, no `owner/repo` breadcrumb, no GitHub-style tabs, no Code page,
+no Bot surface, and no team view. The prototype (v2) and its screenshots have been the visual
+baseline since 2026-11-26; `03-ui-spec.md` §7 already defined the acceptance bar, and none of it was
+implemented.
+
+At the same time the Bot↔repo model needs more than a visual port: a Bot team needs branches,
+review, rework rounds, and permission-dependent automation. This document records that model so the
+UI is designed against it instead of being re-laid-out later.
+
+**The prototype becomes the contract.** Every screen in v3 is annotated with the protocol method
+that feeds each data-bearing element and the honest empty-state copy for it
+(`prototype/CONTRACT.md`). Parallel UI work after the freeze cites that contract instead of
+inventing its own empty states.
+
+## 2. Actors, terms, and the primary hierarchy
+
+- **Human** — the owner of the machine and of the fork. Grants capabilities, sets the review policy,
+  performs the final upstream PR.
+- **Maintainer Bot (A)** — a repo-scoped Bot with the `review` and/or `integrate` capabilities; it
+  reviews worker submissions and integrates approved ones into the fork's `main`.
+- **Worker Bot (B)** — a repo-scoped Bot that does assigned work on its own branch.
+- **Repo = space; Bot = actor.** Git data (branches, commits, files) belongs to the repo; actions
+  belong to Bots. The UI therefore has a repo focus (GitHub-shaped pages) and a bot focus (Bot page
+  and its turn stream), with a shared selection state.
+
+| Term | Meaning |
+|---|---|
+| **Workstream** | One allocation of work to one worker Bot: a branch `bot/<bot>/<workstream-id>` cut from the current `main` tip when the maintainer allocates it. Tasks are internal steps on it. |
+| **Task / turn** | A single prompt to the Bot and the turn(s) it runs; recorded for the timeline and audit, but **not** a merge unit. |
+| **Submission** | A review request: a branch (usually the workstream, sometimes a prefix branch) submitted against `main`, with rounds, comments, and a decision. This replaces the per-task "candidate" as the review/integration unit. |
+| **Fix branch** | A branch (`bot/<bot>/<workstream>-fix-<n>`) cut from a reviewed commit to address review comments without disturbing in-progress work on the workstream. |
+| **Integration** | Fast-forward merge of an approved submission into `main`, performed by the maintainer Bot when its policy allows it, otherwise by the human. |
+
+## 3. Branch topology
+
+```
+upstream (source repo, read-only)        ← PR from fork main (human-triggered, M5)
+   ▲
+fork/main                                ← integration branch, maintained by A
+   ├── bot/<worker>/<workstream>         ← one workstream branch per allocation (from main tip)
+   │     ├── task t1 commit(s)           ← internal steps, never merged directly
+   │     ├── task t2 commit(s)
+   │     └── bot/<worker>/<workstream>-fix-1   ← optional fix branch cut from a reviewed commit
+   └── bot/<other>/<workstream>
+```
+
+Rules:
+
+1. **New allocation → new branch from the current `main` tip.** A workstream never starts from
+   another workstream branch.
+2. **Only `main` may reach `upstream`.** Workstream and fix branches are local to the fork and are
+   never pushed by any Bot; the upstream PR is a human action (M5 platform adapter).
+3. **Review/integration unit = submission branch**, not an individual task. A submission is usually
+   the workstream, but a fix branch may be submitted alone.
+4. **Integration is fast-forward only.** A maintainer integrates a submission only if `main` is an
+   ancestor of it; otherwise the submission goes back to the worker to rebase. Nobody rewrites
+   `main` after integration.
+5. **After integration the workstream rebases onto the new `main`.** When the workstream is closed
+   (all its work integrated and no open submission), the branch is archived; the next allocation
+   creates a fresh branch from `main`.
+6. **Bot checkouts** live under `<state root>/worktrees/<repo-id>/<bot-name>/` (existing S7 layout).
+   A worker may hold at most **two** checkouts during a review round: its workstream checkout and
+   one fix-branch checkout.
+
+## 4. Rework protocol (the t1/t2 scenario)
+
+Scenario: the maintainer allocated two tasks (t1, t2) as one workstream; the worker finished t1,
+submitted it, and continued on t2 while the submission was under review. The submission is rejected.
+
+1. **WIP checkpoint.** Before switching the checkout to a fix branch or rebasing the workstream, the
+   worker records in-progress work as a local commit (`wip(<task>)`). WIP commits are never pushed
+   and are squashed before the next submission. Without a checkpoint a rebase cannot run over a
+   dirty checkout.
+2. **Fix branch.** The worker cuts a fix branch from the reviewed commit, fixes the comments there,
+   and submits **that branch** as the next round. Fix branches are created inside the worker's
+   namespace; the maintainer does not authorize each branch, because the allocation already granted
+   the worker its branch namespace.
+3. **Review delta.** Round 1 shows the full diff `main..submission`. Round *k* shows the delta
+   against the last reviewed snapshot (full diff still available). Comments are anchored to a
+   snapshot (commit sha + path + line), so a rewritten fix branch cannot silently invalidate a
+   review thread.
+4. **Integration.** Once approved, the maintainer integrates the fix branch fast-forward. If the
+   branch is behind `main`, integration fails and the submission returns to the worker.
+5. **Rebase back.** The worker rebases the workstream onto the new `main` (now containing the fix) and
+   resolves conflicts there. The next submission's diff therefore contains only the remaining work.
+6. **Rewriting is allowed only in the worker's private branches** (amend/rebase/`reset --hard` to a
+   kernel-computed base in the Bot checkout). Every such action is audited. The user's working tree
+   is never reset.
+
+## 5. Review automation and permissions
+
+Two independent axes:
+
+- **Capabilities of the maintainer Bot** (granted by the human, visible in Bot settings):
+  `review` (write comments and approve / request changes) and `integrate` (fast-forward merge into
+  `main`). Neither is granted by default.
+- **Review policy of the repo** (set by the human):
+
+| Mode | Who reviews | Who integrates into `main` | Typical permission ratio |
+|---|---|---|---|
+| **auto** | maintainer Bot | maintainer Bot (human is notified and can revert) | Bot has `review` + `integrate`; worker permission ≤ L1; no protected path touched |
+| **assisted** (default) | maintainer Bot | **human clicks "integrate"** | Bot has `review`; worker is L2 / L2+; medium risk |
+| **manual** | maintainer Bot only comments (advisory) | human reviews and integrates | Bot lacks `review`, or a protected path is touched |
+
+Hard rules that apply in every mode:
+
+- **Protected paths are always `manual`**: `.github/`, `AGENTS.md`, security/permission modules, and
+  the files listed in `05-security.md`. The maintainer may only comment there.
+- **The higher the worker's permission, the higher the automation threshold.** `auto` requires the
+  worker to be ≤ L1; L2/L2+ caps the repo at `assisted`.
+- The human can force `manual` on a single submission at any time.
+- Every decision is audited with its actor and mode, e.g.
+  `Bot A (maintainer) · submission #n · approve · mode auto`; human decisions are recorded
+  separately.
+- No Bot ever pushes to `upstream`; the only upstream action is a human-triggered PR.
+
+M4 renders the policy (settings page, submission header line, audit rows) and maps the existing
+approve/reject to the simplest `assisted` form. Policy enforcement and the `integrate` capability are
+M5 backend work.
+
+## 6. Real-time turns and interruption
+
+The current model is task-driven: dispatch a task, poll `task.status`, wait for the result. That is
+what the code deliberately did in S10 D12 (`session/update` notifications were counted and dropped),
+and it is not enough for a live Bot surface.
+
+M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
+
+- Event kinds: `bot.turn` (start / end with `stopReason`), `bot.message` (agent output chunks and
+  final messages), `bot.tool` (tool-call started / updated / finished). Topics ride the existing
+  `subscribe` + `EventHub` path with per-connection sequencing.
+- **Interrupt**: a new control action cancels the current turn (ACP `session/cancel`) and ends it
+  with `cancelled`; the workstream, branch, and queued user messages are preserved.
+- **M4 scope:** streaming and interruption operate on the existing per-task session; session
+  lifetime does not change. **M5 scope:** one persistent session per Bot across tasks/turns
+  (Rakazo-style continuity), including reconnect/resume policy.
+- This design supersedes S10 D12; the reversal is recorded here rather than silently changed in
+  code.
+
+## 7. UI information architecture
+
+### 7.1 Focus model and navigation sync
+
+Selection state is `(repoId, botId?, branch?)`.
+
+- **Repo focus** — GitHub-shaped pages in the main area; the left rail selects the repo; the team
+  panel lists that repo's Bots.
+- **Bot focus** — the Bot page in the main area; breadcrumb becomes `repo / bot`.
+- Clicking a Bot in the rail or team panel switches to Bot focus **without changing the repo**.
+- Clicking a Bot's workstream/submission branch on the Bot page opens the repo's Code page at that
+  branch (repo focus), with a breadcrumb that keeps the Bot and a one-click way back.
+- Clicking a branch on a repo page does **not** hard-switch the main area: the owning Bot is
+  highlighted in the team panel with an "Open Bot" action. Users do not lose repo context by
+  clicking a branch.
+
+### 7.2 Shell and team panel
+
+- 248px collapsible rail: **Bots** (grouped by repo: status dot, name, role summary) above
+  **Repos** (name, `owner/repo`, pending-review badge). Collapse to a 60px icon rail.
+- Breadcrumb `owner/repo` + visibility pill; theme toggle (`data-theme`, persisted); GitHub-style
+  tab bar.
+- **Team panel** (right column on repo pages, above About), inspired by the DSH subagent panel:
+  - *Environment*: state root, bound-repo count, kernel and agent-channel status.
+  - *Members*: one row per Bot — status dot (`idle` / `running` / `waiting review` / `error`),
+    name, role, current-turn duration, completed count; the title sums `N running · M waiting ·
+    K done`; the list folds after five rows.
+  - *Workstreams / submissions*: active workstreams per Bot with branch, task progress and elapsed
+    time; submissions waiting for review; counters link to the inbox.
+
+### 7.3 Bot page
+
+A single page with anchored sections (no second-level tabs):
+
+| Section | Content | Data source |
+|---|---|---|
+| Identity & boundary | name, avatar, permission badge, repo binding, agent channel + handshake result, memory root | `bot.list`, `agent.list`, `agent.capabilities` |
+| Current work | workstream branch, tasks/turn stream (live), elapsed, interrupt button, submission status | turn events, `task.*`, workstream data |
+| Checkouts | workstream checkout + optional fix checkout: path, branch, clean/dirty, lease | `worktree.list` |
+| Charter | full text (read-only; editing is a later slice) | `memory.charter.get` |
+| Spec layer & context | `AGENTS.md` / `README.md` injection status, conflict rule, context budget | `memory.context.preview` |
+| Submissions | review requests from this Bot: round, state, review decision, open on the PR page | submission data |
+| Settings | permission change (`bot.set_permission`), review/integrate capability toggles (human-only) | `bot.set_permission`, policy |
+| Reserved (M5) | routines, integrations — honest empty states only | — |
+
+Status semantics (must not lie):
+
+| Status | Meaning |
+|---|---|
+| `idle` | no active turn, no submission awaiting action |
+| `running` | a turn is executing |
+| `waiting review` | has an open submission or a review round awaiting the human/maintainer |
+| `error` | the last turn or submission failed; needs attention |
+
+### 7.4 Repository pages (git-remote shape)
+
+The repo area stays GitHub-shaped. Tabs keep the reference names verbatim; content is real data or
+an honest empty state.
+
+| Tab | Real source | Notes |
+|---|---|---|
+| Code | branch selector, file table, README, last commit, About sidebar | needs `repo.tree`, `repo.readme`, `repo.commits` |
+| Pull requests | **submissions** (local review requests) | rows are labelled "local · not pushed"; never presented as remote PRs; header states the submission model |
+| Issues | none today | honest empty state |
+| Actions | task runs / turns | "runs" view over tasks |
+| Projects | none today | honest empty state |
+| Security and quality | `audit.list`, permission gate, path/secret redaction | real-ish |
+| Insights | commit/contributor/language statistics where real | subpages without real data show the reference empty copy |
+| About | fork header, description/topics, releases (tags), contributors, languages | read-only; fork/upstream derived from remotes |
+
+Fork/upstream header: derive `fork of owner/repo`, `main ↔ upstream/main`, ahead/behind from a remote
+named `upstream`; if no such remote exists, show "upstream not configured" (never guess). Display
+only in M4; sync/push is M5.
+
+## 8. Prototype v3 and the frozen contract
+
+Deliverables on this branch, in order:
+
+1. **`postel-studio-proto-v3.html`** — the final clickable prototype: shell, 7 tabs, all 11 Insights
+   subpages, Code page with README/About, submission (PR) page with review thread and rounds, Bot
+   page, team panel, inbox, settings (review policy + capabilities), fork/upstream header, dark and
+   light themes, plus honest empty states.
+2. **`prototype/CONTRACT.md`** — per-page table: element → protocol method (or "derived") → honest
+   empty state. Data-bearing elements in the HTML carry machine-checkable annotations:
+   `data-source="<method>"` and, where applicable, `data-empty="<copy>"`. A small completeness check
+   in `tools/acceptance/` fails when a page has data elements without annotations.
+3. **Frozen sha** recorded in `CONTRACT.md`; parallel page work cites it.
+4. **State specification** — data and honest-empty are drawn per page; `loading` / `error` /
+   `disconnected` are covered by one state table in the contract instead of being drawn per page.
+5. **Screenshot baseline** — prototype rendered at 1440×900 and 1280×800, dark and light.
+
+## 9. API additions (shapes, not implementations)
+
+| Area | New methods (proposals) | Caps (U16 pattern) |
+|---|---|---|
+| Code page | `repo.tree`, `repo.readme`, `repo.commits` | tree ≤ 1000 entries, README ≤ 256 KiB, commits ≤ 100/page; `truncated: bool`; byte caps enforced inside `gitops` |
+| Repo About | `repo.stats` (languages, contributors), `repo.tags` | bounded; derived from tracked files and commit log |
+| Team panel | `bot.roster` (status, current turn elapsed, completed counts per repo) | one call per repo |
+| Submissions | `workstream.*`, `submission.submit / review / integrate / comment`, `submission.list` | ≤ 3 methods per slice |
+| Live turns | event kinds on existing subscriptions; `bot.interrupt` control | per-connection sequence already exists |
+
+All new methods follow `07-api-contract.md` conventions: existing error codes only, camelCase payloads,
+`truncated` flags, no user input echoed in errors.
+
+## 10. M4 vs M5 boundary
+
+| Area | M4 (this milestone) | M5 (separate design thread) |
+|---|---|---|
+| UI parity with prototype | full | — |
+| Streaming turns + interrupt | yes (per-task session) | persistent per-Bot sessions |
+| Submissions / review rounds UI | rendered, mapped to current candidates | real enforcement + `integrate` capability |
+| Review automation modes | settings + badges rendered | policy enforcement |
+| Fork/upstream header | read-only derived | remote sync, PR creation, platform adapter |
+| Bot↔Bot messaging / delegation | not built | `send_message`-style inbox, delegation, maintainer `delegate` |
+| Routines / integrations / identity proxy | reserved empty states | design + implementation |
+
+## 11. Slices (serial contract work first, then parallel)
+
+1. **Contract freeze** — this design + prototype v3 + CONTRACT (docs-only).
+2. **Shell + static split** — rail, breadcrumb, tab bar, team panel, theme toggle; split inline
+   CSS/JS into static files served by the kernel (no bundler); adapt the docs gate that reads page
+   ids from `assets.py`.
+3. **Screenshot harness** — fixed viewports, dark/light, structural assertions first, pixel diff
+   second; local/acceptance only.
+4. **Parallel page lines**, each citing the frozen contract sha: Code page; PR/submission page;
+   Actions/Security/Insights; Bot page + team panel; inbox + dispatch; Issues/Projects empty states.
+5. **Polish** — focus order, keyboard, contrast, density, copy; update `03-ui-spec.md` to match the
+   shipped UI.
+
+## 12. Acceptance
+
+- **Prototype parity checklist** (`03-ui-spec.md` §7): 7 first-level tab names verbatim; 11 Insights
+  subpages switchable with real empty-state copy; light/dark readable; every inbox action traceable
+  to a protocol method. Plus the shell elements in §7.2.
+- **Screenshot evidence per slice** at the fixed viewports, against the frozen prototype.
+- **Real data only**: every displayed value comes from a protocol method; the prototype's mock data
+  must never leak into the product. Missing data uses the honest empty state from the contract.
+- **Invariants preserved**: `data-state` machines, per-panel request tokens, disconnect behavior,
+  zero-`innerHTML` (single recorded exception: sanitized README output through one helper, see §13),
+  no secret/path leakage, all gates green, per-slice DoD and budget.
+
+## 13. Ruled decisions
+
+| # | Decision | Ruling |
+|---|---|---|
+| D1 | Fidelity bar | (a) structure + verbatim text, component-level close; pixel clone not required |
+| D2 | Frontend delivery | (b) static CSS/JS served by the kernel, **no bundler** |
+| D3 | README rendering | (a) server-side markdown → HTML with a strict sanitizer and allowlist; two new dependencies; zero-`innerHTML` gets one recorded, tested exception |
+| D4 | GitHub tab mapping | Code / PRs / Actions / Security / Insights real; Issues / Projects honest empty; candidates are "local submissions", never remote PRs |
+| D5 | Bot↔repo model | (a) repo-scoped Bots; rail groups by repo |
+| D6 | Naming | **Bot** (not Agents) |
+| D7 | Screenshot acceptance | 1440×900 + 1280×800, dark + light, local/acceptance only; structural assertions primary |
+| D8 | Repo read APIs | U16-style caps and `truncated` flags; shapes in §9 |
+| D9 | Review automation | three modes (auto / assisted / manual) driven by granted capabilities + worker permission + protected paths; `assisted` is the default and M4 renders it |
+| D10 | Rework model | workstream + optional fix branch; WIP checkpoint before rebase; delta review round; ff-only integration; worker rebases afterwards |
+| D11 | Worktree policy | bot checkout only; two checkouts max; `reset --hard` allowed only in the Bot's own checkout after a verified submission/integration, audited; user working tree never reset |
+| D12 | Real-time | turn events + interrupt in M4; persistent sessions in M5; S10 D12 is superseded by this decision |
+
+## 14. Non-goals
+
+- No multi-user, no remote hosting, no cloud sandbox; the kernel stays loopback-only.
+- No L4 merge for Bots; no Bot ever pushes to `upstream`; the upstream PR is human-triggered.
+- No fake GitHub numbers (issues, projects, actions metrics); empty states must be honest.
+- No group chat / voice / pages (Rakazo features outside this product's scope).
+- M4 does not change the security model; identity proxy for upstream actions is M5.
+
+## 15. References
+
+- Prototype baseline: [`prototype/README.md`](prototype/README.md),
+  [`prototype/postel-studio-proto-v2.html`](prototype/postel-studio-proto-v2.html), screenshots under
+  [`shots/`](shots/).
+- UI spec and acceptance: [`03-ui-spec.md`](03-ui-spec.md) §2, §6, §7.
+- Process: [`04-task-breakdown.md`](04-task-breakdown.md) §1, [`09-slice-dod.md`](09-slice-dod.md),
+  [`../LANGUAGE.md`](../LANGUAGE.md).
+- Protocol conventions: [`07-api-contract.md`](07-api-contract.md), [`05-security.md`](05-security.md).
