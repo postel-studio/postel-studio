@@ -59,7 +59,7 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 118 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 143 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 999 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1019 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |

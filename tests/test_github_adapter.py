@@ -5,6 +5,8 @@ Nothing here mocks JSON parsing or HTTP status handling: the ``FakeGitHub`` fixt
 is exactly the slice's normalisation contract (D8/D9):
 
 - one test per PRP operation, plus pagination, ETag caching and byte-for-byte raw bodies;
+- the C02 ETag-cache invariant: a 304 may reuse a *body* but may never decide the **end of a
+  list**, so a comment appended past the cached page is still observed (G07 Q6);
 - the full status → kind table (401/403/403-limit/404/409/422/429/5xx), ``retry_after`` invariants,
   malformed JSON, and the one-retry rule for transport failures;
 - capability honesty: effective ``{read}``, platform ``{read, comment, pull_request}``, never
@@ -438,6 +440,63 @@ def test_etag_304_reuses_the_cached_body(server: FakeGitHub, adapter: GitHubRead
     assert "if-none-match" in requests[1].headers
     # The 304 path must not re-decode an empty body into a failure.
     assert second.name == "demo"
+
+
+COMMENTS_1 = "/api/repos/octo/demo/issues/1/comments"
+
+
+def test_etag_cache_does_not_hide_a_comment_that_opens_a_new_page(
+    server: FakeGitHub, adapter: GitHubReadAdapter
+) -> None:
+    """C02 D1: an append after a *full* cached last page must open a new page, not vanish.
+
+    Issue comments are oldest-first, so appending does not change page 1's body: the ETag still
+    matches and a 304 alone cannot reveal the new item. The adapter must not let the cached
+    "no next page" verdict stand (red before the fix: only 1001/1002 were returned).
+    """
+    before = [comment.id for comment in adapter.list_comments(1)]
+    server.seed_comment(1, "appended after the cached page")
+    after = [comment.id for comment in adapter.list_comments(1)]
+    assert before == ["1001", "1002"]
+    assert after == [*before, "2001"]
+
+
+def test_etag_cache_does_not_hide_a_comment_appended_to_the_cached_last_page(
+    server: FakeGitHub, adapter: GitHubReadAdapter
+) -> None:
+    """C02 D1: page 2's own body can stay identical while the list grows past it.
+
+    The red-before shape G07 Q6 reported: page 1 is unchanged (304), and the cached last page's
+    body is unchanged too, so the *verdict* "this is the last page" is the stale part.
+    """
+    server.seed_comment(1, "page-2 filler")
+    server.seed_comment(1, "page-2 filler")
+    before = [comment.id for comment in adapter.list_comments(1)]
+    server.seed_comment(1, "appended after page 2")
+    after = [comment.id for comment in adapter.list_comments(1)]
+    assert before == ["1001", "1002", "2001", "2002"]
+    assert after == [*before, "2003"]
+
+
+def test_etag_cache_still_revalidates_only_the_terminal_page(
+    server: FakeGitHub, adapter: GitHubReadAdapter
+) -> None:
+    """C02 D1/D2, the other direction: unchanged data still reuses non-terminal page bodies.
+
+    The second read of an unchanged two-page list must send ``If-None-Match`` for page 1 (its body
+    is reused from the cache), and must re-fetch only page 2 — the page whose "end of list" verdict
+    a 304 cannot revalidate. Exactly two requests per read: the cache costs no extra rounds.
+    """
+    server.seed_comment(1, "page-2 filler")
+    server.seed_comment(1, "page-2 filler")
+    first = [comment.id for comment in adapter.list_comments(1)]
+    server.clear_requests()
+    second = [comment.id for comment in adapter.list_comments(1)]
+    requests = server.requests_for("GET", COMMENTS_1)
+    assert second == first == ["1001", "1002", "2001", "2002"]
+    assert [request.query_first("page") for request in requests] == ["1", "2"]
+    assert "if-none-match" in requests[0].headers
+    assert "if-none-match" not in requests[1].headers
 
 
 # -- status → kind table (the closed 7-kind taxonomy) --------------------------------------------

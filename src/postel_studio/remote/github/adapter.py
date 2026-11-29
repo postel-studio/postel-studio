@@ -5,7 +5,9 @@ What this module owns is **normalisation**, and nothing else:
 - GitHub REST payloads → the frozen PRP types of G01 (``remote/types.py``);
 - HTTP status / transport failure → exactly one of the 7 ``RemoteErrorKind`` values;
 - GitHub's ``page`` + ``Link: rel="next"`` → the G01 opaque, query-bound cursor contract;
-- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache (a 304 reuses the cached payload);
+- ``ETag`` / ``If-None-Match`` → a bounded in-memory cache. A 304 may reuse a cached **body**, but
+  it never decides the **end of a list**: the last cached page of a list read is re-fetched live
+  (C02 D1 / 06 T61 — GitHub does not resend ``Link`` on a 304);
 - for writes, the retry/idempotency *decisions* (the arithmetic itself lives in ``retry.py``).
 
 It deliberately contains **no network code**: it takes a
@@ -374,6 +376,7 @@ class GitHubReadAdapter:
                 "per_page": str(self._page_size),
                 "page": str(self._page_number(offset)),
             },
+            paginated=True,
         )
         items = tuple(
             self._commit(item) for item in _sequence(raw, op="list_commits", what="commits")
@@ -396,6 +399,7 @@ class GitHubReadAdapter:
                 "per_page": str(self._page_size),
                 "page": str(self._page_number(offset)),
             },
+            paginated=True,
         )
         items = tuple(
             self._pull_request(item)
@@ -431,6 +435,7 @@ class GitHubReadAdapter:
                 "per_page": str(self._page_size),
                 "page": str(self._page_number(offset)),
             },
+            paginated=True,
         )
         raw_items = _sequence(raw, op="list_issues", what="issues")
         issues: list[Issue] = []
@@ -634,12 +639,25 @@ class GitHubReadAdapter:
         *,
         params: Mapping[str, str | int | None] | None = None,
         body: bytes | None = None,
+        paginated: bool = False,
     ) -> tuple[object, Mapping[str, str]]:
-        """One request → decoded JSON + response headers (the single HTTP/status/cache path)."""
+        """One request → decoded JSON + response headers (the single HTTP/status/cache path).
+
+        ``paginated`` marks a caller that reads pagination from the returned headers (every list
+        read). For those, the cache may vouch for a page's *body* but never for the **end of the
+        list**: a cached page without ``rel="next"`` is re-fetched without ``If-None-Match``,
+        because GitHub does not resend ``Link`` on a 304 (C02 D1 / 06 T61). A cached
+        ``rel="next"`` is safe to keep using — paging forward can reveal extra items, never hide
+        them, and the page behind the link is validated in turn.
+        """
         url = build_url("", path, params)
         cache_key = (op, url)
         cached = self._cache.get(cache_key)
         etag = cached[0] if cached is not None else None
+        if paginated and cached is not None and not _next_link(cached[2]):
+            # The cached verdict "this is the last page" cannot be revalidated cheaply: a 304
+            # proves only that the body is unchanged, and it carries no Link. Pay for a live 200.
+            etag = None
         response = self._send(op, method, path, params=params, body=body, etag=etag)
         if response.status == 304:
             if cached is None:
@@ -670,7 +688,9 @@ class GitHubReadAdapter:
         last_headers: Mapping[str, str] = {}
         for page in range(1, self._max_pages + 1):
             request_params["page"] = page
-            payload, headers = self._json(op, "GET", path, params=dict(request_params))
+            payload, headers = self._json(
+                op, "GET", path, params=dict(request_params), paginated=True
+            )
             collected.extend(_sequence(payload, op=op, what="a paged list"))
             last_headers = headers
             if not _next_link(headers):

@@ -8,7 +8,8 @@ contract (G04 D1–D5):
 - the comment body is **byte-for-byte** the body passed in (markers, CRLF, fences, non-ASCII) and
   contains no inserted ``@``;
 - a retry with the same marker returns the existing comment instead of posting a duplicate — even
-  when the reply to a *delivered* request was lost;
+  when the reply to a *delivered* request was lost, and even when the first post opened a **new
+  page** of an oldest-first comment thread (C02 + G07 Q6);
 - the marker is a **prefix** identity, so a marker quoted inside a fenced code block of an
   unrelated comment does not suppress a genuine post;
 - capability gating refuses before **any** request (including the marker lookup);
@@ -83,6 +84,11 @@ MIXED_BODY = (
 #: The route patterns armed for error injection (the fixture matches full paths).
 COMMENTS_PATH = f"/api/repos/octo/demo/issues/{WRITE_NUMBER}/comments"
 COMMENTS_PATTERN = rf"/api/repos/octo/demo/issues/{WRITE_NUMBER}/comments"
+#: The C02 page-boundary case posts to ``#1`` (its thread is exactly one full page), so the
+#: comments path differs from ``COMMENTS_PATH`` and the marker must not be the existing bot marker
+#: of that thread (the fixture's ``#1`` starts with the ``BOT_ULID`` marker).
+PAGE_TWO_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W4>"
+ISSUE_ONE_COMMENTS_PATH = "/api/repos/octo/demo/issues/1/comments"
 PULLS_PATH = "/api/repos/octo/demo/pulls"
 PULLS_PATTERN = r"/api/repos/octo/demo/pulls"
 
@@ -310,6 +316,26 @@ def test_post_comment_retry_with_the_same_marker_returns_the_existing_comment(
     assert len(_posted(server)) == 1
     # The second call was served by the documented lookup path (17 §4), not by a POST.
     assert len(server.requests_for("GET", COMMENTS_PATH)) >= 2
+
+
+def test_post_comment_marker_lookup_sees_a_comment_that_opened_a_new_page(
+    server: FakeGitHub, recorder: Recorder
+) -> None:
+    """C02 + G04 D3 / G07 Q6: a same-instance retry must not duplicate on a page-one-full thread.
+
+    ``#1`` holds exactly one page (``page_size=2``), so the first comment posted to it opens
+    page 2 without changing page 1's body. The retry's marker lookup therefore has to see an
+    item past the cached page — before the fix it did not, and the retry posted the body twice.
+    """
+    adapter = _adapter(server, recorder)
+    envelope = MarkerEnvelope(marker=PAGE_TWO_MARKER)
+    body = PAGE_TWO_MARKER + "\r\nopened page 2"
+    first = adapter.post_comment(1, body, envelope)
+    retry = adapter.post_comment(1, body, envelope)
+    assert retry.id == first.id
+    assert len(_posted(server, ISSUE_ONE_COMMENTS_PATH)) == 1
+    stored = [comment["body"] for comment in server.comments[1]]
+    assert stored.count(body) == 1
 
 
 def test_post_comment_marker_inside_a_fence_is_not_an_idempotency_key(

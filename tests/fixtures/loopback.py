@@ -10,7 +10,8 @@ Capabilities the fixtures need and GitHub-like behaviour they emulate:
 - route table with regexes, so a test can arm one endpoint with a specific status/body;
 - a per-request log (method/path/query/headers/body) used to prove "the token is in a header",
   "no request was sent for a capability-gated write", or "If-None-Match was presented";
-- ETag/If-None-Match (200 with ``ETag``, then 304) because the adapter's cache is production code;
+- ETag/If-None-Match (200 with ``ETag``, then a 304 that carries the ``ETag`` only, **no ``Link``**
+  — GitHub's shape) because the adapter's cache is production code;
 - one-shot *armed errors* (``arm_error``) to force 401/403/404/409/422/429/500 etc. without
   building a second dataset.
 """
@@ -206,7 +207,14 @@ class FakeServer:
         return Response.json({"message": "Not Found"}, status=404)
 
     def _with_etag(self, request: Request, response: Response) -> Response:
-        """GitHub-like ETag behaviour: a matching ``If-None-Match`` becomes an empty 304."""
+        """GitHub-like ETag behaviour: a matching ``If-None-Match`` becomes an empty 304.
+
+        The 304 carries the ``ETag`` **only** — it does not restate the response's other headers
+        (notably ``Link``). That is how GitHub behaves (no ``Link`` on a 304; see the C02 spec and
+        06-pitfalls T61), and the fixture must not be more helpful than the platform: an adapter
+        that let a 304's headers decide whether another page exists would look correct here while
+        silently dropping pages against real GitHub.
+        """
         if request.method != "GET" or response.status != 200 or not response.body:
             return response
         headers = dict(response.headers)
@@ -217,8 +225,7 @@ class FakeServer:
             )
             headers["ETag"] = etag
         if request.headers.get("if-none-match") == etag:
-            kept = tuple((name, value) for name, value in headers.items() if name != "ETag")
-            return Response(status=304, body=b"", headers=(*kept, ("ETag", etag)))
+            return Response(status=304, body=b"", headers=(("ETag", etag),))
         return Response(status=response.status, body=response.body, headers=tuple(headers.items()))
 
     # -- request log -----------------------------------------------------------------------------
