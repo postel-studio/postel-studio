@@ -204,9 +204,10 @@ DoD (09); "acceptance" below is the user-visible proof.
 | D02 | Repo/worktree/workstream/submission/review schema | P05 | migration + state constraints tested |
 | D03 | Bots/folders/groups/tombstones/remote refs schema | P04, P05 | deletion/rename/marker refs tested |
 | D04a | State normalization: global bot ids, tombstones, account store, review vocabularies | D03 | legacy+ULID bot ids, account JSON→`remote_accounts`, closed review vocabularies; real-DB tests |
-| D04 | RPC methods + events + caps + error codes | D01–D03, D04a | contract test per method; caps enforced |
+| D04 | RPC core: bots/threads/runs/repos/remote/settings methods, events, caps, error codes | D01–D03, D04a | contract test per shipped method; caps enforced |
+| D04b | Worktree/workstream/submission/review RPCs + integrate | D04, V02–V05 | contract tests for the deferred method groups |
 | D05 | Backup/restore + migration safety | D01–D03 | restore round-trip; failed migration rolls back |
-| D06 | Protocol conformance suite | D04 | every method/event covered by fixtures |
+| D06 | Protocol conformance suite | D04, D04b | every method/event covered by fixtures |
 
 **Plan amendment 2026-11-30 (wave 1, lead).** **D04 is split**: D03's review left state decisions
 that D04's RPC must not invent mid-protocol — global bot identity (new ULID ids while legacy
@@ -216,6 +217,14 @@ vocabularies, and `permission` validation. Those live in **D04a** (state normali
 tests, no WS surface). **D04** then defines RPC methods/events/caps/error codes over normalized
 state. D04a appends no migration unless a genuinely additive column is unavoidable (v10 stays the
 final M4 schema). This is a scheduling/ownership split, not a frozen-shape change.
+
+**Plan amendment 2026-11-30 (wave 2, lead).** **D04 is split once more**: the worktree / workstream /
+submission / review RPC groups need V02–V05's services, which land after D04. Shipping placeholder
+handlers for them would put fake success on the protocol. So **D04** is the RPC core over the merged
+services (bots, folders, groups, threads, runs, repos, remote account/write, settings; events, caps,
+error codes) and **D04b** adds the worktree/workstream/submission/review groups once V02–V05 are in.
+U01/U02 only need D04; U05 needs D04b. D06 conformance covers both. Scheduling/ownership split only;
+no frozen shape change (the method list in doc 18 §5 already names both halves).
 
 ### E4 — Remote platform
 
@@ -256,7 +265,7 @@ is affected.
 | U02 | Chat: Bot, group, repo Bots tab; streaming turns; stop | R03, D04, U01 | stream renders tokens/tools; stop works; history reload |
 | U03 | Composer mentions → markers; interrupt; queue rules | U02, G05 | mention serializes to marker; GitHub mentions never render |
 | U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01, V01, G02 | real data or honest empty/error state per tab |
-| U05 | Submission page: rounds, comments, decision, integrate | U01, V04 | review flow complete in one page |
+| U05 | Submission page: rounds, comments, decision, integrate | U01, V04, D04b | review flow complete in one page |
 | U06 | Inbox/dispatch/hand-to-maintainer | U01, V03, V04 | inbox counts/actions match server state |
 | U07 | Settings + new Bot/group/folder/repo dialogs | U01, D03, D04 | all prototype dialogs functional; settings persist |
 | U08 | Marker + deleted-Bot rendering across pages | U02, G05, D03 | tombstone/unresolved states render without breakage |
@@ -343,7 +352,8 @@ flowchart TD
     D01 --> D05[D05 backup]
     D02 --> D05
     D03 --> D05
-    D04 --> D06[D06 protocol conformance]
+    D04[D04 RPC core] --> D04b[D04b worktree/submission RPCs]
+    D04b --> D06[D06 protocol conformance]
   end
   subgraph E4[E4 remote]
     G01[G01 PRP+fake] --> G02[G02 GitHub auth+vault+read]
@@ -396,6 +406,7 @@ flowchart TD
   D01 --> R06
   D01 --> R08
   D04 --> U01
+  D04b --> U05
   D03 --> G05
   D03 --> U07
   D02 --> V01
