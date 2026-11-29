@@ -110,8 +110,9 @@
 | 9 | 新子进程是否**有超时**、环境是否含 `GIT_TERMINAL_PROMPT=0`？ | 05 §3.3 + S3 D5；`test_bind_uses_git_in_a_way_that_cannot_prompt` |
 | 10 | 错误 `message` 是否回显了用户输入（路径/分支名）？ | 05 §4.2；`test_not_a_repo_message_does_not_echo_any_user_path` |
 | 11 | 新用户数据是否**只**写在状态根？ | S3 禁止事项；`test_bind_writes_nothing_into_the_user_repository` |
+| 12 | 新凭据/远程数据是否走 `security.vault` 与**唯一**的 `redact`，且 token 不进日志/UI/错误/URL/账户文件？ | G02 D5/D7；`test_github_adapter.py::test_error_messages_never_contain_the_token`、`test_github_service.py::test_status_and_errors_never_contain_the_token`、`tests/test_security_vault.py` |
 
-**这 8 条不过，PR 不该合并**——即使测试全绿。
+**这些条不过，PR 不该合并**——即使测试全绿。
 
 ---
 

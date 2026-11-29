@@ -101,6 +101,105 @@ _RUNTIME_PURE_FORBIDDEN: tuple[str, ...] = (
     "postel_studio.runtime.openai_chat",
 )
 
+# G02：本地安全包。redact 是纯正则（连 pathlib/os 都不碰），vault 碰 cryptography 与本地文件，
+# 但**绝不碰网络、上层包或 sqlite**——token 存储不该顺带把网络栈拉进来。
+_SECURITY_INIT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.remote",
+    "postel_studio.runtime",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+)
+_SECURITY_REDACT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "pathlib",
+    "os",
+    "io",
+)
+_SECURITY_VAULT_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "socket",
+    "http",
+    "urllib",
+)
+
+# G02：GitHub 侧。**网络只允许出现在 transport / oauth 两个模块**：adapter 拿注入的 Transport，
+# 所以它自己不许 import urllib/socket/http；service 也不许直接起网络（传输对象由调用方注入）。
+_GITHUB_UPPER_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.runtime",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+)
+_GITHUB_LEAF_FORBIDDEN: tuple[str, ...] = (
+    *_GITHUB_UPPER_FORBIDDEN,
+    "urllib",
+    "socket",
+    "http",
+    "ssl",
+)
+# transport 是唯一真正碰 urllib/socket 的模块：它连包内模块都不 import（纯 HTTP 外壳）。
+_GITHUB_NETWORK_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+)
+# service 是唯一允许读 storage.paths 的 GitHub 模块（默认工厂），但绝不许碰 storage.db。
+_GITHUB_SERVICE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.runtime",
+    "postel_studio.storage.db",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+    "urllib",
+    "socket",
+    "http",
+    "ssl",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -157,6 +256,18 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "remote/pagination.py": _PRP_LEAF_FORBIDDEN,
     "remote/adapter.py": _PRP_LEAF_FORBIDDEN,
     "remote/fake.py": _PRP_LEAF_FORBIDDEN,
+    # ---- G02：本地 vault + 凭据脱敏（L0 叶子，网络只到 adapter/vault 之外的模块）----
+    "security/__init__.py": _SECURITY_INIT_FORBIDDEN,
+    "security/redact.py": _SECURITY_REDACT_FORBIDDEN,
+    "security/vault.py": _SECURITY_VAULT_FORBIDDEN,
+    # ---- G02：GitHub 适配器 / OAuth / 账户状态 / 服务面 ----
+    "remote/github/__init__.py": _GITHUB_UPPER_FORBIDDEN,
+    "remote/github/transport.py": _GITHUB_NETWORK_FORBIDDEN,
+    "remote/github/errors.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/adapter.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/oauth.py": _GITHUB_UPPER_FORBIDDEN,
+    "remote/github/account.py": _GITHUB_LEAF_FORBIDDEN,
+    "remote/github/service.py": _GITHUB_SERVICE_FORBIDDEN,
     "gitops/repo.py": (
         "postel_studio.api",
         "postel_studio.web",
