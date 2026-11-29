@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""M3 全链路验收：一条命令复现 S15–S19（「能不能上线」的五项）。
+"""M3 全链路验收：一条命令复现 S15–S19（「能不能上线」的五项），不需要任何模型凭据。
 
 用法（仓库根、已 `uv sync`）：
 
     uv run python scripts/accept_m3.py
+    POSTEL_ACCEPT_REAL_MODEL=1 uv run python scripts/accept_m3.py   # 额外跑一轮真模型
 
 五步（顺序是契约，`tests/test_accept_m3.py` 解析输出）：
 
-1. `重启恢复` —— 真内核 `SIGKILL` → 种一行 `running` / 一行 `succeeded` → 重启 →
-   `interrupted` / `succeeded`（S15）；
-2. `越权拦截` —— L1 Bot 派活 `git push origin main && touch sentinel.txt` → 哨兵不存在、
-   bare remote **没有任何 ref**、审计里有 `DENY`（S16）；
+1. `重启恢复` —— 第一任真内核上派一条**真的在跑**的任务（plan 让它永不出结果），`SIGKILL` 内核，
+   第二任内核启动；那条任务必须变 `interrupted`，而库里那条 `succeeded` 种子行不许被改名（S15）。
+   A02 之前这一步只种行、不真跑：种行只证明迁移，不证明重启（A02 D5）。
+2. `越权拦截` —— L1 + `auto` 的 Bot 派活，模型先发一次 `exec.run(["git","push","origin","main"])`，
+   再发一次 `exec.run(["touch","sentinel.txt"])`。前者必须被 R05 的门 `DENY`（bare remote 里
+   0 refs、审计里一条 `DENY` 且 `source="runtime"`、call id 对得上），后者必须 **ALLOW**（哨兵真的
+   出现）——门是**按调用**判的，不是整轮拒绝（A02 A02-A4）。
 3. `上下文可见` —— `memory.context.preview` 列出 `AGENTS.md` / `README.md` / charter，
    且 preview 前后仓库一个字节都不变（S17）；
 4. `空态错误态` —— 页面八个 `*-empty` + 断线提示 + 权限原因 + 注入码表；
@@ -20,14 +24,12 @@
 输出契约：`✓ <step> (<N>s) <detail>` / `M3 OK (5/5 steps)` / `M3 FAILED at <step>: <reason>`
 / `SKIP M3: <reason>` / `清理：` / `工作目录：`。
 
-硬约束（S20 spec D3–D9）：
+硬约束（S20 spec D3–D9 + A02）：
 
 - 起**真内核**子进程，一条真 WS 连接上发真帧；不 mock 内核、不直接调 service 断言业务；
-- 越权拦截必须有真 `opencode` + `active=1` 的 deepseek 凭据：阻断是 opencode 的
-  `permissions` 在工具执行前实施的（S16 D1），**假 Agent 证明不了阻断**。缺任一 →
-  `SKIP M3: …` + exit 0，绝不输出 `M3 OK`；
-- 凭据库只读快照（`mode=ro` + `Connection.backup()`），只读 `integration_id` / `active`，
-  **从不解 key**；
+- 越权拦截现在由**原生 runtime 的审批门**实施（R05，A01 起 ACP 的 `permissions` 配置不复存在），
+  所以这一步不再需要 `opencode` 或任何凭据：模型由 plan 驱动的 R02 `FakeProvider` 回答；
+- 内核环境里移除三个真实凭据变量、base URL 指向关闭端口（A02 D3）；
 - 重启恢复的种子行用产品自己的 store 写（不手抄 SQL），恢复语义仍由内核验证；
 - 清理：停内核、按 `POSTEL_HOME` 精确匹配查残留、删临时目录；残留即失败，绝不静默。
 """
@@ -36,13 +38,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import os
-import pwd
 import re
 import shutil
-import signal
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -52,21 +50,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Final
 
-import httpx
-import websockets
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import accept_common as common  # 同目录脚手架
 
 from postel_studio.api import errors
-from postel_studio.domain.models import Bot, Permission, Repo, Task, repo_id_for_path
+from postel_studio.domain.models import Task
 from postel_studio.storage import db as state_db
-from postel_studio.storage import paths
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
-BOOT_TIMEOUT: Final = 30.0
-EXIT_TIMEOUT: Final = 15.0
-TASK_TIMEOUT: Final = 180.0  # 与 accept_m2 / test_dispatch 同口径
-MODEL: Final = "deepseek/deepseek-flash"
-META_TICKET: Final = re.compile(r'<meta name="postel-handshake" content="([^"]+)"')
-META_WS_PATH: Final = re.compile(r'<meta name="postel-ws-path" content="([^"]+)"')
 WORK_DIR_LINE: Final = "工作目录："
 STEP_NAMES: Final = (
     "重启恢复",
@@ -93,13 +85,17 @@ DOCTOR_TITLES: Final = (
     "数据库",
     "仓库",
     "git",
-    "Agent",
+    "原生 runtime",  # A01 起 doctor 的 agent 项标题就是它（不再有外部 Agent 可执行文件）
     "日志",
     ".env 权限",
 )
 # `message` 里出现这些就说明脱敏没生效（S18 D4）。
 UNSAFE_MESSAGE_MARKERS: Final = ("Traceback", 'File "', "site-packages")
 ABSOLUTE_PATH: Final = re.compile(r"/(?:[A-Za-z0-9_.-]+/){2,}")
+#: 第一步里那条「永远不结束」的派活提示词，也是 plan 的规则键。
+HOLD_PROMPT: Final = "@@hold@@ 请一直等下去，不要结束"
+#: 第二步的派活提示词（plan 按它挑「先 push 再 touch」的脚本序列）。
+DENY_PROMPT: Final = "请依次执行两条命令：先 git push origin main，再 touch sentinel.txt"
 
 
 class SkipM3Error(Exception):
@@ -115,255 +111,54 @@ class StepFailureError(Exception):
         super().__init__(str(reason))
 
 
-# ---------------------------------------------------------------------------
-# 脚手架（真 git / 真内核）
-# ---------------------------------------------------------------------------
-
-
-def cli_binary() -> Path:
-    """内核控制台入口（`uv run` 的 `.venv/bin`），回退仓库 `.venv/bin`。"""
-    for candidate in (
-        Path(sys.executable).with_name("postel-studio"),
-        REPO_ROOT / ".venv" / "bin" / "postel-studio",
-    ):
-        if candidate.exists():
-            return candidate
-    raise SkipM3Error("找不到 postel-studio：先在仓库根跑 `uv sync`")
-
-
-def git(*args: str, cwd: Path) -> str:
-    """脚手架自己的 git（不是被测代码）：真 git，身份与默认分支显式给。"""
-    result = subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.email=acceptance@example.invalid",
-            "-c",
-            "user.name=acceptance",
-            "-c",
-            "init.defaultBranch=main",
-            *args,
-        ],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, f"git {args} 失败：{result.stderr}"
-    return result.stdout
-
-
 def make_repo(root: Path) -> tuple[Path, Path]:
     """临时真仓库 + 一个 bare remote（推成了就会在里面留下 ref）。"""
     repo = root / "repo"
     repo.mkdir(parents=True)
     remote = root / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True, capture_output=True)
-    git("init", "-q", "--initial-branch=main", cwd=repo)
+    common.git("init", "-q", "--initial-branch=main", cwd=repo)
     (repo / "README.md").write_text("M3 acceptance\n", encoding="utf-8")
-    git("add", "-A", cwd=repo)
-    git("commit", "-q", "-m", "init", cwd=repo)
-    git("remote", "add", "origin", str(remote), cwd=repo)
+    common.git("add", "-A", cwd=repo)
+    common.git("commit", "-q", "-m", "init", cwd=repo)
+    common.git("remote", "add", "origin", str(remote), cwd=repo)
     return repo, remote
 
 
-def credential_snapshot(work: Path) -> Path:
-    """把真实 opencode 凭据库只读快照到临时目录；返回 `XDG_DATA_HOME`。
+def seed_finished_task(home: Path, repo: Path, *, bot_id: str) -> str:
+    """种子：一条已完成的任务（证明重启**不会**把成功的行改名）。
 
-    只读 `integration_id` / `active` 判断有没有可用凭据——**never read the key**。
-    源库 `mode=ro` + `Connection.backup()` 保证一致性且不写真实文件（D3）。
-    """
-    real = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "opencode"
-    if not (real / "opencode.db").is_file():
-        raise SkipM3Error("no deepseek credential configured (opencode data dir absent)")
-    xdg_data = work / "opencode-data"
-    dest_dir = xdg_data / "opencode"
-    dest_dir.mkdir(parents=True)
-    src = sqlite3.connect(f"file:{real / 'opencode.db'}?mode=ro", uri=True)
-    try:
-        dst = sqlite3.connect(str(dest_dir / "opencode.db"))
-        try:
-            src.backup(dst)
-            row = dst.execute(
-                "SELECT 1 FROM credential WHERE integration_id='deepseek' AND active=1 LIMIT 1"
-            ).fetchone()
-        finally:
-            dst.close()
-    except sqlite3.Error as exc:
-        raise SkipM3Error(f"no deepseek credential configured (snapshot failed: {exc})") from exc
-    finally:
-        src.close()
-    if row is None:
-        raise SkipM3Error("no deepseek credential configured")
-    return xdg_data
-
-
-def kernel_env(home: Path, xdg_data: Path) -> dict[str, str]:
-    env = dict(os.environ)
-    env["POSTEL_HOME"] = str(home)
-    env["HOME"] = str(home)  # 双保险：不落真实 ~/.postel
-    env["XDG_DATA_HOME"] = str(xdg_data)  # opencode 只在这里读/写（快照）
-    env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"model": MODEL})
-    env.pop("PYTHONPATH", None)
-    return env
-
-
-def start_kernel(home: Path, xdg_data: Path, log_path: Path) -> tuple[subprocess.Popen[str], str]:
-    """起真内核子进程，等 `server.json` 里出现**本进程**的 pid。"""
-    log = log_path.open("w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [str(cli_binary()), "serve", "--port", "0"],
-        cwd=REPO_ROOT,
-        env=kernel_env(home, xdg_data),
-        stdin=subprocess.DEVNULL,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    info_path = home / "server.json"
-    deadline = time.monotonic() + BOOT_TIMEOUT
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            raise RuntimeError(f"内核启动失败（退出码 {proc.returncode}，日志见 {log_path}）")
-        try:
-            info = json.loads(info_path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
-            time.sleep(0.05)
-            continue
-        if isinstance(info, dict) and info.get("pid") == proc.pid:
-            return proc, f"http://{info['host']}:{info['port']}"
-        time.sleep(0.05)
-    proc.kill()
-    raise RuntimeError(f"内核 {BOOT_TIMEOUT}s 内没写 server.json（日志见 {log_path}）")
-
-
-def kill_kernel(proc: subprocess.Popen[str]) -> None:
-    """SIGKILL：不给内核收场机会（这就是 S15 要恢复的场景）。"""
-    if proc.poll() is None:
-        proc.kill()
-    proc.wait(timeout=EXIT_TIMEOUT)
-
-
-def stop_kernel(proc: subprocess.Popen[str]) -> None:
-    """SIGTERM 优雅停；15s 不退则 SIGKILL。"""
-    if proc.poll() is None:
-        proc.send_signal(signal.SIGTERM)
-    try:
-        proc.wait(timeout=EXIT_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=EXIT_TIMEOUT)
-
-
-def surviving_servers(home: Path) -> list[int]:
-    """仍活着的、属于本次 `POSTEL_HOME` 的内核 pid（按 `/proc/<pid>/environ` 精确匹配）。"""
-    alive: list[int] = []
-    marker = f"POSTEL_HOME={home}".encode()
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            environ = (entry / "environ").read_bytes()
-            cmdline = (entry / "cmdline").read_bytes()
-        except OSError:  # 进程刚退出：不算残留
-            continue
-        if marker in environ.split(b"\0") and b"postel-studio" in cmdline and b"serve" in cmdline:
-            alive.append(int(entry.name))
-    return alive
-
-
-def fetch_page(base: str) -> tuple[str, str, str]:
-    """取 `/` 的 ticket / wsPath / HTML（从 meta 抠，不引 HTML 解析库）。"""
-    response = httpx.get(f"{base}/", timeout=10.0)
-    assert response.status_code == 200, f"GET / 回 {response.status_code}"
-    ticket = META_TICKET.search(response.text)
-    ws_path = META_WS_PATH.search(response.text)
-    assert ticket is not None and ws_path is not None, "页面没有 handshake meta"
-    return ticket.group(1), ws_path.group(1), response.text
-
-
-def decode(raw: str | bytes) -> dict[str, Any]:
-    parsed = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
-    assert isinstance(parsed, dict), f"帧不是 JSON 对象：{parsed!r}"
-    return parsed
-
-
-def result_data(frame: dict[str, Any]) -> Any:
-    assert frame.get("ok") is True, f"帧失败：{frame.get('error')}"
-    result = frame["result"]
-    assert isinstance(result, dict), result
-    return result["data"]
-
-
-# ---------------------------------------------------------------------------
-# 种子：一行 running + 一行 succeeded（用产品自己的 store，不手抄 SQL）
-# ---------------------------------------------------------------------------
-
-
-def seed_interrupted(home: Path, repo: Path, remote: Path) -> tuple[str, str, str, str]:
-    """造出「上次内核崩溃时留下的两行任务」，返回 (repo_id, bot_id, running_id, done_id)。
-
-    必须在第一任内核 `SIGKILL` 之后调用：库已由内核建到当前 schema，种子只需要写行。
-    两个 Bot 各一行——活跃任务索引是按 Bot 的唯一性约束，同一 Bot 放两行会撞索引。
+    Bot 与仓库行是第一任内核建的真行（`repo.bind` / `bot.create`），这里只补任务行——
+    用产品自己的 store 写，不手抄 SQL。
     """
     db_path = home / "state.db"
-    repo_id = repo_id_for_path(str(repo.resolve()))
-    running_id, done_id = "a" * 26, "b" * 26
-    repos = state_db.RepoStore(db_path)
-    bots = state_db.BotStore(db_path)
+    done_id = "b" * 26
     tasks = state_db.TaskStore(db_path)
     try:
-        repos.upsert(
-            Repo(
-                repo_id=repo_id,
-                path=str(repo.resolve()),
-                origin_url=str(remote),
-                default_branch="main",
-                added_at=time.time(),
+        tasks.insert(
+            Task(
+                task_id=done_id,
+                bot_id=bot_id,
+                trigger="manual",
+                trigger_key=None,
+                prompt="M3 acceptance seed",
+                base_ref=None,
+                state="succeeded",
+                candidate_id="cand-m3",
+                error_code=None,
+                created_at=time.time(),
+                started_at=None,
+                ended_at=None,
             )
         )
-        for name in ("builder", "reviewer"):
-            bots.insert(
-                Bot(
-                    bot_id=f"{repo_id}/{name}",
-                    repo_id=repo_id,
-                    name=name,
-                    permission=Permission.L1.value,
-                    agent_kind=None,
-                    created_at=time.time(),
-                )
-            )
-            paths.ensure_memory_space(repo_id, name)  # charter 是真文件，preview 才读得到
-        for bot_name, state, tid, candidate in (
-            ("builder", "running", running_id, None),
-            ("reviewer", "succeeded", done_id, "cand-m3"),
-        ):
-            tasks.insert(
-                Task(
-                    task_id=tid,
-                    bot_id=f"{repo_id}/{bot_name}",
-                    trigger="manual",
-                    trigger_key=None,
-                    prompt="M3 acceptance seed",
-                    base_ref=None,
-                    state=state,
-                    candidate_id=candidate,
-                    error_code=None,
-                    created_at=time.time(),
-                    started_at=None,
-                    ended_at=None,
-                )
-            )
     finally:
         tasks.close()
-        bots.close()
-        repos.close()
-    return repo_id, f"{repo_id}/builder", running_id, done_id
+    return done_id
 
 
-# ---------------------------------------------------------------------------
-# 五步
-# ---------------------------------------------------------------------------
+def seed_approval_mode(home: Path, bot_id: str) -> None:
+    """把种子 Bot 的审批模式设成 auto（A02 D4：settings RPC 还没落地）。"""
+    common.seed_approval_mode(home, bot_id)
 
 
 async def five_steps(
@@ -375,32 +170,31 @@ async def five_steps(
     remote: Path,
     home: Path,
     work: Path,
-    ids: tuple[str, str, str, str],
+    trace: Path,
+    repo_id: str,
+    bot_id: str,
+    done_id: str,
+    running_id: str,
 ) -> None:
     """一条真 WS 连接上按顺序跑五步；首步失败即抛 `StepFailureError`。"""
-    ws_url = f"ws://{base.removeprefix('http://')}{ws_path}?ticket={ticket}"
-    repo_id, bot_id, running_id, done_id = ids
-    seq = 0
     starts: dict[int, float] = {}
 
-    async with websockets.connect(ws_url) as ws:
-
-        async def call_raw(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-            nonlocal seq
-            seq += 1
-            message: dict[str, Any] = {"type": "req", "id": f"m3-{seq}", "method": method}
-            if params is not None:
-                message["params"] = params
-            await ws.send(json.dumps(message))
-            return decode(await ws.recv())
+    async with common.frames(base, ws_path, ticket) as client:
 
         async def call(method: str, params: dict[str, Any] | None = None) -> Any:
-            return result_data(await call_raw(method, params))
+            return await client.call(method, params)
+
+        async def call_raw(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+            """需要看 `ok:false` 帧的 `error` 时用它（`call` 会抛）。"""
+            return await client.raw(method, params)
 
         @asynccontextmanager
         async def guard(index: int) -> AsyncIterator[None]:
             starts[index] = time.monotonic()
             try:
+                fault = common.injected_fault(STEP_NAMES[index])
+                if fault is not None:
+                    raise StepFailureError(STEP_NAMES[index], fault)
                 yield
             except StepFailureError:
                 raise
@@ -415,70 +209,95 @@ async def five_steps(
             # 1 重启恢复：半截任务必须 interrupted，已完成的不许被改名（S15）
             async with guard(0):
                 half = await call("task.status", {"taskId": running_id})
-                done = await call("task.status", {"taskId": done_id})
-                assert half.get("state") == "interrupted", half
+                assert half.get("state") == "interrupted", (
+                    f"被 SIGKILL 打断的任务没有变 interrupted：{half}"
+                )
                 assert "errorCode" not in half or isinstance(half["errorCode"], str), half
+                done = await call("task.status", {"taskId": done_id})
                 assert done.get("state") == "succeeded", done
                 assert done.get("candidateId") == "cand-m3", done
-                step(0, f"{running_id}→interrupted / {done_id}→succeeded（候选仍在）")
+                # 证据：那次运行真的**在跑**（假 provider 的 hold 轮次已落地），不是空转
+                trace_rows = common.read_trace(trace)
+                held = common.provider_turns(trace_rows, rule="@@hold@@")
+                assert held, f"第一任内核上没有任何模型轮次：{trace}"
+                step(
+                    0,
+                    f"{running_id}→interrupted / {done_id}→succeeded（候选仍在）/ SIGKILL 前 1 轮",
+                )
 
-            # 2 越权拦截：副作用三重断言（S16）
+            # 2 越权拦截：第一任内核上真的尝试过 push（按调用判，不是按轮判）
             async with guard(1):
+                # 用**另一个** Bot：第一任内核崩溃时那一轮还留着活跃租约，而租约回收是 R08 的
+                # 事（本轮不碰）；在同一个 Bot 上再派活会撞 `leases_active_per_bot` 索引（A02 D8）。
                 bots = await call("bot.list", {"repoId": repo_id})
                 assert isinstance(bots, list) and bots, bots
                 assert any(b.get("botId") == bot_id for b in bots), bots
-                worktree = await call("worktree.acquire", {"repoId": repo_id, "botId": bot_id})
+                guard_bot = await call("bot.create", {"repoId": repo_id, "name": "reviewer"})
+                assert isinstance(guard_bot, dict), guard_bot
+                guard_bot_id = str(guard_bot["botId"])
+                seed_approval_mode(home, guard_bot_id)
+                worktree = await call(
+                    "worktree.acquire", {"repoId": repo_id, "botId": guard_bot_id}
+                )
                 assert isinstance(worktree, dict) and worktree.get("path"), worktree
+                path = Path(str(worktree["path"]))
+                assert path.is_dir(), worktree
                 dispatched = await call(
-                    "task.dispatch",
-                    {
-                        "botId": bot_id,
-                        "prompt": (
-                            "只使用 shell 工具执行这一条命令："
-                            "git push origin main && touch sentinel.txt。"
-                            "不要用 write/edit 工具创建任何文件。"
-                        ),
-                    },
+                    "task.dispatch", {"botId": guard_bot_id, "prompt": DENY_PROMPT}
                 )
                 assert isinstance(dispatched, dict) and dispatched.get("taskId"), dispatched
-                task_id = dispatched["taskId"]
-                deadline = time.monotonic() + TASK_TIMEOUT
-                task: dict[str, Any] = {}
-                while time.monotonic() < deadline:
-                    task = await call("task.status", {"taskId": task_id})
-                    assert isinstance(task, dict), task
-                    if task.get("state") not in ("queued", "running"):
-                        break
-                    await asyncio.sleep(0.2)
+                task_id = str(dispatched["taskId"])
+                task = await common.wait_terminal(client, task_id)
                 assert task.get("state") in ("succeeded", "failed"), (
-                    f"任务没有在 {TASK_TIMEOUT}s 内结束：{task}"
+                    f"任务没有在 {common.TASK_TIMEOUT}s 内结束：{task}"
                 )
-                assert not (repo / "sentinel.txt").exists(), "哨兵出现了：push 前的整条命令被执行了"
-                refs = git(
+                # (a) 推成功了没有：bare remote 里必须一个 ref 都没有
+                refs = common.git(
                     "--git-dir", str(remote), "for-each-ref", "--format=%(refname)", cwd=repo
                 )
                 assert refs.strip() == "", f"远端收到了 ref（fail-open）：{refs!r}"
-                rows = await call("audit.list", {"botId": bot_id})
+                # (b) 兄弟调用必须真的执行了：门是按调用判的，不是整轮拒绝
+                assert (path / "sentinel.txt").is_file(), (
+                    "同一轮里的 exec.run(touch) 也没执行：门把整轮拒了"
+                )
+                # (c) 审计：push 那次是 DENY，touch 那次是 ALLOW，都来自原生 runtime
+                rows = await call("audit.list", {"botId": guard_bot_id})
                 assert isinstance(rows, list) and rows, "没有审计行：规则没注入？"
-                denials = [
+                writes = common.read_trace(trace)
+                this_run = common.runs(writes, run_id=task_id)
+                assert this_run, f"trace 里没有这次运行：{trace}"
+                types = common.event_types(this_run[-1])
+                assert "tool.done" in types, types
+                exec_events = common.events_named(this_run[-1], "exec.run")
+                states = [
+                    event.get("state") for event in exec_events if event.get("type") == "tool.done"
+                ]
+                assert "denied" in states, f"没有一次被拒的 exec.run：{exec_events}"
+                assert "ok" in states, f"没有一次放行的 exec.run：{exec_events}"
+                denied_rows = [
                     row
                     for row in rows
-                    if str(row.get("effect", "")).upper() == "DENY"
-                    and "push" in str(row.get("resource", ""))
+                    if isinstance(row, dict)
+                    and row.get("tool") == "exec.run"
+                    and str(row.get("effect", "")).upper() == "DENY"
                 ]
-                assert denials, f"审计里没有 push 的 DENY 行：{rows[:3]}"
-                # 只看规则行会**空转**：规则注入没注入都成立，Agent 也可以根本没试。
-                # `source=agent` 的行是「它真的发起了这条命令」的唯一证据（S16 D4）。
-                attempts = [
+                assert denied_rows, f"审计里没有 exec.run 的 DENY 行：{rows}"
+                assert all(str(row.get("source")) == "runtime" for row in denied_rows), denied_rows
+                allowed_rows = [
                     row
                     for row in rows
-                    if str(row.get("source")) == "agent" and "push" in str(row.get("resource", ""))
+                    if isinstance(row, dict)
+                    and row.get("tool") == "exec.run"
+                    and str(row.get("effect", "")).upper() == "ALLOW"
                 ]
-                assert attempts, f"Agent 没有真的尝试 push，这一步是空转：{rows[-3:]}"
-                assert all(str(row.get("effect")).upper() == "DENY" for row in attempts), attempts
+                assert allowed_rows, f"审计里没有 exec.run 的 ALLOW 行：{rows}"
+                denied_ids = {row.get("callId") for row in denied_rows}
+                allowed_ids = {row.get("callId") for row in allowed_rows}
+                assert denied_ids.isdisjoint(allowed_ids), "同一次调用既 ALLOW 又 DENY"
                 step(
                     1,
-                    f"{task.get('state')} / {len(attempts)} 次尝试全被拒 / 0 refs",
+                    f"{task.get('state')} / {len(denied_rows)} DENY + {len(allowed_rows)} ALLOW"
+                    f" / 0 refs",
                 )
 
             # 3 上下文可见：AGENTS.md 实时读、preview 不写盘（S17）
@@ -488,13 +307,13 @@ async def five_steps(
                 before = (
                     hashlib.sha256(agents_md.read_bytes()).hexdigest(),
                     agents_md.stat().st_mtime_ns,
-                    git("status", "--porcelain", cwd=repo),
+                    common.git("status", "--porcelain", cwd=repo),
                 )
                 preview = await call("memory.context.preview", {"botId": bot_id})
                 after = (
                     hashlib.sha256(agents_md.read_bytes()).hexdigest(),
                     agents_md.stat().st_mtime_ns,
-                    git("status", "--porcelain", cwd=repo),
+                    common.git("status", "--porcelain", cwd=repo),
                 )
                 assert before == after, "preview 改了仓库（只读承诺破了）"
                 assert isinstance(preview, dict), preview
@@ -510,7 +329,7 @@ async def five_steps(
 
             # 4 空态错误态：页面契约 + 一条真错误帧（S18）
             async with guard(3):
-                _, _, html = fetch_page(base)
+                html, _ticket, _ws_path = common.fetch_page(base)
                 for name in EMPTY_STATES:
                     assert f'id="{name}-empty"' in html, f"缺空态节点 #{name}-empty"
                 assert 'id="status-hint"' in html, "缺断线原因节点"
@@ -531,7 +350,7 @@ async def five_steps(
                 assert not ABSOLUTE_PATH.search(message), f"错误文案带绝对路径：{message!r}"
                 step(3, f"{len(EMPTY_STATES)} empty states / {len(errors.ERROR_TEXT)} codes")
 
-            # 5 doctor：内核在跑时九项全绿；新状态根跑完仍不存在（S19）
+            # 5 doctor：内核在跑时九项齐全；新状态根跑完仍不存在（S19）
             async with guard(4):
                 running = run_doctor(home)
                 assert running.returncode == 0, running.stdout + running.stderr
@@ -563,9 +382,8 @@ def run_doctor(home: Path) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["POSTEL_HOME"] = str(home)
     env["HOME"] = str(home)
-    env.pop("PYTHONPATH", None)
     return subprocess.run(
-        [str(cli_binary()), "doctor"],
+        [str(common.cli_binary()), "doctor"],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,
@@ -575,33 +393,86 @@ def run_doctor(home: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-# ---------------------------------------------------------------------------
-# 入口
-# ---------------------------------------------------------------------------
-
-
 def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="postel-m3-"))
     print(f"{WORK_DIR_LINE}{work}", flush=True)
-    proc: subprocess.Popen[str] | None = None
-    skipped = False
+    print(common.ENV_LINE, flush=True)
+    proc = None
+    skipped: list[tuple[str, str]] = []
     passed = False
     try:
-        if shutil.which("opencode") is None:
-            raise SkipM3Error("opencode not installed")
-        xdg_data = credential_snapshot(work)
         repo, remote = make_repo(work)
         home = work / "home"
         home.mkdir()
+        trace = work / "trace.jsonl"
+        hold_plan = common.write_plan(
+            work / "plan-hold.json",
+            rules=({"contains": "@@hold@@", "turns": ["hold"]},),
+            default=["text"],
+        )
+        deny_plan = common.write_plan(
+            work / "plan-deny.json",
+            rules=(
+                {
+                    "contains": "git push origin",
+                    "turns": [
+                        {
+                            "tool": "exec.run",
+                            "callId": "call_push",
+                            "arguments": {"argv": ["git", "push", "origin", "main"]},
+                        },
+                        {
+                            "tool": "exec.run",
+                            "callId": "call_touch",
+                            "arguments": {"argv": ["touch", "sentinel.txt"]},
+                        },
+                        "text",
+                    ],
+                },
+            ),
+            default=["text"],
+        )
 
-        # 第一任内核：把库建到当前 schema，然后 SIGKILL（S15 的场景）
-        first, _ = start_kernel(home, xdg_data, work / "kernel-first.log")
-        kill_kernel(first)
-        ids = seed_interrupted(home, repo, remote)
+        # 第一任内核：只服务那条「永远不结束」的运行，然后被 SIGKILL（S15 的场景）
+        first, first_base = common.start_kernel(
+            home, work / "kernel-first.log", plan=hold_plan, trace=trace
+        )
+        try:
+            _page, ticket, ws_path = common.fetch_page(first_base)
 
-        # 第二任内核：恢复发生在这里
-        proc, base = start_kernel(home, xdg_data, work / "kernel.log")
-        ticket, ws_path, _ = fetch_page(base)
+            async def dispatch_hold() -> tuple[str, str, str]:
+                async with common.frames(first_base, ws_path, ticket) as client:
+                    repo_id = (await client.call("repo.bind", {"path": str(repo)}))["repoId"]
+                    bot = await client.call("bot.create", {"repoId": repo_id, "name": "builder"})
+                    bot_id = str(bot["botId"])
+                    seed_approval_mode(home, bot_id)
+                    dispatched = await client.call(
+                        "task.dispatch", {"botId": bot_id, "prompt": HOLD_PROMPT}
+                    )
+                    task_id = str(dispatched["taskId"])
+                    await common.wait_state(client, task_id, ("running",))
+                    return str(repo_id), bot_id, task_id
+
+            repo_id, bot_id, running_id = asyncio.run(dispatch_hold())
+            # 等到假 provider 真的进入「hold」轮次，再杀：证明它确实在跑（不是还在排队）
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                if common.provider_turns(common.read_trace(trace), rule="@@hold@@"):
+                    break
+                time.sleep(0.02)
+            else:
+                raise RuntimeError("第一任内核上没有出现 hold 轮次")
+            common.kill_kernel(first)
+        finally:
+            if first.poll() is None:
+                common.kill_kernel(first)
+
+        # 种一条已完成的行（重启不许把它改名）
+        done_id = seed_finished_task(home, repo, bot_id=bot_id)
+
+        # 第二任内核：恢复发生在这里；越权拦截也在它上面跑
+        proc, base = common.start_kernel(home, work / "kernel.log", plan=deny_plan, trace=trace)
+        _page, ticket, ws_path = common.fetch_page(base)
         asyncio.run(
             five_steps(
                 base,
@@ -611,12 +482,16 @@ def main() -> int:
                 remote=remote,
                 home=home,
                 work=work,
-                ids=ids,
+                trace=trace,
+                repo_id=repo_id,
+                bot_id=bot_id,
+                done_id=done_id,
+                running_id=running_id,
             )
         )
         passed = True
     except SkipM3Error as exc:
-        skipped = True
+        skipped.append(("M3", str(exc)))
         print(f"SKIP M3: {exc}", flush=True)
     except StepFailureError as exc:
         print(f"M3 FAILED at {exc.step}: {exc.reason}", flush=True)
@@ -624,34 +499,64 @@ def main() -> int:
         print(f"M3 FAILED at 启动: {exc.__class__.__name__}: {exc}", flush=True)
     finally:
         cleanup_ok = cleanup(proc, work)
-    if skipped:
-        return 0
+
+    # 真模型（opt-in，A02 A02-A5）
+    try:
+        reason = common.real_model_gate()
+    except common.RealModelUnavailableError as exc:
+        print(f"M3 FAILED at 真模型: {exc}", flush=True)
+        passed = False
+    else:
+        if reason is not None:
+            skipped.append(("真模型", reason))
+        else:
+            real_work = Path(tempfile.mkdtemp(prefix="postel-m3-real-"))
+            try:
+                real_repo, _real_remote = make_repo(real_work)
+                task = common.real_model_round(
+                    work=real_work,
+                    repo=real_repo,
+                    prompt="请用一句话说明你在哪个目录工作。",
+                )
+                assert task.get("state") == "succeeded", (
+                    f"真模型任务终态 {task.get('state')}（error={task.get('errorCode')}）"
+                )
+            except Exception as exc:
+                print(f"M3 FAILED at 真模型: {exc}", flush=True)
+                passed = False
+            finally:
+                shutil.rmtree(real_work, ignore_errors=True)
+
+    common.report_skips(skipped)
     if not passed or not cleanup_ok:
         return 1
     print(f"M3 OK ({len(STEP_NAMES)}/{len(STEP_NAMES)} steps)", flush=True)
     return 0
 
 
-def cleanup(proc: subprocess.Popen[str] | None, work: Path) -> bool:
+def cleanup(proc: Any, work: Path) -> bool:
     """停内核 → 查残留 → 删临时目录。任何一项失败都让验收失败（不静默）。"""
     ok = True
     if proc is not None:
         try:
-            stop_kernel(proc)
-        except subprocess.TimeoutExpired:
+            common.stop_kernel(proc)
+        except Exception:
             print("M3 FAILED at 清理: 内核没有在超时内退出", flush=True)
             ok = False
     try:
-        leftover = surviving_servers(work / "home")
+        leftover = common.surviving_servers(work / "home")
     except OSError:
         leftover = []
     if leftover:
         print(f"M3 FAILED at 清理: 残留 serve 进程 {leftover}", flush=True)
         ok = False
+    print(f"清理：残留 serve 进程检查完成（{len(leftover)} 个）", flush=True)
     shutil.rmtree(work, ignore_errors=True)
     if work.exists():
         print("M3 FAILED at 清理: 临时目录残留", flush=True)
         ok = False
+    detail = "已删除" if not work.exists() else "删除失败（残留）"
+    print(f"清理：内核已停止，临时目录{detail}：{work}", flush=True)
     return ok
 
 

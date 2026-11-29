@@ -1,50 +1,45 @@
 #!/usr/bin/env python3
-"""M1 全链路验收：一条命令复现 S1–S6（`docs/design/issues/S6-bot-charter.md` D10 的契约）。
+"""M1 全链路验收：一条命令复现 S1–S6 + M1 里程碑的原生 runtime 断言（A02）。
 
-用法（仓库根、已 `uv sync`）：
+用法（仓库根、已 `uv sync`，**不需要任何模型凭据**）：
 
     uv run python scripts/accept_m1.py
+    POSTEL_ACCEPT_REAL_MODEL=1 uv run python scripts/accept_m1.py   # 额外跑一轮真模型
 
 硬约束：
 
 - 全程 `tempfile.mkdtemp()` 造独立工作目录，`POSTEL_HOME` 与 `HOME` 都指过去，**绝不碰真实
-  `~/.postel`**；
-- 起**真内核**子进程（`<venv>/bin/postel-studio serve --port 0`），从 `server.json` 取地址，
-  从 `/` 页面抠 `ticket` / `wsPath`，用真 WebSocket 发帧；
+  `~/.postel`**；内核子进程环境里移除 `POSTEL_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY`
+  （A02 D3），base URL 指向关闭端口 `http://127.0.0.1:9/v1`；
+- 起**真内核**子进程（`scripts/accept_kernel.py` → 产品自己的 `api.server.serve()`），从
+  `server.json` 取地址，从 `/` 页面抠 `ticket` / `wsPath`，用真 WebSocket 发帧；
 - 建**真 git 仓库**：`main` 一个提交、`feature` 分支改一个文件（供 S5 用）；
+- 模型由 plan 驱动的 **R02 `FakeProvider`** 回答（`POSTEL_ACCEPT_PLAN`），每次模型轮次与每次运行
+  的类型化事件流都落进 `POSTEL_ACCEPT_TRACE`（A02 D2）——这是 `R1`/`R2` 的证据来源；
 - 无论成功失败都收掉内核进程并删临时目录（`try/finally`），不留残留（06-pitfalls T18）；
 - 不依赖浏览器、不依赖 puppeteer（DOM 由 `tools/acceptance/*.mjs` 负责，本脚本只验协议 +
-  页面静态标记）。
+  页面静态标记），也不依赖 `opencode`（A02 A02-A6）。
 
 输出格式是契约（`tests/test_accept_m1.py` 会解析）：每步一行 `PASS S<n> <名字>`；失败打印
 `FAIL S<n>: <原因>` 并**继续跑完剩余步骤**（一次跑出全部问题），最后一行
-`M1 OK（6/6 步 + 家具）`，失败时 `M1 FAILED（<n> 处）`；退出码 0/1。
+`M1 OK（8/8 步 + 家具）`，失败时 `M1 FAILED（<n> 处）`；退出码 0/1。
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import re
 import shutil
-import signal
 import stat
-import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
-import httpx
-import websockets
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import accept_common as common  # 同目录脚手架（包化会污染 `scripts/` 的导入路径）
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
-BOOT_TIMEOUT: Final = 30.0
-EXIT_TIMEOUT: Final = 15.0
-META_TICKET: Final = re.compile(r'<meta name="postel-handshake" content="([^"]+)"')
-META_WS_PATH: Final = re.compile(r'<meta name="postel-ws-path" content="([^"]+)"')
 # D10 的「家具」：六刀各自的容器 id 都在页面里（S1/S3/S4/S5/S6 + 连接状态）。
 FURNITURE: Final = (
     'id="bots"',
@@ -54,7 +49,7 @@ FURNITURE: Final = (
     'id="charter"',
     'id="status"',
 )
-STEPS: Final = ("S1", "S2", "S3", "S4", "S5", "S6")
+STEPS: Final = ("S1", "S2", "S3", "S4", "S5", "S6", "R1", "R2")
 STEP_NAMES: Final = {
     "S1": "页面与存活",
     "S2": "连接与帧",
@@ -62,8 +57,14 @@ STEP_NAMES: Final = {
     "S4": "分支",
     "S5": "diff",
     "S6": "Bot 与 charter",
+    "R1": "流式与工具卡",
+    "R2": "停止语义",
     "家具": "",
 }
+#: plan 里的三条规则：写文件、取消（hold）、以及默认的纯文本。规则按用户消息子串匹配。
+WRITE_PROMPT: Final = "创建 hello.txt"
+CANCEL_PROMPT: Final = "@@hold@@ 请一直等下去"
+WRITE_CONTENT: Final = "M1 acceptance\n"
 
 
 class Runner:
@@ -82,128 +83,28 @@ class Runner:
         print(f"FAIL {step}: {reason}", flush=True)
 
 
-def cli_binary() -> Path:
-    """内核控制台入口：`sys.executable` 旁边的（`uv run` 的 `.venv/bin`），回退 `.venv/bin`。"""
-    for candidate in (
-        Path(sys.executable).with_name("postel-studio"),
-        REPO_ROOT / ".venv" / "bin" / "postel-studio",
-    ):
-        if candidate.exists():
-            return candidate
-    raise SystemExit("找不到 postel-studio：先在仓库根跑 `uv sync`")
-
-
-def start_kernel(home: Path, log_path: Path) -> tuple[subprocess.Popen[str], str]:
-    """起真内核子进程，等它写出属于自己 pid 的 `server.json`，返回 `(proc, base_url)`。"""
-    env = dict(os.environ)
-    env["POSTEL_HOME"] = str(home)
-    env["HOME"] = str(home)  # 双保险：环境变量没生效也落不到真实 ~/.postel
-    env.pop("PYTHONPATH", None)
-    log = log_path.open("w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [str(cli_binary()), "serve", "--port", "0"],
-        cwd=REPO_ROOT,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    info_path = home / "server.json"
-    deadline = time.monotonic() + BOOT_TIMEOUT
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            raise RuntimeError(f"内核启动失败（退出码 {proc.returncode}，日志见 {log_path}）")
-        try:
-            info = json.loads(info_path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
-            time.sleep(0.05)
-            continue
-        if isinstance(info, dict) and info.get("pid") == proc.pid:
-            return proc, f"http://{info['host']}:{info['port']}"
-        time.sleep(0.05)
-    proc.kill()
-    raise RuntimeError(f"内核 {BOOT_TIMEOUT}s 内没写 server.json（日志见 {log_path}）")
-
-
-def stop_kernel(proc: subprocess.Popen[str]) -> None:
-    """SIGTERM 优雅停；15s 不退则 SIGKILL（不把残留留给用户）。"""
-    if proc.poll() is None:
-        proc.send_signal(signal.SIGTERM)
-    try:
-        proc.wait(timeout=EXIT_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=EXIT_TIMEOUT)
-
-
-def git(*args: str, cwd: Path) -> None:
-    """测试自己的脚手架（不是被测代码）：真 git，身份与初始分支显式给。"""
-    result = subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.email=acceptance@example.invalid",
-            "-c",
-            "user.name=acceptance",
-            "-c",
-            "init.defaultBranch=main",
-            *args,
-        ],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, f"git {args} 失败：{result.stderr}"
-
-
 def make_repo(root: Path) -> Path:
     """造 D10 要求的真仓库：main 一个提交 + feature 改一个文件（S5 的 diff 有内容可比）。"""
     repo = root / "repo"
     repo.mkdir(parents=True)
-    git("init", "-q", "--initial-branch=main", cwd=repo)
-    git("commit", "-q", "--allow-empty", "-m", "init", cwd=repo)
+    common.git("init", "-q", "--initial-branch=main", cwd=repo)
+    common.git("commit", "-q", "--allow-empty", "-m", "init", cwd=repo)
     (repo / "f.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
-    git("add", "-A", cwd=repo)
-    git("commit", "-q", "-m", "base", cwd=repo)
-    git("checkout", "-q", "-b", "feature", cwd=repo)
+    common.git("add", "-A", cwd=repo)
+    common.git("commit", "-q", "-m", "base", cwd=repo)
+    common.git("checkout", "-q", "-b", "feature", cwd=repo)
     (repo / "f.txt").write_text("one\nTWO\n", encoding="utf-8")
-    git("add", "-A", cwd=repo)
-    git("commit", "-q", "-m", "feature", cwd=repo)
-    git("checkout", "-q", "main", cwd=repo)
+    common.git("add", "-A", cwd=repo)
+    common.git("commit", "-q", "-m", "feature", cwd=repo)
+    common.git("checkout", "-q", "main", cwd=repo)
     return repo
-
-
-def fetch_page(base: str) -> tuple[str, str, str]:
-    """取 `/`，返回 `(page_html, ticket, wsPath)`（从 meta 里抠，不引 HTML 解析库）。"""
-    response = httpx.get(f"{base}/", timeout=10.0)
-    assert response.status_code == 200, f"GET / 回 {response.status_code}"
-    ticket = META_TICKET.search(response.text)
-    ws_path = META_WS_PATH.search(response.text)
-    assert ticket is not None, "页面里没有 postel-handshake meta"
-    assert ws_path is not None, "页面里没有 postel-ws-path meta"
-    return response.text, ticket.group(1), ws_path.group(1)
-
-
-def decode(raw: str | bytes) -> dict[str, Any]:
-    """一帧 JSON → dict；不是对象就直接失败（别在很远的地方炸）。"""
-    parsed = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
-    assert isinstance(parsed, dict), f"帧不是 JSON 对象：{parsed!r}"
-    return parsed
-
-
-def result_data(frame: dict[str, Any]) -> Any:
-    """取 `result.data`；失败帧直接断言失败（这本身就是断言）。"""
-    assert frame.get("ok") is True, f"帧失败：{frame.get('error')}"
-    result = frame["result"]
-    assert isinstance(result, dict), result
-    return result["data"]
 
 
 def check_s1(runner: Runner, base: str) -> str:
     """**S1**：`GET /` 200 且页面含渲染后的版本号；`/api/health` 的 status/apiVersion 正确。"""
-    page, _ticket, _ws_path = fetch_page(base)
+    import httpx
+
+    page, _ticket, _ws_path = common.fetch_page(base)
     health = httpx.get(f"{base}/api/health", timeout=10.0)
     assert health.status_code == 200, f"GET /api/health 回 {health.status_code}"
     payload = health.json()
@@ -216,24 +117,16 @@ def check_s1(runner: Runner, base: str) -> str:
     return page
 
 
-async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: Path) -> None:
-    """**S2–S6**：一条真 WS 连接上按顺序发帧。单步失败只记账，后续步骤继续尝试。"""
-    ws_url = f"ws://{base.removeprefix('http://')}{ws_path}?ticket={ticket}"
-
-    async with websockets.connect(ws_url) as ws:
-
-        async def call(rid: str, method: str, params: dict[str, Any] | None = None) -> Any:
-            message: dict[str, Any] = {"type": "req", "id": rid, "method": method}
-            if params is not None:
-                message["params"] = params
-            await ws.send(json.dumps(message))
-            return decode(await ws.recv())
-
+async def ws_steps(
+    runner: Runner, base: str, ws_path: str, ticket: str, repo: Path, work: Path, trace: Path
+) -> None:
+    """**S2–S6 + R1/R2**：一条真 WS 连接上按顺序发帧。单步失败只记账，后续步骤继续尝试。"""
+    async with common.frames(base, ws_path, ticket) as client:
         repo_id: str | None = None
 
         # S2：连接与帧（真 WS 往返）
         try:
-            data = result_data(await call("m1", "system.health"))
+            data = await client.call("system.health")
             assert isinstance(data, dict) and data.get("status") == "ok", data
             runner.ok("S2", "system.health")
         except Exception as exc:
@@ -241,11 +134,11 @@ async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: P
 
         # S3：绑真仓库 + repo.list 能找到它
         try:
-            data = result_data(await call("m2", "repo.bind", {"path": str(repo)}))
+            data = await client.call("repo.bind", {"path": str(repo)})
             assert isinstance(data, dict), data
             repo_id = data.get("repoId")
             assert isinstance(repo_id, str) and repo_id, data
-            listed = result_data(await call("m3", "repo.list"))
+            listed = await client.call("repo.list")
             assert isinstance(listed, list) and any(
                 isinstance(row, dict) and row.get("repoId") == repo_id for row in listed
             ), listed
@@ -256,7 +149,7 @@ async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: P
         # S4：分支（至少 main 且 isCurrent）
         try:
             assert repo_id is not None, "依赖 S3 的 repoId"
-            branches = result_data(await call("m4", "repo.branches", {"repoId": repo_id}))
+            branches = await client.call("repo.branches", {"repoId": repo_id})
             assert isinstance(branches, list), branches
             main = next(
                 (row for row in branches if isinstance(row, dict) and row.get("name") == "main"),
@@ -271,10 +164,8 @@ async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: P
         # S5：三点 diff（stat / patch / truncated）
         try:
             assert repo_id is not None, "依赖 S3 的 repoId"
-            data = result_data(
-                await call(
-                    "m5", "repo.diff", {"repoId": repo_id, "base": "main", "head": "feature"}
-                )
+            data = await client.call(
+                "repo.diff", {"repoId": repo_id, "base": "main", "head": "feature"}
             )
             assert isinstance(data, dict), data
             diff_stat = data.get("stat")
@@ -288,25 +179,24 @@ async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: P
             runner.fail("S5", exc)
 
         # S6：Bot 与 charter（S8 起：空仓库列出 []，创建后才有一个 Bot）
+        bot_id: str | None = None
         try:
             assert repo_id is not None, "依赖 S3 的 repoId"
-            empty = result_data(await call("m6", "bot.list", {"repoId": repo_id}))
+            empty = await client.call("bot.list", {"repoId": repo_id})
             assert empty == [], f"S8 起 bot.list 不再播种，空仓库应回 []：{empty!r}"
-            created = result_data(
-                await call("m6b", "bot.create", {"repoId": repo_id, "name": "builder"})
-            )
+            created = await client.call("bot.create", {"repoId": repo_id, "name": "builder"})
             assert isinstance(created, dict), created
             assert created.get("name") == "builder", created
             assert created.get("permission") == "L1", created  # 默认级别（05 §2.2）
             assert created.get("charterSummary") == "尚未填写职责", created
-            bots = result_data(await call("m6c", "bot.list", {"repoId": repo_id}))
+            bots = await client.call("bot.list", {"repoId": repo_id})
             assert isinstance(bots, list) and len(bots) == 1, bots
             bot = bots[0]
             assert isinstance(bot, dict), bot
             assert bot.get("botId") == created.get("botId"), bot
-            bot_id = bot.get("botId")
+            bot_id = str(bot.get("botId"))
             memory = Path(str(bot.get("memoryPath")))
-            charter = result_data(await call("m7", "memory.charter.get", {"botId": bot_id}))
+            charter = await client.call("memory.charter.get", {"botId": bot_id})
             assert isinstance(charter, dict), charter
             content = charter.get("content")
             rev = charter.get("rev")
@@ -325,47 +215,204 @@ async def ws_steps(runner: Runner, base: str, ws_path: str, ticket: str, repo: P
         except Exception as exc:
             runner.fail("S6", exc)
 
+        # R1：流式 + 工具卡（M1 里程碑的原生断言：事件流 / 工作区 / 审计）
+        try:
+            fault = common.injected_fault(STEP_NAMES["R1"])
+            assert fault is None, fault
+            assert repo_id is not None and bot_id is not None, "依赖 S3/S6"
+            await r1_streaming_and_tool_card(runner, client, work, trace, repo_id, bot_id)
+        except Exception as exc:
+            runner.fail("R1", exc)
+
+        # R2：停止语义（活着的运行 → cancelled，且不再有第二个模型轮次）
+        try:
+            fault = common.injected_fault(STEP_NAMES["R2"])
+            assert fault is None, fault
+            assert repo_id is not None and bot_id is not None, "依赖 S3/S6"
+            await r2_stop(runner, client, trace, bot_id)
+        except Exception as exc:
+            runner.fail("R2", exc)
+
+
+async def r1_streaming_and_tool_card(
+    runner: Runner,
+    client: common.Frames,
+    work: Path,
+    trace: Path,
+    repo_id: str,
+    bot_id: str,
+) -> None:
+    """**R1**：派活 → 事件流有 text.delta / 恰好一个终态 / 一次工具卡 → 文件真在工作区里。"""
+    acquired = await client.call("worktree.acquire", {"repoId": repo_id, "botId": bot_id})
+    assert isinstance(acquired, dict) and isinstance(acquired.get("path"), str), acquired
+    worktree = Path(acquired["path"])
+    assert worktree.is_dir(), f"工作区不存在：{worktree}"
+
+    # U 车道的 settings RPC 还没落地：用产品自己的 store 把审批模式设成 auto（A02 D4）。
+    common.seed_approval_mode(work / "home", bot_id)
+
+    dispatched = await client.call(
+        "task.dispatch", {"botId": bot_id, "prompt": f"请{WRITE_PROMPT}，内容写 {WRITE_CONTENT!r}"}
+    )
+    assert isinstance(dispatched, dict) and isinstance(dispatched.get("taskId"), str), dispatched
+    task_id = str(dispatched["taskId"])
+    task = await common.wait_terminal(client, task_id)
+    assert task.get("state") == "succeeded", f"任务终态 {task.get('state')}：{task}"
+
+    # 1）真的落盘了，而且落在**内核为这个 Bot 分配的工作区**里（不是仓库、不是临时目录）
+    written = worktree / "hello.txt"
+    assert written.is_file(), (
+        f"工作区里没有 hello.txt：{sorted(entry.name for entry in worktree.iterdir())}"
+    )
+    assert written.read_text(encoding="utf-8").strip() == WRITE_CONTENT.strip()
+    assert not (work / "repo" / "hello.txt").exists(), "文件落进了主仓库：工作区隔离破了"
+
+    # 2）事件流：流式文本 + 恰好一个终态 + 一次工具调用（R03 的类型化事件）
+    trace_rows = common.read_trace(trace)
+    matches = common.runs(trace_rows, run_id=task_id)
+    assert matches, f"trace 里没有这次运行的事件流：{trace}"
+    run = matches[-1]
+    types = common.event_types(run)
+    assert types.count("text.delta") >= 2, f"没有流式文本（text.delta）：{types}"
+    terminals = [name for name in types if name in ("run.done", "run.error", "run.cancelled")]
+    assert terminals == ["run.done"], f"终态必须恰好一个 run.done：{types}"
+    assert run.get("stopReason") == "end_turn", run
+    started = common.events_named(run, "fs.write")
+    assert [event.get("type") for event in started] == ["tool.started", "tool.done"], started
+    assert started[-1].get("state") == "ok", started
+    assert run.get("text", "").strip(), "运行没有产出文本"
+
+    # 3）模型轮次全部由假 provider 服务（没有走到网络适配器）
+    turns = common.provider_turns(trace_rows, rule=WRITE_PROMPT)
+    assert [turn.get("script") for turn in turns][:2] == ["fs.write", "text"], turns
+
+    # 4）审计：真正执行的那次调用有 ALLOW 行，且来源是原生 runtime（不是 ACP）
+    rows = await client.call("audit.list", {"botId": bot_id})
+    assert isinstance(rows, list) and rows, "没有审计行"
+    allowed = [
+        row
+        for row in rows
+        if isinstance(row, dict)
+        and row.get("tool") == "fs.write"
+        and str(row.get("effect", "")).upper() == "ALLOW"
+    ]
+    assert allowed, f"审计里没有 fs.write 的 ALLOW 行：{rows}"
+    assert all(row.get("source") == "runtime" for row in allowed), allowed
+    assert any(row.get("callId") == started[0].get("call_id") for row in allowed), (
+        allowed,
+        started,
+    )
+    runner.ok(
+        "R1",
+        f"{types.count('text.delta')} 个 text.delta / 1 次工具卡 / {worktree.name}/hello.txt",
+    )
+
+
+async def r2_stop(runner: Runner, client: common.Frames, trace: Path, bot_id: str) -> None:
+    """**R2**：运行中的任务被 `task.cancel` → `cancelled`；事件流终态是 `run.cancelled`。"""
+    dispatched = await client.call("task.dispatch", {"botId": bot_id, "prompt": CANCEL_PROMPT})
+    assert isinstance(dispatched, dict) and isinstance(dispatched.get("taskId"), str), dispatched
+    task_id = str(dispatched["taskId"])
+    running = await common.wait_state(client, task_id, ("running",))
+    assert running.get("state") == "running", running
+    cancelled = await client.call("task.cancel", {"taskId": task_id})
+    assert isinstance(cancelled, dict), cancelled
+    task = await common.wait_terminal(client, task_id)
+    assert task.get("state") == "cancelled", f"取消后终态是 {task.get('state')}：{task}"
+
+    trace_rows = common.read_trace(trace)
+    matches = common.runs(trace_rows, run_id=task_id)
+    assert matches, f"trace 里没有这次运行：{trace}"
+    run = matches[-1]
+    types = common.event_types(run)
+    assert "run.cancelled" in types, f"事件流里没有 run.cancelled：{types}"
+    assert types[-1] == "run.cancelled", f"终态不是最后一条事件：{types}"
+    terminals = [name for name in types if name in ("run.done", "run.error", "run.cancelled")]
+    assert terminals == ["run.cancelled"], f"终态必须恰好一个：{types}"
+    assert run.get("stopReason") == "cancelled", run
+    # 没有第二个模型轮次：取消发生在流式读取中，不能再问一次模型（R07）
+    assert len(common.provider_turns(trace_rows, rule="@@hold@@")) == 1, (
+        "取消之后又跑了一轮模型：",
+        common.provider_turns(trace_rows, rule="@@hold@@"),
+    )
+    runner.ok("R2", f"{task_id} → cancelled / 1 轮后即停")
+
 
 def check_furniture(runner: Runner, page: str) -> None:
     """**家具**：页面 HTML 含六刀各自的容器 id（D10 的最后一行）。"""
-    try:
-        missing = [fragment for fragment in FURNITURE if fragment not in page]
-        assert not missing, f"页面缺少：{missing}"
-        runner.ok("家具", f"{len(FURNITURE)}/{len(FURNITURE)}")
-    except Exception as exc:
-        runner.fail("家具", exc)
+    missing = [marker for marker in FURNITURE if marker not in page]
+    if missing:
+        runner.fail("家具", f"页面缺容器：{missing}")
+        return
+    runner.ok("家具", f"{len(FURNITURE)} 个容器")
 
 
 def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="postel-m1-"))
     home = work / "home"
     home.mkdir()
-    # 本进程也指过去：即使某个依赖读缺省状态根，也不会碰真实 ~/.postel。
-    os.environ["POSTEL_HOME"] = str(home)
-    os.environ["HOME"] = str(home)
-    log_path = work / "kernel.log"
+    trace = work / "trace.jsonl"
+    plan = common.write_plan(
+        work / "plan.json",
+        rules=(
+            {
+                "contains": WRITE_PROMPT,
+                "turns": [
+                    {
+                        "tool": "fs.write",
+                        "arguments": {"path": "hello.txt", "content": WRITE_CONTENT},
+                    },
+                    "text",
+                ],
+            },
+            {"contains": "@@hold@@", "turns": ["hold"]},
+        ),
+        default=["text"],
+    )
     runner = Runner()
-    proc: subprocess.Popen[str] | None = None
+    proc = None
+    skipped: list[tuple[str, str]] = []
     print(f"工作目录：{work}", flush=True)
+    print(common.ENV_LINE, flush=True)
     try:
         repo = make_repo(work)
-        proc, base = start_kernel(home, log_path)
+        proc, base = common.start_kernel(home, work / "kernel.log", plan=plan, trace=trace)
         page = check_s1(runner, base)
-        _page, ticket, ws_path = fetch_page(base)
-        asyncio.run(ws_steps(runner, base, ws_path, ticket, repo))
+        _page, ticket, ws_path = common.fetch_page(base)
+        asyncio.run(ws_steps(runner, base, ws_path, ticket, repo, work, trace))
         check_furniture(runner, page)
     except Exception as exc:
         runner.fail("S1", exc)
     finally:
         if proc is not None:
             try:
-                stop_kernel(proc)
+                common.stop_kernel(proc)
             except Exception as exc:
                 runner.fail("清理", f"内核没有在超时内退出：{exc}")
         shutil.rmtree(work, ignore_errors=True)
         state = "已删除" if not work.exists() else "删除失败（残留）"
         print(f"清理：内核已停止，临时目录{state}：{work}", flush=True)
 
+    # 真模型（opt-in，A02 A02-A5）：没开就打印原因并跳过，开了就必须真跑通
+    try:
+        reason = common.real_model_gate()
+    except common.RealModelUnavailableError as exc:
+        runner.fail("真模型", exc)
+    else:
+        if reason is not None:
+            skipped.append(("真模型", reason))
+        else:
+            try:
+                repo = make_repo(Path(tempfile.mkdtemp(prefix="postel-m1-real-")))
+                task = common.real_model_round(
+                    work=repo.parent, repo=repo, prompt="请创建 hello.txt，内容写 M1 real model\n"
+                )
+                assert task.get("state") == "succeeded", f"真模型任务终态 {task.get('state')}"
+                runner.ok("真模型", "真 provider 跑通一轮")
+            except Exception as exc:
+                runner.fail("真模型", exc)
+
+    common.report_skips(skipped)
     if runner.failures == 0:
         print(f"M1 OK（{len(STEPS)}/{len(STEPS)} 步 + 家具）", flush=True)
         return 0
