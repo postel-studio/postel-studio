@@ -23,6 +23,7 @@ module exists so the eventual assembly is a single call.
 
 from __future__ import annotations
 
+import random
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -40,7 +41,7 @@ from postel_studio.remote.github.account import (
 from postel_studio.remote.github.adapter import (
     DEFAULT_MAX_PAGES,
     DEFAULT_PAGE_SIZE,
-    GitHubReadAdapter,
+    GitHubAdapter,
 )
 from postel_studio.remote.github.errors import error
 from postel_studio.remote.github.oauth import (
@@ -59,6 +60,7 @@ from postel_studio.remote.github.oauth import (
     validate_token,
 )
 from postel_studio.remote.github.oauth import DeviceFlow as _DeviceFlow
+from postel_studio.remote.github.retry import RetryPolicy
 from postel_studio.remote.github.transport import (
     DEFAULT_TIMEOUT_SECONDS,
     Transport,
@@ -66,11 +68,14 @@ from postel_studio.remote.github.transport import (
 )
 from postel_studio.remote.pagination import Cursor
 from postel_studio.remote.types import (
+    Capabilities,
     Comment,
     Commit,
+    CreatePullRequestInput,
     FileContent,
     Issue,
     IssueState,
+    MarkerEnvelope,
     Page,
     PullRequest,
     PullRequestState,
@@ -192,7 +197,7 @@ class DeviceFlowHandle:
 
 
 class GitHubService:
-    """Auth + read surface bound to one repository (doc 17 §4/§6; G02 D10)."""
+    """Auth + read + write surface bound to one repository (doc 17 §4/§6; G02 D10, G04 D6)."""
 
     def __init__(
         self,
@@ -209,6 +214,8 @@ class GitHubService:
         page_size: int = DEFAULT_PAGE_SIZE,
         max_pages: int = DEFAULT_MAX_PAGES,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        retry_policy: RetryPolicy | None = None,
+        rand: Callable[[], float] = random.random,
     ) -> None:
         if not owner or not name:
             raise ValueError("GitHubService needs a non-empty owner and repository name")
@@ -224,6 +231,8 @@ class GitHubService:
         self._page_size = page_size
         self._max_pages = max_pages
         self._timeout = timeout
+        self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
+        self._rand = rand
 
     # -- status ----------------------------------------------------------------------------------
     def status(self) -> AccountStatus:
@@ -252,6 +261,14 @@ class GitHubService:
         ):
             return AccountStatus(state=AccountState.NEEDS_REAUTH, account=account)
         return AccountStatus(state=AccountState.CONNECTED, account=account)
+
+    def capabilities(self) -> Capabilities:
+        """The effective capability set of the GitHub adapter (G04 D6/17 §4).
+
+        A later UI slice can hide an action it cannot perform instead of discovering ``forbidden``
+        at the first click. GitHub is ``read + comment + pull_request`` and never ``review`` (U31).
+        """
+        return self.adapter().capabilities()
 
     # -- connect ---------------------------------------------------------------------------------
     def connect_with_pat(self, token: str) -> AccountStatus:
@@ -464,51 +481,64 @@ class GitHubService:
 
     # -- read surface (the 12 PRP read operations) -----------------------------------------------
     def get_repo(self) -> RepoRef:
-        return self._read("get_repo", lambda adapter: adapter.get_repo())
+        return self._call("get_repo", lambda adapter: adapter.get_repo())
 
     def list_refs(self) -> tuple[Ref, ...]:
-        return self._read("list_refs", lambda adapter: adapter.list_refs())
+        return self._call("list_refs", lambda adapter: adapter.list_refs())
 
     def get_tree(self, ref: str) -> tuple[TreeEntry, ...]:
-        return self._read("get_tree", lambda adapter: adapter.get_tree(ref))
+        return self._call("get_tree", lambda adapter: adapter.get_tree(ref))
 
     def get_file(self, ref: str, path: str) -> FileContent:
-        return self._read("get_file", lambda adapter: adapter.get_file(ref, path))
+        return self._call("get_file", lambda adapter: adapter.get_file(ref, path))
 
     def get_readme(self, ref: str) -> Readme:
-        return self._read("get_readme", lambda adapter: adapter.get_readme(ref))
+        return self._call("get_readme", lambda adapter: adapter.get_readme(ref))
 
     def list_commits(self, ref: str, page: Cursor | None = None) -> Page[Commit]:
-        return self._read("list_commits", lambda adapter: adapter.list_commits(ref, page))
+        return self._call("list_commits", lambda adapter: adapter.list_commits(ref, page))
 
     def list_pull_requests(
         self, state: PullRequestState | None = None, page: Cursor | None = None
     ) -> Page[PullRequest]:
-        return self._read(
+        return self._call(
             "list_pull_requests", lambda adapter: adapter.list_pull_requests(state, page)
         )
 
     def get_pull_request(self, number: int) -> PullRequest:
-        return self._read("get_pull_request", lambda adapter: adapter.get_pull_request(number))
+        return self._call("get_pull_request", lambda adapter: adapter.get_pull_request(number))
 
     def list_comments(self, number: int) -> tuple[Comment, ...]:
-        return self._read("list_comments", lambda adapter: adapter.list_comments(number))
+        return self._call("list_comments", lambda adapter: adapter.list_comments(number))
 
     def list_issues(
         self, state: IssueState | None = None, page: Cursor | None = None
     ) -> Page[Issue]:
-        return self._read("list_issues", lambda adapter: adapter.list_issues(state, page))
+        return self._call("list_issues", lambda adapter: adapter.list_issues(state, page))
 
     def get_issue(self, number: int) -> Issue:
-        return self._read("get_issue", lambda adapter: adapter.get_issue(number))
+        return self._call("get_issue", lambda adapter: adapter.get_issue(number))
 
     def list_reviews(self, number: int) -> tuple[Review, ...]:
-        return self._read("list_reviews", lambda adapter: adapter.list_reviews(number))
+        return self._call("list_reviews", lambda adapter: adapter.list_reviews(number))
+
+    # -- write surface (the two PRP write operations, G04 D6) ------------------------------------
+    def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
+        """Post a comment (body verbatim, idempotent by marker) through the 401-refresh wrapper."""
+        return self._call(
+            "post_comment", lambda adapter: adapter.post_comment(number, body, marker_envelope)
+        )
+
+    def create_pull_request(self, params: CreatePullRequestInput) -> PullRequest:
+        """Open a pull request; duplicate/invalid head-base is ``conflict`` (G04 D4/D6)."""
+        return self._call(
+            "create_pull_request", lambda adapter: adapter.create_pull_request(params)
+        )
 
     # -- internals -------------------------------------------------------------------------------
-    def adapter(self) -> GitHubReadAdapter:
-        """Build a read adapter whose token provider goes through the refresh-aware accessor."""
-        return GitHubReadAdapter(
+    def adapter(self) -> GitHubAdapter:
+        """Build the write-capable adapter whose token provider refreshes when needed."""
+        return GitHubAdapter(
             self._owner,
             self._name,
             token_provider=self._token_for_request,
@@ -517,10 +547,18 @@ class GitHubService:
             page_size=self._page_size,
             max_pages=self._max_pages,
             clock=self._clock,
+            retry_policy=self._retry_policy,
+            sleep=self._sleep,
+            rand=self._rand,
         )
 
-    def _read(self, op: str, action: Callable[[GitHubReadAdapter], T]) -> T:
-        """One read with exactly one refresh-and-replay when GitHub answers 401 (17 §6)."""
+    def _call(self, op: str, action: Callable[[GitHubAdapter], T]) -> T:
+        """One operation with exactly one refresh-and-replay when GitHub answers 401 (17 §6).
+
+        Used by reads and writes alike: a 401 means GitHub rejected the call without executing it,
+        so replaying is safe; the comment's marker idempotency (G04 D3) is the second line of
+        defence for the write path. A second 401 means the credential is dead (``needs_reauth``).
+        """
         try:
             return action(self.adapter())
         except RemoteError as exc:
