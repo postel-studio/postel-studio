@@ -63,6 +63,15 @@ calm, token-driven language above. One shell, two visual registers, each with a 
 - Loopback-only single user, SQLite storage, Python kernel, the existing gates and slice DoD.
 - The "workspace = the Bot's computer" wording is adopted; the sandbox providers are not.
 
+## First ported surface (prototype)
+
+The Bot tab in `prototype/postel-studio-proto-v3.html` is the first surface rewritten in this
+language: monochrome ink with per-bot identity colours, Rakazo web palette values (dark default),
+12–16px radii, the calm type scale, blob-shaped bot avatars, a continuous conversation with tool
+activity and approval-style cards, and a right panel of quiet cards. The tokens are implemented as
+`--rk-*` CSS variables scoped to the product area of the prototype; the reference area (Code,
+Issues, Pull requests, …) keeps its GitHub/Primer tokens. Nothing here is Rakazo source code.
+
 ## Implementation discipline
 
 1. No Rakazo source code is copied. UI is written in our Python-served HTML/CSS/JS; the agent core

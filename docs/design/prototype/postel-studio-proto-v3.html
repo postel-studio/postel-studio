@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -457,6 +457,145 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 .subrow2 .mid{min-width:0;flex:1}
 .subrow2 .meta{color:var(--fg-muted);font-size:10.5px;margin-top:2px}
 
+
+/* =====================================================================
+   Bot tab — rewritten in a Rakazo-derived visual language.
+   Token roles borrowed (see docs/design/12-rakazo-borrowing.md); values
+   from Rakazo's web palettes, re-implemented for this prototype.
+   ===================================================================== */
+:root[data-theme="dark"]{
+  --rk-bg:#0A0A0A; --rk-panel:#0A0A0A; --rk-card:#232323; --rk-card-2:#161616;
+  --rk-fg:#F5F5F5; --rk-muted-fg:#F5F5F5A8; --rk-faint:#F5F5F58A;
+  --rk-border:#F5F5F51A; --rk-input:#F5F5F538; --rk-secondary:#F5F5F514;
+  --rk-hover:#F5F5F50F; --rk-sel:#F5F5F51A;
+  --rk-chat-user:#3E3E3E; --rk-chat-user-fg:#F5F5F5;
+  --rk-primary:#F5F5F5; --rk-primary-fg:#121212;
+  --rk-success:#00BA69; --rk-warning:#E28600; --rk-destructive:#FF6463; --rk-link:#4D9BFF;
+  --rk-working:#0E9F5A; --rk-eye:#101014;
+}
+:root[data-theme="light"]{
+  --rk-bg:#FFFFFF; --rk-panel:#F5F5F5; --rk-card:#F2F2F2; --rk-card-2:#FFFFFF;
+  --rk-fg:#1C1C1C; --rk-muted-fg:#1C1C1CAD; --rk-faint:#1C1C1C8F;
+  --rk-border:#1C1C1C1F; --rk-input:#1C1C1C3D; --rk-secondary:#1C1C1C0F;
+  --rk-hover:#1C1C1C0A; --rk-sel:#1C1C1C14;
+  --rk-chat-user:#1C1C1C; --rk-chat-user-fg:#FCFCFC;
+  --rk-primary:#1C1C1C; --rk-primary-fg:#FCFCFC;
+  --rk-success:#00854A; --rk-warning:#AA6300; --rk-destructive:#CD2834; --rk-link:#0B6DD3;
+  --rk-working:#10AB61; --rk-eye:#101014;
+}
+:root{ --rk-font:-apple-system,BlinkMacSystemFont,"Segoe UI",var(--cjk),sans-serif; --rk-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace; }
+.rkb{display:grid;grid-template-columns:264px minmax(0,1fr) 352px;height:calc(100vh - 154px);min-height:620px;margin:-16px -16px -16px;background:var(--rk-bg);color:var(--rk-fg);font-family:var(--rk-font);font-size:14px;line-height:20px;overflow:hidden}
+.rkb button{font-family:var(--rk-font)}
+@media (max-width:1240px){.rkb{grid-template-columns:248px minmax(0,1fr)}.rkb .rkb-panel{display:none}}
+/* left bot list */
+.rkb-list{display:flex;flex-direction:column;min-height:0;background:var(--rk-panel);border-right:1px solid var(--rk-border);padding:14px 10px 10px}
+.rkb-list-h{display:flex;align-items:center;gap:8px;padding:0 8px 10px;color:var(--rk-muted-fg);font-size:12px;line-height:16px;font-weight:600;letter-spacing:.02em}
+.rkb-list-h .acts{margin-left:auto;display:flex;gap:4px}
+.rkb-icobtn{width:28px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--rk-muted-fg)}
+.rkb-icobtn:hover{background:var(--rk-secondary);color:var(--rk-fg)}
+.rkb-sec{font-size:11px;line-height:16px;color:var(--rk-faint);padding:8px 8px 4px;letter-spacing:.05em}
+.rkb-bot{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border-radius:12px;text-align:left;color:var(--rk-fg)}
+.rkb-bot:hover{background:var(--rk-secondary)}
+.rkb-bot.sel{background:var(--rk-sel)}
+.rkb-bot .mid{min-width:0;flex:1;display:block}
+.rkb-bot .nm{font-size:14px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.rkb-bot .snip{font-size:12px;line-height:16px;color:var(--rk-muted-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.rkb-bot .right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.rkb-bot .t{font-size:11px;line-height:16px;color:var(--rk-faint)}
+.rkb-dot{width:7px;height:7px;border-radius:50%}
+.rkb-dot.run{background:var(--rk-working)} .rkb-dot.wait{background:var(--rk-warning)} .rkb-dot.idle{background:var(--rk-faint)}
+.rkb-new{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:12px;color:var(--rk-muted-fg);font-size:13px}
+.rkb-new:hover{background:var(--rk-secondary)}
+.rkb-new .plus{width:26px;height:26px;border-radius:50%;border:1px dashed var(--rk-input);display:grid;place-items:center;flex:none}
+/* blob avatar = bot identity colour + eyes */
+.rkb-av{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;gap:5px;border-radius:54% 46% 48% 52% / 50% 56% 44% 50%;background:var(--av,#6A6BF5)}
+.rkb-av .e{width:3.5px;height:5.5px;border-radius:999px;background:var(--rk-eye)}
+.rkb-av.sm{width:26px;height:26px;gap:4px}.rkb-av.sm .e{width:3px;height:4.5px}
+.rkb-av.lg{width:38px;height:38px;gap:6px}.rkb-av.lg .e{width:4px;height:6.5px}
+/* chat column */
+.rkb-chat{display:flex;flex-direction:column;min-height:0;background:var(--rk-bg)}
+.rkb-head{display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px solid var(--rk-border);flex:none}
+.rkb-head .who{min-width:0}
+.rkb-head .nm{font-size:15px;line-height:22px;font-weight:600;display:flex;align-items:center;gap:8px}
+.rkb-status{font-size:11px;line-height:16px;color:var(--rk-working);font-weight:500}
+.rkb-head .sub{font-size:12px;line-height:16px;color:var(--rk-muted-fg);display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rkb-head .sub code{font-family:var(--rk-mono);font-size:11.5px}
+.rkb-head .acts{margin-left:auto;display:flex;gap:8px;flex:none}
+.rkb-pillbtn{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--rk-border);color:var(--rk-fg);font-size:12px;line-height:16px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.rkb-pillbtn:hover{background:var(--rk-secondary)}
+.rkb-pillbtn.danger{color:var(--rk-destructive)}
+.rkb-thread{flex:1;overflow:auto;padding:20px 26px 8px}
+.rkb-day{font-size:11px;line-height:16px;color:var(--rk-faint);text-align:center;margin:2px 0 18px}
+.rkb-msg{display:flex;flex-direction:column;align-items:flex-start;max-width:620px;margin:0 0 18px}
+.rkb-msg.user{align-items:flex-end;margin-left:auto}
+.rkb-bname{font-size:12px;line-height:16px;font-weight:600;margin-bottom:5px}
+.rkb-bubble{background:var(--rk-chat-user);color:var(--rk-chat-user-fg);padding:10px 14px;border-radius:16px;font-size:14px;line-height:20px}
+.rkb-text{font-size:14px;line-height:21px;color:var(--rk-fg)}
+.rkb-text code,.rkb-bubble code{font-family:var(--rk-mono);font-size:12.5px;background:var(--rk-secondary);padding:1px 5px;border-radius:5px}
+.rkb-sys{font-size:11px;line-height:16px;color:var(--rk-faint);background:var(--rk-secondary);border-radius:999px;padding:3px 10px;margin:0 auto 18px;display:block;width:max-content;max-width:82%;text-align:center}
+/* tool activity */
+.rkb-act{border:1px solid var(--rk-border);background:var(--rk-card);border-radius:12px;max-width:620px;margin:0 0 16px;overflow:hidden}
+.rkb-act-h{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:12px;line-height:16px;color:var(--rk-muted-fg);border-bottom:1px solid var(--rk-border)}
+.rkb-act-h .sp{margin-left:auto;color:var(--rk-faint);font-size:11px}
+.rkb-act-row{display:flex;align-items:center;gap:10px;padding:8px 12px;font-size:13px;line-height:18px}
+.rkb-act-row + .rkb-act-row{border-top:1px solid var(--rk-border)}
+.rkb-act-row .ic{color:var(--rk-muted-fg);flex:none}
+.rkb-act-row code{font-family:var(--rk-mono);font-size:12px}
+.rkb-act-row .res{margin-left:auto;font-size:11.5px;color:var(--rk-success);flex:none}
+.rkb-act-row .res.run{color:var(--rk-working)}
+/* diff */
+.rkb-diff{border:1px solid var(--rk-border);background:var(--rk-card);border-radius:12px;max-width:620px;margin:0 0 16px;overflow:hidden}
+.rkb-diff-h{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:12px;line-height:16px;color:var(--rk-muted-fg);border-bottom:1px solid var(--rk-border)}
+.rkb-diff-h .stat{margin-left:auto;font-family:var(--rk-mono);font-size:11.5px}
+.rkb-diff pre{margin:0;padding:10px 0;font-family:var(--rk-mono);font-size:12px;line-height:19px;overflow:auto}
+.rkb-diff .l{padding:0 12px;white-space:pre}
+.rkb-diff .hunk{color:var(--rk-link)}
+.rkb-diff .add{background:rgba(0,186,105,.14)}
+/* approval-style card (borrowed pattern: non-blocking card) */
+.rkb-approval{border:1px solid var(--rk-border);background:var(--rk-card);border-radius:16px;max-width:620px;padding:14px 16px;margin:0 0 18px}
+.rkb-approval .top{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--rk-muted-fg);margin-bottom:6px}
+.rkb-tag{font-size:11px;line-height:16px;padding:1px 8px;border-radius:999px;border:1px solid currentColor}
+.rkb-tag.wait{color:var(--rk-warning)} .rkb-tag.ok{color:var(--rk-success)} .rkb-tag.mut{color:var(--rk-muted-fg)}
+.rkb-approval .title{font-size:15px;line-height:22px;font-weight:600;margin-bottom:4px}
+.rkb-approval .meta{font-size:12.5px;line-height:18px;color:var(--rk-muted-fg)}
+.rkb-approval .acts{display:flex;gap:8px;margin-top:12px}
+.rkb-approval .spacer{flex:1}
+/* composer */
+.rkb-composer{flex:none;display:flex;align-items:center;gap:10px;padding:12px 20px 16px}
+.rkb-plus{width:36px;height:36px;border-radius:50%;border:1px solid var(--rk-border);color:var(--rk-muted-fg);display:grid;place-items:center;flex:none}
+.rkb-plus:hover{background:var(--rk-secondary);color:var(--rk-fg)}
+.rkb-input{flex:1;min-width:0;height:38px;border-radius:999px;border:1px solid var(--rk-border);background:var(--rk-card);color:var(--rk-fg);padding:0 16px;font:inherit;font-size:14px;outline:none}
+.rkb-input::placeholder{color:var(--rk-faint)}
+.rkb-input:focus{border-color:var(--rk-input)}
+.rkb-send{width:38px;height:38px;border-radius:50%;background:var(--rk-primary);color:var(--rk-primary-fg);display:grid;place-items:center;flex:none}
+/* right panel */
+.rkb-panel{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--rk-border);background:var(--rk-panel)}
+.rkb-tabs{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--rk-border);overflow-x:auto;scrollbar-width:none;flex:none}
+.rkb-tabs::-webkit-scrollbar{display:none}
+.rkb-tab{padding:8px 8px 10px;font-size:12px;line-height:16px;color:var(--rk-muted-fg);border-bottom:2px solid transparent;white-space:nowrap}
+.rkb-tab.on{color:var(--rk-fg);border-bottom-color:var(--rk-fg);font-weight:500}
+.rkb-pane{display:none;padding:14px;overflow:auto;flex:1}
+.rkb-pane.on{display:block}
+.rkb-card{border:1px solid var(--rk-border);background:var(--rk-card);border-radius:16px;margin-bottom:12px;overflow:hidden}
+.rkb-card-h{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:12px;line-height:16px;color:var(--rk-muted-fg)}
+.rkb-card-h .subc{margin-left:auto;color:var(--rk-faint);font-size:11px}
+.rkb-card-b{padding:0 12px 12px}
+.rkb-kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;line-height:18px;padding:5px 0}
+.rkb-kv .k{color:var(--rk-muted-fg);flex:none}
+.rkb-kv .v{font-family:var(--rk-mono);font-size:11.5px;text-align:right;word-break:break-all}
+.rkb-btnrow{display:flex;gap:8px;margin-top:10px}
+.rkb-btnrow .rkb-pillbtn{flex:1;justify-content:center}
+.rkb-empty{padding:20px 14px;text-align:center;color:var(--rk-faint);font-size:12px;line-height:18px}
+.rkb-empty .t2{color:var(--rk-fg);font-size:13px;font-weight:500;margin-bottom:3px}
+.rkb-subrow{display:flex;align-items:center;gap:8px;padding:8px 0;font-size:12.5px;line-height:18px;width:100%;text-align:left}
+.rkb-subrow + .rkb-subrow{border-top:1px solid var(--rk-border)}
+.rkb-subrow .mid{min-width:0;flex:1}
+.rkb-subrow .meta{color:var(--rk-muted-fg);font-size:11px;line-height:15px;margin-top:2px}
+.rkb-charter{font-family:var(--rk-mono);font-size:11.5px;line-height:1.6;white-space:pre-wrap;color:var(--rk-fg);padding:2px 0 0}
+.rkb-select{width:100%;height:32px;border-radius:10px;border:1px solid var(--rk-input);background:var(--rk-bg);color:var(--rk-fg);font:inherit;font-size:13px;padding:0 10px;margin:2px 0 8px}
+.rkb-check{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;padding:6px 0;color:var(--rk-fg)}
+.rkb-hint{font-size:11px;line-height:16px;color:var(--rk-faint);margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -626,152 +765,188 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
       </section>
 
       <!-- ================= Bot 页（产品区；从团队面板/左栏进入，不是一级 tab） ================= -->
-      <!-- ================= Bot 面（仓库内；Rakazo 式：Bot 列表 + 会话 + 右侧面板） ================= -->
+      <!-- ================= Bot tab（Rakazo 式视觉语言；产品区） ================= -->
       <section class="page on" id="pg-bot">
-        <div class="bshell">
-          <!-- 内层 Bot 列表（只在仓库内出现；全局左栏只有仓库） -->
-          <aside class="blist" data-source="bot.roster">
-            <div class="blist-h">Bots <button class="add" title="新建 Bot">+</button></div>
-            <button class="bbot sel" data-switch="Builder" data-av="B" data-color="#8250df">
-              <span class="av" style="background:#8250df">B</span>
-              <div class="meta"><div class="nm">Builder</div><div class="snip">正在运行测试…</div></div>
-              <div class="right"><span class="t">12:41</span><span class="dot2" style="background:var(--success)"></span></div>
+        <div class="rkb">
+          <!-- Bot 列表 -->
+          <aside class="rkb-list" data-source="bot.roster">
+            <div class="rkb-list-h">Bots
+              <div class="acts">
+                <button class="rkb-icobtn" title="搜索 Bot"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></svg></button>
+                <button class="rkb-icobtn" title="新建 Bot"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg></button>
+              </div>
+            </div>
+            <div class="rkb-sec">仓库 · postel-studio/postel-studio</div>
+            <button class="rkb-bot sel" data-switch="Builder" data-av="Builder">
+              <span class="rkb-av" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Builder</span><span class="snip">正在运行测试…</span></span>
+              <span class="right"><span class="t">12:41</span><span class="rkb-dot run"></span></span>
             </button>
-            <button class="bbot" data-switch="Reviewer" data-av="R" data-color="#1f883d">
-              <span class="av" style="background:#1f883d">R</span>
-              <div class="meta"><div class="nm">Reviewer</div><div class="snip">1 个提交待评审</div></div>
-              <div class="right"><span class="t">3 分钟前</span><span class="dot2" style="background:var(--attention)"></span></div>
+            <button class="rkb-bot" data-switch="Reviewer" data-av="Reviewer">
+              <span class="rkb-av" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Reviewer</span><span class="snip">1 个提交待评审</span></span>
+              <span class="right"><span class="t">3 分钟前</span><span class="rkb-dot wait"></span></span>
             </button>
-            <button class="bbot" data-switch="Maintainer" data-av="M" data-color="#bc4c00">
-              <span class="av" style="background:#bc4c00">M</span>
-              <div class="meta"><div class="nm">Maintainer</div><div class="snip">主 Bot · 空闲</div></div>
-              <div class="right"><span class="t">昨天</span><span class="dot2" style="background:#8c959f"></span></div>
+            <button class="rkb-bot" data-switch="Maintainer" data-av="Maintainer">
+              <span class="rkb-av" style="--av:#F5A03C"><i class="e"></i><i class="e"></i></span>
+              <span class="mid"><span class="nm">Maintainer</span><span class="snip">主 Bot · 空闲</span></span>
+              <span class="right"><span class="t">昨天</span><span class="rkb-dot idle"></span></span>
             </button>
-            <button class="bbot" style="color:var(--fg-muted);margin-top:6px" title="新建 Bot（S8 表单）">
-              <span class="av" style="background:transparent;border:1px dashed var(--border);color:var(--fg-muted)">+</span>
-              <div class="meta"><div class="nm" style="font-weight:500">新建 Bot</div><div class="snip">分配仓库、权限与 charter</div></div>
-            </button>
+            <button class="rkb-new"><span class="plus">+</span>新建 Bot</button>
           </aside>
 
-          <!-- 会话（Rakazo 式聊天 + 我们的回合/工具/评审事件） -->
-          <div class="bchat">
-            <div class="bchat-h">
-              <span class="av" id="ch-av" style="background:#8250df">B</span>
+          <!-- 会话 -->
+          <div class="rkb-chat">
+            <div class="rkb-head">
+              <span class="rkb-av lg" id="rkc-av" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
               <div class="who">
-                <div class="nm"><span id="ch-name">Builder</span> <span class="chip run" id="ch-status">running</span></div>
-                <div class="sub" data-source="bot.list · agent.capabilities"><span class="chip bot">L2</span> · acp-stdio · OpenCode 1.19.6 · <code>bot/builder/01JM4…</code></div>
+                <div class="nm"><span id="rkc-name">Builder</span>
+                  <span class="rkb-status" id="rkc-status">运行中 · t2</span></div>
+                <div class="sub" data-source="bot.list · agent.capabilities">
+                  <span>L2</span><span>·</span><span>acp-stdio</span><span>·</span>
+                  <span>OpenCode 1.19.6</span><span>·</span>
+                  <code>bot/builder/01JM4…</code>
+                </div>
               </div>
               <div class="acts">
-                <button class="btn" data-goto="code">仓库</button>
-                <button class="btn danger">打断</button>
+                <button class="rkb-pillbtn" data-goto="code">仓库</button>
+                <button class="rkb-pillbtn danger" data-interrupt>停止</button>
               </div>
             </div>
-            <div class="bchat-body" data-source="bot.turn / bot.message / bot.tool 事件">
-              <span class="syschip">今天 · 工作流 bot/builder/01JM4… 从 main 分配 · 主 Bot Maintainer</span>
-              <div class="msg user"><div class="av" style="background:var(--fg-muted)">你</div>
-                <div class="content"><div class="nm">你</div>
-                  <div class="bubble"><p>把候选详情页的「拒绝理由」接上 <code>candidate.reject</code>，并补一条空态。</p></div></div></div>
-              <div class="msg"><div class="av" style="background:#8250df">B</div>
-                <div class="content"><div class="nm">Builder</div>
-                  <div class="bubble"><p>收到。先改后端，再补 UI 与测试；完成后提交给 Maintainer 评审。</p></div></div></div>
-              <div class="toolcard"><div class="th">read <span class="ok">ok</span></div><div class="body2">src/postel_studio/api/candidates.py</div></div>
-              <div class="toolcard"><div class="th">edit <span class="ok">ok</span></div><div class="body2">+ 拒绝理由长度上限（2000 字节）
-+ INVALID_PARAMS 映射</div></div>
-              <div class="diffcard"><div class="th">diff · candidates.py<span style="margin-left:auto">+4 −0</span></div>
-                <div class="l h">@@ -101,7 +101,9 @@</div>
-                <div class="l add">+    if reason is not None and len(reason.encode("utf-8")) &gt; 2000:</div>
-                <div class="l add">+        raise _fail(INVALID_PARAMS, MSG_REASON_TOO_LONG)</div></div>
-              <div class="toolcard"><div class="th">run <span class="ok">running…</span></div><div class="body2">pytest tests/test_review.py -q</div></div>
-              <div class="eventcard" data-source="submission.review（轮次与评论）">
-                <div class="h"><span class="lbl wait">待审</span> 提交 #12 · t1：候选详情与拒绝理由</div>
-                <div class="meta">第 2 轮 · Maintainer 已通过 · assisted：等待人点「集成到 main」</div>
+
+            <div class="rkb-thread" data-source="bot.turn / bot.message / bot.tool 事件">
+              <div class="rkb-day">今天 18:12</div>
+              <div class="rkb-msg user">
+                <div class="rkb-bubble">把候选详情页的「拒绝理由」接上 <code>candidate.reject</code>，并补一条空态。</div>
               </div>
-              <div class="msg"><div class="av" style="background:#bc4c00">M</div>
-                <div class="content"><div class="nm">Maintainer（主 Bot）</div>
-                  <div class="bubble"><p>第 1 轮的两处已改（长度上限、空态显隐）；增量只含这两个文件，可以集成。</p></div></div></div>
-              <span class="syschip" data-source="review policy">本仓库策略 assisted · 受保护路径：无 · 集成由人触发</span>
+              <div class="rkb-msg">
+                <div class="rkb-bname" style="color:#8B8CFF">Builder</div>
+                <div class="rkb-text">收到。先改后端，再补 UI 与测试；完成后提交给 Maintainer 评审。</div>
+              </div>
+              <div class="rkb-act" data-source="bot.tool 事件">
+                <div class="rkb-act-h">工具调用<span class="sp">3 个</span></div>
+                <div class="rkb-act-row"><span class="ic">◷</span>读取 <code>api/candidates.py</code><span class="res">完成</span></div>
+                <div class="rkb-act-row"><span class="ic">✎</span>编辑 <code>api/candidates.py</code><span class="res">完成</span></div>
+                <div class="rkb-act-row"><span class="ic">▶</span>运行 <code>pytest tests/test_review.py</code><span class="res run">运行中</span></div>
+              </div>
+              <div class="rkb-diff" data-source="repo.diff（工作区）">
+                <div class="rkb-diff-h">candidates.py<span class="stat">+4 −0</span></div>
+                <pre><span class="l hunk">@@ -101,7 +101,9 @@</span>
+<span class="l add">+    if reason is not None and len(reason.encode("utf-8")) &gt; 2000:</span>
+<span class="l add">+        raise _fail(INVALID_PARAMS, MSG_REASON_TOO_LONG)</span></pre>
+              </div>
+              <div class="rkb-approval" data-source="submission.review（轮次与评论）">
+                <div class="top"><span class="rkb-tag wait">待审</span>提交 #12<span>·</span>第 2 轮</div>
+                <div class="title">t1：候选详情与拒绝理由</div>
+                <div class="meta">Maintainer 已通过 · assisted：等待你集成到 main</div>
+                <div class="acts">
+                  <button class="rkb-pillbtn" data-submission="12">查看提交</button>
+                  <span class="spacer"></span>
+                  <button class="rkb-pillbtn primary">集成到 main</button>
+                </div>
+              </div>
+              <div class="rkb-msg">
+                <div class="rkb-bname" style="color:#F5A03C">Maintainer（主 Bot）</div>
+                <div class="rkb-text">第 1 轮的两处已改：拒绝理由长度上限、空态显隐。增量只含这两个文件，可以集成。</div>
+              </div>
+              <span class="rkb-sys" data-source="review policy">本仓库策略 assisted · 受保护路径：无 · 集成由人触发</span>
             </div>
-            <div class="composer2">
-              <button class="plus">+</button>
-              <input id="ch-input" placeholder="给 Builder 发消息（当前回合内会排队）">
-              <button class="btn primary">发送</button>
+
+            <div class="rkb-composer">
+              <button class="rkb-plus" title="添加内容">+</button>
+              <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息（当前回合内会排队）">
+              <button class="rkb-send" id="rkc-send" title="发送">↑</button>
             </div>
           </div>
 
-          <!-- 右侧面板：Workspace（computer 的等价物）/ Submissions / Memory / Routines / Apps / Settings -->
-          <aside class="bpanel">
-            <div class="rtabs">
-              <button class="rtab on" data-rtab="ws">Workspace</button>
-              <button class="rtab" data-rtab="subs">Submissions</button>
-              <button class="rtab" data-rtab="mem">Memory</button>
-              <button class="rtab" data-rtab="routines">Routines</button>
-              <button class="rtab" data-rtab="apps">Apps</button>
-              <button class="rtab" data-rtab="settings">Settings</button>
+          <!-- 右侧：工作区 / 提交 / 记忆 / 例程 / 应用 / 设置 -->
+          <aside class="rkb-panel">
+            <div class="rkb-tabs">
+              <button class="rkb-tab on" data-rtab="ws">工作区</button>
+              <button class="rkb-tab" data-rtab="subs">提交</button>
+              <button class="rkb-tab" data-rtab="mem">记忆</button>
+              <button class="rkb-tab" data-rtab="routines">例程</button>
+              <button class="rkb-tab" data-rtab="apps">应用</button>
+              <button class="rkb-tab" data-rtab="settings">设置</button>
             </div>
-            <div class="rpane on" data-rpane="ws" data-source="worktree.list">
-              <div class="card2">
-                <div class="h2">工作区 = Bot 的 computer<span class="subc">git worktree</span></div>
-                <div class="b2">
-                  <div class="row2"><span class="k">workstream</span><span class="v">builder</span></div>
-                  <div class="row2"><span class="k">branch</span><span class="v">bot/builder/01JM4…</span></div>
-                  <div class="row2"><span class="k">状态</span><span class="v" style="color:var(--success)">clean · 租约 #L31</span></div>
-                  <div class="row2"><span class="k">path</span><span class="v">~/.postel/worktrees/adec…/builder</span></div>
-                  <div style="display:flex;gap:6px;margin-top:10px"><button class="btn">打开路径</button><button class="btn">回收</button></div>
+            <div class="rkb-pane on" data-rpane="ws" data-source="worktree.list">
+              <div class="rkb-card">
+                <div class="rkb-card-h">工作区 = Bot 的 computer<span class="subc">git worktree</span></div>
+                <div class="rkb-card-b">
+                  <div class="rkb-kv"><span class="k">workstream</span><span class="v">builder</span></div>
+                  <div class="rkb-kv"><span class="k">分支</span><span class="v">bot/builder/01JM4…</span></div>
+                  <div class="rkb-kv"><span class="k">状态</span><span class="v" style="color:var(--rk-success)">clean · 租约 #L31</span></div>
+                  <div class="rkb-kv"><span class="k">路径</span><span class="v">~/.postel/worktrees/adec…/builder</span></div>
+                  <div class="rkb-btnrow"><button class="rkb-pillbtn">打开路径</button><button class="rkb-pillbtn">回收</button></div>
                 </div>
               </div>
-              <div class="card2">
-                <div class="h2">修复 checkout<span class="subc">上限 2 个</span></div>
-                <div class="b2">
-                  <div class="row2"><span class="k">branch</span><span class="v">bot/builder/01JM4…-fix-1</span></div>
-                  <div class="row2"><span class="k">状态</span><span class="v" style="color:var(--attention)">dirty（WIP 已 checkpoint）</span></div>
+              <div class="rkb-card">
+                <div class="rkb-card-h">修复 checkout<span class="subc">上限 2 个</span></div>
+                <div class="rkb-card-b">
+                  <div class="rkb-kv"><span class="k">分支</span><span class="v">bot/builder/01JM4…-fix-1</span></div>
+                  <div class="rkb-kv"><span class="k">状态</span><span class="v" style="color:var(--rk-warning)">dirty（WIP 已 checkpoint）</span></div>
                 </div>
               </div>
-              <div class="card2">
-                <div class="h2">本工作流产出</div>
-                <div class="b2">
-                  <div class="row2"><span class="k">提交</span><span class="v">#12 待审 · #11 要求修改</span></div>
-                  <div class="row2"><span class="k">任务</span><span class="v">t1 已提交 · t2 运行中</span></div>
+              <div class="rkb-card">
+                <div class="rkb-card-h">本工作流产出</div>
+                <div class="rkb-card-b">
+                  <div class="rkb-kv"><span class="k">提交</span><span class="v">#12 待审 · #11 要求修改</span></div>
+                  <div class="rkb-kv"><span class="k">任务</span><span class="v">t1 已提交 · t2 运行中</span></div>
                 </div>
               </div>
             </div>
-            <div class="rpane" data-rpane="subs" data-source="submission.list">
-              <div class="card2"><div class="h2">提交<span class="subc">review requests</span></div><div class="b2">
-                <button class="subrow2" data-submission="12"><span class="lbl wait">待审</span><div class="mid"><a>t1：候选详情与拒绝理由</a><div class="meta">第 2 轮 · 主 Bot 通过 · 等待你集成</div></div></button>
-                <button class="subrow2" data-submission="11"><span class="lbl closed">要求修改</span><div class="mid"><a>t2：收件箱空态与失败原因</a><div class="meta">第 1 轮 · 2 条评论</div></div></button>
-              </div></div>
-              <div class="empty3" style="padding:6px 2px">提交是审/合单位；task 只是工作流里的内部步骤。</div>
+            <div class="rkb-pane" data-rpane="subs" data-source="submission.list">
+              <div class="rkb-card">
+                <div class="rkb-card-h">提交<span class="subc">本地 · 未推送</span></div>
+                <div class="rkb-card-b">
+                  <button class="rkb-subrow" data-submission="12"><span class="rkb-tag wait">待审</span><span class="mid"><span>t1：候选详情与拒绝理由</span><span class="meta">第 2 轮 · 主 Bot 通过 · 等待你集成</span></span></button>
+                  <button class="rkb-subrow" data-submission="11"><span class="rkb-tag ok">要求修改</span><span class="mid"><span>t2：收件箱空态与失败原因</span><span class="meta">第 1 轮 · 2 条评论</span></span></button>
+                </div>
+              </div>
+              <div class="rkb-empty">提交是审 / 合单位；task 只是工作流里的内部步骤。</div>
             </div>
-            <div class="rpane" data-rpane="mem" data-source="memory.charter.get · memory.context.preview">
-              <div class="card2"><div class="h2">Charter</div><div class="b2" style="font-family:var(--mono);font-size:11px;white-space:pre-wrap;line-height:1.6"># 职责
+            <div class="rkb-pane" data-rpane="mem" data-source="memory.charter.get · memory.context.preview">
+              <div class="rkb-card">
+                <div class="rkb-card-h">Charter</div>
+                <div class="rkb-card-b"><div class="rkb-charter"># 职责
 在仓库里实现功能与修复缺陷，每次只做一件事。
 
 # 禁止
 - 不合并到主分支
 - 不推送任何分支</div></div>
-              <div class="card2"><div class="h2">规范层与上下文</div><div class="b2">
-                <div class="row2"><span class="k">AGENTS.md</span><span class="v">已注入 · 无冲突</span></div>
-                <div class="row2"><span class="k">README.md</span><span class="v">已注入 · 仓库层优先</span></div>
-                <div class="row2"><span class="k">预算</span><span class="v">12.4 / 64 KiB</span></div>
-              </div></div>
+              </div>
+              <div class="rkb-card">
+                <div class="rkb-card-h">规范层与上下文</div>
+                <div class="rkb-card-b">
+                  <div class="rkb-kv"><span class="k">AGENTS.md</span><span class="v">已注入 · 无冲突</span></div>
+                  <div class="rkb-kv"><span class="k">README.md</span><span class="v">已注入 · 仓库层优先</span></div>
+                  <div class="rkb-kv"><span class="k">预算</span><span class="v">12.4 / 64 KiB</span></div>
+                </div>
+              </div>
             </div>
-            <div class="rpane" data-rpane="routines">
-              <div class="empty3"><div style="font-size:13px;color:var(--fg);margin-bottom:4px">Routines</div>
-                定时 / 邮件 / webhook 触发派活，运行历史。M5 才做，这是诚实空态。</div>
+            <div class="rkb-pane" data-rpane="routines">
+              <div class="rkb-empty"><div class="t2">Routines</div>定时 / 邮件 / webhook 触发派活，运行历史。<br>M5 才做，这是诚实空态。</div>
             </div>
-            <div class="rpane" data-rpane="apps">
-              <div class="empty3"><div style="font-size:13px;color:var(--fg);margin-bottom:4px">Apps &amp; integrations</div>
-                Agent 通道（ACP）已在用；Git 平台适配器 / MCP 属于 M5 设计线。</div>
+            <div class="rkb-pane" data-rpane="apps">
+              <div class="rkb-empty"><div class="t2">Apps &amp; integrations</div>Agent 通道（acp-stdio）已在用；<br>Git 平台适配器 / MCP 属于 M5 设计线。</div>
             </div>
-            <div class="rpane" data-rpane="settings" data-source="bot.set_permission · review policy（人工配置）">
-              <div class="card2"><div class="h2">权限与评审</div><div class="b2">
-                <div class="set-row"><div style="margin-bottom:4px">权限</div><select class="inp"><option>L0 只读</option><option>L1 工作区</option><option selected>L2 可推送工作区</option><option>L2+</option></select></div>
-                <div class="set-row"><div style="margin-bottom:4px">本仓库评审策略</div><select class="inp"><option>auto（主 Bot 自动审 + 自动集成）</option><option selected>assisted（主 Bot 审，人点集成）</option><option>manual（主 Bot 只评论）</option></select></div>
-                <div class="set-row"><label><input type="checkbox" checked> review：评论 / 批准 / 要求修改</label></div>
-                <div class="set-row"><label><input type="checkbox"> integrate：ff-only 合入 main</label></div>
-                <div class="hint" style="font-size:10.5px;color:var(--fg-muted);margin-top:6px">受保护路径永远 manual；worker L2+ 时最高 assisted。</div>
-              </div></div>
-              <div class="card2"><div class="h2">审计</div><div class="b2" style="font-size:11.5px;color:var(--fg-muted);line-height:1.6">
-                Bot 的 review / 集成动作与人的决定分别入库（<code>audit.list</code>）。</div></div>
+            <div class="rkb-pane" data-rpane="settings" data-source="bot.set_permission · review policy（人工配置）">
+              <div class="rkb-card">
+                <div class="rkb-card-h">权限与评审</div>
+                <div class="rkb-card-b">
+                  <div class="rkb-kv" style="padding-top:2px"><span class="k">权限</span></div>
+                  <select class="rkb-select"><option>L0 只读</option><option>L1 工作区</option><option selected>L2 可推送工作区</option><option>L2+</option></select>
+                  <div class="rkb-kv"><span class="k">本仓库评审策略</span></div>
+                  <select class="rkb-select"><option>auto（主 Bot 自动审 + 自动集成）</option><option selected>assisted（主 Bot 审，人点集成）</option><option>manual（主 Bot 只评论）</option></select>
+                  <label class="rkb-check"><input type="checkbox" checked>review：评论 / 批准 / 要求修改</label>
+                  <label class="rkb-check"><input type="checkbox">integrate：ff-only 合入 main</label>
+                  <div class="rkb-hint">受保护路径永远 manual；worker L2+ 时最高 assisted。</div>
+                </div>
+              </div>
+              <div class="rkb-card">
+                <div class="rkb-card-h">审计</div>
+                <div class="rkb-card-b"><div class="rkb-hint">Bot 的 review / 集成动作与人的决定分别入库（<code>audit.list</code>）。</div></div>
+              </div>
             </div>
           </aside>
         </div>
@@ -1275,31 +1450,61 @@ if (p) {
 if (qs.get('bot')) { const n = qs.get('bot'); document.querySelectorAll('.bp-name').forEach(x => x.textContent = n); }
 
 
-// ================= v3·2: repo-only rail + Rakazo-style bot surface =================
-document.querySelectorAll('[data-switch]').forEach(b => {
-  b.addEventListener('click', () => {
-    document.querySelectorAll('.bbot').forEach(x => x.classList.remove('sel'));
-    b.classList.add('sel');
-    const name = b.dataset.switch;
-    const av = document.getElementById('ch-av');
-    const nm = document.getElementById('ch-name');
+// ================= Bot tab — Rakazo-derived surface =================
+document.querySelectorAll('.rkb-bot[data-switch]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.rkb-bot').forEach(x => x.classList.remove('sel'));
+    btn.classList.add('sel');
+    const name = btn.dataset.switch;
+    const av = document.getElementById('rkc-av');
+    const nm = document.getElementById('rkc-name');
+    const st = document.getElementById('rkc-status');
+    const color = getComputedStyle(btn.querySelector('.rkb-av')).getPropertyValue('--av') || '#6A6BF5';
+    if (av) av.style.setProperty('--av', color.trim());
     if (nm) nm.textContent = name;
-    if (av) { av.textContent = b.dataset.av || name[0]; av.style.background = b.dataset.color || '#8250df'; }
-    const st = document.getElementById('ch-status');
-    if (st) { st.className = 'chip ' + (name === 'Builder' ? 'run' : name === 'Reviewer' ? 'wai' : 'bot'); st.textContent = name === 'Builder' ? 'running' : name === 'Reviewer' ? 'waiting review' : 'idle'; }
-    const inp = document.getElementById('ch-input');
+    if (st) {
+      st.textContent = name === 'Builder' ? '运行中 · t2' : name === 'Reviewer' ? '等待评审' : '空闲';
+      st.style.color = name === 'Builder' ? 'var(--rk-working)' : name === 'Reviewer' ? 'var(--rk-warning)' : 'var(--rk-faint)';
+    }
+    const inp = document.getElementById('rkc-input');
     if (inp) inp.placeholder = '给 ' + name + ' 发消息（当前回合内会排队）';
   });
 });
-document.querySelectorAll('.rtab').forEach(tb => {
+document.querySelectorAll('.rkb-tab').forEach(tb => {
   tb.addEventListener('click', () => {
-    document.querySelectorAll('.rtab').forEach(x => x.classList.remove('on'));
-    document.querySelectorAll('.rpane').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.rkb-tab').forEach(x => x.classList.remove('on'));
+    document.querySelectorAll('.rkb-pane').forEach(x => x.classList.remove('on'));
     tb.classList.add('on');
-    const pane = document.querySelector('.rpane[data-rpane="' + tb.dataset.rtab + '"]');
+    const pane = document.querySelector('.rkb-pane[data-rpane="' + tb.dataset.rtab + '"]');
     if (pane) pane.classList.add('on');
   });
 });
+// composer: send appends a user bubble (prototype only)
+const sendBtn = document.getElementById('rkc-send');
+const inputEl = document.getElementById('rkc-input');
+if (sendBtn && inputEl) {
+  const send = () => {
+    const text = inputEl.value.trim();
+    if (!text) return;
+    const thread = document.querySelector('.rkb-thread');
+    const wrap = document.createElement('div');
+    wrap.className = 'rkb-msg user';
+    const bubble = document.createElement('div');
+    bubble.className = 'rkb-bubble';
+    bubble.textContent = text;
+    wrap.appendChild(bubble);
+    thread.appendChild(wrap);
+    inputEl.value = '';
+    thread.scrollTop = thread.scrollHeight;
+  };
+  sendBtn.addEventListener('click', send);
+  inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+}
+// interrupt placeholder
+document.querySelectorAll('[data-interrupt]').forEach(b => b.addEventListener('click', () => {
+  const st = document.getElementById('rkc-status');
+  if (st) { st.textContent = '已打断'; st.style.color = 'var(--rk-destructive)'; }
+}));
 </script>
 </body>
 </html>
