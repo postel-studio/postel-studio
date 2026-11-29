@@ -33,7 +33,7 @@ runtime/schema/protocol/domain shapes are frozen; changes require an amendment t
 | U30 | Registering/bundling the default GitHub OAuth App | G02/G04 | user-supplied client id works; bundled id added at M3 |
 | U31 | `submitReview` (PR review/approve) in scope | G04 | deferred to M5; comments + PR creation only |
 | U32 | External MCP OAuth (for non-local clients) | G07 | local bearer token only |
-| U33 | Subagent depth | R01 | 1 level |
+| U33 | Subagent depth | **R01 — resolved 2026-11-30** | **Closed by R01:** cap = 1 level, expressed as `Limits.max_subagent_depth` (default `1`) in `contract.py`; the stub honours it, and scheduler enforcement lands in R08 ([R01 spec](issues/R01-runtime-contracts.md) D6). |
 | U34 | Mid-turn steering | R03 | queue to next turn |
 | U35 | Auto-integration when author = reviewer Bot | V05 | not allowed; distinct maintainer required |
 

@@ -39,6 +39,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ storage-db.md     └ storage/db.py（state.db）
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
+│     ├─ runtime.md        └ runtime/（R01 原生 runtime 契约 + 事件联合 + 确定性 stub）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置
    ├─ 05-change-impact.md 改动影响矩阵：改 X 要连带检查 Y
