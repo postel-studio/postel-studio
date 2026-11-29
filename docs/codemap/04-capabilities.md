@@ -118,7 +118,7 @@
 | 探测 | gitops/repo.py:275 `origin_url()`、`:289` `default_branch()` |
 | id | `domain/models.py:127` `repo_id(path)`——**只看路径**，写后永不更新（S3.5 D1，U9 已结案） |
 | origin 识别 | `domain/models.py:114` `origin_hash()` → `repos.origin_hash`（D2；帧层**不暴露**） |
-| 落库 | `storage/db.py:267` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
+| 落库 | `storage/db.py:729` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
 | 由谁守住 | `tests/test_bind.py`：**52 个 `def test_` → 59 个用例**（参数化展开），真实 git + 真 SQLite；S3.5 加的稳定性/迁移用例见 `storage-db.md`；端到端 `test_websocket_bind_then_list_returns_the_repo` |
 | ⚠️ UI 行为 | pytest 里只有文本断言；验收 1–4 由 `node tools/acceptance/s3_bind.mjs` 在真实 Chrome 里跑（T9） |
 
@@ -130,7 +130,7 @@
 | 前端 | `web/assets.py:1087` `loadRepos()` → `:1001` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
-| 读库 | `storage/db.py:327` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
+| 读库 | `storage/db.py:711` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
 | 由谁守住 | `test_bind.py::test_list_returns_array_payload_with_camel_case_keys`、`::test_data_survives_reopening_the_store` |
 
 ### C13 · 「没连上」与「没有仓库」可区分（D1）
@@ -183,7 +183,7 @@
 | DOM 契约 | `#bots[data-state]` / `#charter[data-state]` + `li[data-bot-id]` / `.bot-name` / `.bot-permission` / `.bot-charter-summary` / `#charter-memory` / `#charter-content`（S6 D8） |
 | 方法表 | `api/gateway.py:166` `bot.list` / `api/gateway.py:172` `memory.charter.get` |
 | 业务编排 | `api/bots.py:110` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
-| 数据 | `storage/db.py:409` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:301` `ensure_memory_space` / `storage/paths.py:320` `read_charter` |
+| 数据 | `storage/db.py:835` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:301` `ensure_memory_space` / `storage/paths.py:320` `read_charter` |
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
@@ -215,7 +215,7 @@
 | DOM 契约 | `#bot-create-name` / `#bot-create-permission` / `#bot-create-submit` / `#bot-create-cancel` / `#bot-create-error` / `#charter-permission`（S8 D8）；两个下拉**都只有四个选项**，`L3`/`L4` 连灰掉都不出现 |
 | 方法表 | `api/gateway.py:168` `bot.create` / `api/gateway.py:170` `bot.set_permission` |
 | 业务编排 | `api/bots.py:126` `BotService.create`（七步、先判后写）/ `api/bots.py:159` `BotService.set_permission` |
-| 数据 | `storage/db.py:464` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
+| 数据 | `storage/db.py:890` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
 | 安全 | 名字白名单（06 §2.2）在**碰磁盘之前**判；错误文案是常量、不回显输入（05 §4.2）；权限只能由人发起（05 §2.3），而「人」就是这条 WS 入口 |
 | 错误码 | `ALREADY_EXISTS`（**S8 新增**，409，撞名）/ `NOT_SUPPORTED`（L3/L4、`agentKind` 给名字）/ `INVALID_PARAMS` / `REPO_NOT_BOUND` / `INTERNAL` |
 | 由谁守住 | `tests/test_bot_create.py`（真 SQLite + 真文件 + 真 WS 帧，56 个用例）；4 条反向注入（白名单 / 可授予集合 / 默认 L1 / 播种复活） |
@@ -301,13 +301,18 @@
 ⑤ docs/codemap/01-overview.md §4 的状态根表
 ```
 
-### 加一张表 / 加一列（S3 起）
+### 加一张表 / 加一列（S3 起，v8 起是函数步骤）
 
 ```
-① storage/db.py           _MIGRATIONS **append** 一段 DDL（或可重入函数步骤）+ SCHEMA_VERSION +1（不改历史条目）
-② _row_to_repo / 新映射    类型收敛只在这里，别让 sqlite3.Row 漏出去
-③ 06-data-model §2 的表   snake_case 落盘、camelCase 帧层，转换只在 api/* 的边界
-④ 写入语义                先写 Clear 的 SQL（UPDATE / INSERT 三步），别用 ON CONFLICT 猜（T26）
+① storage/db.py           _MIGRATIONS **append** 一步 + SCHEMA_VERSION +1（不改历史条目）
+② 加表 = **函数式**迁移    D01 起用 _migrate_to_v8 的形状：先查后置条件（可重入）→ 备份 →
+                          自管 BEGIN IMMEDIATE/COMMIT（executescript 不是原子的）→ 外键校验
+                          → 写 audit_log 迁移报告 → COMMIT；失败 ROLLBACK 原样抛
+③ 索引/表清单只写一份      _V8_TABLES / _V8_INDICES / _V8_DDL 三份元组派生全部判断
+④ _row_to_repo / 新映射    类型收敛只在这里，别让 sqlite3.Row 漏出去
+⑤ 06-data-model §2 的表   snake_case 落盘、camelCase 帧层，转换只在 api/* 的边界
+⑥ 写入语义                先写 Clear 的 SQL（UPDATE / INSERT 三步），别用 ON CONFLICT 猜（T26）
+⑦ 真库迁移测试            手工建旧库 → migrate → 断言行一个没变；再补"版本落后重开"用例
 ```
 
 ### 加一个 git 探测

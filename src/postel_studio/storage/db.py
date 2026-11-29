@@ -5,8 +5,9 @@
 1. **位置**：只在状态根下（`~/.postel/state.db`，`POSTEL_HOME` 覆盖），**绝不**写进用户仓库
    （S3 禁止事项）。路径由 `storage/paths.py` 的唯一事实源 `state_root()` 决定，本模块不自己拼。
 2. **schema 版本**：`PRAGMA user_version`（06-data-model §7），迁移函数**只增不减**、可重入。
-   本刀 schema 只有一张 `repos` 表——Bot / Task / Candidate / WorktreeLease 是后续切片的事，
-   **不要提前建表**：建错的表比没有表更难改回来。
+   建表要**到期才建**（建错的表比没有表更难改回来），但一旦建就是契约：v8 的会话/运行时表
+   见 `docs/design/18-schema-v8.md` §3.1，由 D01 一次建齐；`bots` 重建与远程表属于 D03，
+   `repos` 远程列与提交/评审表属于 D02，**不要**在这里提前建。
 3. **权限**：文件 `0600`、所在目录 `0700`（05-security §4.1 与 paths 的约定一致）。
 
 为什么用标准库 `sqlite3` 而不是 ORM / 迁移框架：S3 的禁止事项明确不许新增依赖
@@ -16,6 +17,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 import threading
 import time
@@ -47,7 +50,9 @@ from postel_studio.storage.paths import _chmod, ensure_state_root, state_db_file
 # 读到旧值的坑；删掉比"维护它"（S22 的 `charter.set`，本刀不实现）更小更安全。
 # 06 §7 的「只增不减」针对的是**丢掉用户数据**；这一列只存派生的创建时快照，没有可丢的数据，
 # 所以这是 §7 的一次显式例外，理由记在 06 §7 与 06-pitfalls U17②。
-SCHEMA_VERSION: Final = 7
+# v8 = D01：会话 / 运行时十二张表（doc 18 §3.1）一次建齐，`tasks` 补 `thread_id`；
+# 同时把 v7 库备份成 `state.db.v7.bak` 并写一条迁移报告（`_migrate_to_v8`）。
+SCHEMA_VERSION: Final = 8
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -111,6 +116,377 @@ def _drop_bots_charter_rev(conn: sqlite3.Connection) -> None:
             raise
     finally:
         conn.execute(f"PRAGMA foreign_keys={foreign_keys}")
+
+
+# ---------------------------------------------------------------------------
+# v8（D01）：会话 / 运行时表（docs/design/18-schema-v8.md §3.1 + §4）
+# ---------------------------------------------------------------------------
+#
+# v8 是**函数式**迁移（自管事务），不是 SQL 字符串步骤：见 `_migrate_to_v8` 的 docstring。
+# 迁移语义的完整契约（备份、报告、回滚、降级拒绝）在 docs/design/issues/D01-schema-v8.md。
+
+# 对象清单只写一份：可重入判断、外键校验、`PRAGMA foreign_key_check` 都从这几份元组派生，
+# 不会出现"清单里有、DDL 里没有"的漂移。
+#
+# 建表顺序 = 父表在前。`approvals.tool_call_id → tool_calls` 与 `tool_calls.approval_id →
+# approvals` 是一对循环外键，必然留一个前向引用；SQLite 建表时**不**校验父表是否存在
+# （实测），所以真正的守卫是 `_v8_foreign_keys_resolve`。
+_V8_TABLES: Final = (
+    "bot_folders",
+    "chat_groups",
+    "chat_group_members",
+    "threads",
+    "messages",
+    "runs",
+    "events",
+    "approvals",
+    "tool_calls",
+    "sessions",
+    "usage",
+    "audit_log",
+)
+
+_V8_INDICES: Final = (
+    "threads_kind_last_message",
+    "messages_thread_seq",
+    "events_thread_seq",
+    "events_run",
+    "runs_state",
+    "runs_active_per_bot",
+    "tool_calls_run_call",
+)
+
+# 一条语句一项：`conn.executescript` 会先隐式 commit（见 `_migrate_to_v8` 的 docstring），
+# 事务内只能逐条 `execute`。
+_V8_DDL: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE bot_folders (
+        bot_folder_id TEXT PRIMARY KEY,
+        name          TEXT NOT NULL,
+        position      INTEGER NOT NULL DEFAULT 0,
+        created_at    REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE chat_groups (
+        chat_group_id TEXT PRIMARY KEY,
+        name          TEXT NOT NULL,
+        created_at    REAL NOT NULL,
+        updated_at    REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE chat_group_members (
+        chat_group_id TEXT NOT NULL REFERENCES chat_groups(chat_group_id) ON DELETE CASCADE,
+        bot_id        TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+        position      INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_group_id, bot_id)
+    )
+    """,
+    """
+    CREATE TABLE threads (
+        thread_id       TEXT PRIMARY KEY,
+        kind            TEXT NOT NULL CHECK (kind IN ('bot', 'group', 'repo')),
+        bot_id          TEXT REFERENCES bots(bot_id),
+        group_id        TEXT REFERENCES chat_groups(chat_group_id),
+        repo_id         TEXT REFERENCES repos(repo_id),
+        title           TEXT,
+        created_at      REAL NOT NULL,
+        updated_at      REAL NOT NULL,
+        last_message_at REAL,
+        CHECK ((bot_id IS NOT NULL) + (group_id IS NOT NULL) + (repo_id IS NOT NULL) = 1)
+    )
+    """,
+    """
+    CREATE TABLE messages (
+        message_id   TEXT PRIMARY KEY,
+        thread_id    TEXT NOT NULL REFERENCES threads(thread_id),
+        seq          INTEGER NOT NULL,
+        role         TEXT NOT NULL,
+        author_kind  TEXT NOT NULL CHECK (author_kind IN ('user', 'bot', 'system')),
+        bot_id       TEXT REFERENCES bots(bot_id),
+        body         TEXT NOT NULL,
+        content_json TEXT,
+        created_at   REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE runs (
+        run_id          TEXT PRIMARY KEY,
+        thread_id       TEXT NOT NULL REFERENCES threads(thread_id),
+        bot_id          TEXT NOT NULL REFERENCES bots(bot_id),
+        state           TEXT NOT NULL CHECK (state IN ('queued', 'running', 'waiting_approval',
+                                                       'done', 'failed', 'cancelled',
+                                                       'interrupted')),
+        origin          TEXT NOT NULL,
+        provider        TEXT,
+        model           TEXT,
+        parent_run_id   TEXT REFERENCES runs(run_id),
+        checkpoint_json TEXT,
+        error_code      TEXT,
+        created_at      REAL NOT NULL,
+        started_at      REAL,
+        finished_at     REAL
+    )
+    """,
+    """
+    CREATE TABLE events (
+        event_id     TEXT PRIMARY KEY,
+        thread_id    TEXT NOT NULL REFERENCES threads(thread_id),
+        seq          INTEGER NOT NULL,
+        run_id       TEXT REFERENCES runs(run_id),
+        type         TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at   REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE approvals (
+        approval_id  TEXT PRIMARY KEY,
+        run_id       TEXT NOT NULL REFERENCES runs(run_id),
+        tool_call_id TEXT REFERENCES tool_calls(tool_call_id),
+        mode         TEXT,
+        decision     TEXT,
+        rule_id      TEXT,
+        requested_at REAL NOT NULL,
+        decided_at   REAL,
+        decided_by   TEXT
+    )
+    """,
+    """
+    CREATE TABLE tool_calls (
+        tool_call_id TEXT PRIMARY KEY,
+        run_id       TEXT NOT NULL REFERENCES runs(run_id),
+        call_id      TEXT NOT NULL,
+        name         TEXT NOT NULL,
+        input_json   TEXT NOT NULL,
+        result_json  TEXT,
+        state        TEXT NOT NULL,
+        approval_id  TEXT REFERENCES approvals(approval_id),
+        started_at   REAL,
+        finished_at  REAL,
+        output_bytes INTEGER
+    )
+    """,
+    """
+    CREATE TABLE sessions (
+        session_id           TEXT PRIMARY KEY,
+        thread_id            TEXT NOT NULL REFERENCES threads(thread_id),
+        bot_id               TEXT NOT NULL REFERENCES bots(bot_id),
+        state                TEXT,
+        transcript_path      TEXT,
+        last_checkpoint_json TEXT,
+        created_at           REAL NOT NULL,
+        updated_at           REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE usage (
+        usage_id          TEXT PRIMARY KEY,
+        run_id            TEXT NOT NULL REFERENCES runs(run_id),
+        prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+        completion_tokens INTEGER NOT NULL DEFAULT 0,
+        cached_tokens     INTEGER NOT NULL DEFAULT 0,
+        cost_micros       INTEGER NOT NULL DEFAULT 0,
+        created_at        REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE audit_log (
+        audit_id     TEXT PRIMARY KEY,
+        actor        TEXT NOT NULL,
+        action       TEXT NOT NULL,
+        subject      TEXT,
+        payload_json TEXT,
+        created_at   REAL NOT NULL
+    )
+    """,
+    # 索引清单（doc 18 §4 中属于本切片的部分）。唯一性写成**具名**唯一索引而不是匿名表约束：
+    # 测试与后续切片要能按名字引用它。
+    "CREATE INDEX threads_kind_last_message ON threads (kind, last_message_at DESC)",
+    "CREATE UNIQUE INDEX messages_thread_seq ON messages (thread_id, seq)",
+    "CREATE UNIQUE INDEX events_thread_seq ON events (thread_id, seq)",
+    "CREATE INDEX events_run ON events (run_id)",
+    "CREATE INDEX runs_state ON runs (state)",
+    "CREATE UNIQUE INDEX runs_active_per_bot ON runs (bot_id)"
+    " WHERE state IN ('queued', 'running', 'waiting_approval')",
+    "CREATE UNIQUE INDEX tool_calls_run_call ON tool_calls (run_id, call_id)",
+)
+
+_V8_AUDIT_ID: Final = "schema.migrate.v8"
+_V8_BACKUP_SUFFIX: Final = ".v7.bak"
+# 有数据才值得备份：全新库 / 从没绑过仓库的库没有可丢的行，留一份 `.bak` 只是垃圾文件，
+# 还会让"全新安装只有一个 state.db"这件事变得不成立。
+_USER_DATA_TABLES: Final = ("repos", "bots", "tasks", "worktree_leases", "candidates")
+
+
+def _table_names(conn: sqlite3.Connection) -> set[str]:
+    """库里现有的表名（`sqlite_master`，不含 `sqlite_*` 内部表）。"""
+    return {
+        str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+
+
+def _index_names(conn: sqlite3.Connection) -> set[str]:
+    """库里现有的索引名（`sqlite_master`）。"""
+    return {
+        str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
+    }
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    """一张表的列名。`table` 必须是本模块的常量，别把外部输入拼进来。"""
+    return {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _v8_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v8 步骤的**后置条件**：十二张表 + 七个索引 + `tasks.thread_id` 全在。
+
+    可重入判据用它而不是"撞 already exists 就当成功"：SIGKILL 落在 DDL 提交与
+    `user_version` 推进之间时，对象全在、版本号还是 7，下一任连接会重跑本步。
+    只认后置条件，才能区分"这一步真的做完了"（返回）与"库里有个残留对象"（让 DDL 报错回滚）。
+    """
+    if not set(_V8_TABLES) <= _table_names(conn):
+        return False
+    if not set(_V8_INDICES) <= _index_names(conn):
+        return False
+    return "thread_id" in _table_columns(conn, "tasks")
+
+
+def _v8_has_user_data(conn: sqlite3.Connection) -> bool:
+    """v7 里有没有**用户数据**（决定要不要留 v7 备份）。
+
+    备份的意义是"迁移把库弄坏时还能回去"。一个从没绑过仓库的库没有可回去的东西；
+    全新安装更不需要 `.bak`。
+    """
+    tables = _table_names(conn)
+    for table in _USER_DATA_TABLES:
+        if table not in tables:
+            continue
+        if conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() is not None:
+            return True
+    return False
+
+
+def _v8_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v8 备份文件路径（`<state.db>.v7.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V8_BACKUP_SUFFIX)
+
+
+def _write_v8_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """D7：v8 DDL 之前把 v7 库复制成 `<state.db>.v7.bak`，返回写进迁移报告的元数据。
+
+    三条纪律：
+
+    1. **first run wins**：已存在的 `.bak` 永不覆盖。D6 的崩溃窗口会在 DDL 提交之后重跑
+       本步；那时覆盖就等于拿一份已迁移的库替掉唯一的 v7 还原点。
+    2. **原子**：先写 `.v7.bak.tmp` 再同目录 rename —— 崩溃不会留下一个"看起来能用的"
+       半截备份。
+    3. **权限 0600**：备份和 `state.db` 一样含用户数据（05 §4.1）。
+
+    走 SQLite 备份 API（`Connection.backup`）而不是 `shutil.copy`：WAL 模式下已提交但还在
+    `-wal` 里的内容也在备份内，且不需要停写。
+    """
+    target = _v8_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)  # 上次崩溃留下的半截文件不可信
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)  # 同目录 rename：读到的永远是完整文件
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v8_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """D8：v8 表声明的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    为什么不能只靠 `PRAGMA foreign_key_check`：它对**空**子表什么都查不出来——实测父表
+    根本不存在时也返回零行。迁移刚建完的新表全是空的，所以"父表忘了建"（例如后续切片
+    在 `_V8_DDL` 里加了子表却漏了父表）只能按 `foreign_key_list` 逐条核。
+    """
+    tables = _table_names(conn)
+    missing: list[str] = []
+    for table in _V8_TABLES:
+        for row in conn.execute(f"PRAGMA foreign_key_list({table})"):
+            parent = str(row[2])
+            if parent not in tables:
+                missing.append(f"{table} -> {parent}")
+    if missing:
+        raise sqlite3.IntegrityError(f"v8 migration 引用了不存在的表：{sorted(missing)}")
+
+
+def _migrate_to_v8(conn: sqlite3.Connection) -> None:
+    """v8（D01）：一次建齐会话/运行时表（doc 18 §3.1）+ `tasks.thread_id`。
+
+    **可重入**：先看后置条件（`_v8_postcondition_met`），全在就直接返回。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。为什么不能交给
+    `migrate()` 的 `with conn` + `executescript`：Python sqlite3 的 legacy 事务模式**只对
+    DML** 自动开事务，DDL 是自动提交的——`CREATE TABLE` 逐条 execute 会一条一条落盘；
+    而 `executescript` 更干脆，执行前先隐式 commit。v8 有十二张表七个索引，失败一半就是
+    半套 schema，还会被 `migrate()` 的"对象已存在"兜底误读成"这一步做完了"。
+
+    **失败即回滚**：任何一步抛错都 ROLLBACK 再原样抛出，库停在 v7（AC4）。备份在事务外
+    先写，所以即使本步失败，D7 的还原点也已经在了。
+
+    **迁移报告**：成功后写一条 `audit_log`（D8）——备份的大小/校验和、建了哪些表。
+    """
+    if _v8_postcondition_met(conn):
+        return
+    backup = _write_v8_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in _V8_DDL:
+            conn.execute(statement)
+        # 历史 dispatch 没有会话可指；不编造一个，留 NULL（D01 spec §5）。
+        if "thread_id" not in _table_columns(conn, "tasks"):
+            conn.execute(
+                "ALTER TABLE tasks ADD COLUMN thread_id TEXT REFERENCES threads(thread_id)"
+            )
+        _v8_foreign_keys_resolve(conn)
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v8 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V8_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v7->v8",
+                json.dumps(
+                    {
+                        "from_version": 7,
+                        "to_version": 8,
+                        "tables": list(_V8_TABLES),
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                time.time(),
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +591,9 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # v7（#38 / U17②）：删掉 `bots.charter_rev` 死列。**函数式**迁移（可重入，理由见
     # `_drop_bots_charter_rev`）；历史条目一个都没改。
     _drop_bots_charter_rev,
+    # v8（D01）：会话/运行时十二张表 + `tasks.thread_id`。**函数式**迁移：自管事务才能
+    # 一条 DDL 失败就整体回滚（理由见 `_migrate_to_v8`）；同时备份 v7 库、写迁移报告。
+    _migrate_to_v8,
 )
 
 
@@ -264,6 +643,11 @@ def migrate(conn: sqlite3.Connection, *, path_for_chmod: Path | None = None) -> 
                 # 说明这一步其实做完了：推进版本、继续下一步，而不是撞「already exists」
                 # 让任务失败（CI 实测的 table candidates already exists flake）。
                 # 「对象已存在」有 table / column / index 三种形状；其它错误照常抛。
+                if not isinstance(step, str):
+                    # 函数步骤（v7/v8）自己管事务：它抛错 = 已经 ROLLBACK 过，
+                    # "对象已存在"只可能是库里有残留对象，不可能是"这一步做完了"。
+                    # 在这里吞掉并推进 user_version 会把半套 schema 标成迁移完成。
+                    raise
                 message = str(exc).lower()
                 already = (
                     "already exists" in message
