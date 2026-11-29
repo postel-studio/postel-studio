@@ -357,23 +357,125 @@ mistaken for "a test holds".
 
 ## 7. Executable evidence
 
-> Placeholder refreshed in the final commit of this branch from real command output (09 §3.4). The
-> commands that will be pasted are the slice's own test files, the reverse injections, the G04/G02
-> suites the invariant must not break, `check-spec-first.py`, and the tail of `check.sh all`.
+> Every number below is pasted from a real run (09 §3.4), not remembered. The branch started from
+> `origin/main = bd35edf` (G04 merge #59); every output below is from that base, before the doc-only
+> evidence commit.
+
+```bash
+# 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
+python3 scripts/check-spec-first.py; echo "rc=$?"
+```
+
+```text
+base: bd35edf1b1767058dcb45ff4566be536661e900a  head: 47d0eb572ee085a3f7a6e642e50c081f0a69b217
+first commit: 47d0eb5722 docs(g05): spec for marker serializer/parser, trust boundary and deleted-Bot rendering
+spec files in first commit: ['docs/design/issues/G05-markers.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+```
+
+```bash
+# 2) round-trip, spoofed marker, fenced marker and deleted chip, from one pure pipeline
+#    (no mock: real serializer, real parser, real render model)
+uv run python - <<'PY'
+... serialize(MessageDoc(bot_id=BOT, parts=(Text, Mention, Text, fenced CodePart))) ...
+PY
+```
+
+```text
+serialized body: '<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>收到 Reviewer<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W4> 看一下。\n```text\n<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W4>\n```\n'
+starts with bot marker (G04 prefix): True
+no '@' inserted: True
+round-trip visible text == doc: True
+round-trip recompose == body: True
+spoofed/unrecorded comment chips: 0
+spoofed visible text keeps prose, drops tags: '收到 Reviewer 看一下。\n```text\n<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W4>\n```\n'
+marker inside a fence is a mention: False
+deleted chip: deleted gone-bot actionable= False
+```
+
+What that run shows, in the slice's own terms:
+
+- the Bot body is **prefixed** by exactly the marker G04 treats as the comment's identity, and the
+  serializer inserts **no `@`**;
+- serialize → parse reproduces the **visible text** and, recomposed, the **byte-identical body**
+  (marker positions included);
+- a marker in a body the trust lookup does **not** record produces **zero chips** while the prose
+  survives — the spoof is visually inert;
+- the same marker inside a fenced block is **not** a mention (it stays literal code text);
+- a tombstoned Bot renders the `deleted` state with the tombstone name and `actionable=False`.
+
+```bash
+# 3) the slice's own acceptance tests
+uv run python -m pytest --no-cov -o addopts= tests/test_markers.py tests/test_markers_store.py
+```
+
+```text
+................................................                         [100%]
+48 passed in 0.09s
+```
+
+```bash
+# 4) 09 §2.1: the three G05 reverse injections (trust bypass, fence parsing, G04 prefix identity)
+uv run python -m pytest --no-cov -o addopts= tests/test_reverse_checks.py -k "G05"
+```
+
+```text
+...                                                                      [100%]
+3 passed, 128 deselected in 0.57s
+```
+
+```bash
+# 5) the G04/G02 suites the prefix invariant must not break
+uv run python -m pytest --no-cov -o addopts= tests/test_github_write.py tests/test_github_adapter.py tests/test_github_service.py
+```
+
+```text
+125 passed in 60.34s (0:01:00)
+```
+
+```bash
+# 6) quality gates (single source of truth, same script as CI)
+bash scripts/check.sh all
+```
+
+```text
+✅ lint
+✅ format
+✅ types
+Required test coverage of 60.0% reached. Total coverage: 90.19%
+1537 passed, 1 skipped in 270.07s (0:04:30)
+✅ test
+✅ docs
+✅ layers
+✅ codemap
+✅ secrets
+质量门禁全部通过
+```
+
+```bash
+# 7) packaging smoke (not part of `all`, run separately per 09 §3.1)
+bash scripts/check.sh build
+```
+
+```text
+✅ build
+质量门禁全部通过
+```
 
 ## 8. DoD checklist (09)
 
-- [ ] Spec is the **first commit** of the branch (`docs(g05): …`), branch `feat/g05-markers`, one PR.
-- [ ] Every acceptance criterion has a test (§6) and the boundary matrix enumerates the data-model
+- [x] Spec is the **first commit** of the branch (`docs(g05): …`), branch `feat/g05-markers`, one PR.
+- [x] Every acceptance criterion has a test (§6) and the boundary matrix enumerates the data-model
       states (§5).
-- [ ] New hard constraints have reverse injections (D11 #1–#3); the 126 existing entries are
+- [x] New hard constraints have reverse injections (D11 #1–#3); the 126 existing entries are
       untouched (append-only).
-- [ ] Code map updated: new `03-modules/markers.md`, module index rows + tree, `02-layers.md` edges,
+- [x] Code map updated: new `03-modules/markers.md`, module index rows + tree, `02-layers.md` edges,
       one `06-pitfalls.md` entry, `05-change-impact.md` row.
-- [ ] `bash scripts/check.sh all` green; tail quoted in the PR body; `build` note.
-- [ ] No new dependency, no protocol surface, no `07 §1.3` error code; `runtime/`, `web/`, `api/`,
+- [x] `bash scripts/check.sh all` green; tail quoted in the PR body; `build` note.
+- [x] No new dependency, no protocol surface, no `07 §1.3` error code; `runtime/`, `web/`, `api/`,
       `remote/` and `storage/db.py` untouched.
-- [ ] Every number in §7 / the PR body pasted from a command.
+- [x] Every number in §7 / the PR body pasted from a command.
 
 ## 9. Open questions / notes for the wave-1 lead
 
