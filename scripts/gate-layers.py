@@ -313,6 +313,15 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.storage",
     ),
+    # D04a：M4 状态裁决（全局 Bot id / 写词汇表 / provider 映射）。与 models.py 同为 L0 纯层：
+    # 不碰 SQLite、路径、子进程或任何上层——它的每个判定都要能在一行断言里验证。
+    "domain/state.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.agent",
+    ),
     # S16：权限阶梯的纯翻译层，与 models.py 同为 L0，不许 IO / 上层。
     "domain/permission.py": (
         "postel_studio.api",

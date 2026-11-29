@@ -1,6 +1,6 @@
 # 03 · domain — `src/postel_studio/domain/`
 
-> 层 L0（纯函数，**无 IO**）· 453 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1](../../design/06-data-model.md) · [08-repo-id-stability](../../design/08-repo-id-stability.md)
+> 层 L0（纯函数，**无 IO**）· `models.py` 477 + `state.py` 370 + `permission.py` 77 + `__init__.py` 5 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1](../../design/06-data-model.md) · [08-repo-id-stability](../../design/08-repo-id-stability.md)
 
 ## 职责
 
@@ -18,7 +18,8 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 |---|---|---|
 | `__init__.py` | 5 | 包标记 + 本层"无 IO"的声明 |
 | `permission.py` | 77 | S16：权限级别 → opencode 规则（纯函数，无法识别 → `None` fail-closed） |
-| `models.py` | 478 | `Repo` / `Bot` / `normalize_origin` / `repo_id*` / `origin_hash` / `bot_name_ok` / `bot_id` / `ref_name_ok`（S7）/ `Permission`（S8）/ `ulid` / `prompt_ok` / `Task` / `WorktreeLease` / 任务状态机（S10）/ 审核状态机（S13） |
+| `state.py` | 370 | D04a：全局 Bot id / 路径 token / `BotIdentity` / review+permission 写闭集 / provider 读时映射（纯函数） |
+| `models.py` | 477 | `Repo` / `Bot` / `normalize_origin` / `repo_id*` / `origin_hash` / `bot_name_ok` / `bot_id` / `ref_name_ok`（S7）/ `Permission`（S8）/ `ulid` / `prompt_ok` / `Task` / `WorktreeLease` / 任务状态机（S10）/ 审核状态机（S13） |
 
 ## 符号表（`domain/models.py`）
 
@@ -75,6 +76,23 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `_DENY_ALL_PUSH` | 40 | 上面五条 deny 的聚合，供 L1/L2 复用 |
 | `rules_for(permission)` | 61 | 级别 → 有序规则；无法识别回 `None`（调用方 fail-closed） |
 | `_effect_of(rules, action, resource)` | 71 | 后匹配优先的判定（测试/审计用） |
+
+## 符号表（`domain/state.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `BOT_ID_PREFIX` / `ULID_BODY_LENGTH` / `GLOBAL_BOT_ID_LENGTH` | 47/51/54 | 全局 id 形状常量 | `new_bot_id`、测试 |
+| `StateError(code, message)` | 71 | 写边界异常（带 07 §1.3 码） | `storage/db.py` |
+| `new_bot_id(now_ms=None, randomness=None)` | 84 | 发 `bot_<ULID>`（`models.ulid` 的同一套注入点） | `BotStore.create` |
+| `is_global_bot_id(value)` / `legacy_bot_id_parts(value)` / `is_legacy_bot_id(value)` | 93/100/112 | 两种 id 形状的判定与拆解 | 路径、存储、测试 |
+| `bot_path_token(bot_id)` / `marker_bot_ulid(bot_id)` | 115/142 | FS token（坏形状哈希，绝不空段）/ doc 14 marker body | `storage/paths.py`、G05 |
+| `BotIdentity` | 155 | v10 形状的身份视图（`deleted` property） | `storage/db.py`、D04 |
+| `M4_NEW_BOT_PERMISSIONS` / `M4_EDITABLE_PERMISSIONS` / `permission_write_error_code()` / `require_permission()` | 194/197/206/230 | 权限写闭集与 07 §1.3 码 | `BotStore`、D04 |
+| `REVIEW_ROUND_STATES` / `REVIEW_ROUND_TERMINAL` / `REVIEW_ROUND_TRANSITIONS` / `REVIEW_DECISIONS` | 244/247/250/259 | 两个评审闭集 + 迁移表 | `ReviewStore`、V04 |
+| `review_round_transition_ok()` / `review_round_consistency_error_code()` | 272/290 | 迁移判定 + 跨列不变量 | `ReviewStore`、V04 |
+| `PROVIDER_ACP_LEGACY` / `provider_for_new_run()` | 311/314 | `acp-legacy` → 原生 provider 的读时映射 | A01 |
+
+完整说明见 [state](state.md)（D04a 的裁决、测试、修改须知）。
 
 ## 关键决策与理由
 
