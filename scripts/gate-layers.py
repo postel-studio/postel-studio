@@ -493,6 +493,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "runtime/stub.py": _RUNTIME_PURE_FORBIDDEN,
     # R03：turn loop + streaming。纯模块（只注入 provider/executor/gate，自己不碰 IO/网络）。
     "runtime/loop.py": _RUNTIME_PURE_FORBIDDEN,
+    # R07：重试预算是纯算术（G04 同款纪律）——只 import 标准库 random 与 provider 错误码。
+    "runtime/retry.py": _RUNTIME_PURE_FORBIDDEN,
     # R05：审批判定 + parking 通道（纯：只 import stdlib 与本包 contract/events）。
     "runtime/approvals.py": _RUNTIME_PURE_FORBIDDEN,
     # R06：store 接缝 / transcript 编解码 / 压缩规划 / session 编排——全部纯模块（IO 只在

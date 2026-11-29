@@ -1441,6 +1441,22 @@ clock」时出现——正是 R06 要证明的那个场景。
 
 **别再踩**：凡是「跨进程/重开之后仍然成立」的排序，不要用墙钟；用数据本身的单调量
 （seq、行数、高水位）。墙钟只适合展示。
+### R07 ❌ 「取消 flag」不是中断：in-flight await 里的标志检查永远到不了下一次执行
+
+R03 的 abort 是协作式的：置一个 flag，loop 在轮与轮之间检查它。但一次 30s 的模型流 / 一个跑着的
+工具里**没有下一次边界**——`abort()` 之后 run 仍要等 provider/tool 自己返回，消费者看到的是「停止
+按钮按了没反应」。R07 把它改成：`abort()` 同时置 flag 与 `asyncio.Event`，每个 in-flight await
+（provider 分片、工具执行、重试退避）都 `wait([work, event.wait()], FIRST_COMPLETED)`，事件先到就
+`work.cancel()` 并 await 它——provider 的 async generator 因此收到 `CancelledError`、`finally` 关掉
+HTTP 连接。配套纪律：内部取消信号 `_AbortedError` **只在 `_turn_loop` 里**映射成终态；被中断的
+round 不发 `text.done`/`turn.done`，被中断的工具不发 `tool.done`、不回灌 tool 消息。反向注入 R07 #1
+让竞争原语不再 cancel work task，`test_interrupt_ends_within_one_turn_with_one_terminal` 必须红。
+
+**另一个同刀教训（重试）**：重试的安全性边界**不是错误码**，而是「这次重放会不会重复副作用」。
+所以 provider 重试还要求「本次运行没执行过工具」且「本次尝试没 relay 过内容」；工具重试更窄——只有
+`ToolDescriptor.idempotent` 且 executor **抛异常**才重试，工具返回的 `state="error"` 是确定性数据。
+**别再踩**：给「可重试」加错误码白名单就以为安全了，是只看了错误、没看副作用；退避必须把
+`sleep`/`rand` 注入出去，否则测试只能真实睡眠，最终一定被写成「大概等了一下」。
 
 ## 一条通用教训（如果只能记住一句）
 

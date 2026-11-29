@@ -127,7 +127,7 @@ class RecordingExecutor:
 
 
 class AbortingExecutor:
-    """A real executor that requests cancellation while the tool is "running" (D11 top-of-round)."""
+    """A real executor that requests cancellation while the tool is in flight (R07 D1)."""
 
     def __init__(self, run_id: str) -> None:
         self._run_id = run_id
@@ -983,8 +983,12 @@ def test_abort_between_rounds_is_cancelled() -> None:
     assert_single_terminal(events)
 
 
-def test_abort_during_tool_execution_stops_before_the_next_round() -> None:
-    """D11: an abort requested while a tool runs stops at the next round boundary (top of loop)."""
+def test_abort_during_tool_execution_cancels_the_tool_call() -> None:
+    """R07 A1: an abort while a tool runs cancels the call — no tool.done, no next round.
+
+    R03 D11 only stopped at the next round boundary; R07 owns in-flight cancellation, so the
+    interrupted tool call never reaches a terminal state of its own and the batch is never fed back.
+    """
     provider = SequencedProvider([tool_call_script(), canonical_script()])
     executor = AbortingExecutor("run-1")
     runtime = LoopRuntime(provider, executor=executor, gate=FixedGate("always_allow"))
@@ -996,7 +1000,6 @@ def test_abort_during_tool_execution_stops_before_the_next_round() -> None:
         "text.done",
         "turn.done",
         "tool.started",
-        "tool.done",
         "run.cancelled",
     ]
     assert len(executor.calls) == 1
