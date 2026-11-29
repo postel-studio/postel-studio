@@ -1,10 +1,12 @@
 # 03 · runtime — `src/postel_studio/runtime/`
 
-> 层 L0（**纯数据 + 一条显式 IO 边界**）· R01/R02/R03 新增 · 上游：[模块索引](README.md) ·
-> 相关：[02-layers §4](../02-layers.md) · 设计：[16-runtime-design](../../design/16-runtime-design.md) ·
+> 层 L0（**纯数据 + 两条显式 IO 边界**：wire adapter 与 tools 子包）· R01–R04 新增 ·
+> 上游：[模块索引](README.md) · 相关：[02-layers §4](../02-layers.md) ·
+> 设计：[16-runtime-design](../../design/16-runtime-design.md) ·
 > 规格：[R01-runtime-contracts](../../design/issues/R01-runtime-contracts.md) ·
 > [R02-provider-seam](../../design/issues/R02-provider-seam.md) ·
-> [R03-turn-loop](../../design/issues/R03-turn-loop.md)
+> [R03-turn-loop](../../design/issues/R03-turn-loop.md) ·
+> [R04-tools](../../design/issues/R04-tools.md)
 
 ## 职责
 
@@ -13,11 +15,15 @@
 **一次真实运行怎么循环**（R03：streaming 转发、tool call 组装/执行/回灌、终止与限额）——确定性
 stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是第一个真实实现。
 
-工具**执行**（R04）、审批**判定**（R05）、持久化和调度（R06/R08）、重试/中途取消（R07）仍然
-不在本包：doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依赖只能从外面**注入**。
+**工具执行**（R04）也进了本包，但只在一个显式 IO 边界里：`tools/` 子包实现 R03 的
+`ToolExecutor` 接缝（六个 M1 原生工具 + worktree confinement + 审计接缝）。它和 `openai_chat.py`
+是同一条纪律的两个例外——**能力只在登记过的文件里**：`runtime/__init__.py` 不 import 它，
+组合根显式 `import postel_studio.runtime.tools`；`scripts/gate-layers.py` 的
+`_RUNTIME_TOOLS_FORBIDDEN` 放行 `pathlib`/`os`/`subprocess`，同时仍然禁止上层、框架、sqlite 与
+整条网络栈。审批**判定**（R05）、持久化和调度（R06/R08）、重试/中途取消（R07）仍然不在本包：
+doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依赖只能从外面**注入**。
 `LoopRuntime(provider, executor=…, gate=…, clock=…)` 就是把这条纪律落成构造参数——loop 自己
-不知道任何具体 provider、工具或审批实现。R02 只开了一个窄口：`openai_chat.py` 是**唯一**允许
-import 网络栈的 runtime 文件，并且它仍然不许 import 任何上层。
+不知道任何具体 provider、工具或审批实现。
 
 **为什么先做 R01**：M1 的用户可见链路（Bot 流式回答 → 工具卡片 → 停止）在实现之前先需要一个
 「一次运行 = 一串带 id 的 typed event」的共同语言；没有它，store、UI 和一致性测试会各自发明
@@ -40,6 +46,15 @@ import 网络栈的 runtime 文件，并且它仍然不许 import 任何上层�
 | `loop.py` | 558 | **R03 turn loop**：streaming → 事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：只注入 provider/executor/gate/clock） |
 | `openai_chat.py` | 543 | **唯一 IO 文件**：OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | `stub.py` | 217 | `StubRuntime`：确定性事件脚本 + 协作式 abort（R01 的真实实现） |
+| `tools/__init__.py` | 71 | **R04 子包入口**：re-export 注册表/描述符/审计接缝与错误词表（**不被** `runtime/__init__.py` import） |
+| `tools/types.py` | 126 | 工具共享值类型：`ToolContext` / `ToolOutput` / `ToolError` / `AuditEntry` / `AuditSink` + 封闭错误码表 |
+| `tools/schema.py` | 216 | 真正被执行的 JSON-Schema 子集：注册时拒绝不支持的 keyword，校验消息只报字段路径与期望类型 |
+| `tools/workspace.py` | 121 | **worktree confinement**：`resolve_workspace_path`（拒绝绝对/`..`/NUL，`realpath` 后必须仍在根内）+ 有上限读 + 原子写 |
+| `tools/process.py` | 144 | **唯一的进程外壳**：字面 argv、`shell=False`、Timer 超时、边读边卡字节、加固环境（无 `HOME`） |
+| `tools/fs.py` | 92 | `fs.read` / `fs.write` / `fs.patch`（**精确替换**，非 unified diff）三个 handler |
+| `tools/exec.py` | 112 | `exec.run` handler + 可执行文件 deny-list + 超时只能缩短描述符上限 |
+| `tools/git.py` | 82 | 只读 `git.status` / `git.diff`（flag 钉死、`--` 分隔路径、stderr 丢弃） |
+| `tools/registry.py` | 423 | **`ToolRegistry`**：描述符表、schema 校验、线程池执行、双向截断、每调用一条审计 |
 
 ## 符号表
 
@@ -223,6 +238,83 @@ import 网络栈的 runtime 文件，并且它仍然不许 import 任何上层�
 | `StubRuntime._terminal_event` | 110 | `done` → `run.done(reason="stop")`；`error` → `run.error(code=STUB_ERROR_CODE)` | `_stream` |
 | `StubRuntime._script` | 124 | 规范脚本：**全部值由请求推导**（含 `child_run_id = f"{run_id}.1"`），cap<1 时不出 subagent 对 | `_stream`、确定性测试 |
 
+### `tools/types.py`（126 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `TOOL_ERROR_CODES` | 24 | 封闭错误词表（15 个 token，**不是** 07 §1.3 帧错误码） | `ToolRegistry` 的错误结果、测试断言 |
+| `ToolError` | 45 | handler 的失败类型：`code` + 安全文案 + 可选 `detail`/`extra`；registry 翻成 error 结果 | 全部 handler、`registry.execute` |
+| `ToolContext` | 70 | 一次调用的上下文：已解析的根、**有效**输出上限、描述符超时 | handler、`registry.execute` |
+| `ToolOutput` | 84 | handler 的成功返回（`content` / `result` / `state`） | 全部 handler |
+| `AuditEntry` | 93 | 一条审计记录（kind/tool/call_id/args_hash/state/result_bytes/truncated/duration_ms） | `AuditSink`、R06/R08 |
+| `AuditSink` | 106 | 注入的审计接缝（async `record`）；DB 落在 R06/R08 | 组合根、测试的 `RecordingSink` |
+
+### `tools/schema.py`（216 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `SUPPORTED_KEYWORDS` | 24 | 唯一支持的 schema 词表（`type`/`properties`/`required`/`additionalProperties`/`enum`/`minLength`/`maxLength`/`minimum`/`maximum`/`items`） | `check_schema`、规格 R04 D4 |
+| `ToolSchemaError` | 43 | 描述符 schema 越界（注册期错误，不是工具调用错误） | `ToolRegistry.__init__` |
+| `check_schema` | 47 | 注册时拒绝不支持的 keyword / 非 object 根 / `required` 不在 `properties` | `ToolRegistry.__init__` |
+| `validate_arguments` | 52 | 按子集校验一次调用的入参；只报字段路径与期望类型，永不回显值 | `registry.execute` |
+
+### `tools/workspace.py`（121 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `resolve_workspace_path` | 31 | 先语法拒绝（绝对/`..`/NUL/非字符串），再 `realpath`，最后必须仍在解析后的根内；返回（绝对路径, 相对路径） | 全部文件/exec/git handler |
+| `read_text_capped` | 57 | 按字节上限读文本：NUL 或坏 UTF-8 → `binary_file`；多字节被截断时只丢掉不完整字符 | `fs.read`/`fs.patch` |
+| `is_binary_file` | 85 | 前 8192 字节有 NUL 即视为二进制 | `fs.write` 拒绝覆盖二进制 |
+| `write_text_atomic` | 91 | 同目录临时文件 + `Path.replace`，失败不留半文件 | `fs.write`/`fs.patch` |
+
+### `tools/process.py`（144 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `ENV_ALLOWLIST` | 31 | 子进程只继承这些变量（PATH/locale/TZ/git identity）+ 强制的 `GIT_*` 加固 | `clean_environment` |
+| `clean_environment` | 62 | 构造子进程环境：**无 `HOME`**、无 app secret、`GIT_CEILING_DIRECTORIES` 钉在根之上 | `run_process` |
+| `run_process` | 71 | 唯一进程外壳：字面 argv、`shell=False`、Timer 超时杀进程、边读边卡字节、返回 `ProcessOutput` | `exec.run`、`git.status`/`git.diff` |
+
+### `tools/fs.py`（92 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `read` | 24 | `fs.read`：文本 + 上限截断（截断由 registry 打标记） | `NATIVE_TOOLS` |
+| `write` | 42 | `fs.write`：原子写、父目录、拒绝覆盖二进制、按上限拒收内容 | `NATIVE_TOOLS` |
+| `patch` | 60 | `fs.patch`：`old` 必须**恰好出现一次**；0 次 = `patch_mismatch`，多次 = `patch_ambiguous` | `NATIVE_TOOLS` |
+
+### `tools/exec.py`（112 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `DENIED_EXECUTABLES` | 24 | 按 basename 拒绝的提权/主机级命令（backstop，真正的边界是 R05） | `run` |
+| `run` | 51 | `exec.run`：argv 校验、cwd confinement、超时取描述符上限、非零退出仍是结果 | `NATIVE_TOOLS` |
+
+### `tools/git.py`（82 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `GIT_STATUS_ARGV` | 22 | 只读 status 的字面 argv（`--porcelain=v1 --branch`） | `status` |
+| `GIT_DIFF_ARGV` | 25 | `-c core.quotePath=false diff`（config 必须在子命令前） | `diff` |
+| `GIT_DIFF_FLAGS` | 27 | 钉死颜色/外置 diff/textconv/rename/context 的 flag 组 | `diff` |
+| `status` | 36 | `git.status` handler | `NATIVE_TOOLS` |
+| `diff` | 48 | `git.diff` handler（`--cached`、`-- <path>`） | `NATIVE_TOOLS` |
+
+### `tools/registry.py`（423 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `DEFAULT_MAX_OUTPUT_BYTES` | 45 | 未从 `RunRequest.limits` 绑定时（例如纯单测）的默认上限 | `ToolRegistry.__init__` |
+| `NATIVE_TOOL_NAMES` | 46 | 六个工具名的封闭集合（与 `NATIVE_TOOLS` 交叉断言） | `ToolRegistry.__init__`、测试 |
+| `FS_READ_SCHEMA` … `GIT_DIFF_SCHEMA` | 54–96 | 六份描述符 schema（只用 `schema.py` 支持的子集，全部 `additionalProperties: false`） | `NATIVE_TOOLS` |
+| `type ToolHandler` | 106 | handler 签名：`(arguments, context) -> ToolOutput`（同步，由 registry 丢线程池） | `_NativeTool` |
+| `NATIVE_TOOLS` | 142 | **描述符表**（name/category/risk/idempotent/timeout/max_output_bytes/source=native） | `descriptors()`、规格 R04 D3 |
+| `ToolRegistry` | 224 | R03 `ToolExecutor` 的真实实现：绑定 worktree、校验、执行、截断、审计、永不抛异常 | 组合根注入 `LoopRuntime(executor=…)` |
+| `ToolRegistry.from_request` | 259 | 从 `RunRequest` 绑定根与 `limits.max_tool_output_bytes`（R05/R08 的组合根用） | 组合根 |
+| `ToolRegistry.execute` | 281 | 一次调用：unknown/schema→error 结果；handler 在线程池跑；任何异常→`tool_failed` | `LoopRuntime` |
+| `cap_content` | 388 | 按 UTF-8 字节截断 + `TRUNCATION_MARKER`（与 loop 同一标记） | `ToolRegistry._finish`、测试 |
+| `arguments_hash` | 400 | 规范 JSON 的 SHA-256（审计只存摘要，不存参数原文） | `ToolRegistry._finish` |
+
 ## 关键决策与理由
 
 **1. 事件是「封闭注册表 + 联合别名」，不是裸 dict（R01 D3）。** 下游要 `isinstance` 收窄、
@@ -294,8 +386,56 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 （`require_approval` 的 parking 是 R05）。executor 缺失/抛异常/参数不是 JSON object 都变成
 「error 的 tool 结果回灌给模型」，既不执行也不静默丢弃。工具失败是数据，不是崩溃。
 
+**16. tools 是 runtime 的**第二个显式 IO 边界**，不是把 runtime 变脏（R04 D1）。** 工具必须碰文件
+和进程，所以 `runtime/tools/` 是登记过的例外：gate-layers 用 `_RUNTIME_TOOLS_FORBIDDEN` 放行
+`pathlib`/`os`/`subprocess`，同时禁掉上层、框架、`sqlite3` 与整条网络栈；`runtime/__init__.py`
+**不** import 它（`test_package_import_does_not_load_the_tools_package` 用子进程探针证明），
+`scripts/gate-layers.py` 逐文件登记，`tests/test_runtime_purity.py` 是第二道锁。唯一提到
+`subprocess` 字面量的 runtime 文件是 `tools/process.py`（`tests/test_bind.py` 的全包文本扫描 +
+等价强度 AST 断言守着它）。
+
+**17. confinement 是“先拒绝、再 realpath、后包含”，不是字符串前缀比较（R04 D5）。**
+`resolve_workspace_path` 先语法拒绝（绝对路径、`..`、NUL、非字符串），再 `Path.resolve()`
+（真 realpath），最后 `is_relative_to(root.resolve())`——所以根内一个指向根外的符号链接会被拒，
+而“文本上看起来在根内”不够。拒绝消息是静态短语，不回显路径（05 §4.2），审计只存 hash。
+**TOCTOU 是已知缺口**（resolve 与 open 之间被换掉）；M1 的缓解是 R05 审批，修法是
+`O_NOFOLLOW`/`dir_fd`。反向注入 R04 #1 去掉 containment 检查，`test_symlink_escape_is_rejected`
+必须红。
+
+**18. 工具失败是数据，审计失败也是（R04 D10/D11）。** `execute` 的每条路径（unknown、schema
+违规、路径逃逸、handler 抛异常、超时、输出超限）都返回 `error` 的 `ToolResult`，错误 token 来自
+`types.TOOL_ERROR_CODES` 的封闭词表；任何 handler 异常都被翻成 `tool_failed`，绝不逃到 loop。
+审计接缝每处理一次调用写一条记录（**包括被拒的调用**——逃逸尝试不留痕正是审计要防的），
+`sink.record` 自己抛异常时调用变成 `audit_unavailable` 的 error 结果。反向注入 R04 #2 删掉
+`await self._audit.record(entry)`，`test_each_handled_call_emits_exactly_one_audit_record` 必须红。
+
+**19. `fs.patch` 是精确替换，不是 unified diff（R04 D7）。** unified diff 要 fuzzy apply 才能
+好用，而 fuzzy 就是“静默改错位置”；严格 apply 又要外置 `patch` 二进制（新依赖 + 新的进程
+边界）。精确替换的对错只有一句话可以判定（`old` 恰好出现一次），失败态明确
+（`patch_mismatch` / `patch_ambiguous`），而且没有依赖。代价是模型必须给足上下文——错误消息
+直接这么说。
+
 ## 修改须知
 
+- **加一个原生工具 = 描述符 + schema + handler + 三处测试（R04）**：在 `NATIVE_TOOLS` 里登记
+  （name/category/risk/idempotent/timeout_ms/max_output_bytes）、schema 只用 `schema.py` 支持的
+  keyword、handler 写进 `fs.py`/`exec.py`/`git.py`、并把名字加进 `NATIVE_TOOL_NAMES`（构造时会
+  交叉断言）。路径一律先过 `resolve_workspace_path`，命令一律走 `run_process`——不要自己
+  `open()` 或 `subprocess`（gate-layers 与 `test_bind` 都会红）。
+- **不要在 `runtime/tools/` 里 import 上层 / 网络 / `sqlite3`**：`_RUNTIME_TOOLS_FORBIDDEN` 已禁；
+  需要持久化审计就注入 `AuditSink`（R06/R08 接线），不要在 registry 里写库。
+- **`runtime/__init__.py` 不许 import `runtime.tools`**：`import postel_studio.runtime` 必须不把
+  文件/进程能力拖进进程（`test_package_import_does_not_load_the_tools_package` 用子进程探针证明）。
+- **改截断逻辑 = 同时改 loop 与 registry 的标记**：两边都用 `loop.TRUNCATION_MARKER`；handler
+  **不要**自己拼标记，把 `result["truncated"]` 交给 `registry._finish` 统一加（否则会出现两个
+  标记，`test_multibyte_text_is_truncated_on_a_character_boundary` 会红）。
+- **改 `resolve_workspace_path` = 同时改 R04 D5 与反向注入 R04 #1**：拒绝条件只有“语法拒绝 +
+  realpath containment”两道，少一道就有逃逸面；测试同时覆盖 `..`、绝对路径、根外符号链接。
+- **改审计字段 = 改规格 R04 D10 与 R06/R08 的落库**：`AuditEntry` 是 future `audit_log` 行的
+  payload；只存 `args_hash`，**永远不要**把参数、文件内容或路径塞进去（反向注入 R04 #2 守“必须
+  有记录”，`test_audit_record_hashes_the_arguments_and_never_stores_their_text` 守“只存摘要”）。
+- **`tools/process.py` 是唯一进程外壳**：改超时/环境/读取循环时，先看 `tests/test_bind.py` 的
+  R04 段（Popen + Timer + 非字面量间隔）与 `tests/test_runtime_tools_process.py` 的真实进程用例。
 - **新增一个事件变体 = 三处同步**：`EVENT_TYPES`（`events.py`）+ 规格
   [R01](../../design/issues/R01-runtime-contracts.md) + `tests/test_runtime_events.py` 的
   `DOCUMENTED_EVENT_TYPES`。漏任何一处，`test_union_covers_every_documented_event_type` 会红。
@@ -353,6 +493,10 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 | [`tests/test_runtime_openai_chat.py`](../../../tests/test_runtime_openai_chat.py) | **真实本地 HTTP server**：请求路径/头/body；text/thinking/tool/parallel/usage（含 finish 后 usage）；状态码表；连接/读超时；坏 SSE/空 body/无 finish/重复 finish；密钥不外泄；config 校验 |
 | [`tests/test_runtime_loop.py`](../../../tests/test_runtime_loop.py) | loop 三种验收路径（真实 fake provider + 真实 in-test executor）：per-turn 事件顺序；provider 错误（五种码/中途/异常）归一；空流/无 finish/重复 finish/finish 后内容；tool round trip（历史回灌、并行顺序、无参数、坏 JSON、executor 异常、截断）；approval fail closed（deny/require_approval/缺失/抛异常）；limit（turns/tokens/wall clock）；abort；恰好一个终态 |
 | [`tests/test_runtime_loop_wire.py`](../../../tests/test_runtime_loop_wire.py) | **真实本地 HTTP server** + R02 适配器驱动 loop：单词 prompt 事件顺序；两轮 tool round trip 的第二个请求 body 带 assistant `tool_calls` + tool 结果；429 经 loop 变一个 `run.error` |
+| [`tests/test_runtime_tools.py`](../../../tests/test_runtime_tools.py) | **R04 工具层**：注册表/描述符元数据；JSON-Schema 子集（注册期拒绝 + 违规只报字段）；`fs.read`/`fs.write`/`fs.patch`（二进制、上限、精确替换的 mismatch/ambiguous、原子写）；worktree confinement（`..`/绝对/根外符号链接/根内符号链接/NUL）；截断（UTF-8 边界、描述符上限优先）；审计（每调用一条、被拒也记、只存 hash、sink 失败） |
+| [`tests/test_runtime_tools_process.py`](../../../tests/test_runtime_tools_process.py) | **R04 真实进程/仓库**：`exec.run`（exit code、超时杀进程、输出上限杀进程、环境擦洗含无 `HOME`、deny-list、坏 argv、cwd 逃逸、字面 argv 无 shell）；`git.status`/`git.diff`（干净/脏/暂存/空仓库/非仓库/路径过滤/只读不改树） |
+| [`tests/test_runtime_tools_loop.py`](../../../tests/test_runtime_tools_loop.py) | **R04 端到端**：真实临时 worktree + `LoopRuntime` + `ToolRegistry`：`tool.started`/`tool.done`、内容回灌到第二轮 `ProviderRequest`、逃逸调用变 error 且 loop 继续、恰好一个终态、两次工具调用的审计 |
+| [`tests/runtime_tools_util.py`](../../../tests/runtime_tools_util.py) | R04 测试脚手架（非测试文件）：真实临时 worktree / `git init` 仓库、`RecordingSink`/`FailingSink`、脚本化 provider 序列 |
 | [`tests/test_runtime_purity.py`](../../../tests/test_runtime_purity.py) | 纯模块 AST 无 IO/网络/上层；唯一网络文件是 `openai_chat.py`；包导入不加载适配器；gate-layers 逐文件登记 |
 | [`tests/test_bind.py::test_git_subprocess_shell_is_disabled`](../../../tests/test_bind.py) | 全包文本扫描：runtime 里不能出现子进程字面量（R01 踩坑） |
 | [`tests/provider_util.py`](../../../tests/provider_util.py) | 共享 `ProviderRequest` / drain 辅助（非测试文件） |
@@ -361,4 +505,5 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 反向验证（09 §2.1）：[`tests/test_reverse_checks.py`](../../../tests/test_reverse_checks.py) 的
 `R01 #1–#4`、`R02 #1–#5` 与 `R03 #1–#3` —— 取消被吞掉、id 写死、注册表缺变体、未知 type 降级、
 错误码归一错、能力位写死、tool-call 参数覆盖、响应体进错误消息、fake 不校验能力位、**终态重复 /
-provider 错误被吞 / assistant 历史丢 tool_calls**，各自必须让上面某条测试变红。
+provider 错误被吞 / assistant 历史丢 tool_calls / 符号链接逃逸不再被拒 / 工具调用不留审计**，
+各自必须让上面某条测试变红。

@@ -132,6 +132,44 @@ _RUNTIME_PURE_FORBIDDEN: tuple[str, ...] = (
     "postel_studio.runtime.openai_chat",
 )
 
+# R04：runtime 的**第二个显式 IO 边界**——`runtime/tools/`。工具必须碰文件与子进程，所以
+# 这是整个 runtime 里唯一放行 `pathlib` / `os` / `subprocess` 的地方（与 `openai_chat.py` 放行
+# 网络栈同一条纪律）。仍然禁止上层包、框架、`sqlite3`、整条网络栈，以及唯一的 wire adapter。
+# `schema.py` 额外用 `_RUNTIME_TOOLS_PURE_FORBIDDEN`：它是纯校验器，连路径与子进程都不许碰。
+_RUNTIME_TOOLS_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "postel_studio.remote",
+    "postel_studio.security",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "sqlite3",
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "websockets",
+    "postel_studio.runtime.openai_chat",
+)
+_RUNTIME_TOOLS_PURE_FORBIDDEN: tuple[str, ...] = (
+    *_RUNTIME_TOOLS_FORBIDDEN,
+    "subprocess",
+    "pathlib",
+    "os",
+    "tempfile",
+)
+
 # G02：本地安全包。redact 是纯正则（连 pathlib/os 都不碰），vault 碰 cryptography 与本地文件，
 # 但**绝不碰网络、上层包或 sqlite**——token 存储不该顺带把网络栈拉进来。
 _SECURITY_INIT_FORBIDDEN: tuple[str, ...] = (
@@ -298,6 +336,17 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
     # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
     "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,
+    # R04：工具子包（第二个 IO 边界）。`runtime/__init__.py` **不许** import 它——组合根显式
+    # import `postel_studio.runtime.tools`（`tests/test_runtime_purity.py` 用子进程探针证明）。
+    "runtime/tools/__init__.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/types.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/schema.py": _RUNTIME_TOOLS_PURE_FORBIDDEN,
+    "runtime/tools/workspace.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/process.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/fs.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/exec.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/git.py": _RUNTIME_TOOLS_FORBIDDEN,
+    "runtime/tools/registry.py": _RUNTIME_TOOLS_FORBIDDEN,
     # ---- G01：PRP（远端兼容层）----
     # 这一刀是 **IO 自由的叶子包**：types/errors 连包内模块都不 import（禁止前缀就是
     # `postel_studio` 本身），pagination 只允许往下碰 remote.errors，adapter/fake 再往下一层。

@@ -1125,6 +1125,25 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_write_errors_never_contain_the_token", file="test_github_write"),
         "G04 #3 / D8：把唯一的 redact 换成恒等函数（写操作的错误消息回显真实 token）",
     ),
+    # ---- R04：工具注册表 + worktree confinement 的两条新硬约束（09 §2.1）----
+    (
+        "postel_studio/runtime/tools/workspace.py",
+        "    if not resolved.is_relative_to(root):\n"
+        '        raise ToolError("path_outside_workspace", message)\n',
+        "    if False:  # 注入：跳过 realpath containment 检查\n"
+        '        raise ToolError("path_outside_workspace", message)\n',
+        _target_test("test_symlink_escape_is_rejected", file="test_runtime_tools"),
+        "R04 #1：resolve() 之后不再做 containment 检查（符号链接逃逸不再被拒）",
+    ),
+    (
+        "postel_studio/runtime/tools/registry.py",
+        "            await self._audit.record(entry)\n",
+        "            pass  # 注入：审计记录被跳过\n",
+        _target_test(
+            "test_each_handled_call_emits_exactly_one_audit_record", file="test_runtime_tools"
+        ),
+        "R04 #2：成功路径不再调用 AuditSink.record（工具调用不留审计痕迹）",
+    ),
 )
 
 

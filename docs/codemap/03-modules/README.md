@@ -24,6 +24,15 @@
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 558 | R03：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：依赖全部注入） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 543 | R02/R03：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/__init__.py` | 71 | R04：工具子包入口（**不被** `runtime/__init__.py` import）——第二个显式 IO 边界的门把手 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/types.py` | 126 | R04：工具共享值类型 + `AuditSink` 接缝 + 封闭错误 token 表 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/schema.py` | 216 | R04：**真正被执行的** JSON-Schema 子集（注册期拒绝不支持的 keyword，纯函数） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/workspace.py` | 121 | R04：worktree confinement（`..`/绝对/符号链接逃逸拒绝）+ 有上限读 + 原子写 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/process.py` | 144 | R04：**唯一进程外壳**——字面 argv、`shell=False`、Timer 超时、边读边卡字节、加固环境 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/fs.py` | 92 | R04：`fs.read`/`fs.write`/`fs.patch`（精确替换）handler |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/exec.py` | 112 | R04：`exec.run` handler + 可执行文件 deny-list |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/git.py` | 82 | R04：只读 `git.status`/`git.diff`（flag 钉死、`--` 分隔路径、无网络） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/registry.py` | 423 | R04：`ToolRegistry`——描述符表、schema 校验、线程池执行、截断、每调用一条审计 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
