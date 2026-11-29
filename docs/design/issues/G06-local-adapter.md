@@ -221,9 +221,13 @@ yet — so it advertises `read` and says so:
 | `get_pull_request` / `get_issue` / `list_comments` / `list_reviews` | `not_found` | the addressed object does not exist in this repo |
 | `post_comment` / `create_pull_request` / `submit_review` | `forbidden` (D12) | no local backing store; never silent success |
 
-The deviation from 17 §4's `read + comment` is **deliberate and tracked** (open question Q2): when a
-local comment store lands, the adapter declares `comment` and implements `post_comment`, without
-changing any signature here.
+The deviation from 17 §4's `read + comment` is **deliberate and now recorded in the frozen design**:
+the G06 amendment in [17 §4.1](../17-remote-protocol.md#41-amendment-g06-2026-11-30-the-local-adapter-ships-repository-reads-only)
+states that the shipped local adapter is repository-reads-only, that `comment` / `pull_request` /
+`review` stay off, and that writes are `forbidden` rather than silently succeeding. Local review
+comments are review-domain data (`review_comments`, doc 18 §3.2) served by the V04 review path — not
+an adapter-owned comment store. Q2 is closed by that amendment; the adapter implements no local
+comment storage and no signature here changes.
 
 ### D12 Errors: only the closed 7 kinds, everything normalised
 
@@ -317,6 +321,8 @@ tests compare against. The adapter holds no cache in this slice (17's ETag/cachi
 - edit `tests/test_bind.py` (the project-wide "only these files spawn subprocesses" guard registers
   `remote/local.py`; the AST assertions apply to it too)
 - edit `tests/test_reverse_checks.py` (append-only: 5 G06 injections)
+- edit `docs/design/17-remote-protocol.md` (new §4.1 amendment for the local adapter's shipped
+  shape; the GitHub rows of §4 are untouched)
 - new this document
 - edit `docs/codemap/03-modules/remote.md`, `docs/codemap/03-modules/README.md`,
   `docs/codemap/README.md`, `docs/codemap/02-layers.md`, `docs/codemap/06-pitfalls.md`
@@ -337,9 +343,13 @@ tests compare against. The adapter holds no cache in this slice (17's ETag/cachi
 
 ## Not done / not verified
 
-- **Not done**: local comment store and `comment` capability (17 §4's sketch; Q2), GitHub adapter and
-  HTTP (G02–G04), marker parse/render (G05), cross-adapter conformance runner (G07), ETag/caching
-  (G02/G04), app/WS wiring (no caller in this slice), code page (V01).
+- **Not done**: local comment storage and a `comment` capability — deliberately **not** an adapter
+  op: 17 §4.1 (the G06 amendment) records that local review comments are review-domain data
+  (`review_comments`, doc 18 §3.2) served by the V04 review path, not a PRP comment store (Q2
+  closed); G06 delivers the repository half and the adapter declares no `comment`, so writes are
+  `forbidden` and there is no fake success. Also not done: GitHub adapter / HTTP (G02–G04), marker
+  parse/render (G05), cross-adapter conformance runner (G07), ETag/caching (G02/G04), app/WS wiring
+  (no caller in this slice), code page (V01).
 - **Not done**: a `head_sha` field on `RepoRef` — 17 §2 has none, so the head commit is exposed as
   the default-branch `Ref.sha` from `listRefs` (open question Q1).
 - **Not verified**: behaviour under a `git` that hangs (the timeout path is implemented and mapped
@@ -352,7 +362,7 @@ tests compare against. The adapter holds no cache in this slice (17's ETag/cachi
 | # | Question | Owner | Default in this slice |
 |---|---|---|---|
 | Q1 | Should `RepoRef` gain `head_sha` (17 §2 has no head field, but "getRepo returns head sha" is a natural expectation)? | 17/G07 | no field change; head = default-branch `Ref.sha` from `listRefs`, verified against `git rev-parse HEAD` |
-| Q2 | 17 §4 sketches a local adapter with `read + comment` backed by a local comment store — when does the store land? | V01/M5 | read-only now; write ops `forbidden`; the adapter raises nothing fake and declares no `comment` capability |
+| Q2 | 17 §4 sketches a local adapter with `read + comment` backed by a local comment store — when does the store land? | ✅ **closed (G06 amendment in 17 §4.1)** | repository reads only; `comment`/`pull_request`/`review` off; writes `forbidden`; local review comments are review-domain data (`review_comments`, doc 18 §3.2) served by V04, not an adapter op |
 | Q3 | Should a moved ref invalidate an in-flight commit page (current answer: yes, `conflict`) or pin the page to the first page's commit? | G07 | sha-bound cursor → `conflict`, matching G01 D8's "restart from page one"; `::test_list_commits_moved_ref_between_pages_is_conflict` pins it |
 | Q4 | Root README candidate order: G06 defines 13 names; if a later slice needs `docs/README` fallback or case-insensitive matching, amend 17 first | G07/V01 | documented list in D8, root only, case-sensitive |
 
