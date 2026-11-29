@@ -19,7 +19,7 @@
    改写存储值等于改写历史，所以只做读时映射。
 
 **为什么单独成模块**：这些是叠在冻结的 M3 实体之上的 M4 决策，需要一页能单独审阅「什么值
-可以写」。`models.py`（实体 + M3 状态机）与 `permission.py`（opencode 规则翻译）一个字节都没动。
+可以写」。`models.py`（实体 + M3 状态机）一个字节都没动；`permission.py`（opencode 规则翻译）也没动——它在 A01 之后已无调用方（规则的真值表在 `runner.policy_for`），见 [domain](domain.md)。
 
 ## 符号表
 

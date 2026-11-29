@@ -3,6 +3,11 @@
 **Status:** recorded 2026-11-29, on the M4 design branch. This is an attribution and scope record,
 not a code import. Read it together with [`11-m4-workbench-parity.md`](11-m4-workbench-parity.md).
 
+> **A03 note (2026-11-30):** this is a dated decision record. D16's "retire ACP" is now **history
+> that happened** — A01 removed the ACP client/session factory ([A01](issues/A01-acp-removal.md)),
+> so the paragraphs below that describe ACP as the current boundary are describing the state the
+> record reacted to, not today's tree.
+
 Source studied: [Rakazo](https://github.com/elie222/rakazo), Apache-2.0, Copyright 2026 Inbox Zero
 Inc., at commit `fd3075a1619f0d8ad4d093d7643bd613205d2d93` (2026-11-29). The repository is a
 TypeScript monorepo (~1.26M lines of `.ts`/`.tsx`, 154 Prisma models, seven apps, twelve packages).
@@ -96,6 +101,9 @@ Issues, Pull requests, …) keeps its GitHub/Primer tokens. Nothing here is Raka
   owns threads/runs/tools/approvals; the agent loop runs in-process) replaces the ACP adapter
   layer. M4 keeps rendering the current behavior; the runtime replacement is M5 work, planned in
   issue #43 (impact list, slices, risks and open questions).
+  **Update (A03):** the replacement landed earlier than this record assumed — A01 (2026-11-30)
+  deleted the ACP client/session factory and routed dispatch to `runner.py` + `runtime/loop.py`
+  inside the M4 wave; doc [15](15-build-plan-70.md) is the plan that superseded the M5 timing.
 
 ## Facts that could change this record
 

@@ -48,7 +48,7 @@ New shape:
 
 Migration: copy `(bot_id, name, permission, agent_kind, created_at, repo_id)`; `origin_repo_id =
 repo_id`; duplicate names across repos get a suffix (`name`, `name (2)`, …) in deterministic order,
-logged in the migration report. `agent_kind` is folded into the `provider`/`model` pair (old ACP kind
+logged in the migration report. `agent_kind` is folded into the `provider`/`model` pair (old ACP-era kind
 maps to `provider='acp-legacy'`, model NULL, readable history only).
 
 #### Amendment (D04a, 2026-11-30): id shape and the permission boundary

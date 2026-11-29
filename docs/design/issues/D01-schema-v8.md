@@ -13,7 +13,7 @@ below are fixed once this commit lands (09 §1.1). Open questions are listed in 
 ## 1. Background
 
 The shipped kernel stores state in `state.db` at schema **v7** ([06 §7](../06-data-model.md)):
-`repos`, `bots`, `tasks`, `worktree_leases`, `candidates`. M4 replaces the ACP agent plumbing with
+`repos`, `bots`, `tasks`, `worktree_leases`, `candidates`. M4 replaces the historical ACP agent plumbing with
 a native runtime and moves the product to a chat-first information architecture, so the kernel now
 has to persist conversations, append-only event logs, runs with checkpoints, tool calls, approval
 decisions, sessions and token usage ([16](../16-runtime-design.md) §2/§5/§6/§7).

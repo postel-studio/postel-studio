@@ -4,6 +4,10 @@
 prototype (`postel-studio-proto-v3.html`) and the frozen contract (`prototype/CONTRACT.md`) land on
 the same branch. No implementation code is part of this design.
 
+> **A03 note (2026-11-30):** two paragraphs below assumed the agent boundary would still be ACP
+> during M4 (D16 was scheduled for M5). A01 landed the native runtime inside the M4 wave, so the
+> interrupt path and the D16 timing are amended in place; every other paragraph is unchanged.
+
 Upstream discussion: issue #42. Prototype baseline: [`prototype/README.md`](prototype/README.md)
 (v2) and [`03-ui-spec.md`](03-ui-spec.md) §7.
 
@@ -142,17 +146,21 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
 - Event kinds: `bot.turn` (start / end with `stopReason`), `bot.message` (agent output chunks and
   final messages), `bot.tool` (tool-call started / updated / finished). Topics ride the existing
   `subscribe` + `EventHub` path with per-connection sequencing.
-- **Interrupt**: a new control action cancels the current turn (ACP `session/cancel`) and ends it
-  with `cancelled`; the workstream, branch, and queued user messages are preserved.
+- **Interrupt**: a new control action cancels the current turn — since A01 that is
+  `runner.NativeSession.cancel()` → `LoopRuntime.abort(run_id)` (no agent subprocess, no
+  `session/cancel` notification) — and ends it with `cancelled`; the workstream, branch, and queued
+  user messages are preserved.
 - **M4 scope:** streaming and interruption operate on the existing per-task session; session
   lifetime does not change. **M5 scope:** one persistent session per Bot across tasks/turns
   (Rakazo-style continuity), including reconnect/resume policy.
 - This design supersedes S10 D12; the reversal is recorded here rather than silently changed in
   code.
-- **Agent-boundary direction (D16):** the embedded-runtime model studied in Rakazo replaces the
-  ACP adapter layer. M4 keeps the current ACP-backed behavior and renders its states; the Python
-  embedded runtime (threads, runs, tools, approvals, routines as slices) is M5 work, planned in
-  issue #43. See [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md).
+- **Agent-boundary direction (D16 → D24):** the embedded runtime studied in Rakazo replaces the
+  adapter layer. **Recorded amendment (A03):** this paragraph originally deferred the runtime
+  replacement to M5; A01 landed it inside the M4 wave (ACP deleted, `runner.py` + `runtime/loop.py`
+  in the dispatch path). What remains M5-shaped is the *product* surface around it (persistent
+  per-Bot sessions, routines). See [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md) and
+  [`A01`](issues/A01-acp-removal.md).
 
 ## 7. UI information architecture
 
@@ -290,7 +298,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | Fork/upstream header | read-only derived | remote sync, PR creation, platform adapter |
 | Bot↔Bot messaging / delegation | not built | `send_message`-style inbox, delegation, maintainer `delegate` |
 | Routines / integrations / identity proxy | reserved empty states | design + implementation |
-| Agent runtime | current ACP-backed behavior unchanged; UI rendered | embedded Python runtime replaces ACP adapters (D16) |
+| Agent runtime | embedded Python runtime replaces the adapters (A01 landed this; UI rendered) | persistent per-Bot sessions, routines |
 
 ## 11. Slices (serial contract work first, then parallel)
 
@@ -349,7 +357,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D27 | Markers | `<postel-b-ULID>` / `<postel-m-ULID>` invisible on GitHub, rendered by our app; deleted Bots keep tombstones |
 | D28 | Build target | [15-build-plan-70.md](15-build-plan-70.md) defines the 70–80% product, slices, DAG and milestones |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
-| D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
+| D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters — **landed in A01 (M4 wave)**; the original "M5 work, issue #43" timing was overtaken by doc 15's build plan (D24) |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |
 
 ## 14. Non-goals

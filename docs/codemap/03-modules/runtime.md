@@ -14,7 +14,7 @@
 
 ## 职责
 
-内核**原生 runtime**（去 ACP 之后的那条线）的**契约层 + provider 接缝 + turn loop**：运行请求
+内核**原生 runtime**（历史：A01 去掉 ACP 之后的那条线）的**契约层 + provider 接缝 + turn loop**：运行请求
 长什么样、一次运行会吐出哪些事件、provider 能力/分片/错误用什么形状表达（R01/R02），以及
 **一次真实运行怎么循环**（R03：streaming 转发、tool call 组装/执行/回灌、终止与限额）——确定性
 stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是第一个真实实现。

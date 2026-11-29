@@ -1,5 +1,9 @@
 # A01 — Remove the ACP client/session factory, route the app to the native runtime
 
+> **Historical by nature:** this is the removal record — every ACP mention below describes what the
+> slice deleted, not a live path. Current state: [02-architecture §6.1](../02-architecture.md) and
+> [07 §4.11](../07-api-contract.md); the doc sweep that follows it is [A03](A03-acp-doc-sweep.md).
+
 **Slice:** A01 (doc [15](../15-build-plan-70.md) §3.3 "ACP removal", §4 E2; doc [16 §1–§3](../16-runtime-design.md)),
 lane F/ACP removal.
 **Depends on:** R03 (turn loop, `LoopRuntime`, merged `7ebdf6d`'s history), R04 (`ToolRegistry` native tools),

@@ -14,7 +14,7 @@
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1056 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 311 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
-| L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed） |
+| L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed）——⚠️ **A01 起无调用方**（原生真值表在 `runner.policy_for`） |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 171 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L1 | [run-spec](run-spec.md) | `src/postel_studio/run_spec.py` | 159 | A01：kernel ⇄ 原生 runtime 的纯接缝（`RunSpec` / `RunOutcome` / `SessionFactory` Protocol；**无 IO**） |

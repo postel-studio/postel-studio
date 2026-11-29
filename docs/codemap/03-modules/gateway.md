@@ -139,9 +139,10 @@ finally:
 
 `handler` 拿到一帧后不再直接 `dispatch(...)`，而是
 `await asyncio.to_thread(dispatch, method, params, providers)`。理由：方法表里有真 git
-子进程（`repo.diff` 秒级）与 Agent 握手（`agent.capabilities` 最坏 30s），在事件循环里跑会
+子进程（`repo.diff` 秒级）、阻塞式 worktree 操作与 `task.dispatch` 的同步 worker，在事件循环里跑会
 冻住**所有**连接——点一下「检测 Agent」，别的标签页连 `/api/health` 都回不来（U20 的实测
-症状：最长卡 40 秒）。
+症状：最长卡 40 秒）。**A01 之后** `agent.capabilities` 已经不阻塞了（它是一次本地函数调用），
+但线程池这条纪律保留：其它方法仍会等真子进程与真磁盘。
 
 为什么安全：`open_state_db` 从 S3 起就是 `check_same_thread=False` + 每个 store 一把锁
 （`storage/db.py` 的注释写着「网关每个请求都可能在线程池里跑」），审计是 `O_APPEND` 单次写；

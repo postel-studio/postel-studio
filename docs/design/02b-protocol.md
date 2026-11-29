@@ -1,8 +1,12 @@
 # 02b · 协议契约
 
-> 状态：讨论定稿 v1 · 2026-11-26
+> 状态：讨论定稿 v1 · 2026-11-26（§1 的层② 与 §4 于 A03 更新：ACP 线已在 A01 删除）
 > 上游：[02-architecture.md](02-architecture.md)
-> 本文只定义**我们自己**的协议；对 ACP / MCP 只做引用，不重新定义。
+> 本文只定义**我们自己**的协议；对外部标准（MCP）只做引用，不重新定义。
+>
+> **A03 说明**：层② 原为「内核 ↔ Agent，ACP over stdio」。A01 删除了该子进程线，任务改由
+> 进程内的 `LoopRuntime` 执行（装配在 `runner.py`）。本文仍保留层①（前端 ↔ 内核）与
+> 层③（历史上的 PI 运行时）的形状，因为它们描述的是**我们会发明的协议**；层② 不再是协议边界。
 
 ---
 
@@ -11,11 +15,13 @@
 | 层 | 谁连谁 | 协议 | 是否我们发明 |
 |---|---|---|---|
 | ① 前端 ↔ 内核 | GUI ↔ 常驻进程 | **WebSocket + JSON 帧** | 是（本文 §2） |
-| ② 内核 ↔ Agent（ACP） | 内核 ↔ OpenCode 等 | **ACP over stdio** | 否（用标准） |
-| ③ 内核 ↔ PI 运行时 | 内核 ↔ Node 进程 | **WebSocket + JSON 帧（同 §2 形状）** | 是（本文 §3） |
-| ④ Agent ↔ 工具 | Agent ↔ MCP Server | **MCP** | 否（用标准） |
+| ② 内核 ↔ Agent | （**同一进程**，A01 之后不存在协议边界） | 进程内调用：`RunSpec` → `AgentSession` → `LoopRuntime` | — |
+| ③ 内核 ↔ PI 运行时 | 内核 ↔ Node 进程（历史路线，未实现） | **WebSocket + JSON 帧（同 §2 形状）** | 是（本文 §3） |
+| ④ Agent ↔ 工具 | runtime ↔ 工具 handler | **进程内函数调用**（`ToolRegistry`）；MCP 仍是外部标准 | 否 |
 
-**关键约束**：② 必须保持 ACP over stdio，**不要改成 socket**——自己发明协议会丢掉「Registry 里现成 Agent 拿来即用」这个最大好处。
+**关键约束（A03 更新）**：② 曾要求「必须保持 ACP over stdio，不要改成 socket」。那条约束随
+A01 一起失效——**现在连进程边界都没有**。仍然成立的版本是：**不要再引入一条自研的 agent
+子进程协议**。需要外接 Agent 时，先证明权限闸门能在工具调用处阻断（01 §6.2），再谈传输。
 
 ## 2. 层①：前端 ↔ 内核
 
@@ -65,7 +71,7 @@ permission.check
 agent.list / agent.capabilities
 ```
 
-**禁止**在方法名里出现具体 Agent 名（如 `opencode.run`）——那会破坏解耦。
+**禁止**在方法名里出现具体 Agent 的实现名（如 `<agent-product>.run`）——那会破坏解耦。
 
 ## 3. 层③：内核 ↔ PI 运行时
 
@@ -93,9 +99,12 @@ PI 运行时：blocked 则不执行，把拒绝结果作为工具结果返回给
 
 这条往返是 `tool_call` 阻断能成立的前提。**若实测中 PI 无法被阻断，则 PI 运行时不得获得任何写权限（只能 L0 只读）。**
 
-## 4. 层②：ACP 通道（引用标准）
+## 4. 层②：内核 ↔ Agent（历史：ACP over stdio，A01 已删除）
 
-不在此重新定义。使用要点：
+> **这一节是历史记录，不是现行契约。** 现行实现见 [02-architecture §6.1](02-architecture.md) 与
+> [runner 模块页](../codemap/03-modules/runner.md)。
+
+ACP 时代层② 的步骤（原文保留，便于读者理解旧代码与旧审计日志）：
 
 | 步骤 | 方法 | 备注 |
 |---|---|---|
@@ -106,12 +115,18 @@ PI 运行时：blocked 则不执行，把拒绝结果作为工具结果返回给
 | 关闭 | `session/close` | 若 Agent 声明支持 |
 | 恢复 | `session/resume` / `session/load` | **两者不同**，按能力选择 |
 
-实测记录（OpenCode 1.19.6）：声明 `sessionCapabilities: {close, fork, list, resume}`、`mcpCapabilities: {http, sse}`、`promptCapabilities: {embeddedContext, image}`。
+历史实测记录（OpenCode 1.19.6，2026-11-26；A01 之后没有对端可握手）：声明 `sessionCapabilities: {close, fork, list, resume}`、
+`mcpCapabilities: {http, sse}`、`promptCapabilities: {embeddedContext, image}`。
+
+**A01 之后这些步骤没有对端可发**：`agent/` 包、`POSTEL_ACP_COMMAND`、30 秒握手超时与
+`ADAPTER_TIMEOUT` 的产生点都已删除。取消改走 `runner.NativeSession.cancel()` →
+`LoopRuntime.abort(run_id)`；会话生命周期由 R06（`runtime/session.py`）负责。
 
 ## 5. 帧大小与流控
 
 - 单帧上限 1 MiB；超出应分片或用附件引用。
-- `session/update` 的流式文本按批推送，不做逐 token 转发到客户端（避免前端过载）。
+- 流式文本按批推送，不做逐 token 转发到客户端（避免前端过载）；原生 runtime 的
+  `text.delta` 事件同样由网关按批下发。
 - 客户端节流由前端负责，内核不替客户端做节流。
 
 ## 6. 版本与兼容

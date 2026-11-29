@@ -1,8 +1,13 @@
 # 01 · 需求
 
-> 状态：讨论定稿 v1 · 2026-11-26
+> 状态：讨论定稿 v1 · 2026-11-26（D6/D7/§6 于 A03 标注为**历史**：ACP 已在 A01 删除）
 > 上游：产品总述 v0.1（外部讨论稿）
 > 本文只记录**已定**的决定与**仍悬空**的问题，不记录未讨论的内容。
+>
+> **A03 说明**：D6/D7 与 §6 的接入方案（ACP over stdio 接 `opencode`）是 2026-11-26 的裁决，
+> 已被 D16/D24 与 A01 取代：现在没有外部 agent 进程，任务由进程内的 `LoopRuntime` 执行
+> （[A01](issues/A01-acp-removal.md)、[16](16-runtime-design.md)）。§6 的实测记录保留，
+> 它是「为什么当初这么选」的证据，不是现状描述。
 
 ---
 
@@ -29,8 +34,8 @@
 | D3 | GUI 技术栈 | 先 Web UI（`127.0.0.1`），壳后补 Tauri | 本机缺 `webkit2gtk-4.1` 且无 sudo；Tauri 装不起来 |
 | D4 | 前后端通信 | **WebSocket（gateway）** | 前端 ↔ 常驻后端；将来远程只需换传输层 |
 | D5 | 后端形态 | **独立常驻进程** | 若 GUI 持有 worktree 与 Agent 子进程，窗口一关 Bot 就死，「常驻」不成立 |
-| D6 | 编排与接入 | **解耦**：ACP 为通用接入通道，MCP 为工具通道 | 接第二个 Agent 应零代码 |
-| D7 | 首个集成 | 通用 **ACP 插件**接入 **OpenCode**（已实测握手通过） | 原生 ACP，零桥接 |
+| D6 | 编排与接入 | **解耦**：~~ACP 为通用接入通道~~，MCP 为工具通道（**历史**：ACP 已在 A01 删除；现为进程内 runtime + provider 适配器接缝） | 接第二个 Agent 应零代码 |
+| D7 | 首个集成 | ~~通用 **ACP 插件**接入 **OpenCode**（已实测握手通过）~~（**历史**：A01 改接原生 runtime；首个 provider 是 OpenAI Chat Completions 兼容端点） | 原生 ACP，零桥接 |
 | D8 | PI 集成形态 | **路线 A**：用 `@earendil-works/pi-coding-agent` SDK **二次开发**一个自有 Bot 运行时 | 你要 PI 成为产品的一部分 |
 | D9 | PI 运行时位置 | 独立 **Node 侧边进程**，与内核走 socket | 内核与 Agent 语言可不同；复用 D4 的 gateway 思路 |
 | D10 | 产出单位 | **候选分支**；PR 是分支的**出口**，不是默认动作 | 断网也能跑；不把 Git 平台塞回控制面 |
@@ -71,6 +76,11 @@
 
 ## 6. 连接能力
 
+> **本节是历史记录（A03 标注）**：它是 2026-11-26 的实测基线，用来解释 D6/D7 为什么那样定。
+> A01（2026-11-30）删除了 ACP 线；现状见 [02-architecture §6.1](02-architecture.md) 与
+> [runner 模块页](../codemap/03-modules/runner.md)。§6.5 的**规则**仍然有效，只是不再由 ACP 的
+> `tool_call_update` 提供证据——原生 runtime 的 `tool.done` 事件是同一信息来源。
+
 ### 6.1 事实基线（2026-11-26 实测）
 
 | Agent | ACP 支持 | 启动方式 | 本机 |
@@ -86,22 +96,24 @@
 - 权限模式只提供 Agent **原生强制**的那些；**不要用自己的审批去伪造 Agent 缺失的模式**——你的检查比 Agent 自身的强制更弱。
 - **不要**在通用适配器里写单个 Agent 的特例；确有特例只做成薄「风味」覆盖。
 
-### 6.3 两条通道，一个内核接口
+### 6.3 两条通道，一个内核接口（历史）
 
 | 通道 | 对端 | 协议 | 维护方 |
 |---|---|---|---|
-| ACP 通用通道 | OpenCode / DSH / 任意 ACP Agent | ACP over stdio | 我们（内核侧） |
-| Node PI 运行时 | pi-coding-agent SDK 嵌入 | 私有 socket | 我们（Node 侧） |
+| ~~ACP 通用通道~~（A01 已删除） | OpenCode / DSH / 任意 ACP Agent | ACP over stdio | 我们（内核侧） |
+| ~~Node PI 运行时~~（未实现） | pi-coding-agent SDK 嵌入 | 私有 socket | 我们（Node 侧） |
 
-内核**不需要知道**对面是 ACP 还是 PI。两条通道对内核暴露同一种「Bot 运行时」接口。
+内核**不需要知道**对面是谁——这条原则活下来了，形态变了：现在只有**一条**进程内 runtime，
+provider 是它的适配器（`runtime/openai_chat.py`），不是外接进程。旧的「两条通道」一条都没在跑。
 
 ### 6.4 凭据原则
 
 **凭据不进 Agent 环境变量**，由代理持有，按 Bot 权限放行。理由：L1 的 Bot 就不该看见能 push 的令牌。
 
-### 6.5 ACP 与 Git 的边界
+### 6.5 Agent 与 Git 的边界
 
-ACP 只报告工具调用与文件编辑，**没有「我要提交了」这一语义**。因此：
+**Agent 只报告工具调用与文件编辑，没有「我要提交了」这一语义**（ACP 时代如此；原生 runtime 下
+也一样：`tool.done` 只说某个工具跑完了）。因此：
 
 - Agent 会话结束后，编排层必须检查：是否私自切了分支、是否有多余 commit、是否有越界写；
 - 最终 commit 由**我们**在受控分支上做唯一一次，不能指望 Agent 收尾。
@@ -113,7 +125,7 @@ ACP 只报告工具调用与文件编辑，**没有「我要提交了」这一�
 - GitHub 单平台；
 - 本地 clone + 完整仓库视图（代码树、分支、diff）；
 - 仓库 → Bot 两级结构，Bot 有身份、记忆、worktree、工作日志；
-- 通用 ACP 通道（首个对端 OpenCode）+ 1 个 Node PI 运行时；
+- ~~通用 ACP 通道（首个对端 OpenCode）+ 1 个 Node PI 运行时~~ → **A01 改为**：进程内原生 runtime + 1 个 OpenAI Chat Completions 兼容 provider 适配器；
 - worktree 隔离 + L0~L2+ 权限 + 变更收件箱；
 - `AGENTS.md` 分层注入与可见性。
 

@@ -323,7 +323,7 @@ Required test coverage of 60.0% reached. Total coverage: 89.68%
 ```
 
 The 33 new tests are part of that `1984 passed` (the `da19b3b` tip had 1951 + our 33 = 1984; the
-5 skips are the pre-existing real-model/opencode gates). This gate was re-run on the final rebase
+5 skips are the pre-existing ACP-era real-model/opencode gates). This gate was re-run on the final rebase
 over `da19b3b` (G07 + V02 + R06 + A01 + R07 merged).
 
 ### 5.6 Packaging smoke (`build` is intentionally outside `all`)

@@ -3,8 +3,12 @@
 **Status:** studied 2026-11-29 at Rakazo commit `fd3075a` (Apache-2.0). Recorded after the decision
 to **build Postel on Rakazo** instead of porting it into Python.
 
+> **A03 note:** dated record. Where it says the agent core has "no ACP", read that as the decision
+> that A01 later implemented (historical context, not a live path).
+
 **This supersedes D15 (stay Python).** D16 (ACP retired in favour of an in-process runtime) is
-already the Rakazo shape and still holds. D17 (Rakazo-derived visual language) stays.
+already the Rakazo shape and still holds — and as of A01 it is **implemented**, not planned
+([A01](issues/A01-acp-removal.md)). D17 (Rakazo-derived visual language) stays.
 
 ## Layers
 
@@ -49,7 +53,8 @@ already the Rakazo shape and still holds. D17 (Rakazo-derived visual language) s
 - Contracts + oRPC transport + zodiac validation + error mapping + build gate: all of it.
 - `threads` / messages / events / realtime fanout / `notifications.subscribe`: the whole
   chat-and-run protocol, including groups and steering.
-- `AgentRuntime` + `PiAgentRuntime` + run execution/leases/drain: the agent core, no ACP.
+- `AgentRuntime` + `PiAgentRuntime` + run execution/leases/drain: the agent core, no ACP
+  (Postel's version is `runtime/contract.py` + `runtime/loop.py` + `scheduler/runs.py`).
 - Approvals and the action gating model: reuse for tool gating and review policy.
 - Chat UI (`chat-ui`), design system (`ui-web`, `ui-tokens`), settings/approval cards.
 - The `Space` isolation model with a single default space for a loopback single-user install.

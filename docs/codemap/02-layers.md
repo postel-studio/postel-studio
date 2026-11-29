@@ -67,8 +67,9 @@
 内核第一次改用户的仓库，允许清单见 [S7 D5](../design/issues/S7-worktree-visible.md)）。
 S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `domain`）与 `is_usable_repo`（→ `gitops`），
 就是为了不让 L3 之间互相 import（见 §3）。
-**S9 加了三个**：`agent/acp_client.py` 与 `agent/registry.py`（L0，ACP 子进程线），以及
-`api/agents.py`（L3，同款 handler）。**A01 把前两个整体删除**（`agent/` 包不再存在），
+**S9 加了三个**（**历史**，见 A03 标注）：`agent/acp_client.py` 与 `agent/registry.py`
+（L0，ACP 子进程线），以及 `api/agents.py`（L3，同款 handler）。**A01 把前两个整体删除**
+（`agent/` 包不再存在；没有 agent 子进程，也没有握手），
 `api/agents.py` 保留帧名与载荷、改由原生 runtime 回答（D7）——**删除的模块名仍留在各层的
 forbidden 列表里**，作为「不许复活」的绊线。
 **S10 加了一个**：`orchestrator.py`（L3，同款纪律）。它 Down-import `storage/` / `domain/` /
@@ -521,8 +522,9 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
   这条保证了帧编解码的单元测试不需要起服务。
 - **禁止** 让 `storage/paths.py` 判断进程存活或处理信号（那是 `api/server.py` 的职责）。
   这条是为了让 paths 的所有函数都能被安全地单元测试。
-- **禁止**在 `gateway.dispatch()` 里写 `if agent == "opencode"` 这类具体 Agent 分支
-  （04-task-breakdown §6 全局禁令）。
+- **禁止**在 `gateway.dispatch()` 里写 `if agent == "<某产品>"` 这类具体 Agent 分支
+  （04-task-breakdown §6 全局禁令）。A01 之后原生 runtime 只有一条 provider 实现，扩张
+  provider 面改 `runner.SUPPORTED_PROVIDERS` + `build_provider`，不在网关里加 if。
 - **禁止** `api/repository.py` import fastapi / starlette / uvicorn（S3 涉及文件表的要求）。
 - **禁止** `api/bots.py` import `web`（S6 的 `LAYERS` 登记只有这一条禁令）：页面由 `app` 渲染，
   业务编排不产出任何面向用户的 HTML。

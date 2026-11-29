@@ -43,12 +43,17 @@
 
 ## 事实基线
 
-本文档中所有关于外部产品（GitHub、OpenCode、DSH、Pi、T3）的陈述都经过实际查证：
+本文档中所有关于外部产品的陈述都经过实际查证：
 
 - GitHub 页面结构：取自真实页面存档与 OpenCLI 打开的真实站点
-- OpenCode ACP：本机实装 1.19.6 并完成 `initialize` / `session/new` 握手
-- DSH ACP：读安装包 `dsh-acp` / `dsh-acp-app` 的 README 与 `cordis.patch.yml`
 - Pi：本机实装 `@earendil-works/pi-coding-agent@1.6.1` 并核对导出面
 - T3 连接能力：读其 `docs/internals/adding-a-provider.md` 与 `docs/user/providers-acp.md`
+- 模型 provider：OpenAI Chat Completions 兼容协议的 SSE / `tool_calls` / `reasoning_content`
+  行为按真实端点核对（实现见 `runtime/openai_chat.py`）
+
+**历史探针（A03 标注：ACP 线已在 A01 删除，这些记录只解释 2026-11-26 的选型）**：
+
+- OpenCode ACP：本机实装 1.19.6 并完成 `initialize` / `session/new` 握手
+- DSH ACP：读安装包 `dsh-acp` / `dsh-acp-app` 的 README 与 `cordis.patch.yml`
 
 **未经实测的推断在文中已显式标注为「待验证」。**

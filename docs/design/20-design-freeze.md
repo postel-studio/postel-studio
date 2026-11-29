@@ -9,7 +9,7 @@ runtime/schema/protocol/domain shapes are frozen; changes require an amendment t
 
 | Topic | Decision | Where |
 |---|---|---|
-| Runtime | Python port of Rakazo's runtime design; no ACP | D24, doc 16 |
+| Runtime | Python port of Rakazo's runtime design; no ACP (A01 landed it: `runner.py` + `runtime/loop.py`) | D24, doc 16, [A01](issues/A01-acp-removal.md) |
 | Providers | OpenAI Chat Completions compatible + Anthropic Messages + OpenAI Responses | doc 16 §4 |
 | Secrets | local vault: AES-256-GCM, master key from OS keyring, fallback machine-bound key file 0600; GitHub token in vault | doc 17 §6, Rakazo `content-keys`/`safeStorage` patterns |
 | Remote seam | GitHub adapter → PRP → app; future Gitee/GitCode adapters | D25, doc 17 |
