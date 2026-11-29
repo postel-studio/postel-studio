@@ -428,6 +428,9 @@ enforces the invariant (the same "two locks, name the lock that matters" discipl
 > Filled from real runs in this worktree before the PR (09 §3.4); every number below is pasted from
 > the command above it. The spec itself is the first commit (09 §1.1).
 
+> Every number below is pasted from the command above it, on the final rebased head
+> (`origin/main = f92c16df6`, head `0ff8c2619`).
+
 ```bash
 # 1) 09 §1.1: spec-first guard
 python3 scripts/check-spec-first.py --base origin/main; echo "rc=$?"
@@ -447,16 +450,72 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-(filled after the runs; no number here is written from memory)
+$ python3 scripts/check-spec-first.py --base origin/main
+base: f92c16df65f3b50bd8e9f6c79fa024e403daaad0  head: 0ff8c26195c8e64c8fa96f5c7a55919fe2627ad2
+first commit: 66adc3e3b3 docs(v03): workstream spec — branch allocation, Bot assignment, abandon, main_moved
+spec files in first commit: ['docs/design/issues/V03-workstreams.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+
+$ uv run pytest tests/test_workstreams.py
+42 passed in 1.15s
+
+$ uv run pytest tests/test_reverse_checks.py -k "V03"
+2 passed, 148 deselected in 0.47s
+
+$ uv run pytest tests/test_reverse_checks.py --collect-only -q | tail -1
+150 tests collected in 0.02s
+
+$ uv run python scripts/gate-layers.py
+✅ 层依赖门禁通过（100 个模块，100 条登记）
+
+$ bash scripts/check.sh all
+2105 passed, 5 skipped in 224.04s (0:03:44)
+Required test coverage of 60.0% reached. Total coverage: 89.14%
+✅ 文档门禁通过（md 文件 116 / 内联行号 126 / 内联行号跳过 1 / 模块符号行 1297 / 模块符号跳过 216 / 符号行 18 / 行数表 88 / 链接 687 / 页面 id 1）
+✅ 层依赖门禁通过（100 个模块，100 条登记）
+✅ 代码与代码地图同时改动
+✅ secrets
+质量门禁全部通过
 ```
+
+### 12.1 One real allocate → acquire → abandon cycle against a temp repo
+
+Run directly against a temp repository and the real state DB (`POSTEL_HOME` in a temp dir), not
+through the test suite — the same code paths, printed as a transcript:
+
+```text
+1 allocate : id=ws_01M8MRSD1ZC6T0TWMEP5VMKY39 branch=bot/bot_01m8mrsd1ydsjghqn7t3eyna97/01m8mrsd1zc6t0twmep5vmky39 base=38b0f3d1 state=active created=True
+  branch in git right after allocate: no
+2 reallocate: created=False same_row=True
+3 duplicate : WorkstreamServiceError code=BUSY
+4 acquire  : created=True state=ready checkout=worktrees/01fa2c4ea8de/bot_01m8mrsd1ydsjghqn7t3eyna97
+  branch tip == base: True
+5 freshness (main +1): checked=True main_moved=False main_advanced=True head=77b054f9
+6 freshness (main rewritten): main_moved=True main_advanced=True
+7 abandon  : state=abandoned changed=True branch_kept=True checkout_on_disk=True
+8 events   : ['workstream.allocated', 'workspace.acquired', 'workspace.released', 'workstream.abandoned']
+  state root in events: False
+```
+
+- step 1: allocation records `(branch, base_sha)` and creates **no ref** — V02's `acquire` is the
+  only creator (spec D3);
+- step 2: the same `workstream_id` returns the same row (`created=False`), step 3: a competing
+  allocation is `BUSY` — one active workstream per `(repo, bot)` (spec D6);
+- step 4: V02 creates the branch at the recorded base and leases/creates the checkout at the D04a
+  layout path;
+- step 5: a fast-forward commit on main is `main_advanced` with `main_moved=False`; step 6: a
+  rewritten main flips `main_moved=True` — the two booleans of spec D5, as data only;
+- step 7: `abandon` changes the row and leaves the branch tip and the checkout untouched;
+- step 8: the events carry ids/branch/sha only — no state-root path (05 §4.2).
 
 ## 13. DoD checklist (09)
 
-- [ ] spec is the branch's first commit (§1.1) — guard run pasted in §12
-- [ ] acceptance → test mapping (§5) — every acceptance row names a test
-- [ ] boundary matrix (§4) — enumerated from the data model + DB invariants, not the happy path
-- [ ] 2 reverse injections (§8) — each verified to turn its named test red on an assertion
-- [ ] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
-- [ ] codemap updated (module page + README tree + row-count table + layers)
-- [ ] file-size budget: n/a (retired, doc 04 §1); full `git diff --stat` in the PR body
-- [ ] no new 07 §1.3 code (D8); no `api/`/`web/`/`runtime/`/`remote/` change (§2)
+- [x] spec is the branch's first commit (§1.1) — guard run pasted in §12
+- [x] acceptance → test mapping (§5) — every acceptance row names a test (42 named, none dangling)
+- [x] boundary matrix (§4) — enumerated from the data model + DB invariants, not the happy path
+- [x] 2 reverse injections (§8) — each verified to turn its named test red on an assertion
+- [x] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
+- [x] codemap updated (module page + README tree + row-count table + layers)
+- [x] file-size budget: n/a (retired, doc 04 §1); full `git diff --stat` in the PR body
+- [x] no new 07 §1.3 code (D8); no `api/`/`web/`/`runtime/`/`remote/` change (§2)
