@@ -227,11 +227,11 @@ the two new modules and an A01 change-impact row.
 **Full gate** — `bash scripts/check.sh all` (exit 0):
 
 ```text
-TOTAL                                           9084    707   2290    318    90%
+TOTAL                                           9084    693   2290    319    91%
 
 6 empty files skipped.
-Required test coverage of 60.0% reached. Total coverage: 90.44%
-1781 passed, 5 skipped in 200.39s (0:03:20)
+Required test coverage of 60.0% reached. Total coverage: 90.61%
+1803 passed, 5 skipped in 206.81s (0:03:26)
 ✅ test
 ✅ 文档门禁通过（md 文件 100 / 内联行号 92 / 模块符号行 994 / 模块符号跳过 164 / 符号行 15 / 行数表 68 / 链接 546 / 页面 id 1）
 ✅ docs
