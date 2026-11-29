@@ -300,8 +300,10 @@ OAuth loopback/HTTP module); everything else is pure enough to unit-test without
 - `getTree(ref)` → `GET /git/trees/{ref}?recursive=1`; `truncated: true` is `platform`
   ("tree truncated"), never a partial tree (G01 D6 promises *all* entries).
 - `getFile(ref, path)` → `GET /contents/{path}?ref=`; `content` is base64-decoded exactly (strict
-  UTF-8; non-UTF-8 is `platform`); a >1 MiB file comes back with no inline content and is read
-  from `download_url` (raw HTTP GET). `getReadme` uses `GET /readme?ref=` and returns its `path`.
+  UTF-8; non-UTF-8 is `platform`); a >1 MiB file comes back with no inline content and is read from
+  the **Git blob API** (`GET /git/blobs/{sha}`, same host/token) — not from the payload's
+  `download_url`, so the token is never sent to a host chosen by a response body. `getReadme` uses
+  `GET /readme?ref=` and returns its `path`.
 - `listIssues` **excludes** entries carrying a `pull_request` key (GitHub shares the number
   namespace; G01 fake's divergence note), `getIssue` on a PR number is `not_found`.
 - `listComments` uses `GET /issues/{n}/comments` (PR conversation comments per 17 §4) — not the
@@ -402,43 +404,134 @@ wiring of this service is a later slice; the factory exists so that wiring is on
 
 | Acceptance | Test |
 |---|---|
-| 1 · AES-256-GCM at rest, wrong/missing key fails closed, entry-bound ciphertext, 0600/0700 | `tests/test_security_vault.py::test_roundtrip_encrypts_at_rest`, `::test_file_and_dir_permissions`, `::test_wrong_key_fails_closed_without_reinitialising`, `::test_missing_key_file_with_existing_vault_fails_closed`, `::test_ciphertext_is_bound_to_its_entry`, `::test_tampered_ciphertext_fails_closed` |
+| 1 · AES-256-GCM at rest, wrong/missing key fails closed, entry-bound ciphertext, 0600/0700 | `tests/test_security_vault.py::test_roundtrip_encrypts_at_rest`, `::test_file_and_dir_permissions_are_private`, `::test_wrong_key_fails_closed_without_reinitialising`, `::test_missing_key_file_with_existing_vault_fails_closed`, `::test_ciphertext_is_bound_to_its_entry`, `::test_tampered_ciphertext_fails_closed` |
 | 2 · keyring → machine-bound keyfile order | `::test_keyring_provider_stores_and_reads_the_key`, `::test_keyfile_is_machine_bound`, `::test_keyring_falls_back_to_keyfile`, `::test_resolution_order_and_env_off_switch` |
 | 3 · one redaction helper, applied at the boundary | `tests/test_security_redact.py::*`, `tests/test_github_adapter.py::test_error_messages_never_contain_the_token`, `tests/test_github_service.py::test_status_and_errors_never_contain_the_token` |
 | 4 · PAT import end-to-end | `tests/test_github_service.py::test_pat_connect_validates_stores_and_reports_connected`, `::test_bad_pat_is_auth_error_without_token_leak` |
-| 5 · OAuth PKCE/loopback/device/refresh | `tests/test_github_oauth.py::*` (real fake OAuth server), `tests/test_github_service.py::test_oauth_flow_stores_tokens_after_callback`, `::test_401_refreshes_once_and_retries`, `::test_refresh_failure_is_needs_reauth` |
-| 6 · 12 read ops + pagination + ETag + raw bodies | `tests/test_github_adapter.py::test_op_*` (one per operation), `::test_pagination_walks_all_pages_without_repeats`, `::test_etag_304_reuses_the_cached_body`, `::test_comment_bodies_are_byte_for_byte`, `::test_readme_and_file_text_are_byte_for_byte` |
-| 7 · 7-kind error normalisation | `tests/test_github_adapter.py::*error*` (parameterised over statuses), `::test_rate_limit_retry_after_is_positive`, `::test_timeout_is_network_and_retried_once`, `::test_malformed_json_is_platform` |
+| 5 · OAuth PKCE/loopback/device/refresh | `tests/test_github_oauth.py::*` (real fake OAuth server), `tests/test_github_service.py::test_oauth_flow_stores_tokens_after_callback`, `::test_401_refreshes_once_and_retries`, `::test_refresh_failure_marks_needs_reauth` |
+| 6 · 12 read ops + pagination + ETag + raw bodies | `tests/test_github_adapter.py::test_op_*` (one per operation), `::test_pagination_walks_all_pages_without_repeats`, `::test_etag_304_reuses_the_cached_body`, `::test_list_comments_returns_raw_bodies_byte_for_byte`, `::test_get_readme_returns_raw_text_and_path`, `::test_get_file_reads_text_and_large_files_via_the_blob_api` |
+| 7 · 7-kind error normalisation | `tests/test_github_adapter.py::*error*` (parameterised over statuses), `::test_status_maps_onto_the_closed_taxonomy` (rate cases assert a positive `retry_after`), `::test_transport_failure_is_retried_once_then_network`, `::test_transport_failure_then_success_is_one_retry`, `::test_malformed_json_is_platform` |
 | 8 · capability honesty | `::test_platform_capabilities_match_doc17`, `::test_effective_capabilities_are_read_only`, `::test_write_ops_are_forbidden_before_any_request`, `tests/test_reverse_checks.py` (G02 #3) |
-| 9 · service surface, no protocol/page additions | `tests/test_github_service.py::test_service_surface_exposes_the_twelve_reads`, `::test_status_tri_state`, plus the codemap/`check.sh` evidence that no `api/`/`web/` diff exists |
+| 9 · service surface, no protocol/page additions | `tests/test_github_service.py::test_service_surface_exposes_the_twelve_reads`, `::test_status_starts_disconnected`, `::test_tokens_deleted_but_account_present_is_needs_reauth`, plus the codemap/`check.sh` evidence that no `api/`/`web/` diff exists |
 | 10 · gates, codemap, layers, reverse injections | `bash scripts/check.sh all` + §7 evidence; the `LAYERS` registrations are enforced by `scripts/gate-layers.py`; 3 G02 rows in `tests/test_reverse_checks.py` |
 | live smoke (D12) | `tests/test_github_live.py` (opt-in; skipped without `POSTEL_GITHUB_LIVE=1`) |
 
 ## 7. Executable evidence
 
-> Every number below is pasted from a real run (09 §3.4), not remembered; this section is refreshed
-> in a follow-up commit once the implementation and gates have run (same pattern as G01 §7).
+> Every number below is pasted from a real run (09 §3.4), not remembered. Run from the worktree root
+> on branch `feat/g02-github-auth-read` (base `main` = `a1a4f0d…`, the commit this branch was cut
+> from after G01; the live smoke was run first against `main`'s tip and repeated here).
 
 ```bash
-# 1) 09 §1.1 spec-first
+# 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
 python3 scripts/check-spec-first.py; echo "rc=$?"
+```
 
-# 2) vault / redaction / OAuth / adapter / service (all loopback, network-free)
+```text
+base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 23e94e2cff03d184968f3b9659ea6c526573644e
+first commit: 23e94e2cff docs(g02): spec for GitHub auth, vault and read adapter
+spec files in first commit: ['docs/design/issues/G02-github-auth-read.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+```
+
+```bash
+# 2) vault / redaction / transport / adapter / OAuth / service — every HTTP exchange is real
+#    loopback HTTP; no test leaves 127.0.0.1
 uv run python -m pytest --no-cov tests/test_security_redact.py tests/test_security_vault.py \
   tests/test_github_transport.py tests/test_github_adapter.py tests/test_github_oauth.py \
   tests/test_github_service.py
+```
 
-# 3) 09 §2.1: the G02 reverse injections (plus the 7 pre-existing ones)
+```text
+145 passed in 51.81s
+```
+
+```bash
+# 3) 09 §2.1: the three G02 reverse injections plus every pre-existing R01/G01 one
 uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G02 or G01 or R01"
+```
 
-# 4) opt-in live smoke against a real public repo (token never printed)
-POSTEL_GITHUB_LIVE=1 uv run python -m pytest --no-cov -rs tests/test_github_live.py
+```text
+10 passed, 97 deselected in 3.30s
+```
 
-# 5) full gate
+```bash
+# 4) opt-in live smoke against a real public repo (D12). The token is read from the operator's
+#    ~/.git-credentials by the test, used in the Authorization header only, and never printed:
+#    no command output above/below contains it.
+POSTEL_GITHUB_LIVE=1 POSTEL_GITHUB_LIVE_CREDENTIALS=$HOME/.git-credentials \
+  uv run python -m pytest --no-cov tests/test_github_live.py
+```
+
+```text
+1 passed in 4.31s
+```
+
+**What the live run actually did** (default `POSTEL_GITHUB_LIVE_REPO=postel-studio/postel-studio`,
+the project's own public repository): `get_repo` (owner/name/default branch), `list_refs`
+(branches + tags), `get_tree(default_branch)` (259 entries), `get_readme` (path + text) and
+`list_commits` (first page) all through `GitHubReadAdapter` over real `api.github.com` HTTP. The test
+asserts the token appears in none of the returned/derived strings and that no value it prints has a
+credential shape (`contains_secret`). The run used the operator's existing PAT from
+`~/.git-credentials`; no credential was written to the repo, the vault fixture or any output.
+
+```bash
+# 5) full gate (lint / format / types / test+cov / docs / layers / codemap / secrets)
 bash scripts/check.sh all; echo "rc=$?"
+```
 
-# 6) layer gate alone (new security/github registrations)
+```text
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+200 files already formatted
+✅ format
+=== types ===
+Success: no issues found in 106 source files
+✅ types
+=== test ===
+Required test coverage of 60.0% reached. Total coverage: 88.72%
+1102 passed, 1 skipped in 185.90s (0:03:05)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 84 / 内联行号 92 / 模块符号行 585 / 模块符号跳过 67 / 符号行 15 / 行数表 42 / 链接 423 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（53 个模块，53 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+rc=0
+```
+
+```bash
+# 6) layer gate alone (the 10 new G02 registrations next to G01's 5)
 uv run python scripts/gate-layers.py
+```
+
+```text
+✅ 层依赖门禁通过（53 个模块，53 条登记）
+```
+
+```bash
+# 7) packaging smoke (same wheel path as CI; not part of `all`)
+bash scripts/check.sh build; echo "rc=$?"
+```
+
+```text
+0.2.0
+✅ build
+
+质量门禁全部通过
+rc=0
 ```
 
 ## 8. Files touched
@@ -446,11 +539,13 @@ uv run python scripts/gate-layers.py
 - new `src/postel_studio/security/{__init__,redact,vault}.py`
 - new `src/postel_studio/remote/github/{__init__,transport,adapter,oauth,account,service}.py`
 - new `tests/test_{security_redact,security_vault,github_transport,github_adapter,github_oauth,github_service,github_live}.py`
-- new `tests/fixtures/{fake_github,fake_oauth}.py` (real loopback servers, test-only)
+- new `tests/fixtures/{loopback,fake_github,fake_oauth}.py` (real loopback GitHub/OAuth servers, test-only)
 - edit `tests/test_reverse_checks.py` (3 G02 injections appended; nothing removed)
 - new `docs/codemap/03-modules/security.md` and `docs/codemap/03-modules/github.md`; edits to
-  `docs/codemap/README.md` (reading tree/coverage), `docs/codemap/03-modules/README.md` (7 line-count
-  rows), `docs/codemap/02-layers.md` (package layers, import edges, forbidden table)
+  `docs/codemap/README.md` (reading tree/coverage), `docs/codemap/03-modules/README.md` (8 line-count
+  rows), `docs/codemap/02-layers.md` (package layers, import edges, forbidden table),
+  `docs/codemap/05-change-impact.md` (credential red line #12) and
+  `docs/codemap/06-pitfalls.md` (T52–T55)
 - edit `scripts/gate-layers.py` (9 `LAYERS` registrations + the network/http/server constants)
 - edit `pyproject.toml` + `uv.lock` (only `cryptography`)
 - new this document
