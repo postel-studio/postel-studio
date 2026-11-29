@@ -358,31 +358,82 @@ tests compare against. The adapter holds no cache in this slice (17's ETag/cachi
 
 ## 7. Executable evidence
 
-> Every number below is pasted from a real run of the command above it (09 §3.4), in a follow-up
-> `docs(g06):` commit — this section is empty in the spec-first commit on purpose. Run from the
-> worktree root.
+> Every number below is pasted from a real run of the command above it (09 §3.4), from the worktree
+> root, after rebasing onto `main` = `a1a4f0d` (D02 schema v9 merged). The spec itself is the first
+> commit of the branch (09 §1.1, the spec-first run below proves it); this evidence section was
+> filled from runs made before the merge request, never from memory.
 
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
 python3 scripts/check-spec-first.py; echo "rc=$?"
 ```
 
-```bash
-# 2) the subprocess adapter tests (real temp git repos; ground truth = the git CLI)
-uv run python -m pytest --no-cov tests/test_local_adapter.py tests/test_local_contract.py
+```text
+base: a1a4f0d1a8c1e5f5b2feecc8e6c750bd717c8a38  head: 14da9a5d96c0c8b72c18fbbe5ba1d44aff183d7c
+first commit: 5d9799e265 docs(g06): spec for the offline local git adapter
+spec files in first commit: ['docs/design/issues/G06-local-adapter.md']
+✅ 09 §1.1 spec-first OK
+rc=0
 ```
 
 ```bash
-# 3) 09 §2.1: the G06 reverse injections
-uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G06"
+# 2) the subprocess adapter tests (real temp git repos; the git CLI is the ground truth)
+uv run python -m pytest --no-cov -o addopts= -q tests/test_local_adapter.py tests/test_local_contract.py
+```
+
+```text
+105 passed in 4.43s
 ```
 
 ```bash
-# 4) the full gate
+# 3) 09 §2.1: the five G06 reverse injections (each must turn its named test red)
+uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py -k "G06"
+```
+
+```text
+5 passed, 107 deselected in 1.69s
+```
+
+```bash
+# 4) every pre-existing reverse injection is still standing (append-only file)
+uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py
+```
+
+```text
+112 passed in 38.40s
+```
+
+```bash
+# 5) the full gate
 bash scripts/check.sh all; echo "rc=$?"
 ```
 
+```text
+Required test coverage of 60.0% reached. Total coverage: 88.87%
+1081 passed in 175.65s (0:02:55)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 83 / 内联行号 94 / 模块符号行 542 / 模块符号跳过 61 / 符号行 15 / 行数表 35 / 链接 413 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（44 个模块，44 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+rc=0
+```
+
 ```bash
-# 5) layer gate alone (the seventh remote registration)
+# 6) layer gate alone (the seventh remote registration and its third forbidden tier)
 uv run python scripts/gate-layers.py
+```
+
+```text
+✅ 层依赖门禁通过（44 个模块，44 条登记）
 ```
