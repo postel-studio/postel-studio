@@ -732,6 +732,13 @@ h1,h2,h3{letter-spacing:-.012em}
 .set-kv span:first-child{color:var(--fg-muted)}
 .set-kv code{font-family:var(--mono);font-size:11.5px}
 
+
+/* one circular control: send when there is text, stop when empty and a turn is running */
+.rkb-send{display:grid;place-items:center;transition:transform .12s ease,background .12s ease}
+.rkb-send:active{transform:scale(.94)}
+.rkb-send:disabled{opacity:.35;cursor:default}
+.rkb-send svg{display:block}
+
 </style>
 </head>
 <body>
@@ -964,7 +971,6 @@ h1,h2,h3{letter-spacing:-.012em}
               </div>
               <div class="acts">
                 <button class="rkb-pillbtn" data-goto="code">仓库</button>
-                <button class="rkb-pillbtn danger" data-interrupt>停止</button>
               </div>
             </div>
 
@@ -1009,7 +1015,9 @@ h1,h2,h3{letter-spacing:-.012em}
             <div class="rkb-composer">
               <button class="rkb-plus" title="添加内容">+</button>
               <input class="rkb-input" id="rkc-input" placeholder="给 Builder 发消息（当前回合内会排队）">
-              <button class="rkb-send" id="rkc-send" title="发送">↑</button>
+              <button class="rkb-send stop" id="rkc-send" title="停止当前回合">
+                <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
+              </button>
             </div>
           </div>
 
@@ -1708,32 +1716,68 @@ document.querySelectorAll('.rkb-tab').forEach(tb => {
     if (pane) pane.classList.add('on');
   });
 });
-// composer: send appends a user bubble (prototype only)
+// composer: one circular control — send with text, stop when empty during a turn (DSH pattern)
 const sendBtn = document.getElementById('rkc-send');
 const inputEl = document.getElementById('rkc-input');
-if (sendBtn && inputEl) {
-  const send = () => {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    const thread = document.querySelector('.rkb-thread');
-    const wrap = document.createElement('div');
-    wrap.className = 'rkb-msg user';
-    const bubble = document.createElement('div');
-    bubble.className = 'rkb-bubble';
-    bubble.textContent = text;
-    wrap.appendChild(bubble);
-    thread.appendChild(wrap);
-    inputEl.value = '';
-    thread.scrollTop = thread.scrollHeight;
-  };
-  sendBtn.addEventListener('click', send);
-  inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+const statusEl = document.getElementById('rkc-status');
+const SEND_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 13.5a.75.75 0 0 1-.75-.75V5.56L5.03 7.78a.75.75 0 0 1-1.06-1.06l3.5-3.5a.75.75 0 0 1 1.06 0l3.5 3.5a.75.75 0 1 1-1.06 1.06L8.75 5.56v7.19a.75.75 0 0 1-.75.75Z"/></svg>';
+const STOP_ICON = '<svg width="10" height="10" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor"/></svg>';
+let turnRunning = true;
+function syncComposer() {
+  if (!sendBtn || !inputEl) return;
+  const hasText = inputEl.value.trim().length > 0;
+  const isStop = !hasText && turnRunning;
+  sendBtn.classList.toggle('stop', isStop);
+  sendBtn.innerHTML = isStop ? STOP_ICON : SEND_ICON;
+  sendBtn.title = isStop ? '停止当前回合' : '发送';
+  sendBtn.disabled = !hasText && !turnRunning;
 }
-// interrupt placeholder
-document.querySelectorAll('[data-interrupt]').forEach(b => b.addEventListener('click', () => {
-  const st = document.getElementById('rkc-status');
-  if (st) { st.textContent = '已打断'; st.style.color = 'var(--rk-destructive)'; }
-}));
+function appendSystemNote(text) {
+  const thread = document.querySelector('.rkb-thread');
+  const chip = document.createElement('span');
+  chip.className = 'rkb-sys';
+  chip.textContent = text;
+  thread.appendChild(chip);
+  thread.scrollTop = thread.scrollHeight;
+}
+function setRunning(running) {
+  turnRunning = running;
+  if (statusEl) {
+    statusEl.textContent = running ? '运行中 · t2' : '已停止 · t2';
+    statusEl.style.color = running ? 'var(--rk-working)' : 'var(--rk-muted-fg)';
+  }
+  syncComposer();
+}
+function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text) return;
+  const thread = document.querySelector('.rkb-thread');
+  const wrap = document.createElement('div');
+  wrap.className = 'rkb-msg user';
+  const bubble = document.createElement('div');
+  bubble.className = 'rkb-bubble';
+  bubble.textContent = text;
+  wrap.appendChild(bubble);
+  thread.appendChild(wrap);
+  inputEl.value = '';
+  setRunning(true);
+  thread.scrollTop = thread.scrollHeight;
+}
+if (sendBtn && inputEl) {
+  inputEl.addEventListener('input', syncComposer);
+  inputEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && inputEl.value.trim()) sendMessage();
+  });
+  sendBtn.addEventListener('click', () => {
+    if (sendBtn.classList.contains('stop')) {
+      setRunning(false);
+      appendSystemNote('已停止当前回合 · 工作流与排队消息保留');
+    } else if (inputEl.value.trim()) {
+      sendMessage();
+    }
+  });
+  syncComposer();
+}
 </script>
 
 </body>
