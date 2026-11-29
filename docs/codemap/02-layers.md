@@ -181,6 +181,15 @@ schema 事实源）。**这是全仓库唯一一条 `storage → gitops.*` 的�
 Protocol 并返回它的 `WorktreeRecord`，所以只放行 `postel_studio.gitops.worktree_provider` 这个
 **值/接缝模块**，git 子进程模块（`gitops.repo` / `gitops.worktrees`）在 `LAYERS` 里对它仍然禁止；
 反方向（provider → storage）不存在。
+**V03 加了三个文件**：`domain/workstreams.py`（分支策略 `bot/<bot-slug>/<ulid>`、id 大小写归一、
+`active → abandoned | merged` 状态机、行值类型与 store Protocol；**L0 纯模块**，不碰 SQLite/路径/
+子进程）、`storage/workstream_store.py`（`workstreams` 行的唯一写边界：一个 `(repo, bot)` 一条活跃
+的 `BEGIN IMMEDIATE` 预检查、`workstreams_repo_branch` 冲突投影、`abandon` 条件 UPDATE；**不改
+`storage/db.py`**，schema 仍 v10）与 `workstream_service.py`（L3：allocate/abandon/查询/`main_moved`
+新鲜度 + V02 `AcquireRequest` 装配）。与 V02 的差别值得记一笔：V03 的 Protocol 放在 **L0 的
+`domain/`**，所以 `storage/workstream_store.py` 只依赖**下层**，`LAYERS` 里给它的是「禁 gitops /
+storage 上层 / 子进程」，**没有** V02 那条 `storage → gitops` 的 peer 例外；service 对 git 只有
+**只读**边（`gitops/repo.py` 的 `resolve_commit` / `run_git`），写面仍只在 V02。
 **R06 加了五个文件、一条新的跨层边**：`runtime/{store,transcript,compaction,session}.py` 是
 L0 纯模块（`_RUNTIME_PURE_FORBIDDEN`：不 import sqlite3/pathlib/os/网络/上层，只认 `RunStore`
 Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIME_STORE_FORBIDDEN`：放行
@@ -329,6 +338,9 @@ graph TD
 | `storage/repo_bindings → db + domain`（V01） | 复用 `RepoStore` 的基础身份写入 + 纯词汇/`BoundRepo` | 否 |
 | `worktree_provider → gitops/repo + gitops/worktrees`（V02） | 复用 `git_env`/`git_executable`/异常族与 `add/remove/prune/list`——环境与写面事实源只许一份 | 否 |
 | `storage/worktree_store → gitops/worktree_provider`（V02） | **同层 peer 的唯一例外**：store 实现 provider 的 `WorktreeStateStore` Protocol、返回 `WorktreeRecord`；gitops 永不反向 import storage | 否 |
+| `workstream_service → domain/workstreams + storage 层 + gitops 只读`（V03） | L3 只向下：分支策略/状态机在纯 domain，行经注入的 `WorkstreamStateStore`，git 只经 `gitops/repo.py` 的只读外壳（`resolve_commit` / `merge-base --is-ancestor`）；**不 import api/web**（D04b 才接帧） | 否 |
+| `storage/workstream_store → domain/workstreams`（V03） | 下行边（不是 peer）：store 实现的是 L0 纯 Protocol，返回 `WorkstreamRecord`。V02 那条 `storage → gitops` 例外因此**没有**在 V03 重演 | 否 |
+| `workstream_service ⇒ WorkstreamStateStore / RepoFactsSource / WorktreeLeaseSource`（V03，注入） | store、repo 读面与 V02 的租约查询全部由构造注入：service 既不 import `storage/worktree_store.py`，也不复制 V02 的租约规则 | — |
 | `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
 | `storage/run_store → db + paths`（R06） | 复用 `open_state_db` 的连接/迁移（**不加 schema**）+ 状态根下的 transcript 目录 | 否 |
 | `storage/run_store → runtime/{store,events,contract,transcript}`（R06） | seam 的冻结值对象、事件编解码与 JSONL 编解码；runtime **不**反向 import storage | 否 |

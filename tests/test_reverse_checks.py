@@ -1416,6 +1416,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "D04 #2 / D19：运行时事件不再先落库再发布（顺序规则被拆）",
     ),
+    # ---- V03：workstreams 的两条新硬约束（09 §2.1）----
+    # 一条证明「一个 (repo, bot) 只有一个活跃 workstream」是 store 的 BEGIN IMMEDIATE 预检查在守
+    # （v10 没有对应的部分唯一索引——spec D6/Q2 的 B24 用原始 SQL 证明了这一点），一条证明
+    # 「abandon 不动 git」：分支必须还在，提交不能变成不可达。
+    (
+        "postel_studio/storage/workstream_store.py",
+        """                if self._has_active(repo_id, bot_id):
+                    raise WorkstreamStateError(BUSY, _MSG_ACTIVE_EXISTS)""",
+        "                if False:  # V03 注入：一个 Bot 一条活跃 workstream 的预检查被拆\n"
+        "                    raise WorkstreamStateError(BUSY, _MSG_ACTIVE_EXISTS)",
+        _target_test("test_store_refuses_a_second_active_workstream", file="test_workstreams"),
+        "V03 #1：store 不再预检查活跃 workstream（同一个 Bot 在同一仓库占两条分支）",
+    ),
+    (
+        "postel_studio/workstream_service.py",
+        """        if abandoned.changed:
+            self._emit(""",
+        """        if abandoned.changed:
+            gitops.run_git(
+                ["update-ref", "-d", f"refs/heads/{abandoned.record.branch}"],
+                root=Path(self._require_repo(abandoned.record.repo_id).path),
+            )  # V03 注入：abandon 顺手删分支
+            self._emit(""",
+        _target_test("test_abandon_keeps_the_branch_and_the_commits", file="test_workstreams"),
+        "V03 #2：abandon 删掉分支（提交变成不可达，doc 19 §2 的「abandoned 保留分支」失守）",
+    ),
 )
 
 

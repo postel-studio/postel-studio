@@ -369,13 +369,19 @@ Appended to `tests/test_reverse_checks.py` (append-only; the wave's rows are all
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
-| V03 #1 | `storage/workstream_store.py`: the one-active-per-`(repo, bot)` pre-check is disabled (`if False:`) — a second active workstream is inserted, so a Bot can hold two branches in one repo | `tests/test_workstreams.py::test_second_allocate_for_the_same_bot_is_busy` |
+| V03 #1 | `storage/workstream_store.py`: the one-active-per-`(repo, bot)` pre-check is disabled (`if False:`) — nothing in SQLite refuses the second row, so a Bot ends up with two active workstreams in one repo | `tests/test_workstreams.py::test_store_refuses_a_second_active_workstream` |
 | V03 #2 | `workstream_service.py`: `abandon` deletes the branch (`git update-ref -d refs/heads/<branch>`) instead of leaving git alone — the commits become unreachable | `tests/test_workstreams.py::test_abandon_keeps_the_branch_and_the_commits` |
 
 Each must fail on an **assertion** (the harness rejects breakage-style reds). Both are hard
 constraints of doc 19 §2 with no other test that would catch a silent regression: the store's
 pre-check is the only enforcement of the one-active rule (B24 shows SQLite will not), and "abandon
 does not touch git" is a promise only a ref snapshot can prove.
+
+Injection #1 is aimed at the **store** test on purpose. The service has a second, cheaper guard in
+front of it (the competing-active check in `allocate`, D4 row G); with both removed
+`test_second_allocate_for_the_same_bot_is_busy` also goes red, but removing only one leaves it green
+— measured, and the reason the store test is the named target: it isolates the layer that actually
+enforces the invariant (the same "two locks, name the lock that matters" discipline as S10 #2).
 
 ## 9. Prohibitions
 

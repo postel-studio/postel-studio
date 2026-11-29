@@ -47,6 +47,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
    │     ├─ repo-service.md   └ repo_service.py + storage/repo_bindings.py + domain/repos.py（V01 仓库 bind/list/读）
    │     ├─ worktree-provider.md └ gitops/worktree_provider.py + storage/worktree_store.py（V02 工作区生命周期：acquire/release/reset、dirty/WIP）
+   │     ├─ workstreams.md     └ workstream_service.py + storage/workstream_store.py + domain/workstreams.py（V03 分支分配/派活/abandon/main_moved）
    │     ├─ protocol.md      └ api/protocol_*.py + api/runs.py + api/repo_rpc.py + api/remote_rpc.py（D04 RPC 核心：方法/事件/caps/错误码）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
