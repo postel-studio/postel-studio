@@ -386,8 +386,8 @@ class WorktreeStore:                        # own connection, own lock, context 
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 141 collected cases on the rebased base
-after R05's and C01's rows, 143 after this slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 143 collected cases on the rebased base
+after R05's, C01's and G07's rows, 145 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -444,7 +444,7 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 
 > Filled from real runs in this worktree before the PR (09 §3.4); every number below is pasted from
 > the command above it. The spec is the branch's first commit (09 §1.1). Evidence runs were taken on
-> the rebased head (`origin/main = a989da7`, R05 + C01 merged; head `e485852` before this evidence
+> the final rebased head (`origin/main = d75dc76`, G07 merged; head `e397210` before this evidence
 > commit).
 
 ```bash
@@ -467,30 +467,30 @@ uv run python scripts/gate-layers.py
 
 ```text
 $ python3 scripts/check-spec-first.py --base origin/main
-base: a989da791a7915a3e724dbf419b6b05032ebcde8  head: e48585296223a56f71e34fd8f797b225458ab4d5
-first commit: e8a9a534e9 docs(v02): worktree provider spec — acquire/release/reset, dirty/WIP handling
+base: d75dc7641861d444a6649c09998be6e158e439a2  head: e3972107677216994406104c8bd338d39c824aa0
+first commit: 3f26c0940d docs(v02): worktree provider spec — acquire/release/reset, dirty/WIP handling
 spec files in first commit: ['docs/design/issues/V02-worktrees.md']
 ✅ 09 §1.1 spec-first OK
 
 $ uv run pytest tests/test_worktree_provider.py
 ..............................                                           [100%]
-30 passed in 1.02s
+30 passed in 0.98s
 
 $ uv run pytest tests/test_reverse_checks.py -k "V02"
 ..                                                                       [100%]
-2 passed, 141 deselected in 0.46s
+2 passed, 143 deselected in 0.48s
 
 $ uv run pytest tests/test_reverse_checks.py --collect-only | tail -1
-143 tests collected in 0.01s
+145 tests collected in 0.01s
 
 $ uv run python scripts/gate-layers.py
 ✅ 层依赖门禁通过（82 个模块，82 条登记）
 
 $ bash scripts/check.sh all
 ✅ lint / format / types
-1847 passed, 1 skipped in 287.42s (0:04:47)
-Required test coverage of 60.0% reached. Total coverage: 90.34%
-✅ 文档门禁通过（md 文件 101 / 内联行号 95 / 模块符号行 1032 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 551 / 页面 id 1）
+1866 passed, 1 skipped in 310.51s (0:05:10)
+Required test coverage of 60.0% reached. Total coverage: 90.35%
+✅ 文档门禁通过（md 文件 103 / 内联行号 95 / 模块符号行 1032 / 模块符号跳过 167 / 符号行 15 / 行数表 71 / 链接 564 / 页面 id 1）
 ✅ 层依赖门禁通过（82 个模块，82 条登记）
 ✅ 代码与代码地图同时改动
 ✅ secrets
@@ -503,10 +503,10 @@ Run directly against a temp repository and the real state DB (`POSTEL_HOME=/tmp/
 not through the test suite — the same code path the tests exercise, printed as a transcript:
 
 ```text
-1 acquire : state=leased lease=run-1 path=worktrees/73f055bcb1dd/bot_01m8mh86pp9f5r1ms28jc5gd6p
+1 acquire : state=leased lease=run-1 path=worktrees/73f055bcb1dd/bot_01m8mhrrt7f1118dn66ne2g6m4
 2 release : state=dirty dirty=True lease=None
-3 checkpoint: created=True commit=a319de23 files=1 sha=621edcb6ebf6
-4 reset   : reset=True discarded_files=1 wip=52775dc0 discarded_sha=8c060040fb1c
+3 checkpoint: created=True commit=195a230f files=1 sha=621edcb6ebf6
+4 reset   : reset=True discarded_files=1 wip=10765d5d discarded_sha=8c060040fb1c
 5 acquire : reused=True state=leased same_worktree=True
 events    : ['workspace.acquired', 'workspace.released', 'workspace.reset', 'workspace.acquired']
 absolute paths in event names: False
