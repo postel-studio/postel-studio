@@ -223,24 +223,22 @@
 | ⚠️ UI 行为 | `node tools/acceptance/s8_create_bot.mjs` 在真实 Chrome 里跑：空态 → 表单 → 建 → 非法名字 → 撞名 → Escape → 回车 → 刷新 → 改权限（T9 的同一课） |
 | 未做 | **权限尚未被强制执行**（S16 的权限门）；`agentKind` 只收 `null`（S9 才验证通道）；改名 / 删除是后续切片 |
 
-### C19 · 点「检测 Agent」→ 看到真实版本与能力清单（`agent.list` / `agent.capabilities`）—— S9
+### C19 · 点「检测 Agent」→ 看到原生 runtime 的通道与能力清单（`agent.list` / `agent.capabilities`）—— S9 / A01 改写
 
 | | |
 |---|---|
-| 用户路径 | 主区顶部点「检测 Agent」→ 显示 `Agent：OpenCode 1.19.6`、`protocolVersion：1`、握手耗时、以及 **9 条**能力（`loadSession` / `mcp.http` / `session.list` …）；没装时显示「本机没有可用的 Agent 命令」并可重试 |
-| 前端入口 | `web/assets.py:530` 的 `#agent` 卡片：`detectAgent()`（:1864）/ `renderAgent()`（:1827）/ `resetAgent()`（:1817）/ `agentErrorText()`（:1807） |
+| 用户路径 | 主区顶部点「检测 Agent」→ 显示 `通道：native`、`Agent：Postel native runtime <版本>`、`protocolVersion：native/1`、实测耗时、以及能力 flag；没配模型凭据时显示可重试的错误（`ADAPTER_UNAVAILABLE`）。**不再有 30 秒握手等待**：A01 删掉了 ACP 子进程 |
+| 前端入口 | `web/assets.py:530` 的 `#agent` 卡片：`detectAgent()`（:1864）/ `renderAgent()`（:1827）/ `resetAgent()`（:1817）/ `agentErrorText()`（:1807）——A01 不改页面（帧名/字段名保持） |
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
-| 方法表 | `api/gateway.py:182` `agent.list` / `api/gateway.py:184` `agent.capabilities` |
-| 业务编排 | `api/agents.py:37` `AgentsService`：`list`（:43，**不启进程**）/ `capabilities`（:57，真握手 + 三种失败码） |
-| 协议（L0） | `agent/acp_client.py:124` `initialize`（起 → 发 → 读 → 回收 → 解析）/ `:169` `reap`（D7）/ `:95` `flatten_capabilities`（D3） |
-| 通道表（L0） | `agent/registry.py:30` `_CHANNELS`（只有 `acp-stdio` 一条）/ `:54` `command_for`（`POSTEL_ACP_COMMAND`，坏值不回退）/ `:73` `is_available`（`which`，不 spawn） |
-| 能力从哪来 | **握手应答**：`result.agentCapabilities` 递归摊平。`sessionCapabilities` 的值是**空对象**，靠「键存在」表达支持——只读布尔会漏掉全部 session 能力（D3） |
-| 超时与回收 | 30 秒（`DEFAULT_TIMEOUT_S`）；`finally` 里 `stdin.close → terminate → wait(5) → kill → wait`；超时也回收（D7） |
-| 安全 | 命令是**字面数组**、无 shell（05 §3.3）；子进程环境滤掉含 `TOKEN`/`KEY`/`SECRET`/`PASSWORD`/`CREDENTIAL`/`AUTH` 的变量（06 T22 的到期项，D8）；帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，D5） |
-| 错误码 | `ADAPTER_UNAVAILABLE`（没有/起不来）/ `ADAPTER_TIMEOUT`（没答）/ `INTERNAL`（答错）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增** |
-| 由谁守住 | `tests/test_acp_detect.py` 30 个用例（真 `opencode` 握手 + 假服务端的噪声/超时/缺字段 + pid 回收 + 凭据过滤）；反向注入 2 条（S9 #1 能力写死 / S9 #2 不回收） |
-| ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs`：真 Chrome，正例 19 条 + 负例 13 条 CHECK（含"文案不是 git 那句"） |
-| 未做 | 不建会话、不发 prompt（S10）；`bot.agentKind` 仍不可写（U18，到期 S10）；检测结果不落库（D12） |
+| 方法表 | `api/gateway.py:182` `agent.list` / `api/gateway.py:184` `agent.capabilities`（**帧名未变**） |
+| 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
+| 组合根（L2） | `runner.py:123` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:180` `build_provider`（run 时才构造） |
+| 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
+| 安全 | 帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，S9 D5 在原生下更该守）；本模块只读 `ProviderConfig.available`，**不读 secret** |
+| 错误码 | `ADAPTER_UNAVAILABLE`（未配置凭据）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增**；`ADAPTER_TIMEOUT` 不再是本面板的答案 |
+| 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP） |
+| ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs` 仍会跑（A01 不改页面），但页面文案「握手（最多 30 秒）」已不准确——记录为 U lane 的收尾项（A01 spec §7） |
+| 未做 | 不建会话、不发 prompt；`bot.agentKind` 仍不可写；检测结果不落库（D12） |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14）
 
@@ -348,7 +346,7 @@
 | ~~S6~~ | **已完成**：左栏 Bots 区 + 主区只读 charter 面板（M1 一条命令复现 S1–S6） | `api/bots.py`、`bots` 表（v3）、paths 的记忆空间；前端 `#bots`/`#charter`；`scripts/accept_m1.py` | 新增 C16；逼出 **T38**（umask 权限）与 **U17**（`bot.list` 惰性播种 / `charter_rev` 未维护） |
 | ~~S7~~ | **已完成**：分配 / 复用 / 回收一个真 worktree（脏工作区回收被拒、分支保留） | `gitops/worktrees.py`（**第一个写面**）、`api/worktrees.py`、前端 `#workspace`；`tools/acceptance/s7_worktree.mjs` | 新增 C17；内核第一次写用户仓库 → 逼出 **T40**（sha 交给 `worktree add` 会游离 HEAD） |
 | ~~S8~~ | **已完成**：新建 Bot（名字 + 权限），刷新后仍在，事后能改权限 | `domain.Permission`、`BotStore.set_permission`、`api/bots.py` 的 `create` / `set_permission`、前端新建表单 + charter 权限下拉 | 新增 C18；**删掉惰性播种**（U17 第一半结案）→ 逼出 **T41**（`disabled` 抢走焦点，form 上的 Escape 失联） |
-| S9 | 检测 Agent | `agent/`（ACP 握手） | **第二个进程模型出现，01-overview 重画** |
+| S9 | 检测 Agent | `agent/`（ACP 握手） | **A01 改写**：`agent/` 已删除，`agent.list`/`agent.capabilities` 由原生 runtime 回答（C19） |
 | V02 | **服务层已完成，RPC 未接**：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）——`worktree.*` 帧由 D04b 暴露，页面由 U06/U09 做 | `gitops/worktree_provider.py`、`storage/worktree_store.py`（新 `worktrees` 行写边界） | 新增 [worktree-provider](03-modules/worktree-provider.md) 模块页；**唯一允许 `reset --hard` 的地方**（confirm 门控 + WIP 先落盘 + 审计） |
 | S10 | 派活跑起来 | 任务状态机、流式输出 | `dispatch()` 会明显变长 |
 | S11 | 收件箱出现候选 | diff → candidate | |
@@ -356,7 +354,7 @@
 | S13 | 批准/拒绝 | 审核状态机 | |
 | ~~S14~~ | **已完成**：派活→候选→批准一条命令真跑（真 Agent / 真内核 / 真 git） | `scripts/accept_m2.py`、`tests/test_accept_m2.py`；无 `src/` 改动 | 新增 M2 收口；沿用 U21 快照方案（S13 已收口） |
 | S15 | **规格已定（代码中）**：后端恢复在 S10 已落地；S15 补 UI `interrupted` 态 + 重跑按钮、真重启端到端测试；U10 收口、U1/U20 顺延 | `web/assets.py`、`api/server.py`、`tests/test_recovery.py`、`tools/acceptance/s15_recovery.mjs` | 后端零重写（预算纪律）；U20 顺延 S16 与权限门一并裁决 |
-| S16 | **规格已定（代码中）**：opencode v2 `permissions` 执行前真阻断（L0 只读 / L1 禁 push / L2 只许 origin）+ 审计；**U20 已在 S20 收口**（handler 跑线程池） | `domain/permission.py`、`agent/gate.py`、`orchestrator.py`、`tests/test_permission_gate.py` | 不靠 prompt 约束；不可阻断路径 fail-closed + UI/文档标注；S20 起审计只记终态工具调用 |
+| S16 | ~~opencode v2 `permissions` 执行前真阻断~~ → **A01 改写**：权限 × 审批模式在**原生 runtime** 里由 R05 的 `RuleApprovalGate` 执行（L0 只读 / `ask` 停等 / 网络地板）；`agent/gate.py` 与 `tests/test_permission_gate.py` 随 ACP 删除 | `runner.policy_for`、`runtime/approvals.py`、`orchestrator.py`、`tests/test_runner.py` | 不靠 prompt 约束；缺 executor/park fail-closed；工具调用/拒绝都写 `source=runtime` 审计（A01 D7） |
 | S17 | 上下文可见 | 记忆注入：`memory/inject.py` 实时读 AGENTS.md/README.md/charter（不复制）+ 预览 `memory.context.preview` + 派活前冲突阻断 | `tests/test_injection.py` |
 | ~~S18~~ | **已完成**：八个面板各有空态；错误码 → 文案单源（`api/errors.py`）+ 帧 message 脱敏；断线分「内核不可达 / 连接断了」；L0 派活同屏给原因；浅/暗两套 token | `api/errors.py`、`web/assets.py`、`tests/test_states.py`、`tools/acceptance/s18_states.mjs` | 补登记 `FRAME_TOO_LARGE`；顺手修 S16 的 `loadAudit` 回调形状；U16 豁免到期改 S20 |
 | ~~S19~~ | **已完成**：`postel-studio doctor` 九项只读自检（状态根/内核/端口/数据库/仓库/git/Agent/日志/`.env`），每项 `ok/warn/fail` + 一句修复建议；日志落 `~/.postel/logs/`（1 MiB × 3、`0600`、凭据脱敏） | `diagnostics.py`、`logging.py`、`storage/paths.py`、`api/server.py`、`tests/test_doctor.py` | `fail` 才影响退出码（库被锁是 `warn`）；日志建不出来只警告、内核照起；U13/U14 兑付成「仓库」那一项；U16 仍到 S20 |

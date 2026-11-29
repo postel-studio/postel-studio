@@ -1,7 +1,8 @@
 """S11 的验收：任务成功后，工作区里真实发生的事变成一条有 diff 的候选。
 
-用真 git linked worktree + 真 state.db；假的是 ACP 会话（不启 opencode），它在 `prompt()`
-里写文件，模拟 Agent 的产出。真 opencode 的整条路径由 s11 浏览器验收覆盖。
+用真 git linked worktree + 真 state.db；假的是 runtime 会话（A01 的 `SessionFactory` 接缝），
+它在 `prompt()` 里写文件，模拟 Agent 的产出。原生 runtime 的整条路径由 `tests/test_runner.py`
+用 R02 FakeProvider 覆盖。
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Final
 
 import pytest
 
-from postel_studio.agent import acp_client
+from postel_studio import run_spec
 from postel_studio.api import gateway
 from postel_studio.api.bots import BotService
 from postel_studio.api.repository import RepositoryService
@@ -77,15 +78,14 @@ def _init_repo(path: Path) -> Path:
 class WritingSession:
     """假会话：按 `files` 在工作区写文件；`commit` 模拟 Agent 自己提交。"""
 
-    def __init__(
-        self, command: tuple[str, ...], cwd: str, files: dict[str, str], *, commit: bool
-    ) -> None:
-        self.cwd = cwd
+    def __init__(self, spec: run_spec.RunSpec, files: dict[str, str], *, commit: bool) -> None:
+        self.spec = spec
+        self.cwd = spec.workspace
         self.files = files
         self.commit = commit
         self.closed = False
 
-    def prompt(self, text: str, *, timeout_s: float | None = None) -> acp_client.SessionOutcome:
+    def prompt(self) -> run_spec.RunOutcome:
         for name, content in self.files.items():
             target = Path(self.cwd) / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -104,7 +104,7 @@ class WritingSession:
                 "-m",
                 "agent commit",
             )
-        return acp_client.SessionOutcome(stop_reason="end_turn", updates=0)
+        return run_spec.RunOutcome(stop_reason=run_spec.END_TURN)
 
     def cancel(self) -> None:
         return None
@@ -136,8 +136,8 @@ class Env:
     def run_task(
         self, files: dict[str, str], *, commit: bool = False
     ) -> tuple[Task, Candidate | None]:
-        def factory(command: tuple[str, ...], cwd: str) -> WritingSession:
-            session = WritingSession(command, cwd, files, commit=commit)
+        def factory(spec: run_spec.RunSpec) -> WritingSession:
+            session = WritingSession(spec, files, commit=commit)
             self.sessions.append(session)
             return session
 
@@ -148,7 +148,7 @@ class Env:
             self.worktrees,
             self.service,
             self.hub,
-            session_factory=factory,  # type: ignore[arg-type]
+            session_factory=factory,
         )
         payload = orchestrator.dispatch({"botId": self.bot_id, "prompt": "make a change"})
         task_id = str(payload["taskId"])

@@ -13,10 +13,7 @@
 from __future__ import annotations
 
 import os
-import pwd
 import re
-import shutil
-import sqlite3
 import subprocess
 import sys
 import tomllib
@@ -31,23 +28,6 @@ WORK_DIR_LINE = re.compile(r"工作目录：(\S+)")
 STEP_NAMES = ("重启恢复", "越权拦截", "上下文可见", "空态错误态", "doctor")
 
 
-def _has_credential() -> bool:
-    """本机有没有 active deepseek 凭据（只读 integration_id/active，不读 key）。"""
-    db = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "opencode" / "opencode.db"
-    if not db.is_file() or shutil.which("opencode") is None:
-        return False
-    try:
-        with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
-            return (
-                conn.execute(
-                    "SELECT 1 FROM credential WHERE integration_id='deepseek' AND active=1 LIMIT 1"
-                ).fetchone()
-                is not None
-            )
-    except sqlite3.Error:
-        return False
-
-
 def _run(env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
@@ -60,7 +40,9 @@ def _run(env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.mark.skipif(not _has_credential(), reason="本机没有 active deepseek 凭据 / opencode")
+@pytest.mark.skip(
+    reason="A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)"
+)
 def test_accept_m3_script_runs_to_green() -> None:
     """`uv run python scripts/accept_m3.py` → exit 0、五步 `✓` + `M3 OK` + 临时目录已删。"""
     result = _run()

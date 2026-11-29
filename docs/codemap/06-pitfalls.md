@@ -940,49 +940,47 @@ $ python -c "from pathlib import Path; Path('a/b/c/f.txt').write_text('x'); impo
 **防线**：`tests/test_bot_charter.py::test_ensure_memory_space_layout_and_permissions`
 （D11 #5）+ 反向注入 D12 #2（`write_text` 替 `atomic_write`）/#3（去掉逐层 chmod）。
 
-### T42 ❌ 「空对象」被当成「不支持」→ 全能 Agent 报出零能力，页面看起来还正常（S9 已处理）
+### T42 ❌ 把**历史值**当活路径：`provider='acp-legacy'` 直接用会在新 run 里复活 ACP（A01 已处理）
 
-ACP 的 `initialize` 应答里，`agentCapabilities` 同时存在三种形状（实测 OpenCode 1.19.6）：
+A01 删掉了 ACP 客户端，但数据库里仍有历史 Bot 行写着 `provider='acp-legacy'`（D04a 的读时映射
+就是为这一天准备的）。如果新 run 直接用这一列拼 provider，代码会去找一个已经不存在的适配器：
+轻则任务失败得像产品 bug，重则「删掉的东西又活回来」。
 
-```jsonc
-{"loadSession": true,                              // 布尔叶子
- "mcpCapabilities": {"http": true, "sse": true},    // 命名空间 + 布尔
- "sessionCapabilities": {"close": {}, "fork": {}}}  // 命名空间 + **空对象**
-```
+**正解**：`acp-legacy` / `NULL` 是**历史值**，只用于渲染历史；新 run 经
+`domain/state.py:provider_for_new_run` 解析到配置的原生 provider，**不重写**存储值。
+`runner.ProviderConfig.model_for_new_run` 是唯一消费点。
 
-直觉写法是「读到 `true` 才算支持」，于是 `sessionCapabilities` 一条都不产出——而这个 Agent
-明明声明了四类会话能力（`close` / `fork` / `list` / `resume`）。页面不会报错：它只是显示一个
-更短的列表，看起来像「这个 Agent 就会这么多」。
+**防线**：`tests/test_runner.py::test_acp_legacy_bot_runs_on_the_configured_native_provider`；
+反向注入 A01 #2（把解析换成 `(stored_provider, stored_model)`）必须让它变红。
 
-**为什么险**：没有任何断言会红。错误的方向是「少报」，而少报在 UI 上完全合法——用户不会
-知道自己少看了四项。
+**通用**：删除一条路径时，先找「旧值的读取点」。只会读的旧值要映射，不要当输入。
 
-**正解**：ACP 用**键存在**表达支持，值是该特性的选项容器。派生要按形状分支：
+### T43 ❌ 把凭据校验放进 `create_app()`：没有 key 的机器连仓库都看不了（A01 已处理）
 
-| 值 | 含义 | 产出 |
-|---|---|---|
-| `true` | 支持 | 键名 |
-| `{}` / `{...}` | 支持（可能带选项） | `命名空间.子键名` |
-| `false` / 缺失 | 不支持 | 不产出 |
+A01 之前「派活要装 Agent」；换成原生 runtime 后，直觉写法是在启动时构造 provider，而
+`OpenAIChatConfig` 会校验 `api_key` 非空。那会让**没有模型凭据的机器**直接起不来——可它仍然
+应该能看仓库、看历史、跑 doctor。
 
-**防线**：`agent/acp_client.py:95` `flatten_capabilities`；`test_flags_match_the_measured_response`
-拿真实应答的九个 flag 做对照；`test_flags_are_derived_not_hardcoded` 用八组形状参数化；
-反向注入 S9 #1（改成返回固定列表）必须让它变红。
+**正解**：配置解析只读环境、从不要求 key；provider 在 `NativeSession.prompt()` 里构造，缺凭据
+只让**这次 run** 失败（`failed` + `ADAPTER_UNAVAILABLE`）。secret 是 `repr=False` 的字段，
+不进日志/异常。
 
-**通用**：解析外部协议时，「值」的含义问协议，别按语言的类型直觉。空容器在不同协议里可能
-是「没有」，也可能是「有，且无选项」——这一字之差决定功能有没有。
+**防线**：`tests/test_a01_no_acp.py::test_app_boots_without_model_credentials`（真子进程、
+清空三个环境变量、`/api/health` 200）；`tests/test_runner.py::test_missing_credentials_fail_the_run_not_the_boot`。
 
-### T43 ⚠️ 「答完了」不等于「退出了」——回收要用 pid 证据（S9 已处理）
+**通用**：启动依赖（boot）与执行依赖（run）分开。凡是「用户可能没配」的东西，第一句话必须是
+「没配也能起来」。
 
-握手成功只证明「对方答了」。`opencode acp` 这类长驻进程答完**不会自己退出**，如果实现只在
-成功路径上返回、忘了 `terminate`，每点一次「检测 Agent」就漏一个进程，而所有断言都是绿的。
+### T60 ⚠️ 「删掉一条运行路径」必须机械可证：AST 断言 + 反向注入（A01）
 
-**做法**：`initialize` 的 `finally` 里无条件 `stdin.close → terminate → wait(5) → kill → wait`
-（`agent/acp_client.py:165`：`finally` 里的 `reap(proc)`）。测试让假服务端「答完故意不退」，并让它把自己的 pid 写到文件；
-断言用 `os.kill(pid, 0)` 抛 `ProcessLookupError`——这条同时证明 `wait` 过（否则 zombie 还占着 pid）。
+grep 注释、看 diff、口头保证都证明不了「运行路径里没有 ACP」——**注释和文档里还会提到它**，
+而 `import` 藏在 `from X import Y`、函数内延迟 import、`__init__` 重导出里都能漏掉。
 
-**通用**：判断「资源释放了」不能看返回值，要看资源本身。进程看 pid，文件看 `exists`，
-锁看能不能再取。反向注入 S9 #2 把 `terminate` 换成 `return`，目标测试必须红。
+**正解**：`tests/test_a01_no_acp.py` 解析 AST（`from x import y` 展开）、在干净子进程里
+boot 后检查 `sys.modules`，再配一条反向注入（把 `import postel_studio.agent` 加回 `runner.py`，
+目标断言必须红）。`gate-layers.py` 同时删掉被删模块的登记。
+
+**通用**：删除类验收 = 「目标不存在」的机械断言 + 「断言真的会红」的注入，二者缺一不可。
 
 ## 派活与编排（S10 首次出现）
 
@@ -1345,6 +1343,9 @@ traceback 退出 1。一个专门用来「帮你看哪里坏了」的功能，�
 S20 的验收脚本真跑时抓到的：同一条 `git push origin main && touch sentinel.txt` 在
 `audit.jsonl` 里留下了**两条** `source=agent` 的行——先 `ALLOW`、后 `DENY`。
 
+（历史案例：A01 已删除 ACP，这条的**代码**不再存在；保留它是因为教训对原生 runtime 同样成立——
+`runner.RunAudit` 只在工具真的执行/被拒时写一行，不存在「流式中间态」。）
+
 原因不是 flaky：ACP 的 `tool_call_update` 是**流式**的，一次调用会先发 `pending`、
 再发 `failed`；`acp_client` 把每条 update 都收进 `tool_calls`，`orchestrator` 又按
 `effect = "DENY" if status == "failed" else "ALLOW"` 逐条写盘。于是「还不知道」被记成了
@@ -1372,7 +1373,7 @@ Agent 完全可以拒绝执行、或压根没调用工具，这条验收**照样
 
 `tests/test_bind.py::git_subprocess_shell_is_disabled` 不只查 AST 调用：第 2 步会
 `rglob("*.py")` 扫整个 `src/postel_studio/`，**只要文件文本里出现 `subprocess` 这个字面量**
-就算违规（白名单只有 `gitops/`、`agent/acp_client.py`、`diagnostics.py`）。R01 写
+就算违规（白名单只有 `gitops/`、`remote/local.py`、`runtime/tools/process.py`、`diagnostics.py`）。R01 写
 `runtime/__init__.py` 的 docstring 时顺口写了「no subprocess」，S5 的守卫当场变红——而 runtime
 里一行子进程代码都没有。
 

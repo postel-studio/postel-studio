@@ -3,7 +3,8 @@
 本模块是 02 §2 `task` Service 的落点。三条纪律：
 
 1. **不 import 任何 `api/*` handler**（D13）：`WorktreeService` 由 `app` 装配时注入，
-   环靠构造消掉而不是靠豁免。允许的依赖只有 `agent/`、`storage/`、`domain/`、`frames`。
+   环靠构造消掉而不是靠豁免。允许的依赖只有 `storage/`、`domain/`、`frames` 与 A01 的
+   `run_spec`（纯接口）；原生 runtime 的装配在 `runner.py`，由 `app` 注入（A01 D1）。
 2. **权限判定在执行前**（D4 / 05 §2.1）：`dispatch` 先查 Bot 权限再建行、再起线程；
    工作线程不再查——它只可能被通过了判定的 dispatch 启动，判定与执行之间没有第二条路。
 3. **状态机只经 `TaskStore.transition`**（D6）：并发下（cancel 与 worker 同时迁移）输家
@@ -17,12 +18,9 @@ import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Sequence
-from typing import Final, Protocol
+from typing import Final, Protocol, cast
 
-from postel_studio.agent import acp_client
-from postel_studio.agent import gate as permission_gate
-from postel_studio.agent import registry as agent_registry
+from postel_studio import run_spec
 from postel_studio.api import frames
 from postel_studio.domain.models import (
     TASK_ACTIVE,
@@ -47,7 +45,6 @@ INTERNAL: Final = frames.INTERNAL
 BUSY: Final = "BUSY"
 PERMISSION_DENIED: Final = "PERMISSION_DENIED"
 ADAPTER_UNAVAILABLE: Final = "ADAPTER_UNAVAILABLE"
-ADAPTER_TIMEOUT: Final = "ADAPTER_TIMEOUT"
 CONTEXT_CONFLICT: Final = "CONTEXT_CONFLICT"  # S17 / 07 §1.3 已登记，首次使用
 
 MSG_CONTEXT_CONFLICT: Final = "上下文规范冲突：仓库层与 Bot charter 的权限声明不一致"
@@ -61,54 +58,16 @@ MSG_PROMPT_INVALID: Final = "prompt 必须是非空文本（≤ 32 KiB）"
 MSG_BASE_REF_INVALID: Final = "baseRef 参数不合法"
 MSG_PERMISSION_DENIED: Final = "这个 Bot 是 L0（只读），不能派活"
 MSG_BUSY: Final = "该 Bot 已有任务在跑"
-MSG_PROTOCOL: Final = "Agent 协议失败"
 MSG_UNEXPECTED: Final = "任务执行失败"
 
 # 派活需要的最低权限（D4）：任务写工作区 = L1 的授权范围。
 DISPATCH_MIN_PERMISSION: Final = Permission.L1
-
-# S20：只有**终态**的工具调用才写审计。ACP 的 `tool_call_update` 会先发
-# `pending` / `in_progress`、再发 `completed` / `failed`；把「还没裁决」写成 ALLOW，
-# 页面上就会出现「放行了一次被拒绝的 push」（S20 验收实测：同一条 push 先 ALLOW 再 DENY）。
-AUDITED_TOOL_STATUSES: Final = frozenset({"completed", "failed"})
-
-
-def audit_tool_calls(bot: Bot, calls: Sequence[acp_client.ToolCall]) -> int:
-    """把**终态**工具调用写成 `source=agent` 的审计行，返回写了几条（S16 D4 / S20）。
-
-    `tool_call_update` 是流式的：同一次调用会先来 `pending` / `in_progress`、再来
-    `completed` / `failed`。只记后者——前者没有裁决结果，写成 ALLOW 等于替 Agent 猜
-    （S20 验收实测：一条被拒的 push 先留下 ALLOW、再留下 DENY，页面上「放行了一次被拒绝的 push」）。
-    """
-    written = 0
-    for call in calls:
-        if call.status not in AUDITED_TOOL_STATUSES:
-            continue
-        state_paths.append_audit(
-            {
-                "at": time.time(),
-                "botId": bot.bot_id,
-                "permission": bot.permission,
-                "action": "shell",
-                "resource": call.command,
-                "effect": "DENY" if call.status == "failed" else "ALLOW",
-                "source": "agent",
-            }
-        )
-        written += 1
-    return written
 
 
 class WorktreeAcquirer(Protocol):
     """`WorktreeService.acquire` 的形状（注入用；orchestrator 不 import 它）。"""
 
     def acquire(self, params: dict[str, object]) -> dict[str, object]: ...
-
-
-class SessionFactory(Protocol):
-    """`acp_client.Session` 的形状（测试用假会话替换）。"""
-
-    def __call__(self, command: tuple[str, ...], cwd: str) -> acp_client.Session: ...
 
 
 class CandidateMaker(Protocol):
@@ -199,7 +158,7 @@ class Orchestrator:
         candidates: CandidateMaker,
         hub: EventHub,
         *,
-        session_factory: SessionFactory | None = None,
+        session_factory: run_spec.SessionFactory | None = None,
     ) -> None:
         self._bots = bots
         self._tasks = tasks
@@ -207,9 +166,13 @@ class Orchestrator:
         self._worktrees = worktrees
         self._candidates = candidates
         self._hub = hub
-        self._factory: SessionFactory = session_factory or self._default_session
-        self._injected_factory = session_factory is not None  # S16：假会话不注入权限规则
-        self._sessions: dict[str, acp_client.Session] = {}  # task_id → 活会话（cancel 用）
+        # A01：会话工厂由组合根（`runner.NativeSessionFactory`）注入；没有注入的内核
+        # 用 fail-closed 的默认值（不联网、不起进程，任务落 failed+ADAPTER_UNAVAILABLE）。
+        self._factory = cast(
+            run_spec.SessionFactory,
+            run_spec.unconfigured_session if session_factory is None else session_factory,
+        )
+        self._sessions: dict[str, run_spec.AgentSession] = {}  # task_id → 活会话（cancel 用）
         self._sessions_lock = threading.Lock()
         self._workers: set[threading.Thread] = set()  # 活着的 worker（wait_idle / S15 收场用）
         self._cancel_requested: set[str] = set()  # 会话建好前到达的 cancel（D10 的窗口）
@@ -321,10 +284,13 @@ class Orchestrator:
         """一任务一线程（D1/D8）。全部慢活在这里：工作区 → 会话 → prompt → 记账。
 
         任何失败都翻成 `failed` + 稳定码（D15）：任务已经发生了，拒绝应答是撒谎。
-        `finally` 三件事缺一不可：回收会话进程、释放租约、清登记——publish 在 finally
+        `finally` 三件事缺一不可：回收会话、释放租约、清登记——publish 在 finally
         之外做（线程栈展开时 publish 自己不许再抛）。
+
+        A01：会话由 `run_spec.RunSpec` 描述（工作区/提示词/存储的 provider+model/权限/审批
+        模式），由组合根注入的工厂变成原生 runtime 会话。这里不再认识 ACP、通道或子进程。
         """
-        session: acp_client.Session | None = None
+        session: run_spec.AgentSession | None = None
         try:
             # queued 阶段被取消：worker 什么都不做就退出（D10 的"无副作用"）。
             if self._is_terminal(task.task_id):
@@ -350,7 +316,6 @@ class Orchestrator:
                 return
             self._publish(running)
             base_sha = self._candidates.snapshot_base(path)  # S11 D2：会话之前，复用也不串任务
-            channel = self._channel_for(task.bot_id)
             bot = self._bots.get(task.bot_id)
             if bot is None:
                 raise self._fail(INTERNAL, MSG_BOT_NOT_FOUND)
@@ -360,36 +325,26 @@ class Orchestrator:
             if plan.conflict:
                 raise self._fail(CONTEXT_CONFLICT, MSG_CONTEXT_CONFLICT)
             prompt = plan.prompt_text + task.prompt
-            if self._injected_factory:
-                session = self._factory(channel.command, path)
-            else:
-                # S16 D1：执行前把权限规则写进会话配置；不可识别 → fail-closed。
-                session = permission_gate.session_factory(bot.permission, bot.bot_id)(
-                    channel.command, path
-                )
+            session = self._factory(self._run_spec(task, bot, path, prompt))
             with self._sessions_lock:
                 self._sessions[task.task_id] = session
                 requested = task.task_id in self._cancel_requested
                 self._cancel_requested.discard(task.task_id)
             if requested:  # cancel 在会话建好前到达（D10 的窗口收口）
                 session.cancel()
-            # S17：生产路径送「注入 + 原始 prompt」；测试注入的假会话保持原文，
-            # 让 S10/S11/S14 的既有断言不受上下文前缀影响。
-            outcome = session.prompt(prompt if not self._injected_factory else task.prompt)
-            if not self._injected_factory:
-                audit_tool_calls(bot, outcome.tool_calls)
-            if outcome.stop_reason == "end_turn":
+            outcome = session.prompt()
+            if outcome.stop_reason == run_spec.END_TURN:
                 final = self._succeed_with_candidate(task, repo_id, path, base_sha)
-            else:
-                final = self._map_stop(outcome.stop_reason, task.task_id)
+            elif outcome.stop_reason == run_spec.CANCELLED:
+                final = self._finish(task.task_id, "cancelled", None)
+            else:  # run_spec.ERROR（RunOutcome 的构造器拒绝其它值）
+                final = self._finish(
+                    task.task_id, "failed", outcome.error_code or INTERNAL, MSG_UNEXPECTED
+                )
         except frames.FrameError as exc:  # acquire 的稳定码原样透传（REPO_NOT_BOUND 等）
             final = self._finish(task.task_id, "failed", exc.code)
-        except acp_client.AcpUnavailableError as exc:
-            final = self._finish(task.task_id, "failed", ADAPTER_UNAVAILABLE, str(exc))
-        except acp_client.AcpTimeoutError:
-            final = self._finish(task.task_id, "failed", ADAPTER_TIMEOUT)
-        except (acp_client.AcpProtocolError, acp_client.AcpSessionError):
-            final = self._finish(task.task_id, "failed", INTERNAL, MSG_PROTOCOL)
+        except run_spec.RunStartError as exc:  # 组合根预检失败：码是 07 §1.3 的既有码
+            final = self._finish(task.task_id, "failed", exc.code, exc.message)
         except Exception as exc:  # 未预期：任务必须终态化，绝不能悬着（D15）
             final = self._finish(task.task_id, "failed", INTERNAL, str(exc))
         finally:
@@ -402,24 +357,30 @@ class Orchestrator:
                 self._workers.discard(threading.current_thread())
         self._publish(final)
 
+    def _run_spec(self, task: Task, bot: Bot, path: str, prompt: str) -> run_spec.RunSpec:
+        """The task + Bot's v10 row → the native runtime's request data (A01 D4).
+
+        The M3 `Bot` entity carries the permission; the v10 `BotIdentity` carries the **stored**
+        provider/model and the approval mode. A pre-v10 row without an approval mode resolves to
+        `ask` (the DDL default), never to a silent `auto`.
+        """
+        identity = self._bots.get_global(bot.bot_id)
+        return run_spec.RunSpec(
+            run_id=task.task_id,
+            thread_id=bot.bot_id,
+            bot_id=bot.bot_id,
+            workspace=path,
+            prompt=prompt,
+            stored_provider=identity.provider if identity is not None else None,
+            stored_model=identity.model if identity is not None else None,
+            permission=str(bot.permission),
+            approval_mode=identity.approval_mode if identity is not None else "ask",
+        )
+
     # -- 内部 ----------------------------------------------------------------
     def _is_terminal(self, task_id: str) -> bool:
         current = self._tasks.get(task_id)
         return current is None or current.state not in TASK_ACTIVE
-
-    def _channel_for(self, bot_id: str) -> agent_registry.Channel:
-        """D3（U18 收口）：`bot.agentKind` 优先，缺省用第一条已登记通道。"""
-        bot = self._bots.get(bot_id)
-        kind = bot.agent_kind if bot is not None else None
-        if kind is not None:
-            channel = agent_registry.resolve(kind)
-            if channel is None:  # 库里存了未登记的 kind：这是坏数据，不是运行时状态
-                raise self._fail(INVALID_PARAMS, f"未登记的通道：{kind}")
-            return channel
-        channels = agent_registry.channels()
-        if not channels:
-            raise self._fail(INTERNAL, "没有任何已登记通道")
-        return channels[0]
 
     def _succeed_with_candidate(self, task: Task, repo_id: str, path: str, base_sha: str) -> Task:
         """`end_turn` 之后看磁盘（S11）：有改动才建候选，否则照旧 `succeeded`。
@@ -446,14 +407,6 @@ class Orchestrator:
             {"candidateId": candidate.candidate_id, "taskId": task.task_id},
         )
         return updated
-
-    def _map_stop(self, stop_reason: str, task_id: str) -> Task:
-        """D9：stopReason → 状态，fail-closed。end_turn 也不代表有改动（S11 才看磁盘）。"""
-        if stop_reason == "end_turn":
-            return self._finish(task_id, "succeeded", None)
-        if stop_reason == "cancelled":
-            return self._finish(task_id, "cancelled", None)
-        return self._finish(task_id, "failed", INTERNAL, f"stopReason={stop_reason}")
 
     def _finish(
         self, task_id: str, state: str, error_code: str | None, detail: str | None = None
@@ -514,11 +467,6 @@ class Orchestrator:
         if task is None:
             raise self._fail(INVALID_PARAMS, MSG_TASK_NOT_FOUND)
         return task
-
-    @staticmethod
-    def _default_session(command: tuple[str, ...], cwd: str) -> acp_client.Session:
-        """生产路径的会话工厂（测试注入假工厂替换它）。"""
-        return acp_client.Session(command, cwd)
 
     @staticmethod
     def _fail(code: str, message: str) -> frames.FrameError:

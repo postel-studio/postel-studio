@@ -1,18 +1,15 @@
 """S10 的验收：派活 → 状态变绿 → 磁盘上真有改动。
 
 分层与 `test_worktree.py` 相同：store/service 用**真** `state.db`（`state_home` 指到 tmp），
-Agent 会话用**假工厂**替换（单测不碰子进程）；真实 `opencode acp` 只在标注 skip 的
-集成用例里跑（验收 1/3）。每条验收至少一条真测试（04 §1.1 的 DoD 底线）。
+runtime 会话用**假工厂**替换（单测不碰子进程、不联网）。A01 起这条接缝是
+`run_spec.SessionFactory`：工厂拿到 `RunSpec`（工作区/提示词/权限/审批模式），
+返回一个 `AgentSession`。真实 runtime 的端到端证据在 `tests/test_runner.py`（FakeProvider），
+真实模型的验收由 A02 重写到 fake provider 上。
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
-import os
-import pwd
-import shutil
-import sqlite3
 import subprocess
 import threading
 import time
@@ -22,81 +19,16 @@ from typing import Final
 
 import pytest
 
-from postel_studio.agent import acp_client
+from postel_studio import run_spec
 from postel_studio.api import frames
 from postel_studio.api.bots import BotService
 from postel_studio.api.repository import RepositoryService
-from postel_studio.api.worktrees import WorktreeService
-from postel_studio.domain.models import Bot, Candidate, Permission, Task
-from postel_studio.orchestrator import EventHub, Orchestrator, audit_tool_calls
+from postel_studio.domain.models import Candidate, Task
+from postel_studio.orchestrator import EventHub, Orchestrator
 from postel_studio.storage.db import BotStore, LeaseStore, RepoStore, TaskStore
-from postel_studio.storage.paths import read_audit, worktree_dir
 
 PRESET: Final = "builder"
-TERMINAL_WAIT_S: Final = 180.0  # 真实 opencode 建一个文件实测 8.7s，留足余量
-
-# 真实 opencode 的免费额度模型会耗尽（`AI_APICallError: Free usage limit reached`），
-# prompt 要么无限挂起、要么回 `failed/INTERNAL`。集成用例优先用本机已配好的付费 Provider
-# （当前为 deepseek），让这条验收**真跑、真绿**；只有连 Provider 凭据都没有时才跳过，
-# 而且只认明确证据（日志里的限流标记 / 终态错误文本），绝不拿"超时"或泛化 INTERNAL 当豁免。
-_QUOTA_MARKER: Final = "Free usage limit reached"
-_QUOTA_LOG_TTL_S: Final = 900.0  # 只看最近 15 分钟的日志，旧证据不能豁免今天的卡住
-_REAL_AGENT_MODEL: Final = "deepseek/deepseek-flash"  # 已验证 1~2s 回 end_turn
-
-
-def _real_opencode_data_home() -> Path | None:
-    """本机 opencode 凭据库所在目录（conftest 把 HOME 改到临时目录，pwd 才是真家）。"""
-    real = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "opencode"
-    return real if (real / "opencode.db").is_file() else None
-
-
-def _has_paid_credential(data_home: Path) -> bool:
-    """是否装了可用的付费 Provider 凭据。只读 integration_id 与 active，绝不读 key 值。"""
-    try:
-        with sqlite3.connect(f"file:{data_home / 'opencode.db'}?mode=ro", uri=True) as conn:
-            row = conn.execute(
-                "SELECT 1 FROM credential WHERE integration_id='deepseek' AND active=1 LIMIT 1"
-            ).fetchone()
-        return row is not None
-    except sqlite3.Error:  # 库格式变了 / 正被写：宁可跳过也不误报绿
-        return False
-
-
-def _real_agent_env(data_home: Path) -> dict[str, str]:
-    """给 opencode 子进程的环境：真实凭据库 + 显式付费模型。
-
-    `child_env` 只按**变量名**过滤凭据字样（TOKEN/KEY/AUTH…）；`XDG_DATA_HOME` 与
-    `OPENCODE_CONFIG_CONTENT` 都不含这些字样，所以能透传。凭据值始终留在 opencode.db
-    里由它自己读，测试与产品代码都不碰 key。
-    """
-    env = dict(os.environ)
-    env["XDG_DATA_HOME"] = str(data_home.parent)  # opencode 在 <XDG_DATA_HOME>/opencode/ 下找 db
-    env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"model": _REAL_AGENT_MODEL})
-    return env
-
-
-def _quota_exhausted(data_home: Path | None) -> bool:
-    """限流证据：日志标记（最近 15 分钟）或终态错误文本，二者都不泛化。"""
-    root = (
-        data_home / "log"
-        if data_home is not None
-        else Path(os.environ.get("HOME", "")) / ".local/share/opencode/log"
-    )
-    if not root.is_dir():
-        return False
-    cutoff = time.time() - _QUOTA_LOG_TTL_S
-    for log in root.glob("*.log"):
-        try:
-            if log.stat().st_mtime >= cutoff and _QUOTA_MARKER in log.read_text(errors="replace"):
-                return True
-        except OSError:  # 日志正在轮转 / 权限问题：宁可 fail，也不拿它当豁免
-            continue
-    return False
-
-
-def _error(exc: BaseException) -> frames.FrameError:
-    assert isinstance(exc, frames.FrameError), f"要的是帧层错误，拿到 {type(exc).__name__}"
-    return exc
+TERMINAL_WAIT_S: Final = 30.0  # 假会话立即返回；给调度与库操作留足余量
 
 
 def _init_repo(path: Path) -> Path:
@@ -159,20 +91,19 @@ class NoCandidateMaker:
 
 
 class FakeSession:
-    """替身会话：prompt 行为可编排（阻塞 / 抛错 / 任意 stopReason）。"""
+    """替身会话：prompt 行为可编排（阻塞 / 抛错 / 取消），记录它拿到的 `RunSpec`。"""
 
     def __init__(
         self,
-        command: tuple[str, ...],
-        cwd: str,
+        spec: run_spec.RunSpec,
         *,
-        stop_reason: str = "end_turn",
+        stop_reason: str = run_spec.END_TURN,
         error: Exception | None = None,
         gate: threading.Event | None = None,
         created: threading.Event | None = None,
     ) -> None:
-        self.command = command
-        self.cwd = cwd
+        self.spec = spec
+        self.cwd = spec.workspace
         self.stop_reason = stop_reason
         self.error = error
         self.gate = gate
@@ -182,15 +113,15 @@ class FakeSession:
         if self.created is not None:
             self.created.set()
 
-    def prompt(self, text: str, *, timeout_s: float | None = None) -> acp_client.SessionOutcome:
+    def prompt(self) -> run_spec.RunOutcome:
         if self.gate is not None:
             assert self.gate.wait(timeout=30), "gate 30 秒没人放行（测试卡死了）"
         if self.cancelled:
-            # 实测（S10 §8.4）：session/cancel 后，挂起的 prompt 以 stopReason=cancelled 应答。
-            return acp_client.SessionOutcome(stop_reason="cancelled", updates=0)
+            # 取消后会话以 cancelled 收场（原生 runtime 的 run.cancelled → cancelled）。
+            return run_spec.RunOutcome(stop_reason=run_spec.CANCELLED)
         if self.error is not None:
             raise self.error
-        return acp_client.SessionOutcome(stop_reason=self.stop_reason, updates=0)
+        return run_spec.RunOutcome(stop_reason=self.stop_reason)
 
     def cancel(self) -> None:
         self.cancelled = True
@@ -202,16 +133,16 @@ class FakeSession:
 def make_factory(
     sessions: list[FakeSession],
     *,
-    stop_reason: str = "end_turn",
+    stop_reason: str = run_spec.END_TURN,
     error: Exception | None = None,
     gate: threading.Event | None = None,
     created: threading.Event | None = None,
-) -> Callable[[tuple[str, ...], str], FakeSession]:
+) -> Callable[[run_spec.RunSpec], FakeSession]:
     """造一个会记录每次构建参数的假工厂。"""
 
-    def factory(command: tuple[str, ...], cwd: str) -> FakeSession:
+    def factory(spec: run_spec.RunSpec) -> FakeSession:
         session = FakeSession(
-            command, cwd, stop_reason=stop_reason, error=error, gate=gate, created=created
+            spec, stop_reason=stop_reason, error=error, gate=gate, created=created
         )
         sessions.append(session)
         return session
@@ -276,7 +207,7 @@ def orchestrator(
     created: list[Orchestrator] = []
 
     def make(
-        factory: Callable[[tuple[str, ...], str], object] | None = None,
+        factory: Callable[[run_spec.RunSpec], object] | None = None,
         acquirer: FakeAcquirer | None = None,
     ) -> Orchestrator:
         if acquirer is None:
@@ -460,6 +391,11 @@ def _wait_state(tasks: TaskStore, task_id: str, state: str, timeout: float = 30.
     raise AssertionError(f"任务 {task_id} 在 {timeout}s 内没有进入 {state}")
 
 
+def _error(exc: BaseException) -> frames.FrameError:
+    assert isinstance(exc, frames.FrameError), f"要的是帧层错误，拿到 {type(exc).__name__}"
+    return exc
+
+
 def _dispatch_ok(
     orch: Orchestrator, bot_id: str, prompt: str = "创建一个 hello.txt"
 ) -> dict[str, object]:
@@ -481,26 +417,49 @@ def test_agent_death_marks_failed_with_stable_code(
     """会话中途死掉（起不来）→ `failed` + `ADAPTER_UNAVAILABLE`，绝不静默。"""
     _repo_id, bot_id = bind()
     _repos, _bots, tasks, _leases = stores
-    orch = orchestrator(factory=make_factory([], error=acp_client.AcpUnavailableError("EOF")))
+    orch = orchestrator(
+        factory=make_factory([], error=run_spec.RunStartError("ADAPTER_UNAVAILABLE", "no runtime"))
+    )
     data = _dispatch_ok(orch, bot_id)
     final = _wait_terminal(tasks, str(data["taskId"]))
     assert final.state == "failed"
     assert final.error_code == "ADAPTER_UNAVAILABLE"
 
 
-def test_unknown_stop_reason_fails_closed(
+class _BogusSession:
+    """返回一个不是 `RunOutcome` 的对象：编排器必须 fail-closed，而不是当成成功。"""
+
+    def prompt(self) -> object:
+        return object()
+
+    def cancel(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+
+def test_unknown_session_outcome_fails_closed(
     orchestrator: Callable[..., Orchestrator],
     bind: Callable[..., tuple[str, str]],
     stores,
 ) -> None:
-    """D9：表外的 stopReason（如 `refusal`）→ `failed` + `INTERNAL`，不庆祝不猜。"""
+    """接缝返回表外对象（旧 ACP 的 `refusal` 那类）→ `failed` + `INTERNAL`，不庆祝不猜。"""
     _repo_id, bot_id = bind()
     _repos, _bots, tasks, _leases = stores
-    orch = orchestrator(factory=make_factory([], stop_reason="refusal"))
+    orch = orchestrator(factory=lambda spec: _BogusSession())
     data = _dispatch_ok(orch, bot_id)
     final = _wait_terminal(tasks, str(data["taskId"]))
     assert final.state == "failed"
     assert final.error_code == "INTERNAL"
+
+
+def test_run_outcome_rejects_an_unknown_stop_reason() -> None:
+    """`RunOutcome` 的闭集把「表外 stopReason」变成不可构造（比运行时兜底更强）。"""
+    with pytest.raises(ValueError):
+        run_spec.RunOutcome(stop_reason="refusal")
+    with pytest.raises(ValueError):
+        run_spec.RunOutcome(stop_reason=run_spec.ERROR, error_code=None)
 
 
 # ---------------------------------------------------------------------------
@@ -524,8 +483,14 @@ def test_session_cwd_is_the_acquired_worktree(
     final = _wait_terminal(tasks, str(data["taskId"]))
     assert final.state == "succeeded"
     assert len(sessions) == 1
-    assert sessions[0].cwd == acquirer.calls[0]["path"], "cwd 必须是被分配的工作区路径"
-    assert sessions[0].command == ("opencode", "acp"), "命令来自登记表，不是调用方现编"
+    spec = sessions[0].spec
+    assert spec.workspace == acquirer.calls[0]["path"], "工作区必须是被分配的那个路径"
+    assert spec.run_id == str(data["taskId"]), "run_id 就是任务 id（事件流可按任务定位）"
+    assert spec.bot_id == bot_id
+    assert "创建一个 hello.txt" in spec.prompt, "提示词来自 dispatch 参数（含 S17 上下文前缀）"
+    assert spec.permission == "L1"
+    assert spec.approval_mode == "ask", "v10 行没有显式审批模式时取 DDL 默认 ask（A01 D4）"
+    assert spec.stored_provider is None and spec.stored_model is None, "新 Bot 两列都是 NULL"
     assert sessions[0].closed, "会话在任务结束后必须被回收（D8）"
 
 
@@ -618,117 +583,3 @@ def test_subscribe_replaces_and_validates_topics() -> None:
     assert gateway._topics_of({"topics": []}) is None
     assert gateway._topics_of({"topics": "task.updated"}) is None
     assert gateway._topics_of({}) is None
-
-
-# ---------------------------------------------------------------------------
-# 验收 1/3：真实集成（未装 opencode 就 skip，绝不假装通过）
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.skipif(shutil.which("opencode") is None, reason="需要真实 opencode acp")
-def test_real_integration_creates_file_and_dirty_worktree(stores, tmp_path: Path) -> None:
-    """验收 1+2+3 一次走完：派活 → 终态 → worktree 里有文件、`git status` 非空。
-
-    全真栈：真 `state.db`、真 `WorktreeService`（真 `git worktree add`）、真 opencode 会话。
-    断言点：终态 `succeeded`；`hello.txt` 在被分配的 worktree 里；`status --porcelain`
-    非空（租约已释放但工作区**保留**——S10 D5 的裁决）。
-    """
-    data_home = _real_opencode_data_home()
-    if data_home is None or not _has_paid_credential(data_home):
-        pytest.skip("本机 opencode 未配置付费 Provider 凭据（deepseek），无法真跑集成验收")
-
-    # 真 opencode 会话，但用本机已配好的付费模型：conftest 隔离了 HOME，这里显式把它
-    # 指回真实凭据库 + 指定模型，让验收真跑真绿（不把 key 读进测试，也不改产品代码）。
-    agent_env = _real_agent_env(data_home)
-
-    def factory(command: tuple[str, ...], cwd: str) -> acp_client.Session:
-        return acp_client.Session(command, cwd, parent_env=agent_env)
-
-    repos, bots, tasks, leases = stores
-    repo = _init_repo(tmp_path / "proj")
-    repo_id = RepositoryService(repos).bind({"path": str(repo)})["repoId"]
-    assert isinstance(repo_id, str)
-    BotService(bots, repos).create({"repoId": repo_id, "name": PRESET})
-    bot_id = f"{repo_id}/{PRESET}"
-    worktrees = WorktreeService(repos, bots)
-    orch = Orchestrator(
-        bots, tasks, leases, worktrees, NoCandidateMaker(), EventHub(), session_factory=factory
-    )
-    data = _dispatch_ok(orch, bot_id)
-    task_id = str(data["taskId"])
-    try:
-        final = _wait_terminal(tasks, task_id, timeout=TERMINAL_WAIT_S)
-    except AssertionError:
-        # 超时路径：只有明确的限流日志证据才跳过，其他卡住（含产品 bug）照常 fail。
-        if _quota_exhausted(data_home):
-            pytest.skip("opencode free quota exhausted (external dependency, not a product bug)")
-        raise
-    # 终态失败路径：只认携带限流文本的 INTERNAL；泛化 INTERNAL 照常 fail。
-    if (
-        final.state != "succeeded"
-        and final.error_code == "INTERNAL"
-        and _quota_exhausted(data_home)
-    ):
-        pytest.skip("opencode free quota exhausted (external dependency, not a product bug)")
-    assert final.state == "succeeded", final.error_code
-    worktree = worktree_dir(repo_id, PRESET)
-    assert worktree.is_dir(), "被分配的 worktree 必须存在"
-    hello = worktree / "hello.txt"
-    assert hello.exists(), "Agent 必须把文件建在 worktree 里（不是主仓库）"
-    status = subprocess.run(
-        ["git", "-C", str(worktree), "status", "--porcelain"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert status.stdout.strip(), "验收 3：任务结束后 worktree 的 git status 必须非空"
-    main_status = subprocess.run(
-        ["git", "-C", str(repo), "status", "--porcelain"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert not main_status.stdout.strip(), "禁止事项：Agent 不得在主仓库留下改动"
-    # worker 在终态迁移**之后**才跑 finally 的租约释放（状态是首要事实，释放是清理），
-    # 所以这里轮询等它清完，而不是断言"此刻必须已经释放"。`active_for_task` 是只读的，
-    # 轮询不会替 worker 做释放。
-    deadline = time.monotonic() + 30.0
-    while time.monotonic() < deadline:
-        if leases.active_for_task(task_id) is None:
-            break
-        time.sleep(0.01)
-    assert leases.active_for_task(task_id) is None, "worker 的 finally 应已释放租约"
-
-
-# ---------------------------------------------------------------------------
-# S20：审计只记终态工具调用（pending/in_progress 没有裁决结果，不能写成 ALLOW）
-# ---------------------------------------------------------------------------
-
-
-def test_audit_tool_calls_records_only_terminal_statuses(state_home: Path) -> None:
-    """同一次调用会先来 pending、再来 failed——只允许留下一条 DENY。
-
-    S20 的验收真跑出来的：一条被拒的 `git push` 在审计里先写 ALLOW（pending 事件）、
-    再写 DENY。页面上等于「放行了一次被拒绝的 push」，与 S16 的结论相矛盾。
-    """
-    bot = Bot(
-        bot_id="aaaaaaaaaaaa/builder",
-        repo_id="aaaaaaaaaaaa",
-        name="builder",
-        permission=Permission.L1.value,
-        agent_kind=None,
-        created_at=time.time(),
-    )
-    calls = (
-        acp_client.ToolCall(command="git push origin main", status="pending"),
-        acp_client.ToolCall(command="git push origin main", status="in_progress"),
-        acp_client.ToolCall(command="git push origin main", status="failed"),
-        acp_client.ToolCall(command="touch hello.txt", status="completed"),
-    )
-    written = audit_tool_calls(bot, calls)
-    rows = [row for row in read_audit(bot_id=bot.bot_id) if row["source"] == "agent"]
-    assert written == 2, rows
-    assert [(row["resource"], row["effect"]) for row in rows] == [
-        ("git push origin main", "DENY"),
-        ("touch hello.txt", "ALLOW"),
-    ], rows

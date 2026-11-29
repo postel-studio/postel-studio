@@ -1,64 +1,58 @@
-# `api/agents.py` — Agent 通道编排（S9）
+# `api/agents.py` — Agent 通道的可见性入口（S9；A01 起原生 runtime 回答）
 
-> 上游：[03 模块索引](README.md) · 相关：[agent/ 客户端层](agent.md) ·
-> 契约：[07 §4.11](../../design/07-api-contract.md) · 规格：[S9](../../design/issues/S9-agent-detect.md)
+> 上游：[03 模块索引](README.md) · 相关：[runner](../03-modules/runner.md) · [run-spec](run-spec.md) ·
+> 契约：[07 §4.11](../../design/07-api-contract.md) · 规格：[A01](../../design/issues/A01-acp-removal.md)
 
 ## 1. 职责
 
-`agent.list` 与 `agent.capabilities` 的业务编排。与 `repository` / `bots` / `worktrees` 同款
-L3 handler：不碰 fastapi，抛 `frames.FrameError`，只向下依赖 `agent/` 与 `frames/`。
-
-**两个方法的分工是这一刀的核心**（D4）：
+`agent.list` 与 `agent.capabilities` 的业务编排。A01 删掉了 ACP 客户端与子进程握手，但**帧名与
+载荷字段保持不变**（页面不改也能工作）：两个方法改由进程内的原生 runtime 回答。
 
 | 方法 | 成本 | 做什么 |
 |---|---|---|
-| `agent.list` | 微秒 | 读登记表 + `shutil.which`，回答「文件在不在」 |
-| `agent.capabilities` | 一个进程、一次往返 | 真握手，能力来自应答 |
+| `agent.list` | 微秒 | 一条 `native` 通道；`available` 是**配置事实**（有没有模型凭据） |
+| `agent.capabilities` | 微秒 | 已配置 provider/model 的能力与版本；不握手、不起进程、不联网 |
 
-## 2. 符号表（108 行）
+## 2. 符号表（103 行）
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
-| `INVALID_PARAMS` 等五个码 | 17-21 | `07 §1.3` 的既有码，本刀**一个不新增** |
-| `AgentPayloads` | 30 | `list[dict]` 的别名（`list` 方法名会遮蔽内建 `list[...]`，`bots.py` 同一处教训） |
-| `_fail` | 33 | 构造 `FrameError` |
-| `AgentsService.__init__` | 40 | 注入 `timeout_s`（产品 30s，测试用 0.3s） |
-| `AgentsService.list` | 43 | 每条通道回 `{agentKind, command, available}` |
-| `AgentsService.capabilities` | 57 | 判 `agentKind` → 判 `target` → 取命令 → 握手 → 回载荷 |
-| `_require_channel` | 93 | 缺 / 非字符串 / 未登记 → `INVALID_PARAMS` |
-| `_command_and_availability` | 102 | 覆盖值坏了 → `available: false`（不执行默认）；`command` 回默认值仅作诊断 |
+| `INVALID_PARAMS` 等四个码 | 23-26 | `07 §1.3` 的既有码，本刀**一个不新增** |
+| `NATIVE_AGENT_KIND` | 29 | 唯一通道 id：`"native"`（历史的 `acp-stdio` 行不再解析） |
+| `NATIVE_PROTOCOL_VERSION` / `NATIVE_AGENT_NAME` | 31/32 | 页面展示用的自述（不是协商出来的协议） |
+| `MSG_RUNTIME_NOT_CONFIGURED` | 37 | 缺凭据时的提示（点名三个环境变量，不含任何 secret） |
+| `AgentPayloads` | 43 | `list[dict]` 的别名（`list` 方法名会遮蔽内建 `list[...]`，`bots.py` 同一处教训） |
+| `_fail` | 46 | 构造 `FrameError` |
+| `_flags(config)` | 50 | 页面 `#agent-flags` 的扁平字符串列表 |
+| `AgentsService.__init__` | 63 | 注入 `ProviderConfig`（测试传固定配置，不读环境） |
+| `AgentsService.list` | 66 | 回 `[{agentKind, command, available}]` |
+| `AgentsService.capabilities` | 76 | 判 `agentKind` → 判 `target` → 判凭据 → 回载荷 |
+| `_require_channel` | 98 | 缺 / 非字符串 / 非 `native` → `INVALID_PARAMS` |
 
 ## 3. 关键决策与理由
 
-**1. 编排不写进 `app.py`。** 规格 stub 写的是「`api/app.py`（加两个方法）」，但 `app.py` 是路由
-表 + 装配，S6/S7/S8 都把业务路径放在自己的 L3 模块里。这一刀沿用同一形状，`app.py` 只加构造
-与两行注入（D11）。
+**1. 帧名与载荷字段不动。** A01 的范围不含 UI；页面（`web/assets.py`）问的是同一对方法、读的是
+同一组键。换字段会让 A01 悄悄变成前端改动，也会让 A01 的 diff 里混进 UI 变更。
 
-**2. `target` 在 S9 是保留字，非 null 一律 `NOT_SUPPORTED`。** 唯一说得通的语义是「换一个可
-执行文件」，而那正是 D2 关掉的门。等 S10 给它「在哪个工作区开会话」的语义时，写附录改，不做
-静默重解释（D5）。
+**2. `available` 不再等于「可执行文件在 PATH 上」。** 原生 runtime 没有外部可执行文件，可观测的
+事实变成「provider 凭据配好了没有」。缺凭据时 `list` 报 `available: false`、`capabilities` 抛
+`ADAPTER_UNAVAILABLE`——都是页面已有文案的码。
 
-**3. 握手失败分三种码，不合并。** `ADAPTER_UNAVAILABLE`（没有）/ `ADAPTER_TIMEOUT`（没答）/
-`INTERNAL`（答了但答错）。合并成一种会让用户看到错误的建议——「去装一个」对「已经装了但版本
-不兼容」是误导（D6）。
+**3. `capabilities` 不再有超时分支。** 没有握手就没有 30 秒等待，`elapsedMs` 是真实（微秒级）
+耗时；`ADAPTER_TIMEOUT` 不再是这个面板的答案（沿用会撒谎）。
 
-**4. 检测不落库。** 能力随 Agent 升级变化，缓存下来就是第二个 U17（一个会过期的存储答案）。
-每次点都重新握手，实测 0.58–0.7 秒（D12）。
-
-**5. `bot.agentKind` 仍不可写（U18，到期 S10）。** S9 没有「选通道」的 UI，接受一个页面产生
-不了的值等于接口先于用户路径。S10 派活时再放开或加选择器（D13）。
+**4. `target` 仍是 `NOT_SUPPORTED`（S9 D5）。** 帧里指定可执行文件等于任意代码执行；原生 runtime
+下这条门更该守（A01 D7）。
 
 ## 4. 修改须知
 
-- 改返回字段 = 改契约：`07 §4.11` 与 `tests/test_acp_detect.py` 的页面断言都要跟着改。
-- 不要在这里 import `web` 或同层其它 handler（`scripts/gate-layers.py` 有登记）。
-- 加通道不需要改本文件；它遍历 `registry.channels()`。
-- 如果将来允许帧传 `target`，先想清楚它是不是一条**路径**——那要走 `05 §3.3` 的校验。
+- 本模块不碰 fastapi、不 import `web/`，与其它 L3 handler 同款（`gate-layers.py` 有登记）。
+- 加通道 = 往 `NATIVE_AGENT_KIND` 之外加数据并同步页面契约；不要在 `capabilities` 里加 `if`。
+- 这里**不许**读 secret 本身：只读 `ProviderConfig.available`（组合根已经决定好）。
 
 ## 5. 测试
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/test_acp_detect.py` | 三种失败码、`target` 拒绝、`agentKind` 五种非法输入、`available` 与覆盖值 |
-| `tests/test_gateway.py` | `agent.list` 已是真方法（反例清单换成了 `memory.charter.set`） |
-| `tools/acceptance/s9_agent.mjs` | 真浏览器正例 + 命令不存在的负例 |
+| `tests/test_agents_native.py` | 通道载荷、缺凭据码、`agentKind` 三条非法输入、`target` 拒绝 |
+| `tests/test_a01_no_acp.py` | boot 后 `sys.modules` 无 ACP、`agent/` 包不存在 |

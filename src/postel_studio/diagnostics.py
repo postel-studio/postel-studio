@@ -32,8 +32,15 @@ from typing import Final, TextIO
 
 from postel_studio import __version__
 from postel_studio import logging as log_sink
-from postel_studio.agent import registry
 from postel_studio.gitops import repo as gitops
+from postel_studio.runner import (
+    API_KEY_FALLBACKS,
+    ENV_API_KEY,
+    ENV_BASE_URL,
+    ENV_MODEL,
+    ENV_PROVIDER,
+    ProviderConfig,
+)
 from postel_studio.storage import db as state_db
 from postel_studio.storage import paths
 
@@ -440,37 +447,27 @@ def check_git() -> Check:
 
 
 def check_agent() -> Check:
-    """静态探测：可执行文件在不在 `PATH` 上。
+    """原生 runtime 的配置探测（A01 D8）。
 
-    不握手（S19 D7）：`agent.capabilities` 是 30 秒超时、会起第三方进程的路径，
-    `doctor` 必须秒回；「没装」与「装了但握手失败」也是两件事，这里只答前者。
+    不握手、不联网、不起进程：`doctor` 必须秒回。A01 之前这里查的是 ACP 可执行文件在不在
+    `PATH` 上；现在 native runtime 没有外部可执行文件，问题变成「有没有配好 provider 凭据」。
+    缺凭据是 WARN（内核照起，只有聊天/派活用不了），不是 FAIL。
     """
-    usable: list[str] = []
-    missing: list[str] = []
-    for channel in registry.channels():
-        try:
-            command = registry.command_for(channel)
-        except registry.BrokenOverrideError as exc:
-            # S9 D2 的 fail-closed：坏覆盖**不回退**默认值，所以派活一定会失败 → fail。
-            return Check(
-                "agent",
-                "Agent",
-                FAIL,
-                f"POSTEL_ACP_COMMAND 读不懂（{exc}）",
-                '改成合法的 JSON 数组，例如 \'["opencode","acp"]\'；或 unset 它用默认通道',
-            )
-        if registry.is_available(command):
-            usable.append(f"{channel.agent_kind}（{command[0]}）")
-        else:
-            missing.append(f"{channel.agent_kind}（{command[0]}）")
-    if usable:
-        return Check("agent", "Agent", OK, f"{'、'.join(usable)}可执行")
+    config = ProviderConfig.from_env()
+    if config.available:
+        return Check(
+            "agent",
+            "原生 runtime",
+            OK,
+            f"{config.provider}/{config.model}（{config.base_url}）凭据已配置",
+        )
+    names = "、".join((ENV_API_KEY, *API_KEY_FALLBACKS))
     return Check(
         "agent",
-        "Agent",
+        "原生 runtime",
         WARN,
-        "登记通道都不可用：" + "、".join(missing),
-        "装上 Agent，或设置 POSTEL_ACP_COMMAND 指向已有的 ACP 通道；没有它只能看仓库、不能派活",
+        f"未配置模型凭据（{names}）",
+        f"设置 {names} 之一；再按需覆盖 {ENV_PROVIDER} / {ENV_MODEL} / {ENV_BASE_URL}",
     )
 
 

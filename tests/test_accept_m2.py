@@ -13,8 +13,6 @@ from __future__ import annotations
 import os
 import pwd
 import re
-import shutil
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -25,23 +23,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "accept_m2.py"
 TIMEOUT_SECONDS = 240  # 真 opencode 一轮 ~2s + 内核启动，留足余量
 WORK_DIR_LINE = re.compile(r"工作目录：(\S+)")
-
-
-def _has_credential() -> bool:
-    """本机有没有 active deepseek 凭据（只读 integration_id/active，不读 key）。"""
-    db = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".local" / "share" / "opencode" / "opencode.db"
-    if not db.is_file() or shutil.which("opencode") is None:
-        return False
-    try:
-        with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as conn:
-            return (
-                conn.execute(
-                    "SELECT 1 FROM credential WHERE integration_id='deepseek' AND active=1 LIMIT 1"
-                ).fetchone()
-                is not None
-            )
-    except sqlite3.Error:
-        return False
 
 
 def _run(
@@ -58,7 +39,9 @@ def _run(
     )
 
 
-@pytest.mark.skipif(not _has_credential(), reason="本机没有 active deepseek 凭据 / opencode")
+@pytest.mark.skip(
+    reason="A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)"
+)
 def test_accept_m2_script_runs_to_green() -> None:
     """`uv run python scripts/accept_m2.py` → exit 0、十步 `✓` + `M2 OK` + 清理。"""
     result = _run()
@@ -92,7 +75,9 @@ def test_accept_m2_script_runs_to_green() -> None:
     assert "临时目录已删除" in output, output[-1000:]
 
 
-@pytest.mark.skipif(not _has_credential(), reason="本机没有 active deepseek 凭据 / opencode")
+@pytest.mark.skip(
+    reason="A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)"
+)
 def test_accept_m2_step_failure_names_step_and_exits_nonzero() -> None:
     """坏 Agent 命令 → `M2 FAILED at 检测 Agent` + 非零退出（D2 的失败语义）。"""
     env = dict(os.environ)
@@ -118,7 +103,9 @@ def test_accept_m2_skips_when_agent_unavailable() -> None:
     assert "M2 OK" not in output, output[-2000:]
 
 
-@pytest.mark.skipif(not _has_credential(), reason="本机没有 active deepseek 凭据 / opencode")
+@pytest.mark.skip(
+    reason="A02 rewrites the M2/M3 acceptance scripts onto the native runtime (fake provider)"
+)
 def test_accept_m2_never_touches_real_home(tmp_path: Path) -> None:
     """真实 HOME 下的 state.db / opencode.db 不被写；快照只在临时 work 目录里。"""
     real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
