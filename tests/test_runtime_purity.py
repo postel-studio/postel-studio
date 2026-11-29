@@ -26,7 +26,16 @@ GATE_LAYERS = REPO_ROOT / "scripts" / "gate-layers.py"
 
 # R02 D8: the runtime files that must stay pure, and the one file allowed to speak HTTP.
 PURE_MODULES = frozenset(
-    {"__init__.py", "contract.py", "events.py", "stub.py", "providers.py", "registry.py", "fake.py"}
+    {
+        "__init__.py",
+        "contract.py",
+        "events.py",
+        "stub.py",
+        "providers.py",
+        "registry.py",
+        "fake.py",
+        "loop.py",
+    }
 )
 IO_MODULES = frozenset({"openai_chat.py"})
 
