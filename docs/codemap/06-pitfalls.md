@@ -1412,7 +1412,7 @@ R03 因此把「终态出口」收敛成两条纪律：**只有 `_turn_loop` 里
 
 ## 会话与持久化（R06 首次出现）
 
-### T46 ❌ 拿「看起来该有的列」写持久化：v8 的 `messages` 表根本没有 `run_id`
+### T61 ❌ 拿「看起来该有的列」写持久化：v8 的 `messages` 表根本没有 `run_id`
 
 R06 的 transcript 行要带 `run_id`（哪次运行产生的这条消息），但 D01 的 v8 `messages` 表是
 `(message_id, thread_id, seq, role, author_kind, bot_id, body, content_json, created_at)` ——
@@ -1427,7 +1427,7 @@ R06 的 transcript 行要带 `run_id`（哪次运行产生的这条消息），�
 「设计文档说表里有这列」和「库里有这列」是两件事——这份仓库里前者是 18-schema-v8.md，
 后者是 `storage/db.py` 的 `_V8_DDL`，两者一旦分叉，先信 DDL。
 
-### T47 ❌ checkpoint 用墙钟比新旧：重启后第二个进程的时钟更小，续跑直接退回旧锚点
+### T62 ❌ checkpoint 用墙钟比新旧：重启后第二个进程的时钟更小，续跑直接退回旧锚点
 
 `save_checkpoint` 会把 checkpoint 材料化到 `sessions.last_checkpoint_json`，条件是「新的比旧的
 新」。第一版按 `created_at` 比：本地测试里第二个 `SessionRunner` 的时钟从 1000 重新开始，

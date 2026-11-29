@@ -195,7 +195,7 @@ prompt** + 持久化成 checkpoint 记录」实现：往 `messages` 表写合成
   （`test_mid_file_corruption_is_reported_and_not_rewritten` 钉住文件字节不变）。撕裂尾行是唯一
   允许截断的东西（它从来不是一条记录）。
 - **`messages` 表没有 `run_id` 列**（v8 在 runtime 之前就定了）：run id 随消息一起放进
-  `content_json`（`_encode_content`），别去加列——schema 版本是冻结历史（见 06 T46）。
+  `content_json`（`_encode_content`），别去加列——schema 版本是冻结历史（见 06 T61）。
 - **checkpoint 的新旧由高水位（`message_seq`/`event_seq`）决定，不是墙钟**：两次不同进程的时钟
   不可比；`created_at` 只做最后的 tie-break。改成纯时间比较会让「重启后续跑」把 checkpoint 退回
   旧值（本地实测过：第二个进程的时钟从 1000 重新开始）。
