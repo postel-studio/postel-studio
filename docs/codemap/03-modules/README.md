@@ -12,6 +12,8 @@
 | L0 | [state](state.md) | `src/postel_studio/domain/state.py` | 370 | D04a：全局 Bot id / marker body / 写词汇表（review + permission）/ provider 读时映射（**无 IO**） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 581 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1059 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 311 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
 | L0 | [agent](agent.md) | `src/postel_studio/agent/acp_client.py` | 484 | ACP over stdio（S9 握手 + S10 会话）：`initialize` / `session/new` / `prompt` / `cancel`、跳过噪声行、无条件回收 |
 | L0 | [agent](agent.md) | `src/postel_studio/agent/registry.py` | 78 | 通道登记（S9）：`acp-stdio` 一条，命令是字面数组 + 进程级覆盖 |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed） |

@@ -53,6 +53,11 @@
 | `worktree` 载荷的七个字段 | 07 §2.8 / §4.9、`api/worktrees.py:_payload`、页面 `#workspace-*` | 客户端字段错位；`list` 的条目**不该有** `reused` |
 | `WORKTREE_CONFLICT` 的触发条件 | 07 §1.3 的码表 + `ERROR_TEXT` + `tests/test_worktree.py` | 把"正常用户处境"报成 `INTERNAL`（S4 D5 的同一课） |
 | `storage/paths.worktree_dir` 的白名单 / 越界断言 | S7 D2；反向注入 S7 #1 | 用户可控的 bot 名进了路径（`..` 恰好 resolve 回根） |
+| `gitops/worktree_provider.py` 的 `reset --hard` | V02 D7、doc 19 §1（explicit reset）、doc 11 D11（只在 Bot 自己 checkout）；`tests/test_worktree_provider.py::test_reset_*`、反向注入见下 | **未提交的工作被静默丢弃**——没有 confirm / 没有先 WIP checkpoint / lease 未释放时会变成数据丢失 |
+| `_checkout_state()`（dirty 判定） | V02 D5；反向注入 V02 #1、`test_release_keeps_dirty_checkout_and_records_dirty_state` | 脏工作区被报告成 clean（用户以为改动没了，或 release 把状态写错） |
+| `_layout_under()` 的包含/解析断言 | V02 D2；反向注入 V02 #2、`test_outside_state_root_paths_are_refused` | symlink 的 `<root>/<repo>` 把 checkout 建到状态根之外（路径红线，05 §3.2） |
+| 一个 Bot 一条活跃租约（`worktrees_active_lease_per_bot`） | D02 D4、doc 19 §1；`tests/test_worktree_provider.py::test_one_active_lease_per_bot_across_repositories` / `test_store_claim_on_a_leased_bot_is_refused` | 两个 run 同时写同一个 Bot 的工作区（第二个 acquire 必须 `WORKTREE_BUSY`） |
+| `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` 三个码 | 07 §1.3 **尚未登记**（V02 D9/Q2，D04b 补）；provider 的模块常量是唯一来源 | D04b 接 RPC 时忘登记 → 帧里出现 07 表外的码；或把 doc-19 的冻结名改掉 |
 | `gitops/repo.py:list_branches` 的 `--format` / 解析 | 06 T33（`%(HEAD)` 空格 + 整段 strip）、S4 D1/D2/D3；`tests/test_branches.py` 全部解析用例 | 当前分支标记判反 / 最后一条记录解析失败 / remote-tracking 混进列表 |
 | `api/repository.py:branches` 的错误码或文案 | 07 §1.3（**不许新造码**）、S4 D5；`test_branches.py` 的错误码用例 | 空仓库被报成错误 / 删仓库被报成 INTERNAL / 错误文案回显用户路径 |
 | `assets.py` 的 `#diff[data-state]` 状态机 / 行分类顺序 / `#diff-patch` 渲染 | S5 D9（DOM 契约）、`node tools/acceptance/s5_diff.mjs`、`test_diff.py` 的页面契约用例 | `+++` 变绿、截断静默丢、断连留旧 diff、XSS（文件名进 innerHTML） |

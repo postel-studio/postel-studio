@@ -9,8 +9,8 @@
   run is told the workspace is busy instead of clobbering the first one's files. The user's own
   working tree is never touched.
 
-This slice is the **provider layer only**: no WS method, no HTTP route (D04 owns the
-`worktree.list/get/acquire/release/reset` RPC), no web page (U06/U09 own the Workspace panel), no
+This slice is the **provider layer only**: no WS method, no HTTP route (D04b owns the
+`worktree.list/get/acquire/release/reset` RPC after the wave-2 plan split, `15-build-plan-70.md`), no web page (U06/U09 own the Workspace panel), no
 workstream allocation (V03 owns the branch), no submission/review (V04). The typed surface added
 here is what those slices consume.
 
@@ -42,7 +42,7 @@ here is what those slices consume.
 
 ## 2. Out of scope
 
-- `worktree.*` / `workstream.*` RPC frames, error-envelope mapping and `ERROR_TEXT` (D04). The
+- `worktree.*` / `workstream.*` RPC frames, error-envelope mapping and `ERROR_TEXT` (D04b). The
   provider raises a typed error with the frozen doc-19 code; it never imports `api/`.
 - Workstream allocation, branch naming policy, rebase (V03/V04). V02 accepts an
   already-allocated branch + base sha and validates their **shape**, not their provenance.
@@ -194,12 +194,12 @@ therefore implemented where the second checkout can actually live — the **git 
 | `BAD_BASE_REF` | 07 §1.3 | base sha is not a full object id or not a commit |
 | `PATH_OUTSIDE_ROOT` | 07 §1.3 | root is a symlink / checkout resolves outside the state root |
 | `WORKTREE_CONFLICT` | 07 §1.3 (S7) | target occupied by someone else's data, branch checked out elsewhere, stale row path |
-| `WORKTREE_BUSY` | doc 19 §1 (frozen name; 07 registration pending) | one active lease per Bot |
-| `WORKTREE_DIRTY` | doc 18 §5 (frozen name; 07 registration pending) | reset of a dirty checkout without confirmation |
-| `WORKTREE_LIMIT` | doc 19 §1 (frozen name; 07 registration pending) | more than main + one fix checkout per workstream |
+| `WORKTREE_BUSY` | doc 19 §1 (frozen name; 07 registration pending — D04b) | one active lease per Bot |
+| `WORKTREE_DIRTY` | doc 18 §5 (frozen name; 07 registration pending — D04b) | reset of a dirty checkout without confirmation |
+| `WORKTREE_LIMIT` | doc 19 §1 (frozen name; 07 registration pending — D04b) | more than main + one fix checkout per workstream |
 
 V02 exposes no frame, so it adds **no row to 07 §1.3 and no `ERROR_TEXT` entry** in this PR: the
-three pending codes are doc-18 §5's own "must be added to 07" list, and D04 adds them in the same
+three pending codes are doc-18 §5's own "must be added to 07" list, and D04b adds them in the same
 PR that exposes the RPC (Q2). The codes are module constants here, not strings sprinkled through the
 code, so D04 can import/re-project them.
 
@@ -331,7 +331,7 @@ WORKTREE_CONFLICT, WORKTREE_BUSY, WORKTREE_DIRTY, WORKTREE_LIMIT = ...
     path: str; branch: str; base_sha: str; index: int
 
 class WorktreeProviderError(Exception):    # code + fixed message
-class WorktreeStateConflict(RuntimeError):  # raised by the store; code + message
+class WorktreeStateError(RuntimeError):  # raised by the store; code + message
 
 class WorktreeStateStore(Protocol):         # implemented by storage/worktree_store.py
     def get(self, repo_id: str, bot_id: str) -> WorktreeRecord | None: ...
@@ -378,8 +378,8 @@ class WorktreeStore:                        # own connection, own lock, context 
 
 ## 8. Reverse injections (09 §2.1)
 
-Appended to `tests/test_reverse_checks.py` (append-only; 135 collected cases today, 137 after this
-slice).
+Appended to `tests/test_reverse_checks.py` (append-only; 138 collected cases on the rebased base,
+140 after this slice).
 
 | # | Injected defect (file / snippet) | Must turn red |
 |---|---|---|
@@ -403,11 +403,11 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 
 ## 10. Not done / not verified
 
-- **Not done**: RPC/frames + `ERROR_TEXT` for the three pending codes (D04, Q2); Workspace panel
+- **Not done**: RPC/frames + `ERROR_TEXT` for the three pending codes (D04b, Q2); Workspace panel
   (U06/U09); workstream allocation and branch policy (V03); rebase (V04); submission-gated reset
   authorization (V04/V05, Q4); worktree removal/abandon (V04+); the `released` row state.
 - **Not done**: an event bus. The provider takes an injected `emit` sink; the orchestrator's
-  `EventHub` wiring is D04's job (V02 only proves the event names/payloads of doc 19 §7).
+  `EventHub` wiring is D04b's job (V02 only proves the event names/payloads of doc 19 §7).
 - **Not done**: `worktree_leases` (M3) migration/cleanup — the M3 table stays audit-only per doc
   18 §2.4.
 - **Not verified**: a real process kill between `git worktree add` and the row INSERT or between
@@ -427,10 +427,10 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 | # | Question | Owner | Default in this slice |
 |---|---|---|---|
 | Q1 | v9's `UNIQUE(repo_id, bot_id)` cannot represent doc 19 §1's second (fix) checkout. Does the schema need a `purpose`/`workstream_id` column (additive, D02 change control) or should fix checkouts stay git-registry-only? | D02/D04 schema owner | git-registry-only; `checkouts()` lists them from git; no schema change here |
-| Q2 | `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` are frozen names in doc 19 §1 / doc 18 §5 but not rows in 07 §1.3. Add them + `ERROR_TEXT` when D04 exposes `worktree.*`? | D04 | provider-level constants only; no 07 edit in V02 (no frame), codes carried in `WorktreeProviderError.code` |
-| Q3 | Who reads the discarded-diff/WIP audit record? doc 19 §1 says "the audit log"; `storage.paths.append_audit` is the JSONL sink. Wiring is the caller's (D04) job or should V02 append to `audit.jsonl` itself? | D04 | injected `emit` sink; the provider never writes the audit file directly (keeps gitops free of storage IO) |
+| Q2 | `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` are frozen names in doc 19 §1 / doc 18 §5 but not rows in 07 §1.3. Add them + `ERROR_TEXT` when D04b exposes `worktree.*`? | D04b | provider-level constants only; no 07 edit in V02 (no frame), codes carried in `WorktreeProviderError.code` |
+| Q3 | Who reads the discarded-diff/WIP audit record? doc 19 §1 says "the audit log"; `storage.paths.append_audit` is the JSONL sink. Wiring is the caller's (D04b) job or should V02 append to `audit.jsonl` itself? | D04b | injected `emit` sink; the provider never writes the audit file directly (keeps gitops free of storage IO) |
 | Q4 | doc 11 D11 allows `reset --hard` only in the Bot checkout "after a verified submission/integration". V02 cannot see submissions; who enforces that precondition? | V04/V05 | `confirm=True` is the explicit human/Bot confirmation; the semantic precondition is the caller's gate |
-| Q5 | Should `acquire` require a `run_id` (i.e. only a run may acquire)? The doc-19 diagram has acquire→ready then lease, but doc 18 §5 has no `worktree.lease` method. | D04 | both forms supported: with a run it writes `leased` atomically; without it writes `ready`/`dirty` (M3-style callers) |
+| Q5 | Should `acquire` require a `run_id` (i.e. only a run may acquire)? The doc-19 diagram has acquire→ready then lease, but doc 18 §5 has no `worktree.lease` method. | D04b | both forms supported: with a run it writes `leased` atomically; without it writes `ready`/`dirty` (M3-style callers) |
 
 ## 12. Executable evidence
 

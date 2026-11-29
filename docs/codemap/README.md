@@ -44,6 +44,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
    │     ├─ repo-service.md   └ repo_service.py + storage/repo_bindings.py + domain/repos.py（V01 仓库 bind/list/读）
+   │     ├─ worktree-provider.md └ gitops/worktree_provider.py + storage/worktree_store.py（V02 工作区生命周期：acquire/release/reset、dirty/WIP）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置
