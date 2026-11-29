@@ -142,7 +142,9 @@ def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
     for version, migration in enumerate(state_db._MIGRATIONS[:6], start=1):
         assert isinstance(migration, str), f"v{version} 是历史迁移，必须仍是 SQL 字符串"
         conn.executescript(migration)
-    assert state_db.SCHEMA_VERSION == 7
+    # v6 必须比当前 schema 旧（D01 起是 v8）：本用例守的是「v6 老库升到**当前**版本」，
+    # 以及「版本退回 6 再开」时**每一步**都可重入（v7 表重建 + v8 建表）。
+    assert state_db.SCHEMA_VERSION >= 7
     conn.execute("PRAGMA user_version=6")
     conn.execute(
         "INSERT INTO repos (repo_id, path, origin_url, default_branch, added_at, origin_hash)"

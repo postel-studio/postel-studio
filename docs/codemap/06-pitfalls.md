@@ -997,6 +997,36 @@ S11 的"无事可做"有三道守卫（commit 前、commit 后、`diff_stat == 0
 rejected），修正后 14/14。**通用**：验收脚本的 `✓` 也要反向注入一次——故意让一条检查失败，
 确认计数真的加了；否则"全绿"可能只是断言没接上。
 
+## 数据层（D01 首次出现）
+
+### T50 ❌ `sqlite3` 的 legacy 模式**不对 DDL 开事务**：`executescript` 与逐条 `CREATE` 都不是原子的（D01 已处理）
+
+**现象**：给 `_MIGRATIONS` 加"一次建十二张表"的迁移，任何一条 DDL 中途失败（或进程被杀），
+库里都会留下**半套 schema**，而版本号的推进逻辑可能把它当成"这一步做完了"。
+
+**原因**（两个叠在一起）：
+
+1. Python `sqlite3` 的隐式事务（`isolation_level` 默认 legacy）**只在 DML 前**自动 `BEGIN`；
+   `CREATE TABLE` 是 DDL，逐条 `conn.execute` 就是逐条自动提交——`with conn:` 兜不住它。
+2. `conn.executescript()` 更干脆：执行前先隐式 commit 打开中的事务，脚本本身也不包事务。
+
+**正解**（D01 的 `_migrate_to_v8`）：函数式迁移里自己 `BEGIN IMMEDIATE` … `COMMIT`，失败
+`ROLLBACK` 后原样抛出；DDL 元组**一条语句一项**（`conn.execute` 不能一次跑多条）。
+并把 `migrate()` 的"对象已存在 → 推进版本"兜底**收窄到 SQL 字符串步骤**：函数步骤抛错 = 已回滚，
+再吞掉就等于给半套 schema 盖章。真库证据：`tests/test_schema_v8.py::test_failed_v8_step_leaves_the_v7_database_unchanged`。
+
+### T51 ❌ `PRAGMA foreign_key_check` 对**空子表**不检查父表是否存在（父表缺失也返回零行）（D01 已处理）
+
+**现象**：迁移把子表建在父表之前/漏建父表，`PRAGMA foreign_key_check` 却返回零行，迁移"校验通过"；
+等到第一条写入才 `no such table: main.<parent>`——错误离现场很远。
+
+**原因**：SQLite 建表时允许 FK 指向不存在的表（这也是循环外键能建出来的原因），而
+`foreign_key_check` 只逐行比对**已有数据**；空子表没有任何行可比。实测：父表不存在时它返回 `[]`。
+
+**正解**（D01 的 `_v8_foreign_keys_resolve`）：迁移里逐张表跑 `PRAGMA foreign_key_list(<table>)`，
+断言每个 `row[2]`（父表名）都在 `sqlite_master` 里；再跑全库 `foreign_key_check` 查行级违规。
+真库证据：`tests/test_schema_v8.py` 的迁移用例（建表顺序 + AC4 回滚）。
+
 ## 已知未决问题
 
 **S4.5 起的规则**：每项必须有「到期切片」——到那一刀开工前，要么修掉，要么明确豁免并写清后果。
