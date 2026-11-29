@@ -105,12 +105,13 @@ def test_v2_database_upgrades_to_v3_and_keeps_repos(tmp_path: Path) -> None:
         row = opened.execute("SELECT repo_id, path, added_at FROM repos").fetchone()
         assert row is not None
         assert (row[0], row[1], row[2]) == ("deadbeefcafe", str(tmp_path / "repo"), 1.5)
-        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）；current schema 里
-        # `charter_rev` 已在 v7 被删（#38 / U17②），所以这里只写剩下的列。
+        # bots 表可用（v3 迁移真的建了表，不是只改了个版本号）。current schema 里
+        # `charter_rev` 已在 v7 被删（#38 / U17②），`repo_id`/`agent_kind` 已在 v10 被
+        # 全局身份形状取代（D03：`origin_repo_id` + `provider`），所以按**当前**列写入。
         opened.execute(
-            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            ("deadbeefcafe/builder", "deadbeefcafe", "builder", "L1", None, 2.0),
+            "INSERT INTO bots (bot_id, name, origin_repo_id, permission, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            ("deadbeefcafe/builder", "builder", "deadbeefcafe", "L1", 2.0),
         )
         assert opened.execute("SELECT COUNT(*) FROM bots").fetchone()[0] == 1
     finally:
@@ -199,8 +200,10 @@ def test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column(
     with sqlite3.connect(db_path) as raw:
         assert raw.execute("PRAGMA user_version").fetchone()[0] == state_db.SCHEMA_VERSION
         columns = {str(row[1]) for row in raw.execute("PRAGMA table_info(bots)")}
+        # v10（D03）起 bots 是全局身份表：老的 repo 绑定读作 origin_repo_id，老的
+        # agent_kind 折叠进 provider（这里是 NULL，所以仍是 NULL）。
         rows = raw.execute(
-            "SELECT bot_id, repo_id, name, permission, agent_kind, created_at FROM bots"
+            "SELECT bot_id, origin_repo_id, name, permission, provider, created_at FROM bots"
         ).fetchall()
     assert "charter_rev" not in columns
     assert rows == [("deadbeefcafe/builder", "deadbeefcafe", "builder", "L2", None, 2.0)]
@@ -412,17 +415,22 @@ def test_bot_list_never_overwrites_an_edited_charter(
 def test_two_repos_have_isolated_builders_and_charters(
     service: BotService, repos: state_db.RepoStore, tmp_path: Path
 ) -> None:
-    """**D11 第 3 行**：两个 repo 各建 `builder`、各写不同 charter → 各回各的。"""
+    """**D11 第 3 行**：两个 repo 各建一个 Bot、各写不同 charter → 各回各的。
+
+    D03 起 Bot 名字是**全局**唯一（doc 18 §2.2），所以两个仓库不能再各叫 `builder`——那变成
+    撞名（`tests/test_bot_create.py` 的全局撞名用例守它）。这条用例守的仍是原意：
+    记忆空间/charter 按 (repo, bot) 隔离，互不串台。
+    """
     repo_a = _seed(repos, tmp_path, "repo-a")
     repo_b = _seed(repos, tmp_path, "repo-b")
-    payload_a = _make_bot(service, repo_a.repo_id)
-    payload_b = _make_bot(service, repo_b.repo_id)
+    payload_a = _make_bot(service, repo_a.repo_id, name="builder-a")
+    payload_b = _make_bot(service, repo_b.repo_id, name="builder-b")
     assert payload_a["botId"] != payload_b["botId"]
     assert payload_a["memoryPath"] != payload_b["memoryPath"]
 
     for payload, text in (
-        (payload_a, "# builder\n\n## 职责\n\nA 的职责。\n"),
-        (payload_b, "# builder\n\n## 职责\n\nB 的职责。\n"),
+        (payload_a, "# builder-a\n\n## 职责\n\nA 的职责。\n"),
+        (payload_b, "# builder-b\n\n## 职责\n\nB 的职责。\n"),
     ):
         charter = Path(str(payload["memoryPath"])) / paths.CHARTER_FILE
         paths.atomic_write(charter, text.encode("utf-8"))

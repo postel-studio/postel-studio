@@ -891,6 +891,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "D02 #3：v9 跳过 candidates → submissions 复制 → 历史候选在 v9 的提交视图里全部消失",
     ),
+    # ---- D03：schema v10 的两条身份/迁移硬约束（09 §2.1）----
+    # 墓碑可见性：名册读路径必须排除 `deleted_at`，身份查询（get）必须包含它。把过滤拆掉 →
+    # 已删除的 Bot 又出现在名册/派活列表里（doc 14 §5.4 的反面）。
+    (
+        "postel_studio/storage/db.py",
+        '        if not include_deleted:\n            sql += " AND deleted_at IS NULL"\n',
+        "        if False:  # 注入：名册不再排除墓碑\n"
+        '            sql += " AND deleted_at IS NULL"\n',
+        _target_test(
+            "test_tombstoned_bots_are_hidden_from_the_roster_but_kept_for_history",
+            file="test_schema_v10",
+        ),
+        "D03 #1：bots 名册不再排除 deleted_at → 已删除的 Bot 留在名册/派活读路径里",
+    ),
+    # FK 存活：`bots` 是十二张子表的父表，重建必须在事务外关外键。把 OFF 那一行拆掉 →
+    # DROP TABLE bots 触发 CASCADE/外键失败，子行被删或迁移直接炸掉（历史消失）。
+    (
+        "postel_studio/storage/db.py",
+        '    incoming_foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n'
+        '    conn.execute("PRAGMA foreign_keys=OFF")\n',
+        '    incoming_foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])\n',
+        _target_test("test_child_rows_survive_the_bots_rebuild", file="test_schema_v10"),
+        "D03 #2：bots 重建在强制外键下执行 → DROP TABLE bots 级联/外键失败，子表历史行丢失",
+    ),
     # ---- G01：PRP seam 的三条硬约束（09 §2.1）----
     # 这一刀没有页面、没有网络，能被「改坏却不被发现」的只有三处语义：marker 原样透传、
     # 写操作的 capability 门控、cursor 的查询绑定。各注入一条。

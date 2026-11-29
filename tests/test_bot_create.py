@@ -316,17 +316,30 @@ def test_create_duplicate_name_is_already_exists(
     assert len(bots.list_for_repo(repo.repo_id)) == 1
 
 
-def test_same_name_in_two_repos_is_allowed(
-    service: BotService, repos: state_db.RepoStore, tmp_path: Path
+def test_same_name_in_two_repos_is_a_global_collision(
+    service: BotService,
+    repos: state_db.RepoStore,
+    bots: state_db.BotStore,
+    tmp_path: Path,
 ) -> None:
-    """复合主键 `{repo_id}/{name}`：两个仓库各有 `builder` 是正常的，不是撞名。"""
+    """**D03 改的语义**：Bot 名字是**全局**唯一（doc 18 §2.2 `bots_name_nocase`）。
+
+    S8 时代 `{repo_id}/{name}` 是复合主键，两个仓库各有一个 `builder` 是正常的；v10 把 `bots`
+    重建成全局身份后，第二个 `builder`（哪怕在另一个仓库）就是撞名 —— 代码仍是
+    `ALREADY_EXISTS`，而且**全局只有一行**。原来那条"复合键隔离"的断言随形状一起退休，
+    `tests/test_schema_v10.py` 的索引用例证明大小写不敏感也拦得住。
+    """
     one = _bind(repos, tmp_path / "one", name="one")
     two = _bind(repos, tmp_path / "two", name="two")
-    a = service.create({"repoId": one.repo_id, "name": "builder"})
-    b = service.create({"repoId": two.repo_id, "name": "builder"})
-    assert a["botId"] != b["botId"]
+    created = service.create({"repoId": one.repo_id, "name": "builder"})
+    with pytest.raises(frames.FrameError) as caught:
+        service.create({"repoId": two.repo_id, "name": "builder"})
+    assert caught.value.code == ALREADY_EXISTS
     assert len(service.list({"repoId": one.repo_id})) == 1
-    assert len(service.list({"repoId": two.repo_id})) == 1
+    assert service.list({"repoId": two.repo_id}) == []
+    assert len(bots.list_for_repo(one.repo_id)) == 1
+    assert bots.list_for_repo(two.repo_id) == []
+    assert [bot.bot_id for bot in bots.list_for_repo(one.repo_id)] == [created["botId"]]
 
 
 # ---------------------------------------------------------------------------

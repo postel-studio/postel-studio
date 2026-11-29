@@ -468,11 +468,13 @@ def test_acquire_unknown_or_malformed_bot_id_is_invalid_params(
     """D6：`botId` 缺失 / 不是字符串 / 查不到 / **属于别的仓库** → 一律 `INVALID_PARAMS`。
 
     归属那一条是必须的：`botId` 是复合键，跨仓库传进来时只有"这个 Bot 是不是这个仓库的"能拦住。
+    D03 起 Bot 名字全局唯一（doc 18 §2.2），所以第二个仓库用 `seed=False` 绑定——它只需要一条
+    `repos` 行来提供合法的 `other_id`，不需要也不应该再建一个同名 Bot。
     """
     repo = repo_factory("proj")
     other = repo_factory("other")
     repo_id = bind(repo)
-    other_id = bind(other)
+    other_id = bind(other, seed=False)
 
     for bad in ({}, {"botId": 7}, {"botId": ""}, {"botId": "nope"}):
         with pytest.raises(frames.FrameError) as caught:
