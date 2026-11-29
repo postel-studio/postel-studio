@@ -349,6 +349,34 @@ _MARKERS_STORE_FORBIDDEN: tuple[str, ...] = (
     "aiohttp",
 )
 
+# R06：`storage/run_store.py` 是运行时持久化的**唯一 IO 实现**（SQLite 索引 + JSONL transcript）。
+# 与 `storage/db.py` 同为 L0，放行 sqlite3/pathlib/os（它就是那两个文件），但禁止上层、框架、
+# 网络栈与子进程；它要 import 纯 runtime 的类型（runtime 不反向 import storage，无环——02-layers）。
+_RUNTIME_STORE_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.gitops",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.remote",
+    "postel_studio.memory",
+    "postel_studio.security",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "httpx",
+    "requests",
+    "aiohttp",
+    "websockets",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -385,6 +413,9 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # R06：运行时持久化的唯一 IO 实现（v8 的 sessions/messages/events/runs/usage 表 + JSONL
+    # transcript）。允许 import 纯 runtime 类型；上层、框架、网络、子进程一律禁止。
+    "storage/run_store.py": _RUNTIME_STORE_FORBIDDEN,
     "domain/models.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -445,6 +476,12 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "runtime/loop.py": _RUNTIME_PURE_FORBIDDEN,
     # R05：审批判定 + parking 通道（纯：只 import stdlib 与本包 contract/events）。
     "runtime/approvals.py": _RUNTIME_PURE_FORBIDDEN,
+    # R06：store 接缝 / transcript 编解码 / 压缩规划 / session 编排——全部纯模块（IO 只在
+    # `storage/run_store.py` 这一个文件里）。
+    "runtime/store.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/transcript.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/compaction.py": _RUNTIME_PURE_FORBIDDEN,
+    "runtime/session.py": _RUNTIME_PURE_FORBIDDEN,
     # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
     # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
     "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,

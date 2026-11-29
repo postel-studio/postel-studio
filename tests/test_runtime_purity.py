@@ -54,6 +54,12 @@ PURE_MODULES = frozenset(
         "fake.py",
         "loop.py",
         "approvals.py",
+        # R06: the store seam, the transcript codec, the compaction planner and the session
+        # orchestration. The only IO binding of the slice is `storage/run_store.py`.
+        "store.py",
+        "transcript.py",
+        "compaction.py",
+        "session.py",
     }
 )
 IO_MODULES = frozenset({"openai_chat.py"})

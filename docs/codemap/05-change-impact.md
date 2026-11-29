@@ -32,6 +32,8 @@
 | `__init__.py` 的子命令 | `test_smoke.py`、`README.md` 用法段 | 用户文档与 CLI 不符 |
 | 版本号 | `pyproject.toml:version` **和** `__init__.py:__version__` | 发版时两处不一致 |
 | 新增依赖 | `pyproject.toml` + `uv.lock` + **CI 的 `uv sync --frozen`** | CI 装不上 |
+| `runtime/{store,transcript,compaction,session}.py` / `storage/run_store.py`（R06） | [R06 规格](../design/issues/R06-sessions.md) 的 D1–D14、`tests/test_runtime_run_store.py` / `test_runtime_sessions.py` / `test_runtime_transcript.py` / `test_runtime_compaction.py`、`tests/test_runtime_purity.py`、`scripts/gate-layers.py` 的 `_RUNTIME_STORE_FORBIDDEN` | 把 IO 漏进纯模块 / 给 v8 表加列 / JSONL 行格式漂移 → 「重载 == 存储」与「重启续跑」静默失真 |
+| `checkpoint` 的新旧判定（`_is_newer`） | `tests/test_runtime_sessions.py::test_restart_resumes_from_the_last_checkpoint`、`tests/test_runtime_run_store.py` 的 checkpoint 材料化用例、06 T62 | 用墙钟比较会让重启后的锚点倒退，续跑把新消息全排除 |
 | `scripts/check.sh` 的门禁项 | `CONTRIBUTING.md` 门禁表、`.github/workflows/ci.yml` | 本地与 CI 分叉 |
 | `scripts/gate-codemap.sh` 的判定范围 | 它自己的 `tests/test_gate_codemap.py`、CONTRIBUTING 门禁表 | 门禁悄悄放行（见 06 §门禁） |
 | `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/模块页符号表/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行 / 别的符号上，代码地图变成假地图（#35） |
@@ -130,6 +132,7 @@
 | 10 | 错误 `message` 是否回显了用户输入（路径/分支名）？ | 05 §4.2；`test_not_a_repo_message_does_not_echo_any_user_path` |
 | 11 | 新用户数据是否**只**写在状态根？ | S3 禁止事项；`test_bind_writes_nothing_into_the_user_repository` |
 | 12 | 新凭据/远程数据是否走 `security.vault` 与**唯一**的 `redact`，且 token 不进日志/UI/错误/URL/账户文件/**SQLite**？ | G02 D5/D7；`test_github_adapter.py::test_error_messages_never_contain_the_token`、`test_github_service.py::test_status_and_errors_never_contain_the_token`、`tests/test_security_vault.py` |
+| 13 | 新落盘的会话数据（transcript JSONL）是否**只**在状态根、目录 0700 / 文件 0600、且错误与日志不回显消息内容？ | R06 D4 + 05 §4.1；`storage/run_store.py` 的 `_ensure_transcript_dir` / `_chmod`、`test_runtime_run_store.py`（路径白名单与报告只带长度） |
 
 **这些条不过，PR 不该合并**——即使测试全绿。
 

@@ -177,6 +177,12 @@ schema 事实源）。**这是全仓库唯一一条 `storage → gitops.*` 的�
 Protocol 并返回它的 `WorktreeRecord`，所以只放行 `postel_studio.gitops.worktree_provider` 这个
 **值/接缝模块**，git 子进程模块（`gitops.repo` / `gitops.worktrees`）在 `LAYERS` 里对它仍然禁止；
 反方向（provider → storage）不存在。
+**R06 加了五个文件、一条新的跨层边**：`runtime/{store,transcript,compaction,session}.py` 是
+L0 纯模块（`_RUNTIME_PURE_FORBIDDEN`：不 import sqlite3/pathlib/os/网络/上层，只认 `RunStore`
+Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIME_STORE_FORBIDDEN`：放行
+`sqlite3`/`pathlib`/`os`，禁上层/网络/子进程）。方向是 `storage/run_store → runtime`（要 seam 的
+值对象与事件编解码），**runtime 不反向 import storage**——D01 的 v8 表是冻结历史，所以新实现
+单独成文件而不是改 `storage/db.py`（与 V01 的 `repo_bindings.py` 同一条先例）。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -267,6 +273,11 @@ graph TD
     RSV --> DM
     RSV --> DMR
     RSV -->|"本地适配器<br/>GitHub 服务面"| REM["remote/（PRP）"]
+    RST["storage/run_store.py<br/>运行时持久化（R06）"]
+    RTS["runtime/{store,transcript,<br/>compaction,session}.py（R06 纯）"]
+    RST -->|"复用连接/迁移"| DB
+    RST -->|"状态根下 transcripts/"| PA
+    RST -->|"seam 值对象 + 事件编解码"| RTS
 ```
 
 | 边 | 为什么存在 | 能不能删 |
@@ -292,6 +303,9 @@ graph TD
 | `worktree_provider → gitops/repo + gitops/worktrees`（V02） | 复用 `git_env`/`git_executable`/异常族与 `add/remove/prune/list`——环境与写面事实源只许一份 | 否 |
 | `storage/worktree_store → gitops/worktree_provider`（V02） | **同层 peer 的唯一例外**：store 实现 provider 的 `WorktreeStateStore` Protocol、返回 `WorktreeRecord`；gitops 永不反向 import storage | 否 |
 | `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
+| `storage/run_store → db + paths`（R06） | 复用 `open_state_db` 的连接/迁移（**不加 schema**）+ 状态根下的 transcript 目录 | 否 |
+| `storage/run_store → runtime/{store,events,contract,transcript}`（R06） | seam 的冻结值对象、事件编解码与 JSONL 编解码；runtime **不**反向 import storage | 否 |
+| `runtime/{store,transcript,compaction,session} → runtime 纯模块`（R06） | 只依赖契约/事件/loop 常量与彼此；IO 全部走注入的 `RunStore` | 否 |
 | `paths → __version__`（函数内） | 锁文件要写版本号 | **别删**：版本号只允许一个事实源（包根） |
 | `app → repository`（S3） | 构造 `RepositoryService` 注入网关 | 否 |
 | `app → db`（S3） | 构造 `RepoStore`（`state.db` 在状态根） | 否 |
@@ -413,6 +427,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `storage/repo_bindings.py`（V01，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` |
 | `gitops/worktree_provider.py`（V02，L0） | `api` / `web` / `storage` / `domain` / `remote` + 整条网络栈（`socket`/`ssl`/`urllib`/`http`/`httpx`/`requests`/`aiohttp`）——无网络是门禁可查的边，不是口号 |
 | `storage/worktree_store.py`（V02，L0） | `api` / `web` / `gitops.repo` / `gitops.worktrees` / `remote` / `agent` / `runtime` / `orchestrator` + `subprocess` / `socket`——只允许 provider 的**值类型/Protocol**（见上） |
+| `storage/run_store.py`（R06，L0，唯一 IO 实现） | `api` / `web` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` / `remote` / `memory` / `security` + 框架 + `subprocess` + **整条网络栈**；**允许** `sqlite3`/`pathlib`/`os` 与纯 `runtime` 类型 |
+| `runtime/{store,transcript,compaction,session}.py`（R06，L0 纯） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + 框架 + `subprocess`/`sqlite3` + 网络栈 + `openai_chat`（与 R01–R03 共用 `_RUNTIME_PURE_FORBIDDEN`） |
 | `repo_service.py`（V01，L3） | `api`（全部，含 `frames`——D04 才接帧）/ `web` / `runtime` / 同层编排 + 框架 + `subprocess` / `sqlite3` / `socket` / `urllib` / `http` |
 | `markers/{tokens,serializer,parser,trust,render}.py`（G05，L0 纯） | **任何**其它 `postel_studio` 包 + 框架 + `subprocess`/`sqlite3` + 网络模块 + `pathlib`——composer 与渲染器都要 import 它，拉起 IO 就把纯契约变重 |
 | `markers/store.py`（G05，L1） | `api`/`web`/`gitops`/`domain`/`agent`/`remote`/`runtime`/… + 框架 + 网络模块 + `subprocess`——只允许 D03 的两张表（`remote_comment_refs` / `bots`） |

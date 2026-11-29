@@ -1315,6 +1315,47 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "tests/test_worktree_provider.py::test_outside_state_root_paths_are_refused",
         "V02 #2：去掉路径包含检查（符号链接的 <root>/<repo> 可把 checkout 建到状态根之外）",
     ),
+    # ---- R06：会话/transcript/compaction（doc 16 §6）----
+    (
+        "postel_studio/runtime/session.py",
+        """            history = tuple(
+                message for message in snapshot.messages if message.seq <= checkpoint.message_seq
+            )""",
+        """            history = tuple(snapshot.messages)""",
+        _target_test(
+            "test_stale_checkpoint_excludes_unanchored_messages", file="test_runtime_sessions"
+        ),
+        "R06 #1：resume 不看 checkpoint，把 checkpoint 之后的 unanchored 尾巴也当成历史重放",
+    ),
+    (
+        "postel_studio/runtime/compaction.py",
+        '        summary = summary_writer.summarize(dropped) if dropped else ""',
+        '        summary = ""  # 注入：丢掉的旧轮次不再进摘要（静默丢历史）',
+        _target_test(
+            "test_oversized_history_is_compacted_within_budget", file="test_runtime_compaction"
+        ),
+        "R06 #2：compaction 丢掉旧轮次却不写摘要 —— 历史被静默丢弃",
+    ),
+    (
+        "postel_studio/storage/run_store.py",
+        '                state: RunState = "interrupted"',
+        '                state: RunState = "done"  # 注入：中途死掉的 run 被当成成功',
+        _target_test(
+            "test_crash_mid_tool_round_recovers_interrupted_without_tool_result",
+            file="test_runtime_sessions",
+        ),
+        "R06 #3：recover 把孤儿 running run 标成 done 而不是 interrupted（假成功）",
+    ),
+    (
+        "postel_studio/runtime/transcript.py",
+        "    if torn_tail:\n        tail_length = len(data) - complete_prefix_bytes",
+        '    if torn_tail:\n        raise ValueError("torn transcript tail")\n'
+        "        tail_length = len(data) - complete_prefix_bytes",
+        _target_test(
+            "test_torn_trailing_transcript_line_is_quarantined", file="test_runtime_run_store"
+        ),
+        "R06 #4：transcript 读路径对撕裂尾行直接抛异常，而不是隔离并报告",
+    ),
 )
 
 
