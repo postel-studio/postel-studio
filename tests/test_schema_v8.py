@@ -66,6 +66,13 @@ BOT_ID = f"{REPO_ID}/builder"
 TASK_ID = "task-v7"
 CANDIDATE_ID = "cand-v7"
 
+# v10（D03）起 `bots` 是全局身份表：`repo_id`→`origin_repo_id`、`agent_kind`→`provider`。
+# 升级前（v7/v8 库）用 `_V7_SELECTS["bots"]` 读老形状；升级后读新形状，再按 D03 的映射比较。
+_CURRENT_BOT_SELECT = (
+    "SELECT bot_id, origin_repo_id, name, permission, provider, created_at"
+    " FROM bots ORDER BY bot_id"
+)
+
 # Explicit column lists: an assertion must not silently grow when a later slice adds a column.
 _V7_SELECTS = {
     "repos": (
@@ -89,6 +96,9 @@ _V7_SELECTS = {
         " FROM candidates ORDER BY candidate_id"
     ),
 }
+# The same table list, with the v10 `bots` reader: used when comparing two **post-upgrade** dumps
+# (the v7 reader would fail on the rebuilt table).
+_CURRENT_SELECTS = {**_V7_SELECTS, "bots": _CURRENT_BOT_SELECT}
 
 
 def _table_names(path: Path) -> set[str]:
@@ -114,12 +124,15 @@ def _user_version(path: Path) -> int:
         return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
 
-def _dump(path: Path) -> dict[str, list[tuple[object, ...]]]:
-    """The v7 rows, per table, with explicit columns (see `_V7_SELECTS`)."""
+def _dump(path: Path, selects: dict[str, str] | None = None) -> dict[str, list[tuple[object, ...]]]:
+    """The rows of one table version, per table, with explicit columns.
+
+    Defaults to the v7 column lists (`_V7_SELECTS`); a post-upgrade dump must pass
+    `_CURRENT_SELECTS` because v10 rebuilt `bots` into the global-identity shape.
+    """
+    chosen = _V7_SELECTS if selects is None else selects
     with sqlite3.connect(path) as conn:
-        return {
-            table: [tuple(row) for row in conn.execute(sql)] for table, sql in _V7_SELECTS.items()
-        }
+        return {table: [tuple(row) for row in conn.execute(sql)] for table, sql in chosen.items()}
 
 
 def _schema_signature(path: Path) -> list[tuple[object, ...]]:
@@ -236,9 +249,9 @@ def _seed_repo_and_bot(conn: sqlite3.Connection) -> None:
     )
     _exec(
         conn,
-        "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (BOT_ID, REPO_ID, "builder", "L1", None, 2.0),
+        "INSERT INTO bots (bot_id, name, origin_repo_id, permission, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (BOT_ID, "builder", REPO_ID, "L1", 2.0),
     )
 
 
@@ -265,16 +278,18 @@ def _insert_thread(
 
 
 def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
-    """AC1: the v7 fixture opens at v8; repos/bots/tasks/leases/candidates are untouched.
+    """AC1: the v7 fixture opens at the current version; repos/tasks/leases/candidates survive.
 
-    `bots` must still have its v7 shape: the global-identity rebuild is D03, and a slice that
-    silently rebuilt it here would break `BotStore` in the same release.
+    Since D03 the version is v10 and `bots` is the **global identity** table (doc 18 §2.2), so the
+    bot row is compared through the v10 shape mapping (`origin_repo_id`/`provider`) instead of the
+    v7 columns. Everything D01 added — the twelve v8 tables, `tasks.thread_id`, the v8 report —
+    is still asserted exactly.
     """
     path = tmp_path / "state.db"
     _build_v7_database(path)
     before = _dump(path)
     # The v8 step exists and the table of steps stays aligned with SCHEMA_VERSION. Since D01 Q2's
-    # ruling the current version is 9 (v9 appended by D02); this test only guards the v8 objects.
+    # ruling every later slice appends a step (D02=v9, D03=v10); this test only guards v8 objects.
     assert len(state_db._MIGRATIONS) == state_db.SCHEMA_VERSION
     assert state_db.SCHEMA_VERSION >= 8
 
@@ -286,17 +301,31 @@ def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V8_TABLES) <= tables
         # The historical data is read back through the **new** connection, not the fixture's.
+        # `bots` is excluded from the generic loop: v10 rebuilt it into the global-identity shape
+        # (D03), so the row is compared through the documented mapping below.
         for table, sql in _V7_SELECTS.items():
+            if table == "bots":
+                continue
             rows = [tuple(row) for row in conn.execute(sql)]
             assert rows == before[table], f"{table} changed during the v8 migration"
         assert {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")} == {
             "bot_id",
-            "repo_id",
             "name",
+            "folder_id",
+            "origin_repo_id",
+            "color",
+            "avatar_seed",
+            "provider",
+            "model",
             "permission",
-            "agent_kind",
+            "approval_mode",
+            "deleted_at",
             "created_at",
         }
+        # v7 bot row → v10 global identity: same id/name/permission/created_at, repo binding becomes
+        # the legacy `origin_repo_id` hint, and the v7 `agent_kind` (NULL in this fixture) folds
+        # into `provider` (doc 18 §2.2, D03 D4).
+        assert [tuple(row) for row in conn.execute(_CURRENT_BOT_SELECT)] == before["bots"]
         assert {str(row[1]) for row in conn.execute("PRAGMA table_info(tasks)")} >= {
             "task_id",
             "bot_id",
@@ -361,7 +390,7 @@ def test_reopening_a_v8_database_is_a_no_op(tmp_path: Path) -> None:
     with state_db.RepoStore(path):
         pass
     schema_before = _schema_signature(path)
-    rows_before = _dump(path)
+    rows_before = _dump(path, _CURRENT_SELECTS)
     conn = state_db.open_state_db(path)
     try:
         audit_before = [
@@ -387,7 +416,7 @@ def test_reopening_a_v8_database_is_a_no_op(tmp_path: Path) -> None:
         conn.close()
     assert audit_after == audit_before, "reopening must not write a second migration report"
     assert _schema_signature(path) == schema_before
-    assert _dump(path) == rows_before
+    assert _dump(path, _CURRENT_SELECTS) == rows_before
 
 
 # ---------------------------------------------------------------------------
@@ -591,8 +620,8 @@ def test_one_active_run_per_bot(tmp_path: Path) -> None:
         )
         _exec(
             conn,
-            "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
-            " VALUES ('feedfacecafe/other', 'feedfacecafe', 'other', 'L1', NULL, 2.0)",
+            "INSERT INTO bots (bot_id, name, origin_repo_id, permission, created_at)"
+            " VALUES ('feedfacecafe/other', 'other', 'feedfacecafe', 'L1', 2.0)",
         )
         _insert_thread(conn, "t-1", kind="bot", bot_id=BOT_ID)
         _insert_thread(conn, "t-2", kind="bot", bot_id="feedfacecafe/other")

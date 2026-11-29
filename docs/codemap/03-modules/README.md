@@ -38,7 +38,7 @@
 | L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 615 | G02：auth + read 门面（401 刷新一次重放、边界脱敏） |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 730 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
-| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 1707 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
+| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2157 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 333 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |

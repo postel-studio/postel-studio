@@ -77,6 +77,7 @@ V8_TABLES = (
 V7_TABLES = ("repos", "bots", "tasks", "worktree_leases", "candidates")
 V8_AUDIT_ID = "schema.migrate.v8"
 V9_AUDIT_ID = "schema.migrate.v9"
+V10_AUDIT_ID = "schema.migrate.v10"
 
 REPO_ID = "deadbeefcafe"
 BOT_ID = f"{REPO_ID}/builder"
@@ -116,6 +117,15 @@ _V7_SELECTS = {
         " FROM candidates ORDER BY candidate_id"
     ),
 }
+# v10（D03）起 `bots` 是全局身份表（`repo_id`→`origin_repo_id`、`agent_kind`→`provider`）。
+# 升级前的转储用 `_V7_SELECTS["bots"]`；升级后的转储/比较用这份 v10 形状的读法。
+_CURRENT_BOT_SELECT = (
+    "SELECT bot_id, origin_repo_id, name, permission, provider, created_at"
+    " FROM bots ORDER BY bot_id"
+)
+# Same table list, v10 reader for `bots`: for dumps taken **after** the upgrade.
+_CURRENT_SELECTS = {**_V7_SELECTS, "bots": _CURRENT_BOT_SELECT}
+
 # The v8 runtime rows this slice must not disturb. `audit_log` is excluded on purpose: a v9
 # database legitimately gains one migration report (that is asserted separately, by id).
 _V8_SELECTS = {
@@ -342,9 +352,9 @@ def _seed_repo(
 def _seed_bot(conn: sqlite3.Connection, repo_id: str = REPO_ID, bot_id: str = BOT_ID) -> None:
     _exec(
         conn,
-        "INSERT INTO bots (bot_id, repo_id, name, permission, agent_kind, created_at)"
-        " VALUES (?, ?, ?, 'L1', NULL, 2.0)",
-        (bot_id, repo_id, bot_id.rsplit("/", 1)[-1]),
+        "INSERT INTO bots (bot_id, name, origin_repo_id, permission, created_at)"
+        " VALUES (?, ?, ?, 'L1', 2.0)",
+        (bot_id, bot_id.rsplit("/", 1)[-1], repo_id),
     )
 
 
@@ -466,12 +476,19 @@ def test_v8_database_upgrades_to_v9_and_keeps_every_row(tmp_path: Path) -> None:
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V9_TABLES) <= tables
         # Historical data read back through the **new** connection, not the fixture's.
+        # `bots` is excluded from the generic loop: D03 (v10) rebuilt it into the global-identity
+        # shape, so the row is compared through the v10 mapping (`origin_repo_id`/`provider`).
         for table, sql in _V7_SELECTS.items():
+            if table == "bots":
+                continue
             rows = [tuple(row) for row in conn.execute(sql)]
             assert rows == v7_before[table], f"{table} changed during the v9 migration"
         for table, sql in _V8_SELECTS.items():
             rows = [tuple(row) for row in conn.execute(sql)]
             assert rows == v8_before[table], f"v8 table {table} changed during the v9 migration"
+        # No bot row is lost and the v10 mapping preserves identity/permission/created_at and the
+        # old repo binding (the fixture bots all had `agent_kind IS NULL`, so provider is NULL too).
+        assert [tuple(row) for row in conn.execute(_CURRENT_BOT_SELECT)] == v7_before["bots"]
         # doc 18 §2.1: historical repos get the defaults, not NULLs, for the NOT NULL columns.
         assert set(V9_REPOS_COLUMNS) <= _columns(conn, "repos")
         repos = [
@@ -490,11 +507,12 @@ def test_v8_database_upgrades_to_v9_and_keeps_every_row(tmp_path: Path) -> None:
                 "SELECT candidate_id, review_state FROM candidates ORDER BY candidate_id"
             )
         ] == [(cid, state) for cid, state in _expected_candidates()]
-        # The v8 migration report survives next to the new v9 one.
+        # The v8 and v9 migration reports survive next to the new v10 one.
         reports = [
             str(row[0]) for row in conn.execute("SELECT audit_id FROM audit_log ORDER BY audit_id")
         ]
-        assert reports == [V8_AUDIT_ID, V9_AUDIT_ID]
+        # String order: "schema.migrate.v10" < "schema.migrate.v8" < "schema.migrate.v9".
+        assert reports == [V10_AUDIT_ID, V8_AUDIT_ID, V9_AUDIT_ID]
     finally:
         conn.close()
     # On disk, not in memory: the migration committed.
@@ -562,7 +580,7 @@ def test_reopening_a_v9_database_is_a_no_op(tmp_path: Path) -> None:
     with state_db.RepoStore(path):
         pass
     schema_before = _schema_signature(path)
-    v7_before = _dump(path, _V7_SELECTS)
+    v7_before = _dump(path, _CURRENT_SELECTS)
     conn = state_db.open_state_db(path)
     try:
         audit_before = [
@@ -574,7 +592,11 @@ def test_reopening_a_v9_database_is_a_no_op(tmp_path: Path) -> None:
         submissions_before = int(conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0])
     finally:
         conn.close()
-    assert audit_before and [row[0] for row in audit_before] == [V8_AUDIT_ID, V9_AUDIT_ID]
+    assert audit_before and [row[0] for row in audit_before] == [
+        V10_AUDIT_ID,
+        V8_AUDIT_ID,
+        V9_AUDIT_ID,
+    ]
 
     conn = state_db.open_state_db(path)  # second open = the "restart" case
     try:
@@ -591,7 +613,7 @@ def test_reopening_a_v9_database_is_a_no_op(tmp_path: Path) -> None:
     assert audit_after == audit_before, "reopening must not write a second migration report"
     assert submissions_after == submissions_before, "reopening must not copy the candidates again"
     assert _schema_signature(path) == schema_before
-    assert _dump(path, _V7_SELECTS) == v7_before
+    assert _dump(path, _CURRENT_SELECTS) == v7_before
 
 
 # ---------------------------------------------------------------------------
@@ -769,7 +791,8 @@ def test_worktree_states_and_leases_are_constrained(tmp_path: Path) -> None:
     try:
         other_repo = "feedfacecafe"
         other_bot = f"{REPO_ID}/reviewer"
-        third_bot = f"{other_repo}/reviewer"
+        # Bot names are globally unique since D03, so the third fixture bot needs its own name.
+        third_bot = f"{other_repo}/reviewer-other"
         _seed_repo(conn)
         _seed_repo(conn, other_repo, "/srv/repos/r2")
         _seed_bot(conn)
