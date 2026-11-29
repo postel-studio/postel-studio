@@ -887,6 +887,44 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "D04a #1：跳过全局撞名预检查 → 同一次创建留下副作用、错误码退化成 INTERNAL",
     ),
+    # ---- D05：备份/恢复的三条硬约束（09 §2.1）----
+    # 清单是校验的事实源：`restore` 必须拿它逐文件核 sha256。把比较拆掉 → 一份恢复之后才被改过
+    # 的备份（或拷坏了一个字节的备份）会被当成好备份写进状态根。
+    (
+        "postel_studio/storage/backup.py",
+        "        if _sha256(path) != item.sha256:\n"
+        "            raise BackupError(\n"
+        '                ERR_BACKUP_CORRUPT, f"{item.path} does not match the manifest checksum"\n'
+        "            )\n",
+        "        if False:  # D05 #1 注入：恢复不再核对 manifest 的 sha256\n"
+        "            raise BackupError(\n"
+        '                ERR_BACKUP_CORRUPT, f"{item.path} does not match the manifest checksum"\n'
+        "            )\n",
+        _target_test("test_restore_refuses_a_tampered_transcript", file="test_backup_restore"),
+        "D05 #1：恢复不再比对 manifest 的 sha256 → 被改过的 transcript 会被静默恢复",
+    ),
+    # 迁移快照的文件名是回退路径的地址：`.v8.bak` 写错一个字符，用户手里就没有"升级前的库"了。
+    (
+        "postel_studio/storage/db.py",
+        '_V9_BACKUP_SUFFIX: Final = ".v8.bak"',
+        '_V9_BACKUP_SUFFIX: Final = ".v8-injected.bak"',
+        _target_test(
+            "test_a_failed_migration_at_any_version_leaves_a_restorable_snapshot",
+            file="test_backup_restore",
+        ),
+        "D05 #2：v9 迁移快照写错文件名 → 失败的升级没有可恢复的还原点",
+    ),
+    # 内核在跑时恢复 = 一边写一边被写。把在跑判定拆掉 → 恢复会在活的 WAL 里插进另一份库。
+    (
+        "postel_studio/storage/backup.py",
+        "    pid = paths.read_lock_pid(state_root / LOCK_FILE)\n"
+        "    return pid is not None and paths.pid_alive(pid)\n",
+        "    return False  # D05 #3 注入：不再判断内核是否在跑\n",
+        _target_test(
+            "test_restore_refuses_while_the_kernel_is_running", file="test_backup_restore"
+        ),
+        "D05 #3：恢复不再检查 kernel.lock → 活内核的状态根可以被就地替换",
+    ),
     # ---- G01：PRP seam 的三条硬约束（09 §2.1）----
     # 这一刀没有页面、没有网络，能被「改坏却不被发现」的只有三处语义：marker 原样透传、
     # 写操作的 capability 门控、cursor 的查询绑定。各注入一条。

@@ -1397,12 +1397,45 @@ def _connect(path: Path) -> sqlite3.Connection:
 
     `check_same_thread=False` + `RepositoryStore` 里的锁：网关每个请求都可能在线程池里跑，
     连接跨线程用是 sqlite3 允许的（`threadsafety=3`），但**并发**访问仍要串行化。
+
+    **D05：比内核新的库在这里就拒绝**（`SchemaTooNewError`），而且是在 `journal_mode=WAL`
+    之前——那句 PRAGMA 会改写库文件头，一个"只想看一眼"的旧内核不该留下任何痕迹。
     """
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")  # 06 §4：外键强制（本刀的表还没有外键，先立规矩）
+    _refuse_newer_schema(int(conn.execute("PRAGMA user_version").fetchone()[0]))
     conn.execute("PRAGMA journal_mode=WAL")  # 读不阻塞写；单机本地库收益最大
     return conn
+
+
+class SchemaTooNewError(sqlite3.DatabaseError):
+    """`state.db` 的 schema 版本比这个内核认识的新：**拒绝打开**，绝不当成旧库去迁移。
+
+    为什么必须是异常而不是"版本够高就什么都不做"：`migrate()` 只在 `user_version` **低于**
+    当前版本时才有事做，所以一个未来版本的库会被**原样打开并开始读写**——旧代码按旧形状读写
+    一份新形状的数据，后果是静默的数据损坏，而且没有任何日志会承认它发生过。降级不存在
+    （D01 D9），唯一诚实的答案是拒绝 + 让用户升级。
+
+    继承 `sqlite3.DatabaseError`：既有的 `except sqlite3.DatabaseError`（如
+    `open_state_db` 的清理路径）不需要改；`code` 是稳定错误码（07 §1.3 非帧码表）。
+    """
+
+    code: Final = "SCHEMA_TOO_NEW"
+
+    def __init__(self, found: int, supported: int) -> None:
+        super().__init__(
+            f"state.db is schema v{found} but this kernel knows v{supported};"
+            " upgrade postel-studio (old code must not write a newer database)"
+        )
+        self.found = found
+        self.supported = supported
+
+
+def _refuse_newer_schema(current: int) -> None:
+    """`user_version > SCHEMA_VERSION` → `SchemaTooNewError`（D05 D10 的唯一判据）。"""
+    if current > SCHEMA_VERSION:
+        raise SchemaTooNewError(current, SCHEMA_VERSION)
 
 
 def migrate(conn: sqlite3.Connection, *, path_for_chmod: Path | None = None) -> None:
@@ -1410,7 +1443,11 @@ def migrate(conn: sqlite3.Connection, *, path_for_chmod: Path | None = None) -> 
 
     文件权限在**第一次**创建后收紧一次（`0600`）：`sqlite3.connect` 建出来的文件受 umask
     影响，可能是 `0644`；而 `state.db` 里将来会有用户仓库路径，不该让同组可读。
+
+    **比当前版本新的库直接拒绝**（`SchemaTooNewError`，D05 D10）：没有 down-migration，
+    旧代码去打开一个未来格式的库只会静默损坏它。判据在 chmod 之前，库文件因此一个字节都不动。
     """
+    _refuse_newer_schema(int(conn.execute("PRAGMA user_version").fetchone()[0]))
     if path_for_chmod is not None and path_for_chmod.exists():
         _chmod(path_for_chmod, 0o600)
     current = int(conn.execute("PRAGMA user_version").fetchone()[0])
