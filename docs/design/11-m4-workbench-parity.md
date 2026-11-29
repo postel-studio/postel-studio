@@ -215,7 +215,8 @@ layout and information architecture.
 
 1. **Inner Bot list** — this repo's Bots: avatar, name, last activity snippet, relative time,
    status dot; select one. Creating a Bot is the `+` in the list header (Rakazo's pattern), not a
-   full-width row. This list exists only inside the Bot surface; the global rail never grows a Bot
+   full-width row; it opens the new-Bot dialog: name, a shape grid and identity-colour swatches
+   with a live preview, permission, then cancel/create. A created Bot appears in the list. This list exists only inside the Bot surface; the global rail never grows a Bot
    list.
 2. **Conversation** — header: avatar, name, status chip, permission, agent channel, workstream
    branch (no action buttons: the repo is reachable from the rail and breadcrumb, and stop lives in

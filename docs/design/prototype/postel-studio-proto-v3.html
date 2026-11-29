@@ -535,6 +535,9 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 .rkb-pillbtn{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--rk-border);color:var(--rk-fg);font-size:12px;line-height:16px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .rkb-pillbtn:hover{background:var(--rk-secondary)}
 .rkb-pillbtn.danger{color:var(--rk-destructive)}
+.rkb-pillbtn.primary{background:var(--rk-primary);color:var(--rk-primary-fg);border-color:transparent;font-weight:500}
+[data-theme="dark"] .rkb-pillbtn.primary:hover{background:#DBDBDB}
+[data-theme="light"] .rkb-pillbtn.primary:hover{background:#363636}
 .rkb-thread{flex:1;overflow:auto;padding:20px 26px 8px}
 .rkb-day{font-size:11px;line-height:16px;color:var(--rk-faint);text-align:center;margin:2px 0 18px}
 .rkb-msg{display:flex;flex-direction:column;align-items:flex-start;max-width:620px;margin:0 0 18px}
@@ -761,6 +764,40 @@ h1,h2,h3{letter-spacing:-.012em}
 .rkb-send{width:36px;height:36px;border-radius:50%;background:var(--rk-primary);color:var(--rk-primary-fg);flex:none;display:grid;place-items:center}
 .rkb-send:disabled{opacity:.35;cursor:default}
 .rkb-icobtn{width:26px;height:26px}
+
+
+/* ================= new Bot dialog (Rakazo pattern) ================= */
+.nb-panel{width:460px;max-width:calc(100vw - 32px)}
+.nb-h{text-align:center;font-size:15px;font-weight:600;padding:18px 20px 4px}
+.nb-body{padding:0 26px;display:flex;flex-direction:column;align-items:center}
+.nb-avwrap{height:100px;display:grid;place-items:center;margin:4px 0 12px}
+.nb-av{width:76px;height:76px;gap:9px}
+.nb-av .e{width:6px;height:10px}
+.nb-name{width:100%;height:40px;border-radius:999px;border:1px solid var(--border);background:var(--bg);padding:0 16px;font:inherit;font-size:13px;text-align:center;outline:none}
+.nb-name:focus{border-color:var(--link);box-shadow:0 0 0 3px rgba(77,155,255,.18)}
+.nb-shapes{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;width:100%;margin:16px 0 10px}
+.nb-shape{height:40px;border-radius:10px;display:grid;place-items:center;border:1px solid transparent}
+.nb-shape:hover{background:var(--bg-muted)}
+.nb-shape.on{border-color:var(--fg)}
+.nb-shape .mini{width:22px;height:22px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--nb-color,#3EC5A8)}
+.nb-shape .mini i{width:2.5px;height:4px;border-radius:999px;background:#101014}
+.nb-colors{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin:2px 0 4px}
+.nb-color{width:24px;height:24px;border-radius:50%;border:0}
+.nb-color.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fg)}
+.nb-perm{display:flex;align-items:center;gap:10px;width:100%;font-size:12px;color:var(--fg-muted);margin-top:10px}
+.nb-perm span{flex:none}
+.nb-select{flex:1;height:30px;border-radius:9px;border:1px solid var(--input);background:var(--bg);color:var(--fg);font:inherit;font-size:12px;padding:0 8px}
+.nb-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px 16px;border-top:1px solid var(--border-muted);margin-top:14px}
+.sh1{border-radius:54% 46% 48% 52% / 50% 56% 44% 50%}
+.sh2{border-radius:50%}
+.sh3{border-radius:38%}
+.sh4{border-radius:60% 40% 55% 45% / 45% 60% 40% 55%}
+.sh5{border-radius:42% 58% 62% 38% / 55% 45% 55% 45%}
+.sh6{border-radius:30% 70% 70% 30% / 30% 30% 70% 70%}
+.sh7{border-radius:50% 50% 50% 50% / 60% 40% 60% 40%}
+.sh8{border-radius:70% 30% 50% 50% / 30% 30% 70% 70%}
+.sh9{border-radius:45% 55% 40% 60% / 55% 45% 55% 45%}
+.sh10{border-radius:35% 65% 65% 35% / 65% 35% 65% 35%}
 
 </style>
 </head>
@@ -1532,6 +1569,47 @@ h1,h2,h3{letter-spacing:-.012em}
 </div>
 
 
+
+<div class="modal" id="newbot-modal" hidden>
+  <div class="modal-mask" data-close-newbot></div>
+  <div class="modal-panel nb-panel" role="dialog" aria-modal="true" aria-label="新建 Bot">
+    <div class="nb-h">新建 Bot</div>
+    <div class="nb-body">
+      <div class="nb-avwrap"><span class="rkb-av nb-av sh1" id="nb-preview" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span></div>
+      <input class="nb-name" id="nb-name" placeholder="给 Bot 命名" maxlength="40">
+      <div class="nb-shapes" id="nb-shapes" style="--nb-color:#3EC5A8">
+                <button class="nb-shape on" data-shape="sh1" aria-label="形状 1"><span class="mini sh1"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh2" aria-label="形状 2"><span class="mini sh2"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh3" aria-label="形状 3"><span class="mini sh3"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh4" aria-label="形状 4"><span class="mini sh4"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh5" aria-label="形状 5"><span class="mini sh5"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh6" aria-label="形状 6"><span class="mini sh6"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh7" aria-label="形状 7"><span class="mini sh7"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh8" aria-label="形状 8"><span class="mini sh8"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh9" aria-label="形状 9"><span class="mini sh9"><i></i><i></i></span></button>
+                <button class="nb-shape" data-shape="sh10" aria-label="形状 10"><span class="mini sh10"><i></i><i></i></span></button>
+      </div>
+      <div class="nb-colors">
+                <button class="nb-color on" data-color="#3EC5A8" style="background:#3EC5A8" aria-label="#3EC5A8"></button>
+                <button class="nb-color" data-color="#F5A03C" style="background:#F5A03C" aria-label="#F5A03C"></button>
+                <button class="nb-color" data-color="#6A6BF5" style="background:#6A6BF5" aria-label="#6A6BF5"></button>
+                <button class="nb-color" data-color="#9B5CF6" style="background:#9B5CF6" aria-label="#9B5CF6"></button>
+                <button class="nb-color" data-color="#3B82F6" style="background:#3B82F6" aria-label="#3B82F6"></button>
+                <button class="nb-color" data-color="#F2622A" style="background:#F2622A" aria-label="#F2622A"></button>
+                <button class="nb-color" data-color="#D9508A" style="background:#D9508A" aria-label="#D9508A"></button>
+                <button class="nb-color" data-color="#8E8E93" style="background:#8E8E93" aria-label="#8E8E93"></button>
+      </div>
+      <div class="nb-perm"><span>权限</span>
+        <select class="nb-select" id="nb-perm"><option>L1 · 只读</option><option selected>L2 · 可推送工作区</option><option>L2+ · 可合并</option></select>
+      </div>
+    </div>
+    <div class="nb-foot">
+      <button class="rkb-pillbtn" data-close-newbot>取消</button>
+      <button class="rkb-pillbtn primary" id="nb-create">创建</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="settings-modal" hidden>
   <div class="modal-mask" data-close-settings></div>
   <div class="modal-panel" role="dialog" aria-modal="true" aria-label="设置">
@@ -1715,25 +1793,66 @@ if (qs.get('bot')) { const n = qs.get('bot'); document.querySelectorAll('.bp-nam
 
 
 // ================= Bot tab — Rakazo-derived surface =================
-document.querySelectorAll('.rkb-bot[data-switch]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.rkb-bot').forEach(x => x.classList.remove('sel'));
-    btn.classList.add('sel');
-    const name = btn.dataset.switch;
-    const av = document.getElementById('rkc-av');
-    const nm = document.getElementById('rkc-name');
-    const st = document.getElementById('rkc-status');
-    const color = getComputedStyle(btn.querySelector('.rkb-av')).getPropertyValue('--av') || '#6A6BF5';
-    if (av) av.style.setProperty('--av', color.trim());
-    if (nm) nm.textContent = name;
-    if (st) {
-      st.textContent = name === 'Builder' ? '运行中 · t2' : name === 'Reviewer' ? '等待评审' : '空闲';
-      st.style.color = name === 'Builder' ? 'var(--rk-working)' : name === 'Reviewer' ? 'var(--rk-warning)' : 'var(--rk-faint)';
-    }
-    const inp = document.getElementById('rkc-input');
-    if (inp) inp.placeholder = '给 ' + name + ' 发消息（当前回合内会排队）';
-  });
+function selectBot(btn) {
+  document.querySelectorAll('.rkb-bot').forEach(x => x.classList.remove('sel'));
+  btn.classList.add('sel');
+  const name = btn.dataset.switch;
+  const av = document.getElementById('rkc-av');
+  const nm = document.getElementById('rkc-name');
+  const st = document.getElementById('rkc-status');
+  const avEl = btn.querySelector('.rkb-av');
+  const color = avEl ? getComputedStyle(avEl).getPropertyValue('--av') : '#6A6BF5';
+  if (av) {
+    av.style.setProperty('--av', color.trim());
+    av.className = 'rkb-av lg ' + (avEl ? [...avEl.classList].find(c => c.startsWith('sh')) || '' : '');
+  }
+  if (nm) nm.textContent = name;
+  if (st) {
+    st.textContent = name === 'Builder' ? '运行中 · t2' : name === 'Reviewer' ? '等待评审' : '空闲';
+    st.style.color = name === 'Builder' ? 'var(--rk-working)' : name === 'Reviewer' ? 'var(--rk-warning)' : 'var(--rk-faint)';
+  }
+  const inp = document.getElementById('rkc-input');
+  if (inp) inp.placeholder = '给 ' + name + ' 发消息（当前回合内会排队）';
+}
+function wireBot(btn) { btn.addEventListener('click', () => selectBot(btn)); }
+document.querySelectorAll('.rkb-bot[data-switch]').forEach(wireBot);
+
+// new Bot dialog (Rakazo pattern: avatar preview, name, shape grid, colours)
+const newbotModal = document.getElementById('newbot-modal');
+const nbPreview = document.getElementById('nb-preview');
+const nbName = document.getElementById('nb-name');
+const nbShapes = document.getElementById('nb-shapes');
+let nbShape = 'sh1';
+let nbColor = '#3EC5A8';
+function renderNewBot() {
+  nbPreview.className = 'rkb-av nb-av ' + nbShape;
+  nbPreview.style.setProperty('--av', nbColor);
+  nbShapes.style.setProperty('--nb-color', nbColor);
+  document.querySelectorAll('.nb-shape').forEach(b => b.classList.toggle('on', b.dataset.shape === nbShape));
+  document.querySelectorAll('.nb-color').forEach(b => b.classList.toggle('on', b.dataset.color === nbColor));
+}
+document.querySelectorAll('.nb-shape').forEach(b => b.addEventListener('click', () => { nbShape = b.dataset.shape; renderNewBot(); }));
+document.querySelectorAll('.nb-color').forEach(b => b.addEventListener('click', () => { nbColor = b.dataset.color; renderNewBot(); }));
+function openNewBot() { newbotModal.hidden = false; nbName.value = ''; renderNewBot(); setTimeout(() => nbName.focus(), 30); }
+function closeNewBot() { newbotModal.hidden = true; }
+document.getElementById('new-bot').addEventListener('click', openNewBot);
+document.querySelectorAll('[data-close-newbot]').forEach(el => el.addEventListener('click', closeNewBot));
+document.getElementById('nb-create').addEventListener('click', () => {
+  const name = (nbName.value.trim() || '新 Bot');
+  const safe = name.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const btn = document.createElement('button');
+  btn.className = 'rkb-bot';
+  btn.dataset.switch = name;
+  btn.innerHTML = '<span class="rkb-av ' + nbShape + '" style="--av:' + nbColor + '"><i class="e"></i><i class="e"></i></span>'
+    + '<span class="mid"><span class="nm">' + safe + '</span><span class="snip">刚创建 · ' + document.getElementById('nb-perm').value.split(' ')[0] + '</span></span>'
+    + '<span class="right"><span class="t">现在</span><span class="rkb-dot idle"></span></span>';
+  btn.querySelector('.nm').textContent = name;
+  document.querySelector('.rkb-list').appendChild(btn);
+  wireBot(btn);
+  selectBot(btn);
+  closeNewBot();
 });
+if (new URLSearchParams(location.search).get('newbot') === '1') openNewBot();
 document.querySelectorAll('.rkb-tab').forEach(tb => {
   tb.addEventListener('click', () => {
     document.querySelectorAll('.rkb-tab').forEach(x => x.classList.remove('on'));
