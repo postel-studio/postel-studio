@@ -149,6 +149,10 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
   (Rakazo-style continuity), including reconnect/resume policy.
 - This design supersedes S10 D12; the reversal is recorded here rather than silently changed in
   code.
+- **Agent-boundary direction (D16):** the embedded-runtime model studied in Rakazo replaces the
+  ACP adapter layer. M4 keeps the current ACP-backed behavior and renders its states; the Python
+  embedded runtime (threads, runs, tools, approvals, routines as slices) is M5 work. See
+  [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md).
 
 ## 7. UI information architecture
 
@@ -287,6 +291,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | Fork/upstream header | read-only derived | remote sync, PR creation, platform adapter |
 | Bot↔Bot messaging / delegation | not built | `send_message`-style inbox, delegation, maintainer `delegate` |
 | Routines / integrations / identity proxy | reserved empty states | design + implementation |
+| Agent runtime | current ACP-backed behavior unchanged; UI rendered | embedded Python runtime replaces ACP adapters (D16) |
 
 ## 11. Slices (serial contract work first, then parallel)
 
@@ -332,6 +337,8 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D12 | Real-time | turn events + interrupt in M4; persistent sessions in M5; S10 D12 is superseded by this decision |
 | D13 | Shell ownership | the global rail lists **repos only**; Bots are repo members |
 | D14 | Bot tab | the repo gets a **Bot tab before Code, and it is the default landing tab**; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events; the former right-column team panel is removed, and the seven reference tab names stay verbatim after Bot |
+| D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
+| D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced separately |
 
 ## 14. Non-goals
 
@@ -350,3 +357,5 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 - Process: [`04-task-breakdown.md`](04-task-breakdown.md) §1, [`09-slice-dod.md`](09-slice-dod.md),
   [`../LANGUAGE.md`](../LANGUAGE.md).
 - Protocol conventions: [`07-api-contract.md`](07-api-contract.md), [`05-security.md`](05-security.md).
+- Borrowed design/architecture reference and attribution: [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)
+  and [`../../NOTICE`](../../NOTICE).

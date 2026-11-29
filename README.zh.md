@@ -109,6 +109,13 @@ bash scripts/check.sh        # 质量门禁：lint + 格式 + 类型 + 测试 + 
 - **密钥**：只放 `.env` 或本机凭据里，绝不提交；`.env` 已在 `.gitignore`。
 - **提交前**：`scripts/check.sh` 必须全绿（pre-commit 钩子会拦截 lint/format/代码地图/凭据问题）。
 
+## 致谢
+
+产品的设计语言与 Agent 内核架构参考了 [Rakazo](https://github.com/elie222/rakazo)（Apache-2.0，
+Copyright 2026 Inbox Zero Inc.）。思路在我们的 Python 栈里重新实现，不包含 Rakazo 源码；
+借鉴范围与原创边界见 [NOTICE](NOTICE) 与
+[docs/design/12-rakazo-borrowing.md](docs/design/12-rakazo-borrowing.md)。
+
 ## 仓库
 
 - https://github.com/postel-studio/postel-studio （私有，完成一轮开发后再考虑开源）
