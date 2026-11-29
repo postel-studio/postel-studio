@@ -42,6 +42,7 @@ from postel_studio.runtime.fake import (
     FakeStep,
     canonical_script,
     error_script,
+    parallel_tool_call_script,
     tool_call_script,
 )
 from postel_studio.runtime.loop import LoopRuntime, ToolCall, ToolResult
@@ -429,3 +430,68 @@ def test_abort_during_a_real_exec_run_process(tmp_path: Path) -> None:
     assert len(provider.requests) == 1
     # The interrupted call never reached the registry's audit write (named gap, spec §7).
     assert sink.entries == []
+
+
+class ReturningExecutor:
+    """A real executor that returns immediately and records the calls (non-blocking paths)."""
+
+    def __init__(self) -> None:
+        self.calls: list[ToolCall] = []
+
+    async def execute(self, call: ToolCall) -> ToolResult:
+        self.calls.append(call)
+        return ToolResult(content="file body", state="ok", result={"bytes": 9})
+
+
+def test_abort_after_a_tool_call_stops_before_the_next_round() -> None:
+    """Abort after `tool.done` stops at the top of the next round, not on a new model call."""
+    provider = ScriptedProvider([tool_call_script(), canonical_script()])
+    executor = ReturningExecutor()
+    runtime = LoopRuntime(provider, executor=executor, gate=FixedGate("always_allow"))
+    request = make_request()
+
+    async def scenario() -> list[AgentRuntimeEvent]:
+        events: list[AgentRuntimeEvent] = []
+        async for event in runtime.run(request):
+            events.append(event)
+            if event.type == "tool.done":
+                await runtime.abort(request.run_id)
+        return events
+
+    events = asyncio.run(scenario())
+    assert [event.type for event in events] == [
+        "run.started",
+        "turn.started",
+        "text.done",
+        "turn.done",
+        "tool.started",
+        "tool.done",
+        "run.cancelled",
+    ]
+    assert len(executor.calls) == 1
+    assert len(provider.requests) == 1, "a new model round started after the abort"
+
+
+def test_abort_between_parallel_calls_does_not_start_the_rest() -> None:
+    """Abort after the first of two parallel calls must not start the second (R07 A1)."""
+    script = parallel_tool_call_script(
+        (("call_1", "fs.read", '{"path": "a.txt"}'), ("call_2", "fs.read", '{"path": "b.txt"}'))
+    )
+    provider = ScriptedProvider([script, canonical_script()])
+    executor = ReturningExecutor()
+    runtime = LoopRuntime(provider, executor=executor, gate=FixedGate("always_allow"))
+    request = make_request()
+
+    async def scenario() -> list[AgentRuntimeEvent]:
+        events: list[AgentRuntimeEvent] = []
+        async for event in runtime.run(request):
+            events.append(event)
+            if event.type == "tool.done":
+                await runtime.abort(request.run_id)
+        return events
+
+    events = asyncio.run(scenario())
+    tool_events = [event.type for event in events if event.type in ("tool.started", "tool.done")]
+    assert tool_events == ["tool.started", "tool.done"], tool_events
+    assert len(executor.calls) == 1
+    assert isinstance(single_terminal(events), RunCancelledEvent)

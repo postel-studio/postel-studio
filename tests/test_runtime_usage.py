@@ -340,3 +340,66 @@ def test_a_tool_done_still_answers_every_started_call() -> None:
     started = [event for event in events if isinstance(event, ToolStartedEvent)]
     done = [event for event in events if isinstance(event, ToolDoneEvent)]
     assert len(started) == len(done) == 1
+
+
+class SeamViolatingAfterRoundProvider:
+    """Serves one scripted round, then raises a non-``ProviderError`` (R03 D7 seam violation)."""
+
+    capabilities: ProviderCapabilities = DEFAULT_CAPABILITIES
+
+    def __init__(self, scripts: list[tuple[FakeStep, ...]]) -> None:
+        self._scripts = scripts
+        self.requests = 0
+
+    def stream(self, request: ProviderRequest) -> AsyncIterator[ProviderChunk]:
+        self.requests += 1
+        if self.requests <= len(self._scripts):
+            return FakeProvider(script=self._scripts[self.requests - 1]).stream(request)
+        raise RuntimeError("this provider never agreed to the ModelProvider contract")
+
+
+def _assert_snapshot_before_terminal(
+    events: list[AgentRuntimeEvent], *, prompt: int, completion: int
+) -> None:
+    assert events[-2].type == "usage", [event.type for event in events]
+    assert (events[-2].prompt_tokens, events[-2].completion_tokens) == (prompt, completion)  # type: ignore[union-attr]
+
+
+def test_error_finish_after_a_completed_round_reports_accrued_usage() -> None:
+    """A provider-reported ``error`` finish still reports accrued usage before the terminal."""
+    provider = ScriptedProvider([tool_usage_round(100, 10), (FinishChunk(reason="error"),)])
+    events = run(
+        runtime_with(provider, executor=RecordingExecutor(), gate=FixedGate("always_allow")),
+        usage_request(),
+    )
+
+    terminal = single_terminal(events)
+    assert isinstance(terminal, RunErrorEvent) and terminal.code == "provider_invalid"
+    _assert_snapshot_before_terminal(events, prompt=100, completion=10)
+
+
+def test_tool_calls_without_calls_reports_accrued_usage() -> None:
+    """A ``tool_calls`` finish with no assembled call is an error, with the usage snapshot kept."""
+    provider = ScriptedProvider([tool_usage_round(100, 10), (FinishChunk(reason="tool_calls"),)])
+    events = run(
+        runtime_with(provider, executor=RecordingExecutor(), gate=FixedGate("always_allow")),
+        usage_request(),
+    )
+
+    terminal = single_terminal(events)
+    assert isinstance(terminal, RunErrorEvent) and terminal.code == "provider_invalid"
+    _assert_snapshot_before_terminal(events, prompt=100, completion=10)
+
+
+def test_provider_seam_violation_reports_accrued_usage() -> None:
+    """A seam-violating provider (non-``ProviderError``) still reports accrued usage first."""
+    provider = SeamViolatingAfterRoundProvider([tool_usage_round(100, 10)])
+    events = run(
+        runtime_with(provider, executor=RecordingExecutor(), gate=FixedGate("always_allow")),
+        usage_request(),
+    )
+
+    terminal = single_terminal(events)
+    assert isinstance(terminal, RunErrorEvent) and terminal.code == "provider_invalid"
+    _assert_snapshot_before_terminal(events, prompt=100, completion=10)
+    assert provider.requests == 2
