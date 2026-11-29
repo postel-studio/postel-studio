@@ -120,7 +120,11 @@ error_scenarios       # RemoteErrorKind → callable that must raise that kind
 unreachable_kinds     # RemoteErrorKind → why this adapter can never produce it
 expected_skips        # check name → why the skip is documented (see D4)
 marker_idempotency    # True when retry-by-marker is part of the platform's write contract
+read_back(adapter)    # how to observe a write: same instance (in-memory) or a fresh one (server)
 ```
+
+`ConformanceFacts` also names a `write_number`: the object the write checks post to, chosen on a
+thread with page-one headroom so a write-then-read does not depend on cache invalidation (see Q6).
 
 A new adapter slice writes one profile and calls the same runner; it does not fork checks. Profile
 validation is structural (D6/D10): the error-kind split must be total and disjoint, `expected_skips`
@@ -238,6 +242,13 @@ a posted comment appears in `list_comments`, a created PR is returned by `get_pu
 submitted review appears in `list_reviews`. A returned object that nothing can read back is the
 "claims it but never posts" class of bug and fails the run.
 
+**Read-back owner.** The observation uses `profile.read_back(adapter)` because "where the state
+lives" differs: the fake adapter keeps its dataset *inside* the instance (read-back must reuse it),
+while a server-backed adapter (GitHub) reads back through a **fresh** instance. Doc 17 §3 makes the
+read cache adapter-owned and never requires a write to invalidate it, so cache coherence is not part
+of this check — the check is about the platform state. The same-instance behaviour on GitHub is a
+real, separately tracked question (Q6).
+
 ### D12 Write idempotency by marker is part of the contract where the platform can look a comment up
 
 The fake and GitHub adapters implement 17 §4 "comment lookup by marker before posting on retry". The
@@ -319,7 +330,8 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
 ## Files touched
 
 - new this document
-- new `tests/conformance/__init__.py`, `model.py`, `checks.py`, `runner.py`, `profiles.py`, `doubles.py`
+- new `tests/conformance/__init__.py`, `model.py`, `checks.py`, `runner.py`, `profiles.py`,
+  `doubles.py`, `report.py` (human-readable report; the evidence command)
 - new `tests/test_conformance.py`
 - new `docs/design/21-prp-adapter-seam.md` (Gitee/GitCode seam, design note)
 - edit `tests/test_reverse_checks.py` (append-only: 2 G07 injections)
@@ -350,6 +362,9 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
   and treats the doc-17 contract as authoritative); a platform whose cursor is not offset-based (the
   runner only asserts opacity + query binding, which is what 17 §3 requires); concurrency between
   two writes (explicitly out of M3's scope).
+- **Not verified**: write→read coherence on one long-lived GitHub adapter instance (Q6): the suite
+  observes writes through a fresh instance, so a stale per-instance page cache cannot make a write
+  look lost; the strict same-instance case needs a G02/G04 ruling first.
 - **Not verified**: CI-only wheel build is run on the PR, not locally in the slice's gate run.
 
 ## Open questions
@@ -361,6 +376,7 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
 | Q3 | Should `submitReview` be added to GitHub once U31 closes? | G04/M3 | Not in G07: the GitHub profile documents `review` as absent and the runner asserts the refusal; closing U31 updates the profile + expected skip and the suite keeps it honest (D4) |
 | Q4 | Offset-based cursors are what all three shipped adapters use; is an opaque platform cursor (e.g. GitHub `Link` URL) allowed? | 17/G07 | Yes — the runner checks opacity + query binding, never the payload; a cursor codec is adapter-owned (G01 D8), the seam doc repeats this |
 | Q5 | Where does the Gitee/GitCode adapter's token/vault handling live? | G02 seam | Out of scope; the seam doc says the adapter takes a `token_provider` like GitHub and never touches the vault (17 §4/§8) |
+| Q6 | **Found while building this suite**: the GitHub adapter's ETag cache returns the cached *headers* on a 304, so `list_comments` can miss a comment appended to page 2 when page 1 is unchanged (post-then-read on the same instance, e.g. the marker-idempotency lookup). Is write→read coherence part of G02's contract, or should writes invalidate the cache? | G02/G04 (new U item) | Out of G07's write scope (no `src/` change). The runner reads writes back through a fresh instance (D11) and posts to a thread with page-one headroom; the strict same-instance case is recorded here, not silently hidden. Fixing it means either invalidating the cache on writes or merging fresh 304 headers — a G02/G04 decision with its own test |
 
 ## 7. Executable evidence
 
@@ -369,4 +385,115 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
 > of the branch (09 §1.1); this evidence section was filled from runs made before the merge request,
 > never from memory.
 
-(evidence appended in the follow-up `docs(g07):` commit)
+```bash
+# 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
+python3 scripts/check-spec-first.py; echo "rc=$?"
+```
+
+```text
+base: 3041d8994091dd1da4251e0d2c9bf1e9093e3297  head: ec12286397ff954ec72bf5863cb625596279602c
+first commit: ec12286397 docs(g07): spec for the adapter conformance suite and Gitee/GitCode seam
+spec files in first commit: ['docs/design/issues/G07-adapter-conformance.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+```
+
+```bash
+# 2) the conformance suite itself (17 tests: 3 green adapters + parity/exceptions + 6 lies + skip contract)
+uv run python -m pytest --no-cov -o addopts= -q tests/test_conformance.py
+```
+
+```text
+17 passed in 2.80s
+```
+
+```bash
+# 3) the runner over all three adapters + the six deliberately broken doubles
+#    (`tests/conformance/report.py` builds the same fixtures as the tests; no pytest session)
+uv run python -m tests.conformance.report
+```
+
+```text
+fake  : ok=True checks=12 passed=12 skipped=[]
+local : ok=True checks=12 passed=7 skipped=['raw_body_preservation:write', 'write_honesty:create_pull_request', 'write_honesty:post_comment', 'write_honesty:submit_review', 'write_idempotency:post_comment']
+github: ok=True checks=12 passed=11 skipped=['write_honesty:submit_review']
+
+-- deliberately broken adapters (the runner must reject each one) --
+broken:LyingCommentAdapter: ok=False write_honesty:post_comment -> AssertionError: a declared comment capability produced no readable comment (id '999999'); the adapter claimed succe...
+broken:MarkerMutatingAdapter: ok=False raw_body_preservation -> AssertionError: comment 1001 HTML-escaped the body; PRP returns raw text
+broken:UnnormalisedErrorAdapter: ok=False error_normalisation -> AssertionError: scenario for the not_found kind: raised RuntimeError (adapter blew up instead of normalising the fa...
+broken:WrongKindErrorAdapter: ok=False error_normalisation -> AssertionError: the not_found scenario raised platform: a missing pull request is reported as a platform failure
+broken:QueryIgnoringCursorAdapter: ok=False cursor_query_binding -> AssertionError: cursor from list_commits(ref) used on list_commits(other_ref): did not raise RemoteError
+broken:ClaimedButRefusedAdapter: ok=False write_honesty:submit_review -> RemoteError: submit_review: forbidden: the review write path is advertised but not implemented
+```
+
+```bash
+# 4) 09 §2.1: the two G07 reverse injections (each must turn the conformance test red for the right reason)
+REVERSE_SHOW_RED=1 uv run python -m pytest --no-cov -o addopts= -q -s tests/test_reverse_checks.py -k "G07"
+```
+
+```text
+--- injected: G07 #1 / D11：假适配器不再存储它声称创建成功的评论 → conformance runner 必须变红 ---
+E       AssertionError: fake: 3 conformance failure(s)
+E         - write_honesty:post_comment: AssertionError: a declared comment capability produced no readable comment (id '9001'); the adapter claimed success without posting
+--- injected: G07 #2 / D9：list_comments 把 marker 转义后再返回（逐字节原文被破坏） ---
+E       AssertionError: fake: 4 conformance failure(s)
+E         - raw_body_preservation: AssertionError: comment 1001 HTML-escaped the body; PRP returns raw text
+2 passed, 136 deselected in 0.45s
+```
+
+```bash
+# 5) every pre-existing reverse injection is still standing (append-only file)
+uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py --collect-only
+```
+
+```text
+138 tests collected in 0.01s
+```
+
+```bash
+# 6) the full gate (all 1673 tests, coverage, docs/layers/codemap/secrets)
+bash scripts/check.sh all; echo "rc=$?"
+```
+
+```text
+1673 passed, 1 skipped in 260.89s (0:04:20)
+Required test coverage of 60.0% reached. Total coverage: 90.40%
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 97 / 内联行号 94 / 模块符号行 884 / 模块符号跳过 141 / 符号行 15 / 行数表 67 / 链接 534 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（78 个模块，78 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+rc=0
+```
+
+```bash
+# 7) packaging smoke test (not part of `all`: slow, needs dist/)
+bash scripts/check.sh build
+```
+
+```text
+0.2.0
+✅ build
+```
+
+## 8. In-slice discovery (recorded, not fixed — Q6)
+
+The conformance suite surfaced one real GitHub-adapter divergence it does **not** fail the adapter
+for, because it is outside PRP's stated contract and outside this slice's write scope: a 304 response
+reuses the **cached** response headers, so `list_comments` on one long-lived adapter instance can
+miss a comment appended to page 2 when page 1 is unchanged (post-then-read, e.g. the marker lookup
+inside a retry). The runner observes writes through `profile.read_back(adapter)` — a fresh instance
+for server-backed adapters — and posts to a thread with page-one headroom, so the check is about
+platform state, not cache coherence. The strict same-instance case is Q6 with a G02/G04 owner.
+
