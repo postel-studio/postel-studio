@@ -38,6 +38,7 @@ clean install, with tests, and it survives restart.
 | Remote write path | Bot comments are posted through the user's account with invisible `<postel-…>` markers; mentions render only inside the app; deleted-Bot markers degrade safely |
 | Repo views | Code (tree/README/commits/branches), Pull requests, Issues, Actions, Projects, Security and quality, Insights: real data or honest empty/error states |
 | Settings | model/provider, approvals, repositories, memory/workspace, appearance; centered dialogs from the prototype |
+| **UI parity (hard gate)** | **the prototype is the acceptance baseline:** every screen, state, dialog, menu, empty/error state, animation and interaction in `prototype/postel-studio-proto-v3.html` exists in the real app, on real data, with the same layout/spacing/typography; no placeholder pages and no "coming soon"; each state has a scripted browser check + screenshot parity |
 | Quality | `check.sh all` green, browser acceptance for every user path, docs/codemap current, marker/token trust tested |
 
 ### 1.2 Explicitly out of this phase (the remaining 20–30%)
@@ -58,6 +59,7 @@ architecture keeps their seams (adapters, event topics, capability flags).
 | D26 | `src/` line/file budget **retired**; reviewability is the only size rule | Slices may be large when cohesive; the DoD still requires one visible result, test mapping, evidence and a reviewable diff |
 | D27 | Markers `<postel-b-ULID>` / `<postel-m-ULID>` in raw bodies; deleted Bots keep tombstones | See [14](14-agent-comment-markers.md); markers never render on GitHub, trust is scoped to integration-created comments |
 | D28 | 70–80% completion is defined by §1.1 and gated at M5; no feature without a browser-acceptance path counts | Scope changes require amending §1.1, not redefining "80%" after the fact |
+| D29 | **The prototype is the UI acceptance baseline, at 100% parity** (user directive after sign-off). Every screen, state, dialog, menu, empty/error state, animation and interaction in `prototype/postel-studio-proto-v3.html` must exist and work on real data | U09 grows from "screenshot parity" into a per-screen/per-state checklist; U01–U08 cannot close with placeholders; M4/M5 gates fail on any prototype state that is missing or inert; deviations need explicit sign-off, not reviewer taste |
 
 ---
 
@@ -240,7 +242,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 | U06 | Inbox/dispatch/hand-to-maintainer | U01, V03, V04 | inbox counts/actions match server state |
 | U07 | Settings + new Bot/group/folder/repo dialogs | U01, D03, D04 | all prototype dialogs functional; settings persist |
 | U08 | Marker + deleted-Bot rendering across pages | U02, G05, D03 | tombstone/unresolved states render without breakage |
-| U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01–U08 | every path has a scripted check; parity reviewed |
+| U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01–U08 | every prototype screen/state has a scripted check **and** a side-by-side screenshot diff; any missing or inert prototype interaction fails |
 
 ### E7 — Quality and release
 
@@ -405,8 +407,8 @@ P03 → G01 → G02 → G03 → G04 → V01 → V04 → V05 → U05 feeding Q01.
 | **M1 — runtime vertical** | a Bot answers with streaming text and a worktree tool card, stop works | R01–R05, R07, R09, D01, A01; fake provider acceptance |
 | **M2 — local full loop** | bind local repo → dispatch Bot → worktree → tools → artifact → submission → review → integrate main | R06, R08, V01–V05, D02, A02; API acceptance |
 | **M3 — remote + markers** | connect GitHub, read repo/PRs, post comment/PR with invisible markers, render bot identity & tombstones | G01–G07, D03, U03, U08; marker trust tests |
-| **M4 — UI parity** | all prototype pages/actions backed by real data and streaming | U01–U09; browser acceptance for §1.1 |
-| **M5 — 70–80% release** | §1.1 checklist passes on a clean install; security/perf/docs gates green | Q01–Q05; release notes + upgrade guide |
+| **M4 — UI parity** | every prototype screen/state/interaction works on real data, 100% parity | U01–U09; browser acceptance for §1.1; **prototype-parity checklist all green** (D29) |
+| **M5 — 70–80% release** | §1.1 checklist passes on a clean install, UI at 100% prototype parity; security/perf/docs gates green | Q01–Q05; release notes + upgrade guide; parity checklist re-run on the clean install |
 
 ---
 
@@ -426,6 +428,14 @@ Max concurrent agents is 8: run waves as {A, B, C} → {A, D, E-first, F} → {E
 single owner, a write scope recorded on its task, and merges only when its DoD evidence is green.
 Runtime (A) and data (C) are the critical pair; UI (E) must not invent data contracts — it consumes
 D04's protocol.
+
+**Execution model (from 2026-11-30).** The lead agent owns review and integration; it does not implement
+slices. Each slice runs in its **own agent + own git worktree + own feature branch**, opens its own PR
+against `main` with the DoD evidence, then notifies the lead. The lead reviews the diff and the
+evidence, decides merge/rework, and replies on the PR (merge commit or review message with concrete
+required changes). Agents never push to `main` and never merge their own PR. Parallelism follows the
+DAG frontier only: a slice starts when every dependency is merged, and the write scopes of concurrent
+slices stay disjoint (§7 lane column).
 
 ---
 
@@ -459,7 +469,7 @@ runtime → chat UI → browser acceptance; remote/repo can run in parallel but 
 | Marker spoofing / `@` leakage | Identity spoof, pings real users | Trust only recorded comments; serializer never emits `@name`; Q02 tests |
 | ff-only integration conflicts | Review loop stuck | V05 state machine + conflict reason surfaced; V06 fetch/push paths |
 | Removing budget invites mega-PRs | Review quality drops | §1 reviewability rule + DoD; slice issues still one user path |
-| UI diverges from prototype | Rework | U09 screenshot parity; prototype is the contract |
+| UI diverges from prototype | Rework | D29: prototype is the acceptance baseline; U09 per-screen checklist + screenshot diff; missing state = failed gate |
 | Schema churn after M2 | Migration pain | D05 backup/restore in every migration; schema frozen at M2 except additive tables |
 | Single-maintainer bus factor | Stalls | Each slice has design + tests + docs; codemap and DoD keep state reproducible |
 

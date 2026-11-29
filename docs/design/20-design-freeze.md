@@ -1,6 +1,6 @@
 # 20 · E0 design freeze: decisions closed, checklist, change control (P06)
 
-**Status:** **design frozen 2026-11-30 (signed off by the user; wave-1 scheduling by the user).**
+**Status:** **design frozen 2026-11-30 (signed off by the user); amendment A1 (UI parity 100% + execution model) same day; wave 1 authorized.**
 
 This is the gate for E0 (P01–P06). Once signed off,
 runtime/schema/protocol/domain shapes are frozen; changes require an amendment to this document.
@@ -23,6 +23,8 @@ runtime/schema/protocol/domain shapes are frozen; changes require an amendment t
 | Dirty worktree | keep dirty + WIP checkpoint; explicit reset only; WIP commits local, squashed before submission (D10) | doc 19 §1 |
 | Local adapter | mandatory in M2; full local closed loop without a remote account | doc 17 §4 |
 | Budget | `src/` line/file budget retired; reviewability is the size rule | D26, 04 §1 |
+| UI parity | **the prototype is the UI acceptance baseline at 100% parity** (D29): every screen, state, dialog, menu, empty/error state, animation and interaction must work on real data | D29, doc 15 §1.1/§6 |
+| Execution model | lead reviews/merges, never implements; one slice = one agent + own worktree + own branch + own PR; agents never push `main` | doc 15 §7 |
 
 ## 2. Open questions (non-blocking for E0, resolve before the owning slice)
 
@@ -59,7 +61,17 @@ After sign-off:
    sneak in" is not a criterion.
 5. The freeze is about *shapes*, not about stopping iteration on copy, spacing or empty states.
 
+### Amendment A1 — 2026-11-30 (user directive, after sign-off)
+
+- **UI parity is a hard gate (D29):** the finished frontend must be 100% like the design prototype,
+  fully functional. The prototype is the acceptance baseline, not a reference.
+- **Execution model fixed:** the lead reviews/merges and replies on PRs; agents each work in their own
+  worktree, own branch and own PR, and notify the lead.
+- Affected slices: U01–U09 (acceptance text), Q01/Q05 (clean-install parity re-run), doc 15 §1.1/§6/§7.
+- Owner docs updated: [15](15-build-plan-70.md) §1.1, §2 (D29), §6, §7, §9. No schema/protocol shape changed.
+
 ## 5. Next after sign-off
 
-Wave 1: R01–R05 (runtime vertical), D01/D04 (schema + protocol), G01 (PRP + fake adapter), A01
-(ACP removal) in parallel; M1 gate = streaming + worktree tool + stop + persistence.
+Wave 1 (authorized 2026-11-30): R01 first on the runtime lane, D01 on the data lane, G01 on the remote
+lane — three disjoint write scopes started in parallel; each next slice starts when its dependencies
+are merged. A01 follows R03+R05; D04 follows D01–D03.
