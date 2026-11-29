@@ -13,7 +13,8 @@ module — `storage/db.py` is untouched), `tests/`, `docs/design/issues/R08-*`, 
 `scripts/gate-layers.py`.
 **Not in scope:** R05/R07 internals (`runtime/approvals.py`, `runtime/loop.py` are consumed through
 their public seams, never edited), R06 session/transcript persistence (`runtime/store.py`,
-`storage/run_store.py` are in flight; the checkpoint seam is documented below, not imported),
+`storage/run_store.py`; R06 merged to `main` while this slice was in progress — `bda4533`; the state
+vocabulary is imported from it and the remaining run-lifecycle seam is documented in §7),
 multi-process leases/fences (frozen simplification D24), the `run.*` RPC methods and their
 `RUN_BUSY` code (D04), UI, retry policy (R07), review policy.
 
@@ -112,9 +113,10 @@ decoded mapping (or `None`). R08 never interprets the payload. R06's `Checkpoint
 (`runtime/store.py` on `feat/r06-sessions`) serialises with `to_json()` into exactly this slot, and
 `Checkpoint.from_json()` decodes it; the merge follow-up is "`SessionRunner` calls
 `scheduler.save_checkpoint(run_id, checkpoint.to_json())` and R08's `resume()` hands the payload to
-`Checkpoint.from_json()`" — no schema change, no second checkpoint store. Because R06 is **not
-merged at the time this slice starts**, R08 does not import it; the seam is a Protocol-shaped
-method pair with a real test.
+`Checkpoint.from_json()`" — no schema change, no second checkpoint store. R06 merged to `main`
+while this slice was in progress (`bda4533`), so `RunState`/`ACTIVE_RUN_STATES`/
+`TERMINAL_RUN_STATES` are now **imported** from `runtime/store.py` (single source); the checkpoint
+seam above stays a method pair (R08 still never interprets the payload) with a real test.
 
 **D6 — Restart recovery is a single audited transaction; `interrupted` is terminal and never
 re-dispatched.**
@@ -216,9 +218,9 @@ Every number below is pasted from the command that produced it (09 §3.4).
 
 ```console
 $ uv run pytest tests/test_scheduler_runs.py
-27 passed in 0.34s
+27 passed in 0.68s
 $ uv run pytest tests/test_scheduler_cancel_loop.py tests/test_scheduler_purity.py
-6 passed in 0.09s
+6 passed in 0.10s
 ```
 
 `test_scheduler_runs.py` = the boundary matrix (§3 B1–B25); `test_scheduler_cancel_loop.py` = the
@@ -280,7 +282,7 @@ FAILED tests/test_scheduler_runs.py::test_restart_marks_every_state_exactly_once
 The same command without injection: `2 passed` (the injector runner and its copy checks). Injecting
 either defect while *not* running that test leaves the rest of the suite untouched — the injections
 are appended to `tests/test_reverse_checks.py`'s `INJECTIONS`, so the existing parametrised runner
-executes them; no entry was edited or removed (`len(INJECTIONS)` 132 → 134, the 9 composite
+executes them; no entry was edited or removed (`len(INJECTIONS)` 136 → 138, the 9 composite
 entries untouched).
 
 ### 5.5 Full local gate (`bash scripts/check.sh all`)
@@ -291,21 +293,21 @@ $ bash scripts/check.sh all
 All checks passed!
 ✅ lint
 === format ===
-292 files already formatted
+304 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 177 source files
+Success: no issues found in 187 source files
 ✅ types
 === test ===
 ...
 src/postel_studio/scheduler/runs.py              239     29     74     19    84%   ...
 src/postel_studio/storage/run_queue.py           226     24     50     15    85%   ...
 ...
-Required test coverage of 60.0% reached. Total coverage: 90.09%
-1901 passed, 1 skipped in 277.43s (0:04:37)
+Required test coverage of 60.0% reached. Total coverage: 89.70%
+1962 passed, 1 skipped in 271.88s (0:04:31)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 105 / 内联行号 95 / 模块符号行 1091 / 模块符号跳过 167 / 符号行 15 / 行数表 74 / 链接 576 / 页面 id 1）
+✅ 文档门禁通过（md 文件 107 / 内联行号 95 / 模块符号行 1146 / 模块符号跳过 167 / 符号行 15 / 行数表 79 / 链接 602 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（83 个模块，83 条登记）
@@ -319,9 +321,9 @@ Required test coverage of 60.0% reached. Total coverage: 90.09%
 质量门禁全部通过
 ```
 
-The 33 new tests are part of that `1901 passed` (the merged tip had 1868 + our 33 = 1901; the one
+The 33 new tests are part of that `1962 passed` (the merged tip had 1929 + our 33 = 1962; the one
 skip is the pre-existing real-model/opencode gate). This gate was re-run after rebasing onto the
-latest `main` (`787f2aa`, G07 + V02 merged).
+latest `main` (`bda4533`, R06 + G07 + V02 merged).
 
 ### 5.6 Packaging smoke (`build` is intentionally outside `all`)
 
@@ -337,10 +339,10 @@ $ bash scripts/check.sh build
 
 ```console
 $ git log --oneline --reverse origin/main..HEAD
-0d3ae3b docs(r08): spec for the single-process run scheduler
-15006b5 feat(r08): single-process run scheduler with a transactional claim
-0434e5b test(r08): prove claim, restart, cancel and resume on real SQLite
-315f00f test(r08): add the no-double-dispatch and no-fake-running reverse injections
+08dc5de docs(r08): spec for the single-process run scheduler
+c0a621a feat(r08): single-process run scheduler with a transactional claim
+b2bb8a2 test(r08): prove claim, restart, cancel and resume on real SQLite
+236c3c5 test(r08): add the no-double-dispatch and no-fake-running reverse injections
 ```
 
 The spec (acceptance, rulings, boundary matrix) landed as the branch's first commit, before any
@@ -355,17 +357,18 @@ implementation.
 
 ## 7. Decisions, named gaps and follow-ups
 
-* **R06 merge follow-up (named gap).** `feat/r06-sessions` (not merged when this slice started)
-  carries `runtime/store.py` (`RunStore` Protocol, `Checkpoint`, `RunRecord`, `RunState`) and
-  `storage/run_store.py` (`SQLiteRunStore`: events/messages/sessions/transcript + its own
-  `start_run`/`finish_run`/`save_checkpoint`). R08 deliberately uses the **same state vocabulary**
-  (`RunState`, `ACTIVE_RUN_STATES`, `TERMINAL_RUN_STATES` are copied value-for-value) and the same
-  `runs.checkpoint_json` slot, but defines its own minimal seam instead of guessing R06's final
-  shape. On merge: `SQLiteRunStore.start_run`/`finish_run` delegate to the scheduler (queued +
-  claim instead of inserting `running`), `SessionRunner` calls `scheduler.save_checkpoint(run_id,
-  checkpoint.to_json())`, and R08's `resume()` hands the payload to `Checkpoint.from_json()`. Until
-  then `resume()` returns the raw checkpoint payload and the caller (A01/D04) reconstructs the
-  request — documented, not faked.
+* **R06 integration (merged mid-slice; one seam left).** R06 (`feat/r06-sessions`) was **not**
+  merged when this slice started, so R08 defined its own minimal seam. It merged to `main` during
+  the slice (`bda4533`), and this branch was rebased onto it: the state vocabulary is now imported
+  from `runtime/store.py` (single source, no copy) and the branch is green against R06's tests.
+  The remaining seam is the **run-lifecycle writer**: `storage/run_store.py::SQLiteRunStore` still
+  has `start_run`/`finish_run`/`save_checkpoint` that write `runs` as `running` directly, while
+  this slice's `storage/run_queue.py` owns the `queued → claimed` lifecycle. Nothing in the runtime
+  path uses both yet (A01 owns the composition root and is in flight), so this is a **documented
+  convergence point**, not a live double write: A01/D04 should create runs through `submit()`,
+  claim them through `claim()`, and have `SessionRunner` delegate `save_checkpoint(run_id,
+  checkpoint.to_json())`; R06's `start_run`/`finish_run` then delegate to this scheduler (or are
+  removed). Tracked as the follow-up below and in the codemap page.
 * **Boot wiring is A01/D04's job.** `recover_after_restart()` is the API; this slice does not call
   it from `api/server.py` (that file is outside the write scope and A01 owns the composition root).
   The test proves the call works against a database a *previous process* left behind.
@@ -387,7 +390,8 @@ implementation.
   separate SQLite connections, which exercises the same WAL write lock a second process would.
   Multi-process scheduling is explicitly unsupported (D3), so a cross-process test would certify a
   configuration the design forbids.
-* No retry policy (R07), no usage accounting (R07), no transcript reload equality (R06).
+* No retry policy (R07), no usage accounting (R07); transcript reload/compaction equality is
+  R06's own proof and is not re-verified here.
 * No boot wiring in `api/server.py` and no `run.*` RPC (A01/D04); no UI.
 * Checkpoint **payload** validation is R06's; this slice only proves opaque round-trip + resume
   hand-off.
