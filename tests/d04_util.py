@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from postel_studio.api.bots import BotService
 from postel_studio.api.protocol_rpc import (
@@ -30,8 +30,9 @@ from postel_studio.api.protocol_rpc import (
     ThreadsService,
 )
 from postel_studio.api.protocol_store import ProtocolStore, SettingsStore
-from postel_studio.api.runs import DEFAULT_LIMITS, RunSpec, RunsService
+from postel_studio.api.runs import DEFAULT_LIMITS, RunFactory, RunSpec, RunsService
 from postel_studio.domain.protocol import Settings
+from postel_studio.runtime.approvals import InMemoryApprovalPark
 from postel_studio.runtime.contract import (
     ApprovalEffect,
     ApprovalMode,
@@ -94,7 +95,7 @@ class ScriptedRunFactory:
         runtime = LoopRuntime(
             FakeProvider(script=script),
             executor=executor,
-            gate=self.gate,  # type: ignore[arg-type]
+            gate=cast(Any, self.gate),
         )
         request = RunRequest(
             run_id=spec.run_id,
@@ -134,10 +135,11 @@ class D04Env:
 def new_env(
     *,
     scripts: list[tuple[FakeStep, ...]] | None = None,
-    factory: ScriptedRunFactory | None = None,
+    factory: RunFactory | None = None,
     sync_spawn: bool = True,
     settings: Settings | None = None,
     store: ProtocolStore | None = None,
+    park: InMemoryApprovalPark | None = None,
 ) -> D04Env:
     """Construct the D04 services over the current `POSTEL_HOME` (real state.db)."""
     protocol_store = store or ProtocolStore()
@@ -157,6 +159,7 @@ def new_env(
         publisher=publisher,
         factory=run_factory,
         spawn=(lambda target: target()) if sync_spawn else None,
+        park=park,
     )
     threads = ThreadsService(protocol_store, bots, repos)
     legacy = BotService(bots, repos)

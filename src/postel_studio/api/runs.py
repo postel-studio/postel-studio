@@ -23,6 +23,7 @@ stays `running` until `run.cancelled` arrives, which is the same shape as M3's `
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import logging
 import threading
 import time
@@ -39,11 +40,20 @@ from postel_studio.api.protocol_store import (
     RunRow,
     SettingsStore,
     StoreStateError,
+    new_approval_id,
     new_message_id,
 )
 from postel_studio.domain import protocol
 from postel_studio.domain.protocol import RUN_ACTIVE
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
+from postel_studio.runtime.approvals import (
+    APPROVAL_DECISIONS,
+    APPROVAL_SCOPES,
+    ApprovalDecision,
+    ApprovalError,
+    InMemoryApprovalPark,
+    UnknownApprovalError,
+)
 from postel_studio.runtime.contract import (
     AgentRuntime,
     Limits,
@@ -84,8 +94,11 @@ MSG_RUN_BUSY: Final = "这个 Bot 已有运行中的任务，等它结束再试"
 MSG_NO_USER_MESSAGE: Final = "这个会话里没有可重试的用户消息"
 MSG_NO_PROVIDER: Final = "没有配置模型提供方（由 A01 负责接线）"
 MSG_NO_MODEL: Final = "没有配置默认模型"
-MSG_APPROVAL_NOT_WIRED: Final = "审批决策将在 R05 合入后接线"
+MSG_APPROVAL_NOT_WIRED: Final = "审批通道没有接入（审批门 R05 需要在组合根注入）"
 MSG_APPROVAL_INVALID: Final = "decision 必须是 allow 或 deny"
+MSG_APPROVAL_SCOPE_INVALID: Final = "scope 必须是 once 或 run"
+MSG_APPROVAL_UNKNOWN: Final = "找不到这个审批请求（未知、已过期或已处理）"
+MSG_APPROVAL_WRONG_RUN: Final = "这个审批请求不属于该运行"
 
 #: Defaults for one run (doc 16 §1/§3). R08's scheduler will override per Bot; D04 uses the M1
 #: numbers so a run cannot loop or spend forever.
@@ -136,6 +149,7 @@ class RunSpec:
     history: tuple[Message, ...]
     workspace_path: str
     workspace_branch: str
+    park: InMemoryApprovalPark | None = None
 
 
 class RunFactory(Protocol):
@@ -172,6 +186,7 @@ class RunsService:
         publisher: EventPublisher | None = None,
         factory: RunFactory | None = None,
         spawn: Callable[[Callable[[], None]], None] | None = None,
+        park: InMemoryApprovalPark | None = None,
     ) -> None:
         self._store = store
         self._bots = bots
@@ -179,7 +194,12 @@ class RunsService:
         self._publisher: EventPublisher = publisher or NullPublisher()
         self._factory = factory
         self._spawn = spawn or _spawn_thread
+        # R05's one-shot parking channel: the SAME instance is passed to the loop through
+        # `RunSpec.park` and is what `run.approve` decides on (one channel, two directions).
+        self._park = park
         self._active: dict[str, tuple[asyncio.AbstractEventLoop, AgentRuntime]] = {}
+        # approval_id -> (run_id, thread_id): the frame layer's view of the park's pending asks.
+        self._asks: dict[str, tuple[str, str]] = {}
         self._lock = threading.Lock()
 
     # -- public RPC methods --------------------------------------------------------------------
@@ -229,18 +249,107 @@ class RunsService:
         return {"run": run_payload(new_run, None)}
 
     def approve(self, params: dict[str, object]) -> dict[str, object]:
-        """`run.approve` — **registered but not wired until R05** (spec D9).
+        """`run.approve {runId, approvalId, decision, scope?}` — decide one parked ask (spec D9).
 
-        Parameters are validated so a client can ship the call now, but nothing is mutated: there is
-        no approval gate to resume a parked run, and pretending to decide would be fake success.
+        Routes the answer to R05's `InMemoryApprovalPark` on the executor's event loop (a Future set
+        from the gateway thread would not be thread-safe), persists the decision on the `approvals`
+        row, publishes `approval.resolved`, and lets the loop resume exactly once. Unknown /
+        expired / consumed / wrong-run approvals are `INVALID_PARAMS` (the park's one-shot semantics
+        are the authority; no new code is invented for them).
         """
         run = self._require_run(params)
         approval_id = protocol.require_id(params, "approvalId")
-        decision = params.get("decision")
-        if not isinstance(decision, str) or decision not in protocol.APPROVAL_DECISIONS:
+        decision_value = params.get("decision")
+        if not isinstance(decision_value, str) or decision_value not in APPROVAL_DECISIONS:
             raise _fail(INVALID_PARAMS, MSG_APPROVAL_INVALID)
-        _ = (run, approval_id)
-        raise _fail(NOT_SUPPORTED, MSG_APPROVAL_NOT_WIRED)
+        scope = params.get("scope", "once")
+        if not isinstance(scope, str) or scope not in APPROVAL_SCOPES:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_SCOPE_INVALID)
+        if self._park is None:
+            raise _fail(NOT_SUPPORTED, MSG_APPROVAL_NOT_WIRED)
+        if run.state not in {"running", "waiting_approval"}:
+            raise _fail(INVALID_PARAMS, MSG_RUN_ENDED)
+        with self._lock:
+            ask = self._asks.get(approval_id)
+        if ask is None:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_UNKNOWN)
+        if ask[0] != run.run_id:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_WRONG_RUN)
+        decided = self._decide(ask[0], approval_id, allow=decision_value == "allow", scope=scope)
+        self._store.decide_approval(
+            approval_id,
+            decision=str(decision_value),
+            decided_at=decided.decided_at,
+            decided_by=decided.decided_by,
+        )
+        with self._lock:
+            self._asks.pop(approval_id, None)
+        if run.state == "waiting_approval":
+            resumed = self._store.transition_run(run.run_id, "running")
+            if resumed is not None:
+                self._publish(
+                    "run.updated",
+                    {"runId": resumed.run_id, "threadId": resumed.thread_id, "state": "running"},
+                )
+        self._publish(
+            "approval.resolved",
+            {
+                "threadId": run.thread_id,
+                "runId": run.run_id,
+                "approvalId": approval_id,
+                "decision": decision_value,
+                "scope": decided.scope,
+            },
+        )
+        return {
+            "approvalId": approval_id,
+            "runId": run.run_id,
+            "threadId": run.thread_id,
+            "decision": decided.decision,
+            "scope": decided.scope,
+            "decidedAt": decided.decided_at,
+            "decidedBy": decided.decided_by,
+        }
+
+    def _decide(
+        self, run_id: str, approval_id: str, *, allow: bool, scope: str
+    ) -> ApprovalDecision:
+        """Call the park's one-shot decision on the loop that is awaiting it, synchronously.
+
+        The waiting future belongs to the executor's event loop; `future.set_result` from the
+        gateway thread would be a cross-thread loop mutation. So the coroutine is scheduled on that
+        loop and the gateway thread waits for it (a decision is local and immediate).
+        """
+        park = self._park
+        assert park is not None
+        with self._lock:
+            active = self._active.get(run_id)
+        if active is None:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_UNKNOWN)
+        loop = active[0]
+        outcome: concurrent.futures.Future[ApprovalDecision] = concurrent.futures.Future()
+
+        async def _run() -> None:
+            try:
+                result = await park.decide_by_id(
+                    approval_id,
+                    allow=allow,
+                    scope=scope,  # type: ignore[arg-type]
+                )
+            except ApprovalError as exc:
+                outcome.set_exception(exc)
+            except Exception as exc:  # pragma: no cover - park contract keeps this closed
+                outcome.set_exception(exc)
+            else:
+                outcome.set_result(result)
+
+        loop.call_soon_threadsafe(lambda: asyncio.ensure_future(_run()))
+        try:
+            return outcome.result(timeout=10.0)
+        except (UnknownApprovalError, ApprovalError) as exc:
+            raise _fail(INVALID_PARAMS, MSG_APPROVAL_UNKNOWN) from exc
+        except concurrent.futures.TimeoutError as exc:  # pragma: no cover - defensive
+            raise _fail(INTERNAL, "审批决策超时") from exc
 
     def session_get(self, params: dict[str, object]) -> dict[str, object] | None:
         """`session.get {threadId, botId?}` → the newest session row, or `null` (no fake row)."""
@@ -462,9 +571,25 @@ class RunsService:
                         },
                     )
                 elif isinstance(event, AskEvent):
-                    approval_id = self._store.insert_approval(
-                        run.run_id, call_id=event.call_id, mode=request.approval_policy.mode
+                    approval_id = event.approval_id or new_approval_id()
+                    self._store.insert_approval(
+                        run.run_id,
+                        call_id=event.call_id,
+                        mode=request.approval_policy.mode,
+                        approval_id=approval_id,
                     )
+                    with self._lock:
+                        self._asks[approval_id] = (run.run_id, run.thread_id)
+                    waiting = self._store.transition_run(run.run_id, "waiting_approval")
+                    if waiting is not None:
+                        self._publish(
+                            "run.updated",
+                            {
+                                "runId": waiting.run_id,
+                                "threadId": waiting.thread_id,
+                                "state": "waiting_approval",
+                            },
+                        )
                     self._publish(
                         "approval.requested",
                         {
@@ -526,6 +651,15 @@ class RunsService:
         """
         if message is not None:
             logger.warning("run %s ended as %s: %s", run.run_id, state, message)
+        with self._lock:
+            for approval_id in [
+                key for key, (owned_run, _thread) in self._asks.items() if owned_run == run.run_id
+            ]:
+                self._asks.pop(approval_id, None)
+        if self._park is not None:
+            # The loop also closes the run in its finally; this is the idempotent backstop so a
+            # late `run.approve` can never answer a run that already ended (spec A7).
+            self._park.close_run(run.run_id)
         if saw_text:
             text = "".join(accumulated)
             assistant = self._store.insert_message(
@@ -642,6 +776,7 @@ class RunsService:
             history=history,
             workspace_path=str(workspace),
             workspace_branch="memory",
+            park=self._park,
         )
 
     def _history(self, thread_id: str) -> tuple[Message, ...]:

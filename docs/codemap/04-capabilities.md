@@ -380,12 +380,13 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:77`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
 | C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:233`、`api/protocol_rpc.py:267` | 同上 |
 | C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
-| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:253`、`api/runs.py:366` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
-| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:191`、`api/runs.py:199`、`api/runs.py:301` | 同上（含真 R03 协作式取消） |
-| C46 | 查看会话 session、已配置模型表 | `api/runs.py:245`、`api/protocol_rpc.py:370` | 同上 |
+| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:475` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
+| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:211`、`api/runs.py:219`、`api/runs.py:410` | 同上（含真 R03 协作式取消） |
+| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:370` | 同上 |
 | C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:78` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:164` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
 | C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:37`、`domain/protocol.py:303` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
-| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:366`、`api/protocol_store.py:834` | 反向注入 D04 #2 + 顺序用例 |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:475`、`api/protocol_store.py:839` | 反向注入 D04 #2 + 顺序用例 |
+| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:475`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |

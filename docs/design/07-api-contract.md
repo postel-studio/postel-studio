@@ -742,7 +742,7 @@ schema v7 删除（#38 / 06 U17②）；`memory.charter.set`（S22）尚未实�
 | | `thread.interrupt` | `threadId` | `{threadId, runId, interrupted}` |
 | | `thread.subscribe` | **连接级**（不进方法表）：`threadId` | `{threadId, topics}` |
 | runtime | `run.status` / `run.cancel` / `run.retry` | `runId` | `run` / `run` / `{run}` |
-| | `run.approve` | `runId, approvalId, decision` | `NOT_SUPPORTED`（R05 合入后接线，见 18 §5 注） |
+| | `run.approve` | `runId, approvalId, decision`(`allow`/`deny`), `scope?`(`once`/`run`) | `{approvalId, runId, threadId, decision, scope, decidedAt, decidedBy}`；未知/过期/已处理/别的 run 的审批 → `INVALID_PARAMS`（park 的一次性语义；R05 已合入，D04 只做帧↔park 的接线） |
 | | `session.get` | `threadId, botId?` | `session` 或 `null` |
 | | `model.list` | — | `model[]` |
 | repos | `repo.get` | `repoId` | `repo`（v10 绑定载荷） |
@@ -788,7 +788,7 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 | `thread.message.done` | 助手消息完成并落库 | `{threadId, runId, message}` |
 | `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件 | `{threadId, runId, callId, name, state, input/output/result?}` |
 | `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
-| `approval.resolved` | R05 的决策（已登记，R05 前不产生） | `{threadId, runId, approvalId, decision}` |
+| `approval.resolved` | 一个 parked ask 被决策 | `{threadId, runId, approvalId, decision, scope}` |
 | `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch}` |
 | `remote.account.updated` | 连接/断开 | `{platform, login, connected}` |
 | `remote.pr.created` / `remote.comment.created` | 远程写成功 | `{repoId, number}` / `{repoId, number, commentId}` |

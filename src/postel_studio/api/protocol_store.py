@@ -57,7 +57,7 @@ SETTINGS_FILE: Final = "settings.json"
 #: event is a bug in the executor, not something the store silently accepts.
 _RUN_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
     "queued": frozenset({"running", "cancelled", "interrupted"}),
-    "running": frozenset({"done", "failed", "cancelled", "interrupted"}),
+    "running": frozenset({"waiting_approval", "done", "failed", "cancelled", "interrupted"}),
     "waiting_approval": frozenset({"running", "failed", "cancelled", "interrupted"}),
     "done": frozenset(),
     "failed": frozenset(),
@@ -218,6 +218,11 @@ def _new_id(prefix: str) -> str:
 def new_message_id() -> str:
     """Mint an assistant message id (the streaming deltas and the final message share it)."""
     return _new_id(MESSAGE_ID_PREFIX)
+
+
+def new_approval_id() -> str:
+    """Fallback approval id for a loop event that did not carry R05's deterministic id."""
+    return _new_id(APPROVAL_ID_PREFIX)
 
 
 def _row_folder(row: sqlite3.Row) -> FolderRow:
@@ -903,16 +908,42 @@ class ProtocolStore:
         return out
 
     # -- approvals / tool calls ----------------------------------------------------------------
-    def insert_approval(self, run_id: str, *, call_id: str, mode: str | None = None) -> str:
-        approval_id = _new_id(APPROVAL_ID_PREFIX)
+    def insert_approval(
+        self,
+        run_id: str,
+        *,
+        call_id: str,
+        mode: str | None = None,
+        approval_id: str | None = None,
+    ) -> str:
+        """Persist one parked ask; the id is R05's deterministic `approval_id_for(run, call)` when
+        given, so the DB row and the park's pending ask are the same identity."""
+        identifier = approval_id or _new_id(APPROVAL_ID_PREFIX)
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO approvals"
+                "INSERT OR IGNORE INTO approvals"
                 " (approval_id, run_id, tool_call_id, mode, requested_at)"
                 " VALUES (?, ?, NULL, ?, ?)",
-                (approval_id, run_id, mode, _now()),
+                (identifier, run_id, mode, _now()),
             )
-        return approval_id
+        return identifier
+
+    def decide_approval(
+        self,
+        approval_id: str,
+        *,
+        decision: str,
+        decided_at: float,
+        decided_by: str,
+    ) -> bool:
+        """Record the human decision on the ask (R05's `ApprovalDecision.to_row` semantics)."""
+        with self._lock, self._conn:
+            updated = self._conn.execute(
+                "UPDATE approvals SET decision = ?, decided_at = ?, decided_by = ?"
+                " WHERE approval_id = ?",
+                (decision, decided_at, decided_by, approval_id),
+            ).rowcount
+        return updated > 0
 
     def record_tool_call(
         self,
@@ -1088,5 +1119,6 @@ __all__ = [
     "StoreStateError",
     "ThreadRow",
     "UsageRow",
+    "new_approval_id",
     "new_message_id",
 ]

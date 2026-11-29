@@ -2,8 +2,8 @@
 
 - **Milestone** M4 · **Deps** D01 (schema v8), D02 (v9), D03 (v10), D04a (normalized state) — all
   merged; R02/R03/R04 (runtime + tools), G01/G02/G04/G05/G06 (remote + markers), V01 (repo read
-  service) — all merged. **Blocked-by-nothing that is merged**; R05 (approvals) and R06
-  (sessions/transcripts) are **in flight**, see §5 D9/D11.
+  service) — all merged, including R05 (approvals/parking). Only R06 (sessions/transcripts) is
+  still in flight, see §5 D10/D11.
 - **Plan amendment** (2026-11-30, wave 2): D04 was split. `worktree.*` / `workstream.*` /
   `submission.*` / `review.*` are **deferred to D04b** because V02–V05 are not built yet; shipping
   placeholder handlers would put fake success on the protocol. Doc 18 §5 still names both halves;
@@ -66,9 +66,9 @@ to tests is in §7. Test names are the contract, not suggestions.
 | A2 | **Folder / group methods.** Folders and chat groups can be listed/created/renamed/deleted; group members can be added/removed; deleting a folder un-files its Bots (does not delete them); deleting a group with live threads is refused with `INVALID_PARAMS` (the v8 schema CHECK makes target-less threads impossible — recorded in §11 U-D04-3). |
 | A3 | **Thread / message methods.** A thread can be created for a bot, a group or a repo; `thread.list` is scoped and ordered by `lastMessageAt`; `thread.messages` pages backwards and `thread.read` pages forward; both are capped at 100; `thread.get` returns the thread payload. |
 | A4 | **`thread.send` is asynchronous and observable.** It persists the user message + a `queued` run and answers **immediately**; the run then executes through an injected `RunFactory`; the same bot cannot have two active runs (`RUN_BUSY`); body > 200 000 chars / > 10 mentions are `INVALID_PARAMS`; sending to a tombstoned bot is `INVALID_PARAMS`. |
-| A5 | **A real run drives the event topics.** With a real `LoopRuntime` + R02 fake provider (and, in one case, the real R04 tool registry in a confined workspace) the kernel emits, over the same WS envelope, in order: `thread.message.created` → `run.started` → `thread.message.delta`… → `thread.message.done` → `run.updated` (terminal); a tool round trip emits `agent.tool.started`/`agent.tool.done`; the runtime's `ask` event (exercised through R01's stub runtime, because R05 is not merged) is persisted and published as `approval.requested`; `workspace.updated` is emitted when the run resolves its workspace. Every runtime event is persisted to the `events` table **before** it is published, with per-thread `seq` strictly increasing (reverse injection D04 #2). |
+| A5 | **A real run drives the event topics.** With a real `LoopRuntime` + R02 fake provider (and the real R04 tool registry in a confined workspace) the kernel emits, over the same WS envelope, in order: `thread.message.created` → `run.started` → `thread.message.delta`… → `thread.message.done` → `run.updated` (terminal); a tool round trip emits `agent.tool.started`/`agent.tool.done`; **a real R05 `RuleApprovalGate` + `InMemoryApprovalPark` parks the run, persists and publishes `approval.requested` from the loop's own `ask` event, then publishes `approval.resolved` on the decision and resumes the tool exactly once (or feeds the denial back); aborting while parked ends with `run.cancelled` and leaves no answerable ask**; `workspace.updated` is emitted when the run resolves its workspace. Every runtime event is persisted to the `events` table **before** it is published, with per-thread `seq` strictly increasing (reverse injection D04 #2). |
 | A6 | **Run methods.** `run.status` / `run.cancel` / `run.retry` work over the run rows: `queued` cancels synchronously, `running` cancels cooperatively (abort the iterator; the state changes when the terminal event lands), a terminal run cannot be cancelled (`INVALID_PARAMS`), retry starts a **new** run from the thread's last user message at/before the original run (`RUN_BUSY` while one is active). |
-| A7 | **`run.approve` is registered but honestly not wired.** It validates its parameters and answers `NOT_SUPPORTED` with a static message saying the approval gate lands with R05; it changes **no** state and does not pretend to decide. The decision seam (`ApprovalDecisionSink`) is part of this slice's protocol so R05 only has to inject it. |
+| A7 | **`run.approve` really decides a parked ask.** It validates `runId`/`approvalId`/`decision` (allow/deny) and optional `scope` (once/run), routes the answer to R05's one-shot `InMemoryApprovalPark` on the executor's event loop (cross-thread future safety), persists the decision on the `approvals` row, publishes `approval.resolved`, moves the run `waiting_approval → running`, and lets the loop resume exactly once. Unknown / expired / consumed / wrong-run approvals are `INVALID_PARAMS` (no new code); a second decision is refused by the park's one-shot semantics. Aborting while parked leaves no answerable ask. |
 | A8 | **`session.get` / `model.list`.** A session row is created lazily when a run starts; `session.get` returns it (or `null` when absent — no fabricated row). `model.list` returns the configured provider/model descriptors with their capability flags; an empty configuration returns `[]` (never an invented default model). |
 | A9 | **Repo methods.** `repo.list`/`repo.branches` keep their M3 payloads; `repo.get` returns the v10 binding payload (remote kind/owner/name, default ref, review policy, effective protected paths, adapter capabilities); `repo.tree`/`repo.readme`/`repo.commits` go through V01's service (pure read, no caching, honest empty/`null` states, caps below); `repo.bind` accepts the explicit `remoteKind` (default `local`, preserving the M3 path) and `reviewPolicy`; `repo.update` writes review policy / protected paths (explicit values only — a rebind never resets them); `repo.unbind` deletes the row only and refuses while dependent rows exist (`WORKTREE_CONFLICT`). |
 | A10 | **Remote methods.** `remote.account.list` reads the D04a `remote_accounts` store (the app mirrors G02's token-free `account.json` into it at startup); `remote.account.connect` validates a PAT through G02's `GitHubService.connect_with_pat` (no re-implementation), mirrors the row, never echoes the token, and answers `REMOTE_AUTH` (new code) for a bad/expired credential; `remote.account.disconnect` erases vault+account file through G02 and removes the DB row. `remote.pr.list`/`get`/`create` and `remote.comment.post` go through V01's PRP path; a local repo's PR list is an honest empty page, its writes are `PERMISSION_DENIED`, and a write never runs when the adapter lacks the capability. |
@@ -185,20 +185,32 @@ original run's `created_at`; a run without such a message is `INVALID_PARAMS`; a
 Bot is `RUN_BUSY`. No prompt column is added (the transcript is the source of truth, R06 owns
 transcript/compaction).
 
-### D9 — `run.approve` is registered, validated, and **not wired until R05**
+### D9 — `run.approve` decides R05's parked asks (R05 is merged)
 
-R05 (permission gate + ask parking) is in flight and not merged when D04 ships. Shipping a handler
-that flipped a state without a real gate would be fake success. So:
+R05 (permission gate + one-shot ask parking) is an ancestor of this branch. D04 owns the **channel
+between the frame layer and the park**, and does not re-implement any gate logic:
 
-- the method is in the dispatch table and validates `runId`/`approvalId`/`decision` shape;
-- it answers `NOT_SUPPORTED` with a static message ("approval decisions land with R05") and mutates
-  nothing;
-- the **seam** is part of D04: `ApprovalDecisionSink.decide(run_id, approval_id, decision) ->
-  ApprovalOutcome` is the injection point; `api/app.py` passes `None` today, and R05 wires its gate.
-- the runtime `ask` event is still persisted (`approvals` row + `events` row) and published as
-  `approval.requested` — that mapping is real and tested through R01's stub runtime (R03 does not
-  emit `ask`; parking is R05). `approval.resolved` is registered but not emitted until a sink
-  produces a decision.
+- `api/app.py` creates **one** `InMemoryApprovalPark` for the kernel, passes it to `RunsService`
+  (the deciding side) and to the loop through `RunSpec.park` (the waiting side). One channel, two
+  directions; the production `RunFactory` (A01) only has to build the `RuleApprovalGate` and pass
+  `spec.park` through.
+- `run.approve {runId, approvalId, decision, scope?}`: validates the shape (`decision` ∈
+  `allow|deny`, `scope` ∈ `once|run`); refuses a terminal/queued run, an unknown/expired/consumed
+  approval and an approval that belongs to a **different** run with `INVALID_PARAMS` (registered;
+  the park's `UnknownApprovalError` is the authority for "one-shot"); schedules
+  `park.decide_by_id(...)` on the loop that is awaiting it (`call_soon_threadsafe` + a
+  `concurrent.futures.Future` — setting an asyncio future from the gateway thread would be a
+  cross-thread loop mutation); persists decision/decided_at/decided_by on the `approvals` row;
+  publishes `approval.resolved`; moves the run `waiting_approval → running`; returns the decision
+  payload.
+- On the loop side, `ask` is persisted (`approvals` row, `events` row) and published as
+  `approval.requested`; the run transitions to `waiting_approval`; the loop resumes the tool exactly
+  once on `allow` (with R05's TOCTOU re-confirmation) or feeds the denial back and continues on
+  `deny`. `run.cancel` / `thread.interrupt` on a parked run aborts through `runtime.abort`, which
+  makes the park fail the pending ask; the run ends `cancelled`, a late `run.approve` is refused and
+  the `approvals` row stays undecided.
+- `api/app.py` accepts an injected park (`approval_park=`) so tests can observe/replace it; the
+  default is a fresh one.
 
 ### D10 — Sessions and models
 
@@ -210,10 +222,11 @@ the injected `ProviderRegistry.descriptors` as `{provider, modelId, maxContext, 
 parallelToolCalls, reasoning, images, streaming, cost?}`; an unconfigured registry returns `[]`, and
 the protocol never invents a default model.
 
-### D11 — Run execution seam (A01/R05/R06 wire the rest)
+### D11 — Run execution seam (A01/R06 wire the rest; R05 merged)
 
 `api/app.py` gains an optional `run_factory: RunFactory | None` (tests inject it; production is
-`None` until A01 routes the native provider). When `None`, a send still persists the message + run
+`None` until A01 routes the native provider) and an optional `approval_park` (R05's channel; a fresh
+`InMemoryApprovalPark` by default). When `None`, a send still persists the message + run
 and then the executor fails the run honestly with `ADAPTER_UNAVAILABLE` ("no model provider is
 configured") — no fabricated answer, no silent success. `RunFactory.build(spec) ->
 (AgentRuntime, RunRequest)` receives the resolved bot/model/workspace and returns the runtime plus
@@ -235,7 +248,7 @@ and finish exactly once.
 | `agent.tool.updated` | runtime `tool.updated` | `{threadId, runId, callId, name, state, output}` |
 | `agent.tool.done` | runtime `tool.done` | `{threadId, runId, callId, name, state, result?}` |
 | `approval.requested` | runtime `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
-| `approval.resolved` | decision sink exists (R05) | `{threadId, runId, approvalId, decision}` |
+| `approval.resolved` | a parked ask was decided | `{threadId, runId, approvalId, decision, scope}` |
 | `workspace.updated` | a run resolves its workspace | `{threadId, runId, path, branch}` |
 | `remote.account.updated` | connect/disconnect | `{platform, login, connected}` |
 | `remote.pr.created` | a PR was opened | `{repoId, number, url?}` |
@@ -356,7 +369,7 @@ typed errors; unexpected exceptions become `INTERNAL` at the gateway (unchanged)
 | `submission.list/get/create`, `submission.diff` | V03/V04 not built |
 | `review.start/comment/decide`, `submission.integrate` | V04/V05 not built |
 | doc 14 §5.3's non-task orchestration of `bot.delete` (native run cancel, submissions, workspace release, audit) | depends on R06/V02–V05 |
-| `approval.resolved` emission / real decisions | R05 not merged (seam defined, handler `NOT_SUPPORTED`) |
+| _(none — R05 merged; `run.approve` is wired in this slice)_ | — |
 | transcript/compaction payloads (`session.transcript`, `session.compact`) | R06 not merged |
 
 These are **not registered** → `UNKNOWN_METHOD`. Registering them and answering "not supported yet"
@@ -396,7 +409,7 @@ fixture), the real kernel assembly (`create_app` / `in_process_kernel`), real gi
 repo methods, and real G02 transports against `tests/fixtures/fake_github.py` for remote methods.
 Nothing is mocked at the service boundary; the runtime is a real `LoopRuntime` with R02's fake
 provider (a first-class R02 adapter), except where the test explicitly says it uses the R01 stub to
-cover an event R05 has not wired yet.
+exercise the approval channel (the real R05 gate + park path is the primary test).
 
 | Acceptance | Test |
 |---|---|
@@ -404,9 +417,9 @@ cover an event R05 has not wired yet.
 | A2 | `::test_folder_crud_and_bots_unfile_on_delete`; `::test_group_crud_and_members`; `::test_group_delete_with_live_thread_is_refused`; `::test_group_members_refuse_unknown_bots` |
 | A3 | `tests/test_rpc_threads_runs.py::test_thread_create_list_get_for_all_three_kinds`; `::test_thread_messages_pages_backwards_and_read_pages_forwards`; `::test_thread_create_enforces_exactly_one_existing_target`; `::test_unknown_thread_is_invalid_params` |
 | A4 | `::test_thread_send_persists_messages_and_a_terminal_run`; `::test_second_active_run_is_run_busy`; `::test_send_caps_and_tombstoned_bot` |
-| A5 | `::test_real_run_emits_the_documented_event_sequence`; `::test_tool_round_trip_emits_agent_tool_topics_and_persists_tool_calls`; `::test_stub_runtime_maps_every_documented_topic` (the `ask` → `approval.requested` mapping); `::test_events_are_persisted_before_they_are_published`; `tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps` (real kernel over a real WS) |
+| A5 | `::test_real_run_emits_the_documented_event_sequence`; `::test_tool_round_trip_emits_agent_tool_topics_and_persists_tool_calls`; `::test_park_approve_resumes_the_tool_exactly_once` (real R05 gate + park, `approval.requested`/`approval.resolved`); `::test_park_deny_feeds_the_denial_back_and_continues`; `::test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask`; `::test_events_are_persisted_before_they_are_published`; `tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps` (real kernel over a real WS) |
 | A6 | `::test_run_cancel_queued_and_terminal`; `::test_cancel_running_run_is_cooperative_and_terminal_once`; `::test_provider_errors_are_normalised_and_retry_reuses_the_user_message`; `::test_run_retry_without_a_user_message_is_invalid_params`; `::test_run_retry_while_busy_is_run_busy`; `::test_thread_interrupt_cancels_the_active_run` |
-| A7 | `::test_run_approve_is_registered_and_not_wired_until_r05` |
+| A7 | `::test_park_approve_resumes_the_tool_exactly_once`; `::test_park_deny_feeds_the_denial_back_and_continues`; `::test_run_approve_refuses_unknown_expired_wrong_run_and_second_decisions`; `::test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask` |
 | A8 | `::test_session_is_created_on_run_start_and_returned_by_session_get`; `::test_model_list_returns_descriptors_and_empty_when_unconfigured`; `::test_unconfigured_provider_fails_the_run_honestly` |
 | A9 | `tests/test_rpc_repo_remote.py::test_repo_get_payload_has_binding_and_capabilities`; `::test_repo_tree_readme_commits_over_a_real_local_repo`; `::test_repo_readme_cap_truncates_with_a_flag`; `::test_repo_tree_cap_truncates_with_a_flag`; `::test_repo_bind_remote_kind_is_explicit`; `::test_repo_update_writes_policy_and_protected_paths_and_rebind_preserves_them`; `::test_repo_unbind_is_row_only_and_refuses_dependents` |
 | A10 | `::test_remote_account_list_connect_disconnect`; `::test_remote_pr_list_get_create_over_the_fake_github_server`; `::test_remote_comment_posts_the_body_verbatim`; `::test_local_repo_remote_writes_are_refused_with_a_registered_code`; `tests/test_rpc_caps_errors.py::test_declared_remote_errors_keep_the_gateway_contract` |
@@ -489,7 +502,7 @@ The two D04 injections (§6) were also run in isolation while developing, and ea
 
 ## 10. Out of scope
 
-- The D04b method groups (§4), transcripts/compaction (R06), approvals (R05), ACP removal (A01),
+- The D04b method groups (§4), transcripts/compaction (R06), ACP removal (A01),
   UI pages (U01/U02/U04/U07), schema changes (v10 stays final), worktree/PR review state machines.
 - Repo caching: every `repo.*` read goes to the adapter/git (06 §8), no cache is introduced.
 - Provider configuration loading and API-key resolution (A01): D04 ships the `RunFactory` seam and

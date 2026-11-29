@@ -26,9 +26,10 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 
 ### D04 追加的构造（RPC 核心）
 
-`create_app` 多了四个可注入参数（组合根接缝）：`run_factory`（A01 生产实现；D04 测试注入真
+`create_app` 多了五个可注入参数（组合根接缝）：`run_factory`（A01 生产实现；D04 测试注入真
 `LoopRuntime` + R02 fake provider）、`spawn`（执行器线程；测试可同步）、`github_factory`（G02
-服务；测试注入 loopback fake transport）、`provider_registry`（`model.list`）。另外构造
+服务；测试注入 loopback fake transport）、`provider_registry`（`model.list`）、
+`approval_park`（R05 的一次性 park；同一个实例既交给 loop 等待、又交给 `run.approve` 决策）。另外构造
 `ProtocolStore` / `SettingsStore` / `RepoBindingStore`（+ V01 `RepoService`）/ `RemoteAccountStore`
 （启动时跑 D04a 的账户镜像迁移）/ 八个 D04 service，全部经 `gateway.Providers` 注入；
 `cancel_bot_work()` 是 `bot.delete` 的「停止在飞工作」组合（M3 task + 原生 run）。

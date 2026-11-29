@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -29,12 +29,17 @@ from postel_studio.api.repository import RepositoryService
 from postel_studio.api.runs import RunSpec
 from postel_studio.domain.protocol import MESSAGE_MAX_CHARS
 from postel_studio.runtime import DEFAULT_CAPABILITIES
+from postel_studio.runtime.approvals import (
+    InMemoryApprovalPark,
+    RuleApprovalGate,
+)
 from postel_studio.runtime.contract import (
     AgentRuntime,
     ApprovalPolicy,
     Limits,
     ModelRef,
     RunRequest,
+    ToolDescriptor,
     WorkspaceRef,
 )
 from postel_studio.runtime.fake import (
@@ -45,6 +50,7 @@ from postel_studio.runtime.fake import (
 from postel_studio.runtime.loop import LoopRuntime
 from postel_studio.runtime.providers import ProviderCapabilities, ProviderChunk
 from postel_studio.runtime.stub import StubRuntime
+from postel_studio.runtime.tools import ToolRegistry
 from postel_studio.storage.paths import bot_memory_dir_for_id
 from tests.d04_util import (
     AllowAllGate,
@@ -55,7 +61,7 @@ from tests.d04_util import (
     new_env,
     wait_until,
 )
-from tests.runtime_tools_util import RecordingSink
+from tests.runtime_tools_util import RecordingSink, ScriptedProvider
 
 
 @pytest.fixture
@@ -387,33 +393,216 @@ def test_run_retry_while_busy_is_run_busy(env: D04Env) -> None:
     assert _code(lambda: env.runs.retry({"runId": first.run_id})) == "RUN_BUSY"
 
 
-def test_run_approve_is_registered_and_not_wired_until_r05(env: D04Env) -> None:
-    bot_id = make_bot(env, "builder")
-    thread_id = make_thread(env, bot_id)
-    run = _dict(env.runs.send({"threadId": thread_id, "body": "hello"})["run"])
-    run_id = run["runId"]
-    assert (
-        _code(
-            lambda: env.runs.approve({"runId": run_id, "approvalId": "apr_x", "decision": "allow"})
+@dataclass
+class ApprovalFactory:
+    """Real R05 gate + park: an fs.write in `ask` mode parks, then resumes exactly once."""
+
+    sink: RecordingSink = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.sink = RecordingSink()
+
+    def build(self, spec: RunSpec) -> tuple[LoopRuntime, RunRequest]:
+        provider = ScriptedProvider(
+            [
+                tool_call_script(
+                    name="fs.write",
+                    arguments='{"path": "out.txt", "content": "approved"}',
+                ),
+                canonical_script(),
+            ]
         )
-        == "NOT_SUPPORTED"
+        registry = ToolRegistry(spec.workspace_path, audit=self.sink)
+        runtime = LoopRuntime(provider, executor=registry, gate=RuleApprovalGate(), park=spec.park)
+        return runtime, _approval_request_for(spec, registry.descriptors())
+
+
+def _approval_request_for(spec: RunSpec, tools: tuple[ToolDescriptor, ...]) -> RunRequest:
+    return RunRequest(
+        run_id=spec.run_id,
+        thread_id=spec.thread_id,
+        bot_id=spec.bot_id,
+        model=ModelRef(provider=spec.provider, model_id=spec.model),
+        system_prompt=spec.system_prompt,
+        messages=spec.history,
+        tools=tools,
+        limits=Limits(
+            max_turns=10,
+            max_tokens=10_000,
+            wall_clock_seconds=60.0,
+            max_tool_output_bytes=4096,
+            max_subagent_depth=1,
+        ),
+        approval_policy=ApprovalPolicy(mode="ask"),
+        workspace=WorkspaceRef(path=spec.workspace_path, branch=spec.workspace_branch),
     )
-    assert (
-        _code(
-            lambda: env.runs.approve({"runId": run_id, "approvalId": "apr_x", "decision": "maybe"})
-        )
-        == "INVALID_PARAMS"
+
+
+def _parked_environment(state_home: Path) -> tuple[D04Env, InMemoryApprovalPark, str, str]:
+    """Start a real run that parks on `ask`; return (env, park, run_id, thread_id)."""
+    park = InMemoryApprovalPark()
+    environment = new_env(
+        scripts=[],
+        factory=ApprovalFactory(),
+        sync_spawn=False,
+        park=park,
     )
-    assert (
-        _code(
-            lambda: env.runs.approve(
-                {"runId": "run_nope", "approvalId": "apr_x", "decision": "deny"}
+    bot_id = make_bot(environment, "builder")
+    thread_id = make_thread(environment, bot_id)
+    run = _dict(environment.runs.send({"threadId": thread_id, "body": "write it"})["run"])
+    run_id = str(run["runId"])
+    wait_until(lambda: bool(environment.publisher.payloads("approval.requested")), timeout=5.0)
+    return environment, park, run_id, thread_id
+
+
+def test_park_approve_resumes_the_tool_exactly_once(state_home: Path) -> None:
+    environment, _park, run_id, thread_id = _parked_environment(state_home)
+    try:
+        asked = _dict(environment.publisher.payloads("approval.requested")[0])
+        approval_id = str(asked["approvalId"])
+        assert asked["runId"] == run_id and asked["tool"] == "fs.write"
+        assert "question" in asked and "risk" in asked
+        assert _run(environment, run_id).state == "waiting_approval"
+
+        decided = _dict(
+            environment.runs.approve(
+                {"runId": run_id, "approvalId": approval_id, "decision": "allow"}
             )
         )
-        == "INVALID_PARAMS"
-    )
-    # Still done, and no decision was written.
-    assert env.runs.status({"runId": run_id})["state"] == "done"
+        assert decided["decision"] == "allow" and decided["approvalId"] == approval_id
+
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        # The real R04 registry executed fs.write once, and the loop resumed exactly once.
+        workspace = bot_memory_dir_for_id(_run(environment, run_id).bot_id)
+        assert (workspace / "out.txt").read_text(encoding="utf-8") == "approved"
+        types = [event.type for event in environment.store.list_events(thread_id)]
+        assert types.count("ask") == 1
+        assert types.count("tool.started") == 1
+        resolved = _dict(environment.publisher.payloads("approval.resolved")[0])
+        assert resolved["decision"] == "allow" and resolved["approvalId"] == approval_id
+        # The decision is persisted on the approvals row (R05's ApprovalDecision.to_row fields).
+        row = environment.store._conn.execute(
+            "SELECT decision, decided_by FROM approvals WHERE approval_id = ?", (approval_id,)
+        ).fetchone()
+        assert row is not None and row["decision"] == "allow" and row["decided_by"] == "user"
+    finally:
+        environment.close()
+
+
+def test_park_deny_feeds_the_denial_back_and_continues(state_home: Path) -> None:
+    environment, _park, run_id, thread_id = _parked_environment(state_home)
+    try:
+        asked = _dict(environment.publisher.payloads("approval.requested")[0])
+        approval_id = str(asked["approvalId"])
+        decided = _dict(
+            environment.runs.approve(
+                {"runId": run_id, "approvalId": approval_id, "decision": "deny"}
+            )
+        )
+        assert decided["decision"] == "deny"
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        workspace = bot_memory_dir_for_id(_run(environment, run_id).bot_id)
+        assert not (workspace / "out.txt").exists()  # denied never executes
+        done = _dict(environment.publisher.payloads("agent.tool.done")[0])
+        assert done["state"] == "denied"
+        types = [event.type for event in environment.store.list_events(thread_id)]
+        assert types.count("tool.started") == 0
+        assert types.count("approval.resolved") == 0  # the event row is runtime `ask`/`tool.done`
+        assert _run(environment, run_id).state == "done"
+    finally:
+        environment.close()
+
+
+def test_run_approve_refuses_unknown_expired_wrong_run_and_second_decisions(
+    state_home: Path,
+) -> None:
+    environment, _park, run_id, thread_id = _parked_environment(state_home)
+    try:
+        asked = _dict(environment.publisher.payloads("approval.requested")[0])
+        approval_id = str(asked["approvalId"])
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {"runId": run_id, "approvalId": "apr_does_not_exist", "decision": "allow"}
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {"runId": "run_wrong", "approvalId": approval_id, "decision": "allow"}
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {"runId": run_id, "approvalId": approval_id, "decision": "maybe"}
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        # Still parked after the refused calls, so the real decision can still land.
+        assert _run(environment, run_id).state == "waiting_approval"
+        environment.runs.approve({"runId": run_id, "approvalId": approval_id, "decision": "allow"})
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        # One-shot: a second decision for the same (now consumed) ask is refused.
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {"runId": run_id, "approvalId": approval_id, "decision": "deny"}
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {
+                        "runId": run_id,
+                        "approvalId": approval_id,
+                        "decision": "allow",
+                        "scope": "run",
+                    }
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        del thread_id
+    finally:
+        environment.close()
+
+
+def test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask(
+    state_home: Path,
+) -> None:
+    environment, _park, run_id, thread_id = _parked_environment(state_home)
+    try:
+        asked = _dict(environment.publisher.payloads("approval.requested")[0])
+        approval_id = str(asked["approvalId"])
+        environment.runs.cancel({"runId": run_id})
+        wait_until(lambda: _run(environment, run_id).state == "cancelled", timeout=5.0)
+        types = [event.type for event in environment.store.list_events(thread_id)]
+        assert types.count("run.cancelled") == 1
+        # The park dropped the ask: a late decision is an explicit refusal, not a resume.
+        assert (
+            _code(
+                lambda: environment.runs.approve(
+                    {"runId": run_id, "approvalId": approval_id, "decision": "allow"}
+                )
+            )
+            == "INVALID_PARAMS"
+        )
+        workspace = bot_memory_dir_for_id(_run(environment, run_id).bot_id)
+        assert not (workspace / "out.txt").exists()
+        row = environment.store._conn.execute(
+            "SELECT decision FROM approvals WHERE approval_id = ?", (approval_id,)
+        ).fetchone()
+        assert row is not None and row["decision"] is None  # never decided
+    finally:
+        environment.close()
 
 
 def test_session_is_created_on_run_start_and_returned_by_session_get(env: D04Env) -> None:
@@ -541,7 +730,7 @@ def _request_for(spec: RunSpec) -> RunRequest:
 
 
 def test_cancel_running_run_is_cooperative_and_terminal_once(state_home: Path) -> None:
-    environment = new_env(scripts=[], factory=SlowFactory(), sync_spawn=False)  # type: ignore[arg-type]
+    environment = new_env(scripts=[], factory=SlowFactory(), sync_spawn=False)
     try:
         bot_id = make_bot(environment, "builder")
         thread_id = make_thread(environment, bot_id)
@@ -561,7 +750,7 @@ def test_cancel_running_run_is_cooperative_and_terminal_once(state_home: Path) -
 
 
 def test_thread_interrupt_cancels_the_active_run(state_home: Path) -> None:
-    environment = new_env(scripts=[], factory=SlowFactory(), sync_spawn=False)  # type: ignore[arg-type]
+    environment = new_env(scripts=[], factory=SlowFactory(), sync_spawn=False)
     try:
         bot_id = make_bot(environment, "builder")
         thread_id = make_thread(environment, bot_id)
@@ -582,14 +771,14 @@ def test_thread_interrupt_cancels_the_active_run(state_home: Path) -> None:
 
 @dataclass
 class StubFactory:
-    """R01's stub runtime: emits every variant, including `ask` (R05 has not landed yet)."""
+    """R01's stub runtime: emits every event variant (used for the non-approval topics)."""
 
     def build(self, spec: RunSpec) -> tuple[AgentRuntime, RunRequest]:
         return StubRuntime(), _request_for(spec)
 
 
 def test_stub_runtime_maps_every_documented_topic(state_home: Path) -> None:
-    environment = new_env(scripts=[], factory=StubFactory())  # type: ignore[arg-type]
+    environment = new_env(scripts=[], factory=StubFactory())
     try:
         bot_id = make_bot(environment, "builder")
         thread_id = make_thread(environment, bot_id)
@@ -603,20 +792,9 @@ def test_stub_runtime_maps_every_documented_topic(state_home: Path) -> None:
             "thread.message.done",
             "agent.tool.started",
             "agent.tool.done",
-            "approval.requested",
             "workspace.updated",
         ):
             assert topic in topics, topic
-        approval = _dict(environment.publisher.payloads("approval.requested")[0])
-        assert approval["threadId"] == thread_id
-        assert isinstance(approval["approvalId"], str)
-        assert approval["approvalId"].startswith("apr_")
-        assert approval["tool"] and approval["risk"]
-        # The approval row is persisted even though no decision surface exists yet (R05).
-        rows = environment.store._conn.execute(
-            "SELECT approval_id, run_id FROM approvals"
-        ).fetchall()
-        assert len(rows) == 1
     finally:
         environment.close()
 
@@ -625,8 +803,6 @@ def test_tool_round_trip_emits_agent_tool_topics_and_persists_tool_calls(
     state_home: Path,
 ) -> None:
     """Real R04 registry (fs.read) inside the Bot workspace, driven by the real R03 loop."""
-    from postel_studio.runtime.tools import ToolRegistry
-    from tests.runtime_tools_util import ScriptedProvider
 
     class ToolFactory:
         """One run, two model rounds: a real tool call, then the answer."""
@@ -643,7 +819,7 @@ def test_tool_round_trip_emits_agent_tool_topics_and_persists_tool_calls(
             return runtime, _request_for(spec)
 
     factory = ToolFactory()
-    environment = new_env(scripts=[], factory=factory)  # type: ignore[arg-type]
+    environment = new_env(scripts=[], factory=factory)
     try:
         bot_id = make_bot(environment, "builder")
         workspace = bot_memory_dir_for_id(bot_id)

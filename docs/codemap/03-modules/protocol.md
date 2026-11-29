@@ -42,15 +42,16 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
 | `new_message_id` | 218 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
-| `ProtocolStore` | 356 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
-| `ProtocolStore.insert_message` | 622 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
-| `ProtocolStore.insert_run` | 702 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
-| `ProtocolStore.transition_run` | 753 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
-| `ProtocolStore.append_event` | 834 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
-| `ProtocolStore.list_events` | 876 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
+| `ProtocolStore` | 361 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
+| `ProtocolStore.insert_message` | 627 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
+| `ProtocolStore.insert_run` | 707 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
+| `ProtocolStore.transition_run` | 758 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
+| `ProtocolStore.append_event` | 839 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
+| `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |
+| `ProtocolStore.list_events` | 881 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
 | `ProtocolStore.ensure_session` / `set_session_state` | 982/1001 | run 起时惰性建 session、终态置 idle | runs |
-| `ProtocolStore.update_bot_profile` | 1009 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1031 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `ProtocolStore.update_bot_profile` | 1040 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1062 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `SettingsStore` / `SettingsStore.read` / `SettingsStore.write` | 1044/1054/1063 | `<状态根>/settings.json`（0600 原子写；坏文件退默认） | settings handler |
 
 ## 符号表（`api/protocol_payload.py`）
@@ -90,15 +91,17 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 |---|---|---|---|
 | `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
 | `EventPublisher` / `NullPublisher` | 104/112 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
-| `RunSpec` / `RunFactory` | 120/141 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider） | `app.create_app` |
-| `RunsService` | 163 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` | providers |
-| `RunsService.send` | 253 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
-| `RunsService.execute` | 326 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
-| `RunsService._drive` | 366 | **先落事件行再发布**；映射 run/message/tool/approval topic；恰好一个终态 | `execute` |
-| `RunsService._finish` | 511 | 助手消息 + usage + 终态迁移 + 幂等的 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 575 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 592 | `queued` 同步迁移；`running` 通过迭代中的 loop 调 `runtime.abort`（协作式） | cancel / interrupt |
-| `RunsService._spec_for` | 606 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区 | `execute` |
+| `RunSpec` / `RunFactory` | 133/152 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
+| `RunsService` | 177 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
+| `RunsService.approve` | 251 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
+| `RunsService._decide` | 314 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
+| `RunsService.send` | 362 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
+| `RunsService.execute` | 435 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
+| `RunsService._drive` | 475 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；恰好一个终态 | `execute` |
+| `RunsService._finish` | 636 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
+| `RunsService._fail_run` | 709 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
+| `RunsService._cancel` | 726 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
+| `RunsService._spec_for` | 740 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 
 ## 符号表（`api/repo_rpc.py`）
 
@@ -149,6 +152,20 @@ handler 侧协议不变。
 2. **恰好一个终态**：只有 `_drive` 的终态分支调 `_finish`，且 `transition_run` 的迁移表把
    终态封死；没有终态的流按 `failed` + `INTERNAL` 记账，绝不默认"成功"。
 
+### `run.approve` 是 R05 park 的**帧侧接线**，不是第二套审批
+
+R05 已合入：`LoopRuntime(provider, gate=RuleApprovalGate(), park=InMemoryApprovalPark())` 在
+`require_approval` 时自己发 `ask` 并 await park。D04 只做三件事，且都在 `api/` 这一层：
+
+1. `api/app.py` 建**一个** park，同时注入 `RunsService`（决策侧）与 `RunSpec.park`（等待侧）；
+2. `_drive` 看到 `ask` 时把 run 迁到 `waiting_approval`、落 `approvals` 行、发 `approval.requested`；
+3. `run.approve` 校验参数/归属，**在迭代中的 event loop 上**调 `park.decide_by_id`（跨线程
+   set asyncio future 不安全），落决策、发 `approval.resolved`、迁回 `running`。
+
+所以「恢复恰好一次」「未知/过期/二次决策拒绝」都由 R05 的 park 语义保证；D04 不复制规则表，
+也不在帧层重算 allow/deny。parked 时 abort 走 `runtime.abort` → park 失败 pending ask →
+`run.cancelled`，迟到的 `run.approve` 回 `INVALID_PARAMS`。
+
 ### `thread.send` 立即应答，run 在后台跑
 
 与 S10 的 `task.dispatch` 同一形状：帧先回 `{message, run(queued)}`，慢活（建 runtime、
@@ -180,6 +197,6 @@ S3 的五字段载荷。这样 D04 不重写已发布契约，只**加**新方�
 |---|---|
 | `tests/test_domain_protocol.py` | caps 数字、校验边界、payload 字段表、settings 合并 |
 | `tests/test_rpc_bots_folders_groups.py` | bot 兼容铰链、v10 身份、folder/group CRUD、tombstone、删除编排 |
-| `tests/test_rpc_threads_runs.py` | 事件顺序 / 先落库后发布 / RUN_BUSY / caps / 协作式取消 / retry / approve 未接线 / 真 R03+R04 工具回环 |
+| `tests/test_rpc_threads_runs.py` | 事件顺序 / 先落库后发布 / RUN_BUSY / caps / 协作式取消 / retry / **真 R05 gate+park 的审批四例（allow 恢复一次、deny 继续、未知/过期/错 run/二次决策拒绝、park 中 abort）** / 真 R03+R04 工具回环 |
 | `tests/test_rpc_repo_remote.py` | repo 读与 caps、remoteKind、repo.update 不重置、G02/G04 真实 loopback 写、本地写拒绝 |
 | `tests/test_rpc_caps_errors.py` | 07 表 ↔ `ERROR_TEXT` ↔ src 字面量三方对账、deferred 组 `UNKNOWN_METHOD`、真内核 WS 端到端事件 |

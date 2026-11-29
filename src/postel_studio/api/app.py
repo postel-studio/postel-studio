@@ -40,6 +40,7 @@ from postel_studio.remote.github import ACCOUNT_FILE, GITHUB_DIR, GitHubService
 from postel_studio.remote.github.service import open_github_service
 from postel_studio.repo_service import RepoService
 from postel_studio.runner import NativeSessionFactory, ProviderConfig
+from postel_studio.runtime.approvals import InMemoryApprovalPark
 from postel_studio.runtime.contract import ModelRef
 from postel_studio.runtime.providers import ModelProvider
 from postel_studio.runtime.registry import ProviderRegistry
@@ -137,6 +138,9 @@ def create_app(
     # The repo-independent auth surface of G02: connect/status/disconnect never touch the API path,
     # so the owner/name are unused (reads always build a per-repo service through `gh_factory`).
     account_service = gh_factory("postel", "account")
+    # R05's one-shot parking channel: the loop gets it through `RunSpec.park`, `run.approve`
+    # decides on the same instance. One channel, two directions (spec D9).
+    approval_park = InMemoryApprovalPark()
     runs = RunsService(
         protocol_store,
         bot_store,
@@ -144,6 +148,7 @@ def create_app(
         publisher=hub,
         factory=run_factory,
         spawn=spawn,
+        park=approval_park,
     )
 
     def cancel_bot_work(bot_id: str) -> list[str]:

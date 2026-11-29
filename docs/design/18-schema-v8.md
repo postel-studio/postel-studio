@@ -250,8 +250,10 @@ The table above is the full M4 surface; D04 ships its **core** and the rest is d
 - **New error codes are exactly two**: `RUN_BUSY` and `REMOTE_AUTH`. The other three names in the
   sentence above (`WORKTREE_DIRTY`, `PROTECTED_PATH`, `REVIEW_PENDING`) stay **unregistered** until
   the slices that need them land in the same PR as their contract row.
-- **`run.approve`** is registered and validates its parameters, but answers `NOT_SUPPORTED` until
-  R05 (approval gate) is merged; the `ApprovalDecisionSink` seam is part of D04.
+- **`run.approve`** is wired to R05's merged `InMemoryApprovalPark` (D04 owns the frame↔park
+  channel: decision validation, cross-thread decision on the executor's loop, `approvals` row
+  persistence, `approval.resolved`, `waiting_approval ↔ running`). The gate itself stays R05's;
+  D04 adds no approval rule and no decision shortcut.
 
 ## 6. Migration plan (v7 → v8)
 
