@@ -210,8 +210,140 @@ boundary in this slice, and mapping a transient SQLite lock onto `BUSY` would li
 
 ## 5. Executable evidence (commands the author actually ran)
 
-> Filled in after implementation: every number in this section is pasted from the command that
-> produced it (09 §3.4). See §5.1–§5.4.
+Every number below is pasted from the command that produced it (09 §3.4).
+
+### 5.1 The slice's own tests (real SQLite; 33 tests)
+
+```console
+$ uv run pytest tests/test_scheduler_runs.py
+27 passed in 0.34s
+$ uv run pytest tests/test_scheduler_cancel_loop.py tests/test_scheduler_purity.py
+6 passed in 0.10s
+```
+
+`test_scheduler_runs.py` = the boundary matrix (§3 B1–B25); `test_scheduler_cancel_loop.py` = the
+real `LoopRuntime` + `InMemoryApprovalPark` cancel/resume integration (B10); `test_scheduler_purity.py`
+= the second layer lock (A8).
+
+### 5.2 Concurrency determinism (real threads × 10 independent runs)
+
+```console
+$ for i in $(seq 1 10); do uv run pytest     tests/test_scheduler_runs.py::test_concurrent_claims_have_exactly_one_winner     tests/test_scheduler_runs.py::test_concurrent_dispatch_invokes_the_worker_exactly_once     tests/test_scheduler_runs.py::test_concurrent_submits_have_exactly_one_winner 2>&1 | tail -1; done
+      3 passed in 0.12s   (×2)
+      3 passed in 0.14s   (×2)
+      3 passed in 0.15s
+      3 passed in 0.16s   (×2)
+      3 passed in 0.17s
+      3 passed in 0.18s   (×2)
+```
+
+All 10 runs: **`3 passed`** (no flake in 30 race executions).
+
+### 5.3 Ad-hoc traces (scripts, not tests — same shape as R05 §5.3)
+
+Concurrent claim, 8 real threads with 8 real connections:
+
+```console
+$ uv run python /tmp/r08_claim_trace.py
+claimers=8 winners=1 winner=run_01M8MHQ1N4AEGJHZZ982QCHBKP
+row: state=running started_at=set finished_at=None
+```
+
+Restart recovery across all seven run states:
+
+```console
+$ uv run python /tmp/r08_restart_trace.py
+before: {'queued': 'queued', 'running': 'running', 'waiting_approval': 'waiting_approval', 'done': 'done', 'failed': 'failed', 'cancelled': 'cancelled', 'interrupted': 'interrupted'}
+reason: kernel restart (evidence trace)
+interrupted: ['run_1', 'run_2']
+after:  {'queued': 'queued', 'running': 'interrupted', 'waiting_approval': 'interrupted', 'done': 'done', 'failed': 'failed', 'cancelled': 'cancelled', 'interrupted': 'interrupted'}
+active: [('run_0', 'queued')]
+audit run_1: {"from": "running", "reason": "kernel restart (evidence trace)"}
+audit run_2: {"from": "waiting_approval", "reason": "kernel restart (evidence trace)"}
+second recovery interrupted: ()
+```
+
+### 5.4 Reverse injections (09 §2.1) — both target tests really go red
+
+```console
+$ REVERSE_SHOW_RED=1 uv run pytest     "tests/test_reverse_checks.py::test_injected_defect_turns_the_target_test_red" -q -s -k R08
+--- injected: R08 #1：claim 丢掉 `state = 'queued'` 守卫（已 running 的行也能被第二个 claimer 认领→ 双重派发） ---
+>       assert len(winners) == 1, [record.run_id for record in winners]
+E       AssertionError: ['run_01M8MHZB3N8HNMFB0H1B842B2M', 'run_01M8MHZB3N8HNMFB0H1B842B2M', ...]
+FAILED tests/test_scheduler_runs.py::test_concurrent_claims_have_exactly_one_winner
+--- injected: R08 #2：重启恢复只处理 running（waiting_approval 行变成没有 worker 的活行→ 重启后留下假 running/parked 状态） ---
+>           assert set(report.interrupted_ids) == {ids["running"], ids["waiting_approval"]}
+E           AssertionError: assert {'run_1'} == {'run_1', 'run_2'}
+FAILED tests/test_scheduler_runs.py::test_restart_marks_every_state_exactly_once
+```
+
+The same command without injection: `2 passed` (the injector runner and its copy checks). Injecting
+either defect while *not* running that test leaves the rest of the suite untouched — the injections
+are appended to `tests/test_reverse_checks.py`'s `INJECTIONS`, so the existing parametrised runner
+executes them; no entry was edited or removed (`len(INJECTIONS)` 128 → 130, the 9 composite
+entries untouched).
+
+### 5.5 Full local gate (`bash scripts/check.sh all`)
+
+```console
+$ bash scripts/check.sh all
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+277 files already formatted
+✅ format
+=== types ===
+Success: no issues found in 166 source files
+✅ types
+=== test ===
+...
+src/postel_studio/scheduler/runs.py              239     29     74     19    84%   ...
+src/postel_studio/storage/run_queue.py           226     24     50     15    85%   ...
+...
+Required test coverage of 60.0% reached. Total coverage: 90.54%
+1850 passed, 1 skipped in 269.65s (0:04:29)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 101 / 内联行号 95 / 模块符号行 1057 / 模块符号跳过 162 / 符号行 15 / 行数表 72 / 链接 552 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（83 个模块，83 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+质量门禁全部通过
+```
+
+The 33 new tests are part of that `1850 passed` (previous tip count was 1817 + 33 = 1850; the one
+skip is the pre-existing real-model/opencode gate).
+
+### 5.6 Packaging smoke (`build` is intentionally outside `all`)
+
+```console
+$ bash scripts/check.sh build
+...
+0.2.0
+✅ build
+质量门禁全部通过
+```
+
+### 5.7 Spec-first guard
+
+```console
+$ git log --oneline --reverse origin/main..HEAD
+6ef839f docs(r08): spec for the single-process run scheduler
+cd082ab feat(r08): single-process run scheduler with a transactional claim
+b2c5a2c test(r08): prove claim, restart, cancel and resume on real SQLite
+1863fc2 test(r08): add the no-double-dispatch and no-fake-running reverse injections
+```
+
+The spec (acceptance, rulings, boundary matrix) landed as the branch's first commit, before any
+implementation.
 
 ## 6. Reverse checks (09 §2.1)
 
