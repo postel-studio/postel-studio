@@ -43,6 +43,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ remote.md         └ remote/（G01 PRP 类型/接口/错误/分页/假适配器 + G06 离线本地 git 适配器）
    │     ├─ github.md         └ remote/github/（G02 传输/OAuth/读适配器/服务面）
    │     ├─ security.md       └ security/（G02 vault + 凭据脱敏）
+   │     ├─ repo-service.md   └ repo_service.py + storage/repo_bindings.py + domain/repos.py（V01 仓库 bind/list/读）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置
    ├─ 05-change-impact.md 改动影响矩阵：改 X 要连带检查 Y
@@ -76,6 +77,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包） |
 | `security/` | ✅ 完整 | G02 新增（M3 车道 B）；AES-256-GCM vault（keyring/机器绑定 keyfile、fail-closed）+ 唯一凭据脱敏；token 永不出边界 |
 | `api/repository.py` | ✅ 完整 | S3 新增；两个方法 |
+| `repo_service.py` + `storage/repo_bindings.py` + `domain/repos.py` | ✅ 完整 | V01 新增；仓库 bind/list/unbind + 经 PRP 适配器读代码（类型化错误；D04 才接帧、U04 才做页面） |
 | `web/assets.py` | ⚠️ 部分 | JS 状态机有注释索引；**DOM 行为无自动化测试**，见 06 §前端（S3 的左栏同样只靠文本断言 + 人工浏览器） |
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例 |
 | `scripts/check.sh` | ✅ 简短 | 门禁入口，规则见 [05 §门禁](05-change-impact.md#门禁) |

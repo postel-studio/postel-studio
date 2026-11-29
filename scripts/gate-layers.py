@@ -293,6 +293,20 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # ---- L0：最底层，不许碰任何上层 ----
     "storage/paths.py": ("postel_studio.api", "postel_studio.web", "postel_studio.gitops"),
     "storage/db.py": ("postel_studio.api", "postel_studio.web", "postel_studio.gitops"),
+    # V01：`repos` 的 v9 远端/评审列 + 安全删行。与 db.py 同为 L0：只碰 SQLite 与纯 domain，
+    # 不许认识 PRP（remote）、git 子进程或任何上层。
+    "storage/repo_bindings.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+    ),
     "domain/models.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -306,6 +320,15 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.storage",
         "postel_studio.agent",
+    ),
+    # V01：仓库域的词汇 + 类型化结果（remote_kind / review_policy / 受保护路径规则）。
+    # 与 models.py 同为 L0 纯模块：不许碰 IO（storage）、git 子进程（gitops）或上层。
+    "domain/repos.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.remote",
     ),
     # S17：上下文注入的只读装配层（L0，可用 storage/paths 与 domain/models，
     # 但绝不许碰 api / web / gitops / agent —— 它是被上层调用的叶子）。
@@ -542,6 +565,26 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "fastapi",
         "starlette",
         "uvicorn",
+    ),
+    # V01：仓库读服务（bind/list/unbind + 经 PRP 适配器读代码）。L3 纪律：只向下
+    # （domain/ + storage/ + gitops/ + remote/），不碰 api/web（D04 才接帧）、框架或子进程；
+    # 网络能力留在 remote/github/ 里，本文件不直接 import 网络栈（V01 D9 的「normalised error」
+    # 靠 RemoteError 投影，不靠自己发请求）。
+    "repo_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+        "urllib",
+        "http",
     ),
     # S19：`doctor` 的编排层（CLI 面，不经 WS）。与 L3 的 handler 同一款纪律：只向下
     # （storage/ + gitops/ + agent/ + logging），不碰 api/web——它不许借用任何 handler 的判定，

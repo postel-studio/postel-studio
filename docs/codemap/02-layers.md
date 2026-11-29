@@ -13,6 +13,7 @@
   │ L3  api/gateway.py    协议与认证              │
   │     api/app.py        路由表 + 装配           │
   │     api/repository.py 仓库业务编排（S3）      │  不碰 fastapi
+  │     repo_service.py   仓库读服务（V01）        │  不碰 api/web；D04 才接帧
   │     api/bots.py       Bot 与 charter 编排（S6）│  不碰 fastapi
   │     api/worktrees.py  工作区编排（S7）        │  不碰 fastapi
   │     api/agents.py     Agent 通道编排（S9）    │  不碰 fastapi
@@ -35,6 +36,7 @@
   │     agent/registry.py   通道登记（S9）        │  
   │     logging.py        日志轮转 + 脱敏（S19）  │  不知道状态根在哪（目录由调用方传）
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
+  │     storage/repo_bindings.py repos 远端列（V01）│  复用 RepoStore 写基础身份
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
   │     remote/types.py   PRP 归一化类型（G01）   │  无 IO、无包内依赖
   │     remote/errors.py  7 类错误 + 码投影（G01）│  无 IO、无包内依赖
@@ -46,6 +48,7 @@
   │     security/redact.py  凭据脱敏（G02）       │  纯 `re`，无 IO、无包内 import
   │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
+  │     domain/repos.py   仓库域词汇/结果（V01）  │  无 IO
   │     runtime/         原生 runtime（R01–R04）  │  纯数据 + 两条显式 IO 边界（openai_chat/tools）
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
@@ -125,6 +128,13 @@ G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github
 `scripts/gate-layers.py` 用第三档 `_PRP_LOCAL_FORBIDDEN` 表达（放行 `subprocess`/`pathlib`，
 显式禁止 socket/urllib/http 等网络模块）。
 
+**V01 加了三个文件**：`domain/repos.py`（仓库域词汇：`remote_kind` / `review_policy` / 
+`BoundRepo`，L0 纯数据）、`storage/repo_bindings.py`（`repos` 的 v9 远端/评审八列 + 安全删行，
+L0；**基础身份仍由 `RepoStore` 写**，见 V01 D1——为什么不是往 `storage/db.py` 里加：那一层
+正在被 D04a 改）与 `repo_service.py`（L3 编排：bind/list/unbind + 经 PRP 适配器读代码）。它
+是 D04 RPC 与 U04 页面的入口，**不 import `api`**：错误是类型化的 `RepoServiceError`，帧由
+D04 接；网络能力留在 `remote/github/` 里，service 不直接发请求。
+
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
 ## 2. 当前真实的 import 边
@@ -152,6 +162,9 @@ graph TD
     DM["domain/models.py<br/>实体与纯派生"]
     LOG["logging.py<br/>日志轮转 + 脱敏（S19）"]
     DOC["diagnostics.py<br/>doctor 自检（S19）"]
+    RSV["repo_service.py<br/>仓库读服务（V01）"]
+    STR["storage/repo_bindings.py<br/>repos 远端列（V01）"]
+    DMR["domain/repos.py<br/>仓库域词汇（V01）"]
 
     CLI -->|"函数内 import<br/>(懒加载)"| SRV
     CLI -->|"函数内 import"| PA
@@ -203,6 +216,14 @@ graph TD
     DOC --> AR
     DOC --> LOG
     SRV --> LOG
+    RSV --> STR
+    STR --> DB
+    STR --> DM
+    STR --> DMR
+    RSV --> GO
+    RSV --> DM
+    RSV --> DMR
+    RSV -->|"本地适配器<br/>GitHub 服务面"| REM["remote/（PRP）"]
 ```
 
 | 边 | 为什么存在 | 能不能删 |
@@ -220,6 +241,11 @@ graph TD
 | `diagnostics → paths` / `db` / `gitops` / `agent/registry`（S19） | 九项检查各自要读的那一层（只读） | 否 |
 | `diagnostics → logging`（S19） | 写 `logs/doctor.log` 的那一行 | 否 |
 | `server → logging`（S19） | 轮转文件 handler 与脱敏 formatter | 否 |
+| `repo_service → storage/repo_bindings`（V01） | 落库/读回 `repos` 的远端列（基础身份仍走 `RepoStore`） | 否 |
+| `repo_service → gitops`（V01） | 绑定时的根校正/默认分支、本地读前的 `is_usable_repo`（T25） | 否 |
+| `repo_service → domain/models + domain/repos`（V01） | `Repo` 实体、`repo_id`、`remote_kind`/`review_policy` 词汇 | 否 |
+| `repo_service → remote`（V01） | 本地适配器（G06）与 G02 `open_github_service`；**读操作全部转发，不自己实现** | 否 |
+| `storage/repo_bindings → db + domain`（V01） | 复用 `RepoStore` 的基础身份写入 + 纯词汇/`BoundRepo` | 否 |
 | `paths → __version__`（函数内） | 锁文件要写版本号 | **别删**：版本号只允许一个事实源（包根） |
 | `app → repository`（S3） | 构造 `RepositoryService` 注入网关 | 否 |
 | `app → db`（S3） | 构造 `RepoStore`（`state.db` 在状态根） | 否 |
@@ -334,6 +360,9 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `remote/github/service.py`（G02，L2） | `api` / `web` / `gitops` / `domain` / `agent` / … + `storage.db` + 框架 + `urllib`/`socket`——只允许 `storage.paths`（默认工厂） |
 | `remote/github/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / … + 框架 |
 | `remote/local.py`（G06，L1-git） | 其它包 + 框架 + `sqlite3` + **网络模块**（`socket` / `ssl` / `urllib` / `http` / `httpx` / `requests` / `aiohttp`）；**允许** `subprocess` / `pathlib`（它就是本地 git 子进程边界）+ `remote.{types,errors,pagination,adapter}` |
+| `domain/repos.py`（V01，L0） | `api` / `web` / `gitops` / `storage` / `remote`——与 `models.py` 同款纯词汇 |
+| `storage/repo_bindings.py`（V01，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` |
+| `repo_service.py`（V01，L3） | `api`（全部，含 `frames`——D04 才接帧）/ `web` / `runtime` / 同层编排 + 框架 + `subprocess` / `sqlite3` / `socket` / `urllib` / `http` |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
 
 两条比旧片段更严的地方：

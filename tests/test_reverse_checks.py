@@ -1144,6 +1144,42 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R04 #2：成功路径不再调用 AuditSink.record（工具调用不留审计痕迹）",
     ),
+    # ---- V01：仓库读服务的两条新硬约束（幂等 bind / remote_kind 正确性）----
+    # 幂等 bind 不只看「一行」：重绑必须**报告**自己复用了原行（D5）。改成恒 False，第二次
+    # bind 的 `assert second.reused is True` 变红——不是靠 rowcount 的偶然。
+    (
+        "postel_studio/repo_service.py",
+        "        return BindOutcome(repo=bound, reused=reused)",
+        "        return BindOutcome(repo=bound, reused=False)  # V01 注入：重绑不再报告复用",
+        _target_test(
+            "test_bind_twice_is_idempotent_and_preserves_policy", file="test_repo_service"
+        ),
+        "V01 #1：BindOutcome.reused 恒 False（幂等 bind 的结果无法被观察）",
+    ),
+    # remote_kind 是**显式选择**，读路径必须按存储的 kind 选适配器（D2）。强制走本地适配器后，
+    # GitHub 绑定的 readme 会读到本地 checkout 的内容，目标测试的 `== README_TEXT` 变红。
+    (
+        "postel_studio/repo_service.py",
+        "        if bound.binding.remote_kind is RemoteKind.GITHUB:",
+        "        if False:  # V01 注入：读路径不按存储的 remote_kind 选适配器",
+        _target_test(
+            "test_github_reads_come_from_the_adapter_not_the_local_checkout",
+            file="test_repo_service",
+        ),
+        "V01 #2：读路径永远选本地适配器（remote_kind 选择被忽略，GitHub 绑定读到本地数据）",
+    ),
+    # 持久化的 remote_kind 必须来自调用方的显式选择（D2/D3）；写死 local 后，GitHub 绑定的
+    # 落库行变回本地，目标测试对 repos 行的 `remote_kind == 'github'` 断言变红。
+    (
+        "postel_studio/storage/repo_bindings.py",
+        "                        binding.remote_kind.value,",
+        "                        RemoteKind.LOCAL.value,  # V01 注入：落库 kind 忽略显式选择",
+        _target_test(
+            "test_bind_github_persists_remote_identity_from_the_adapter",
+            file="test_repo_service",
+        ),
+        "V01 #3：persisted remote_kind 恒 local（显式适配器选择没有落到 repos 行）",
+    ),
 )
 
 
