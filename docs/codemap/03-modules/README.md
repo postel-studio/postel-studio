@@ -18,18 +18,19 @@
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 171 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
 | L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 339 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 345 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 169 | R01/R03：`RunRequest` 及请求内类型 + `Message.tool_calls`（additive）+ `AgentRuntime` Protocol（`run()` / `abort()`） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 246 | R01/R02：能力位 + 5 种归一 chunk + tool-call 组装 + `ModelProvider` Protocol |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/registry.py` | 183 | R02：配置声明的模型表（`ModelDescriptor` / `Cost` / `ProviderRegistry`，无网络无凭据） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/fake.py` | 175 | R02：确定性 `FakeProvider`（脚本化 chunk 流 + 五种错误注入 + 能力诚实） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 558 | R03：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：依赖全部注入） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/loop.py` | 671 | R03：turn loop——streaming→事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：依赖全部注入） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/approvals.py` | 694 | R05：权限判定（never/auto/ask + 有序规则 + 路径/网络/危险命令类）+ ask parking 通道 + 可持久化决策/store 接缝（纯：解析器与 store 都注入） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/openai_chat.py` | 543 | R02/R03：**唯一 IO 文件**——OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/__init__.py` | 71 | R04：工具子包入口（**不被** `runtime/__init__.py` import）——第二个显式 IO 边界的门把手 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/__init__.py` | 72 | R04：工具子包入口（**不被** `runtime/__init__.py` import）——第二个显式 IO 边界的门把手 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/types.py` | 126 | R04：工具共享值类型 + `AuditSink` 接缝 + 封闭错误 token 表 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/schema.py` | 216 | R04：**真正被执行的** JSON-Schema 子集（注册期拒绝不支持的 keyword，纯函数） |
-| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/workspace.py` | 121 | R04：worktree confinement（`..`/绝对/符号链接逃逸拒绝）+ 有上限读 + 原子写 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/workspace.py` | 143 | R04：worktree confinement（`..`/绝对/符号链接逃逸拒绝）+ 有上限读 + 原子写 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/process.py` | 144 | R04：**唯一进程外壳**——字面 argv、`shell=False`、Timer 超时、边读边卡字节、加固环境 |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/fs.py` | 92 | R04：`fs.read`/`fs.write`/`fs.patch`（精确替换）handler |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/tools/exec.py` | 112 | R04：`exec.run` handler + 可执行文件 deny-list |

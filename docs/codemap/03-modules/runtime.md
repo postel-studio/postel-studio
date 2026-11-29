@@ -1,12 +1,13 @@
 # 03 · runtime — `src/postel_studio/runtime/`
 
-> 层 L0（**纯数据 + 两条显式 IO 边界**：wire adapter 与 tools 子包）· R01–R04 新增 ·
+> 层 L0（**纯数据 + 两条显式 IO 边界**：wire adapter 与 tools 子包）· R01–R05 新增 ·
 > 上游：[模块索引](README.md) · 相关：[02-layers §4](../02-layers.md) ·
 > 设计：[16-runtime-design](../../design/16-runtime-design.md) ·
 > 规格：[R01-runtime-contracts](../../design/issues/R01-runtime-contracts.md) ·
 > [R02-provider-seam](../../design/issues/R02-provider-seam.md) ·
 > [R03-turn-loop](../../design/issues/R03-turn-loop.md) ·
-> [R04-tools](../../design/issues/R04-tools.md)
+> [R04-tools](../../design/issues/R04-tools.md) ·
+> [R05-approvals](../../design/issues/R05-approvals.md)
 
 ## 职责
 
@@ -20,10 +21,11 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 是同一条纪律的两个例外——**能力只在登记过的文件里**：`runtime/__init__.py` 不 import 它，
 组合根显式 `import postel_studio.runtime.tools`；`scripts/gate-layers.py` 的
 `_RUNTIME_TOOLS_FORBIDDEN` 放行 `pathlib`/`os`/`subprocess`，同时仍然禁止上层、框架、sqlite 与
-整条网络栈。审批**判定**（R05）、持久化和调度（R06/R08）、重试/中途取消（R07）仍然不在本包：
-doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依赖只能从外面**注入**。
-`LoopRuntime(provider, executor=…, gate=…, clock=…)` 就是把这条纪律落成构造参数——loop 自己
-不知道任何具体 provider、工具或审批实现。
+整条网络栈。审批**判定**在 R05 落进了同一个包，但同样是纯的：`approvals.py` 只做判定、parking 和决策数据，
+路径解析（R04 的 `resolve_workspace_path`）、决策落库（R06/R08 的 `approvals` 表）都由**外面注入**；
+`LoopRuntime(provider, executor=…, gate=…, park=…, clock=…)` 就是把这条纪律落成构造参数——loop
+自己不知道任何具体 provider、工具或审批实现，审批的 `ask` 事件归 loop、等待归 park。持久化和调度
+（R06/R08）、重试/中途取消（R07）仍然不在本包。
 
 **为什么先做 R01**：M1 的用户可见链路（Bot 流式回答 → 工具卡片 → 停止）在实现之前先需要一个
 「一次运行 = 一串带 id 的 typed event」的共同语言；没有它，store、UI 和一致性测试会各自发明
@@ -38,18 +40,19 @@ doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依�
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `__init__.py` | 190 | 包入口：re-export 纯契约、provider 接缝与 loop 接缝（**不** re-export wire adapter，见 D8） |
-| `events.py` | 339 | 事件联合：`RuntimeEvent` 基类 + 17 个变体 + `EVENT_TYPES` 注册表 + JSON 编解码 |
+| `events.py` | 345 | 事件联合：`RuntimeEvent` 基类 + 17 个变体 + `EVENT_TYPES` 注册表 + JSON 编解码 |
 | `contract.py` | 169 | `RunRequest` 及请求内的全部类型 + `Message.tool_calls`（R03）+ `AgentRuntime` Protocol |
 | `providers.py` | 246 | provider 接缝：能力位、`ProviderRequest`、5 种 `ProviderChunk`、tool-call 组装、`ProviderError`、`ModelProvider` Protocol |
 | `registry.py` | 183 | 配置声明的模型表：`ModelDescriptor` / `ModelCost` / `ProviderRegistry`（无网络、无数据库、无凭据） |
 | `fake.py` | 175 | 确定性 `FakeProvider`：脚本化 chunk 流 + 五种错误注入 + 能力诚实校验 |
-| `loop.py` | 558 | **R03 turn loop**：streaming → 事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态（纯：只注入 provider/executor/gate/clock） |
+| `loop.py` | 671 | **R03 turn loop**：streaming → 事件、tool call 组装/审批/执行/回灌、finish/limit 映射、恰好一个终态；**R05 加 ask/park 分支**（纯：只注入 provider/executor/gate/park/clock） |
+| `approvals.py` | 694 | **R05 审批**：`never/auto/ask` + 有序规则（tool/category/path-glob/command-pattern）+ 内建网络/危险命令类、`InMemoryApprovalPark`（一次性决策通道）、冻结的 `ApprovalDecision` + `ApprovalStore` 接缝（纯） |
 | `openai_chat.py` | 543 | **唯一 IO 文件**：OpenAI Chat Completions SSE 适配器 + 错误归一 + assistant `tool_calls` 历史回放（stdlib HTTP） |
 | `stub.py` | 217 | `StubRuntime`：确定性事件脚本 + 协作式 abort（R01 的真实实现） |
-| `tools/__init__.py` | 71 | **R04 子包入口**：re-export 注册表/描述符/审计接缝与错误词表（**不被** `runtime/__init__.py` import） |
+| `tools/__init__.py` | 72 | **R04 子包入口**：re-export 注册表/描述符/审计接缝与错误词表（**不被** `runtime/__init__.py` import） |
 | `tools/types.py` | 126 | 工具共享值类型：`ToolContext` / `ToolOutput` / `ToolError` / `AuditEntry` / `AuditSink` + 封闭错误码表 |
 | `tools/schema.py` | 216 | 真正被执行的 JSON-Schema 子集：注册时拒绝不支持的 keyword，校验消息只报字段路径与期望类型 |
-| `tools/workspace.py` | 121 | **worktree confinement**：`resolve_workspace_path`（拒绝绝对/`..`/NUL，`realpath` 后必须仍在根内）+ 有上限读 + 原子写 |
+| `tools/workspace.py` | 143 | **worktree confinement**：`resolve_workspace_path`（拒绝绝对/`..`/NUL，`realpath` 后必须仍在根内）+ 有上限读 + 原子写 |
 | `tools/process.py` | 144 | **唯一的进程外壳**：字面 argv、`shell=False`、Timer 超时、边读边卡字节、加固环境（无 `HOME`） |
 | `tools/fs.py` | 92 | `fs.read` / `fs.write` / `fs.patch`（**精确替换**，非 unified diff）三个 handler |
 | `tools/exec.py` | 112 | `exec.run` handler + 可执行文件 deny-list + 超时只能缩短描述符上限 |
@@ -58,7 +61,7 @@ doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依�
 
 ## 符号表
 
-### `events.py`（339 行）
+### `events.py`（345 行）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
@@ -71,11 +74,12 @@ doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依�
 | `Usage` | 49 | 一轮的 token 账（`turn.done.usage` 与 `UsageChunk` 共用） | `TurnDoneEvent`、`UsageChunk`、R07 |
 | `RuntimeEvent` | 59 | 基类：`run_id` + `thread_id` 两个字段（D2） | 所有变体 |
 | `type` | 68 | 只读 property：返回 `EVENT_TYPE`（doc 16 §2 的判别字符串） | store / WS / UI 的 pattern match |
-| `RunStartedEvent` … `RunCancelledEvent` | 79–232 | 17 个变体，一个 `type` 字符串一个类；字段与 doc 16 §2 逐项对应 | 全部下游 |
-| `AgentRuntimeEvent` | 239 | 联合别名（PEP 695 `type`），`isinstance` 可收窄 | `AgentRuntime.run` 的返回、测试 |
-| `EVENT_TYPES` | 262 | **封闭注册表**：`type` → 类；新增变体必须同时改这里、规格和测试 | 编解码、`test_runtime_events` |
-| `event_to_dict` | 283 | 事件 → JSON-native dict（`{"type": …, **fields}`） | R06 落库、WS 帧 |
-| `event_from_dict` | 317 | dict → 事件；未知 `type` 拒绝、未知**字段**忽略（additive-only） | R06 回放、测试 |
+| `RunStartedEvent` … `RunCancelledEvent` | 79–244 | 17 个变体，一个 `type` 字符串一个类；字段与 doc 16 §2 逐项对应（R05 给 `ask` 加了 additive `approval_id`） | 全部下游 |
+| `AskEvent` | 164 | R05：`call_id`/`question`/`tool`/`risk` + **`approval_id`**（默认 `""`，additive）；loop 发出后停车 | U 车道、R05 park |
+| `AgentRuntimeEvent` | 245 | 联合别名（PEP 695 `type`），`isinstance` 可收窄 | `AgentRuntime.run` 的返回、测试 |
+| `EVENT_TYPES` | 268 | **封闭注册表**：`type` → 类；新增变体必须同时改这里、规格和测试 | 编解码、`test_runtime_events` |
+| `event_to_dict` | 289 | 事件 → JSON-native dict（`{"type": …, **fields}`） | R06 落库、WS 帧 |
+| `event_from_dict` | 323 | dict → 事件；未知 `type` 拒绝、未知**字段**忽略（additive-only） | R06 回放、测试 |
 
 ### `contract.py`（169 行）
 
@@ -189,38 +193,98 @@ doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依�
 | `_read_http_error` | 494 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
-### `loop.py`（558 行）
+### `loop.py`（671 行）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `TRUNCATION_MARKER` | 84 | 工具输出超 `max_tool_output_bytes` 时追加的标记（不静默丢数据） | `_truncate`、测试断言 |
-| `INVALID_ARGUMENTS_MESSAGE` | 86 | 参数不是 JSON object 时回灌给模型的静态文案 | `_turn_loop` |
-| `NO_EXECUTOR_MESSAGE` | 87 | 没注入 executor 时回灌的静态文案（**绝不执行**） | `_execute` |
-| `DENIED_MESSAGE` | 88 | 审批拒绝时回灌的静态文案（**绝不执行**） | `_turn_loop` |
-| `FAILED_MESSAGE` | 89 | executor 抛异常时回灌的静态文案 | `_execute` |
-| `_TERMINAL_FINISH` | 92 | `error` / `cancelled` 两种 finish 直接终止 | `_turn_loop` |
-| `ToolCall` | 98 | 一个组装好、待审批/执行的调用（`call_id`/`name`/`arguments` 原文/`input` 解析对象/`tool` 描述符） | `ToolExecutor.execute`、`ApprovalGate.check` |
-| `ToolResult` | 115 | executor 的返回值：回灌 `content` + `state(ok/error)` + `result` 结构化载荷 | `_turn_loop`、R04 |
-| `ToolExecutor` | 129 | **执行接缝**（Protocol）：`async execute(call) -> ToolResult`；真实注册表是 R04 | 组合根注入 |
-| `ApprovalGate` | 143 | **审批接缝**（Protocol）：`async check(call, policy) -> ApprovalEffect`；真实规则匹配是 R05 | 组合根注入 |
-| `_Cancellation` | 158 | 一次运行的协作式取消标记（R01 D8 的形状） | `LoopRuntime._runs` |
-| `_TurnAccumulator` | 168 | 一轮流式 chunk 的可变累加器（text / chunks / usage / finish_reason / finished） | `_stream_turn`、`_turn_loop` |
-| `LoopRuntime` | 178 | **真实 turn loop**：构造注入 provider/executor/gate/clock；实现 `AgentRuntime` | 组合根、测试 |
-| `LoopRuntime.__init__` | 186 | 只接受注入的依赖；`clock` 默认 `time.monotonic`（测试注入假时钟） | 组合根、测试 |
-| `LoopRuntime.run` | 203 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
-| `LoopRuntime.abort` | 211 | 置位取消标记；未知/已结束 run 是 no-op（D11） | 调用方、R07 |
-| `LoopRuntime._drive` | 217 | 转发 `_turn_loop` 的事件，`finally` 里注销 run 登记 | `run` |
-| `LoopRuntime._turn_loop` | 227 | **算法本体**：limit 检查 → 一轮 streaming → 终态判定/tool 轮；**唯一** yield 终态的地方 | `_drive` |
-| `LoopRuntime._stream_turn` | 398 | 调 `provider.stream()`，按 wire 顺序转发 delta；finish 之后的内容/重复 finish/无 finish 一律抛 `ProviderError` | `_turn_loop` |
-| `LoopRuntime._approval` | 444 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
-| `LoopRuntime._execute` | 453 | 没 executor → error 结果；executor 抛 → error 结果（工具失败是数据，不是崩溃） | `_turn_loop` |
-| `_reject_after_finish` | 467 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
-| `_tool_done` | 473 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
-| `_prepare_call` | 490 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
-| `_truncate` | 517 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
-| `_done` | 526 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
-| `_error` | 531 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop` |
-| `_cancelled` | 541 | 取消终态事件工厂（`aborted` / `provider`） | `_turn_loop` |
+| `TRUNCATION_MARKER` | 100 | 工具输出超 `max_tool_output_bytes` 时追加的标记（不静默丢数据） | `_truncate`、R04 registry、测试断言 |
+| `INVALID_ARGUMENTS_MESSAGE` | 102 | 参数不是 JSON object 时回灌给模型的静态文案 | `_turn_loop` |
+| `NO_EXECUTOR_MESSAGE` | 103 | 没注入 executor 时回灌的静态文案（**绝不执行**） | `_execute` |
+| `DENIED_MESSAGE` | 104 | 审批拒绝时回灌的静态文案（**绝不执行**） | `_turn_loop` |
+| `FAILED_MESSAGE` | 105 | executor 抛异常时回灌的静态文案 | `_execute` |
+| `_TERMINAL_FINISH` | 108 | `error` / `cancelled` 两种 finish 直接终止 | `_turn_loop` |
+| `ToolCall` | 114 | 一个组装好、待审批/执行的调用（`call_id`/`name`/`arguments` 原文/`input` 解析对象/`tool` 描述符） | `ToolExecutor.execute`、`ApprovalGate.check`、R05 |
+| `ToolResult` | 131 | executor 的返回值：回灌 `content` + `state(ok/error)` + `result` 结构化载荷 | `_turn_loop`、R04 |
+| `ToolExecutor` | 145 | **执行接缝**（Protocol）：`async execute(call) -> ToolResult`；真实注册表是 R04 | 组合根注入 |
+| `ApprovalGate` | 159 | **审批接缝**（Protocol）：`async check(call, policy) -> ApprovalEffect`；真实判定是 R05 的 `RuleApprovalGate` | 组合根注入 |
+| `_Cancellation` | 174 | 一次运行的协作式取消标记（R01 D8 的形状） | `LoopRuntime._runs` |
+| `_TurnAccumulator` | 184 | 一轮流式 chunk 的可变累加器（text / chunks / usage / finish_reason / finished） | `_stream_turn`、`_turn_loop` |
+| `LoopRuntime` | 194 | **真实 turn loop**：构造注入 provider/executor/gate/park/clock；实现 `AgentRuntime` | 组合根、测试 |
+| `LoopRuntime.__init__` | 202 | 只接受注入的依赖；`park` 是 R05 的 parking 接缝；`clock` 默认 `time.monotonic` | 组合根、测试 |
+| `LoopRuntime.run` | 221 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
+| `LoopRuntime.abort` | 229 | 置位取消标记 + **唤醒 parked ask**（R05：`park.cancel_run`）；未知/已结束 run 是 no-op（D11） | 调用方、R07、R05 |
+| `LoopRuntime._drive` | 241 | 转发 `_turn_loop` 的事件；`finally` 里 `park.close_run` + 注销 run 登记 | `run` |
+| `LoopRuntime._turn_loop` | 254 | **算法本体**：limit 检查 → 一轮 streaming → 终态判定/tool 轮；R05 的 ask/park 分支也在这里；**唯一** yield 终态的地方 | `_drive` |
+| `LoopRuntime._stream_turn` | 467 | 调 `provider.stream()`，按 wire 顺序转发 delta；finish 之后的内容/重复 finish/无 finish 一律抛 `ProviderError` | `_turn_loop` |
+| `LoopRuntime._approval` | 513 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
+| `LoopRuntime._execute` | 522 | 没 executor → error 结果；executor 抛 → error 结果（工具失败是数据，不是崩溃） | `_turn_loop` |
+| `_approval_request` | 536 | R05：为一条待审批调用构造 `ApprovalRequest`（risk 取描述符；subject 来自 `ApprovalDescriber`，失败即 None） | `_turn_loop` 的 ask 分支 |
+| `_confirmed` | 566 | R05：决策后重解析路径（TOCTOU）；无 `ApprovalDescriber` 的 gate 跳过，抛异常即 deny | `_turn_loop` 的 allow 分支 |
+| `_reject_after_finish` | 580 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
+| `_tool_done` | 586 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
+| `_prepare_call` | 603 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
+| `_truncate` | 630 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
+| `_done` | 639 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
+| `_error` | 644 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop` |
+| `_cancelled` | 654 | 取消终态事件工厂（`aborted` / `provider` / R05 的 `approval_timeout`） | `_turn_loop` |
+
+### `approvals.py`（694 行）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `ApprovalDecisionKind` | 54 | `allow/deny`：决策档（不是 07 帧错误码） | `ApprovalDecision` |
+| `ApprovalScope` | 55 | `once/run`：一次 / 「本次运行内总是允许这个工具」 | `ApprovalDecision.scope`、loop 的 run_allows |
+| `READ_ONLY_RISK` | 63 | `low`：只读工具的代理判断（R04 D3 的只读三件套是 low） | `_network_or_mode_default` |
+| `APPROVAL_ID_SEPARATOR` | 67 | `f"{run_id}/{call_id}"` 的分隔符：确定性 approval id | `approval_id_for`、测试 |
+| `DANGEROUS_EXECUTABLES` | 73 | 危险命令**硬底线**（镜像 R04 的 deny-list，测试断言两者相等） | `is_dangerous_command`、R04 对照 |
+| `NETWORK_CLIENT_PATTERN` | 100 | 网络客户端类（curl/wget/nc/ssh/scp/…） | `is_network_command` |
+| `GIT_NETWORK_PATTERN` | 105 | git 网络动词类（push/fetch/pull/clone/…） | `is_network_command` |
+| `PACKAGE_INSTALL_PATTERN` | 109 | 包管理器联网安装类（pip/uv/npm/…） | `is_network_command` |
+| `NETWORK_COMMAND_PATTERNS` | 113 | 三个网络类的编译表 | `is_network_command`、测试 |
+| `PATH_ARGUMENT_BY_CATEGORY` | 121 | 每类描述符哪个参数是路径（fs→`path` / exec→`cwd` / git→`path`） | `_path_argument` |
+| `ApprovalError` | 131 | 审批通道错误基类（不是 07 帧错误码） | 三个子类 |
+| `UnknownApprovalError` | 135 | 未知/已决策/已消费/过期的 ask | park、loop 测试 |
+| `ApprovalTimeoutError` | 139 | parking 超时（loop 变成 `run.cancelled("approval_timeout")`） | park、loop |
+| `ApprovalAbortedError` | 143 | parked 期间 abort（loop 变成 `run.cancelled("aborted")`） | park、loop |
+| `ApprovalRequest` | 148 | 一条 parked ask（id/run/call/tool/risk/question/mode/subject） | loop 的 ask 分支、park |
+| `ApprovalDecision` | 168 | **冻结**决策：D01 `approvals` 行 + `scope`；`to_row()` 给出列名 | R06/R08 落库、测试 |
+| `ApprovalDecision.to_row` | 190 | 决策 → `approvals` 列映射（doc 18 §3.1） | R06/R08 |
+| `ApprovalStore` | 205 | **决策落库接缝**（async `record`）；抛异常 = 不批准（fail closed） | 组合根注入、测试 |
+| `ApprovalPark` | 218 | **parking 接缝**（Protocol）：request/wait/cancel_run/close_run | `LoopRuntime(park=…)` |
+| `ToolCallView` | 244 | 本次不 import `loop.py` 的结构视图（只读 property，冻结 dataclass 可满足） | `RuleApprovalGate` 参数类型 |
+| `PathResolver` | 266 | `(raw) -> 相对路径 | None`；组合根绑到 R04 的 `resolve_workspace_path` | `RuleApprovalGate(resolver=…)` |
+| `ApprovalDescriber` | 277 | R05 可选伴生接缝：`approval_subject` + `confirm`（决策后重校验/TOCTOU） | loop 的 ask/allow 分支 |
+| `approval_id_for` | 293 | 确定性 approval id | loop、park、测试 |
+| `approval_question` | 298 | 静态问题（只有工具名 + risk，绝不回显参数/路径） | loop 的 ask 事件 |
+| `command_signature` | 303 | exec 调用的字面 argv 签名（`" ".join(argv)`） | 网络类、`command_pattern` |
+| `executable_name` | 316 | `argv[0]` 的 basename（危险命令底线用） | `is_dangerous_command` |
+| `is_dangerous_command` | 327 | 危险命令硬底线判定 | `RuleApprovalGate.evaluate` |
+| `is_network_command` | 333 | 网络类判定（三个 pattern 的并） | `RuleApprovalGate.evaluate` |
+| `RuleApprovalGate` | 341 | **真实 ApprovalGate**：R05 D2 的判定算法（无状态；policy 随请求传） | `LoopRuntime(gate=…)`、测试 |
+| `RuleApprovalGate.__init__` | 350 | 唯一构造状态：注入的 `PathResolver` | 组合根 |
+| `RuleApprovalGate.check` | 353 | R03 接缝的 async 包装（`evaluate` 的薄壳） | `LoopRuntime._approval` |
+| `RuleApprovalGate.evaluate` | 357 | 纯判定算法：硬底线 → 有序规则 → 网络类 → 模式默认 → fail-closed 归一 | `check`、单测 |
+| `RuleApprovalGate.approval_subject` | 391 | 解析调用携带的路径（填 `ApprovalRequest.subject`） | loop 的 `_approval_request` |
+| `RuleApprovalGate.confirm` | 398 | 决策后重解析并比较（路径变了 → False = 不执行） | loop 的 `_confirmed` |
+| `RuleApprovalGate._subject_and_state` | 404 | 路径解析；解析失败/无 resolver 且有路径规则 → 交给调用方 deny | `evaluate` |
+| `RuleApprovalGate._rule_matches` | 417 | 一条规则的四个 selector AND；非法正则 → `_INVALID` | `evaluate` |
+| `_Pending` | 449 | 一条 parked ask：request + future + decision（一次性） | `InMemoryApprovalPark` |
+| `InMemoryApprovalPark` | 457 | **一次性 parking 通道**：request → ask → decide → wait；重复/未知=显式错误 | 组合根、测试 |
+| `InMemoryApprovalPark.__init__` | 468 | 注入 timeout / clock / store（决策落库） | 组合根 |
+| `InMemoryApprovalPark.pending_ids` | 484 | 当前 parked 的 id（测试/诊断） | 测试 |
+| `InMemoryApprovalPark.request` | 488 | 登记一条 pending ask（emit `ask` 之前） | loop 的 ask 分支 |
+| `InMemoryApprovalPark.wait` | 495 | 等决策并消费 ask；超时 → `ApprovalTimeoutError` | loop 的 ask 分支 |
+| `InMemoryApprovalPark.decide` | 513 | 按 (run_id, call_id) 回答；`allow/scope/decided_by/rule_id` | 调用方 / U 车道 |
+| `InMemoryApprovalPark.decide_by_id` | 532 | 按 approval_id 回答；未知/已决策/已消费 → `UnknownApprovalError` | `decide`、测试 |
+| `InMemoryApprovalPark.cancel_run` | 573 | abort：所有 pending ask → `ApprovalAbortedError` | `LoopRuntime.abort` |
+| `InMemoryApprovalPark.close_run` | 582 | run 结束：丢掉 pending ask（迟到决策变显式错误） | `LoopRuntime._drive` |
+| `ApprovalRuleLike` | 598 | `ApprovalRule` 的别名（规则只用到四个 selector + effect） | `_rule_matches` |
+| `_consume_exception` | 601 | 取走 future 异常，避免废弃 ask 在 GC 时告警 | park 的异常路径 |
+| `_arguments_of` | 607 | 调用的参数 mapping（防御：坏形状 → `{}`） | `evaluate` |
+| `_path_argument` | 613 | 按 category 取路径参数 | `evaluate`、`approval_subject` |
+| `_explicit_command_allow` | 624 | 显式命令级 allow（带 `command_pattern`）才能放行网络类 | `evaluate` |
+| `_network_or_mode_default` | 633 | 网络类兜底 + 模式默认 | `evaluate` |
+| `_normalise` | 649 | fail-closed 模式归一（never→deny、auto 的 ask→deny） | `evaluate` |
 
 ### `stub.py`（217 行）
 
@@ -258,14 +322,15 @@ doc 16 §1 要求 runtime 不直接碰网络、GitHub 或数据库，所以依�
 | `check_schema` | 47 | 注册时拒绝不支持的 keyword / 非 object 根 / `required` 不在 `properties` | `ToolRegistry.__init__` |
 | `validate_arguments` | 52 | 按子集校验一次调用的入参；只报字段路径与期望类型，永不回显值 | `registry.execute` |
 
-### `tools/workspace.py`（121 行）
+### `tools/workspace.py`（143 行）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `resolve_workspace_path` | 31 | 先语法拒绝（绝对/`..`/NUL/非字符串），再 `realpath`，最后必须仍在解析后的根内；返回（绝对路径, 相对路径） | 全部文件/exec/git handler |
-| `read_text_capped` | 57 | 按字节上限读文本：NUL 或坏 UTF-8 → `binary_file`；多字节被截断时只丢掉不完整字符 | `fs.read`/`fs.patch` |
-| `is_binary_file` | 85 | 前 8192 字节有 NUL 即视为二进制 | `fs.write` 拒绝覆盖二进制 |
-| `write_text_atomic` | 91 | 同目录临时文件 + `Path.replace`，失败不留半文件 | `fs.write`/`fs.patch` |
+| `resolve_workspace_path` | 32 | 先语法拒绝（绝对/`..`/NUL/非字符串），再 `realpath`，最后必须仍在解析后的根内；返回（绝对路径, 相对路径） | 全部文件/exec/git handler |
+| `read_text_capped` | 58 | 按字节上限读文本：NUL 或坏 UTF-8 → `binary_file`；多字节被截断时只丢掉不完整字符 | `fs.read`/`fs.patch` |
+| `is_binary_file` | 86 | 前 8192 字节有 NUL 即视为二进制 | `fs.write` 拒绝覆盖二进制 |
+| `write_text_atomic` | 92 | 同目录临时文件 + `Path.replace`，失败不留半文件 | `fs.write`/`fs.patch` |
+| `approval_path_resolver` | 115 | **R05**：把 R04 的 confinement 绑成 `approvals.py` 的纯 `PathResolver`（组合根的接线点） | 组合根、R05 测试 |
 
 ### `tools/process.py`（144 行）
 
@@ -415,6 +480,32 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 （`patch_mismatch` / `patch_ambiguous`），而且没有依赖。代价是模型必须给足上下文——错误消息
 直接这么说。
 
+**20. 审批是「有序规则 + 硬底线」，不是「最具体规则胜」（R05 D2/D4）。** `RuleApprovalGate.evaluate`
+的顺序写死：未知工具 → 危险命令硬底线 → 路径逃逸 → 有序规则（**先命中先赢**，四个 selector
+AND）→ 内建网络类 → 模式默认 → fail-closed 归一。两个不对称是刻意的：网络类可以被**带
+`command_pattern` 的显式 allow** 放行（"network unless allowed"），危险命令类谁都不能放行（R04
+在执行层也会拒，批准它只是演戏）。"最具体规则优先"会让 operator 无法控制顺序，所以不采用；
+`rule-<index>` 之外的模式默认 `rule_id=None`。
+
+**21. ask 是 loop 与 park 的分工，R03 的接缝形状没变（R05 D6/D7）。** `ApprovalGate.check` 仍然只
+返回 `ApprovalEffect`；`require_approval` 时 loop 先 `park.request` + emit `ask`，再 `await
+park.wait`。`InMemoryApprovalPark` 的 future 一次性消费：`decide` 只能成功一次，`wait` 只能返回
+一次，第二次决策/未知 id/迟到决策都是 `UnknownApprovalError`——「resume exactly once」因此是机械
+的而不是注释。没有 park 注入时保持 R03 D5：`require_approval` = deny（反向注入 R05 #2 往 resume
+路径塞一次多执行，`test_ask_parks_and_allow_resumes_exactly_once` 必须红）。
+
+**22. 拒绝路径必须先于执行（R05 A9；反向注入 R05 #1）。** `deny` / 无 park 的
+`require_approval` / 被拒绝的决策只产出**一条** `tool.done(denied)`（没有 `tool.started`），并把
+拒绝文案回灌给模型；executor 一次都不许被调用（真实 registry 的审计 sink 为空是测试的证据）。
+反向注入 R05 #1 短路 `if effect != "always_allow":`，目标测试必须看到被拒的写文件真的落盘。
+
+**23. 路径规则匹配「解析后的相对路径」，并在决策后再校验一次（R05 D5/D10）。** `approvals.py` 不
+碰 `pathlib`（纯），所以组合根把 R04 的 `resolve_workspace_path` 经
+`tools.workspace.approval_path_resolver` 注入成 `PathResolver`；`..`/绝对路径/根外符号链接解析成
+`None`，**在规则之前**就 deny（任何 allow 规则都捞不回来）。人在 parked 期间换了符号链接时，loop
+在 allow 决策后用 `ApprovalDescriber.confirm` 重解析，subject 变了 = deny 且不执行。残余窗口
+（confirm 到 registry open 之间）仍是 realpath 级，`O_NOFOLLOW`/`dir_fd` 留给后续切片。
+
 ## 修改须知
 
 - **加一个原生工具 = 描述符 + schema + handler + 三处测试（R04）**：在 `NATIVE_TOOLS` 里登记
@@ -475,6 +566,21 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
   否则第二次请求在真实 provider 上会 400（反向注入 R03 #3）。
 - **`ToolExecutor` / `ApprovalGate` 是注入的**：不要在 `loop.py` 里 import R04 的注册表或 R05 的
   判定，也不要在 runtime 里反向 import 上层；组合根负责构造与注入。
+- **改判定语义 = 同时改 R05 规格 D2/D3/R05 的边界矩阵**：顺序（硬底线 → 规则 → 网络类 → 模式默认）
+  是契约，不是实现细节；`tests/test_runtime_approvals.py` 的模式/规则/网络/路径用例逐条对着规格。
+  网络类是 deny-list 不是沙箱（不解析 shell），这条在规格里明写，别在代码注释里升级成安全承诺。
+- **危险命令底线与 R04 的 deny-list 必须一致**：`DANGEROUS_EXECUTABLES` 是 R04
+  `tools/exec.py:DENIED_EXECUTABLES` 的镜像，`test_the_dangerous_class_mirrors_the_r04_deny_list`
+  断言两者相等；改一边必须改另一边（两个来源就是两条真相）。
+- **`approvals.py` 不许 import `runtime.tools`**：那会把文件/进程能力拖进 `import
+  postel_studio.runtime`（D1）。路径解析走注入的 `PathResolver`；决策落库走注入的
+  `ApprovalStore`（R06/R08 接线）。
+- **parking 是一次性通道**：`InMemoryApprovalPark` 的 `decide`/`wait` 每个 ask 只许成功一次；
+  改它之前先跑 `test_a_second_decision_for_the_same_ask_is_an_explicit_error` 与反向注入 R05 #2。
+  loop 的 `_drive` finally 必须 `park.close_run`，否则 parked ask 会活过它的 run。
+- **给 `ask` 加字段 = 同时改事件联合的 additive 约定**：R05 加的是 `approval_id: str = ""`（默认值
+  让旧构造与 additive-only 消费者不受影响）；如果将来要加非默认字段，先改规格与
+  `tests/test_runtime_events.py`。
 - **limit 检查在**每轮开头**，顺序是 wall clock → tokens → turns**（R03 D8）：想让「最后一轮正常
   stop」的用户看到 `stop` 而不是 `max_turns`，就别把检查挪到轮末。
 - **本页符号表的行号是门禁校验的**：改 `loop.py` / `contract.py` / `openai_chat.py` 后按行号回填
@@ -496,6 +602,8 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 | [`tests/test_runtime_tools.py`](../../../tests/test_runtime_tools.py) | **R04 工具层**：注册表/描述符元数据；JSON-Schema 子集（注册期拒绝 + 违规只报字段）；`fs.read`/`fs.write`/`fs.patch`（二进制、上限、精确替换的 mismatch/ambiguous、原子写）；worktree confinement（`..`/绝对/根外符号链接/根内符号链接/NUL）；截断（UTF-8 边界、描述符上限优先）；审计（每调用一条、被拒也记、只存 hash、sink 失败） |
 | [`tests/test_runtime_tools_process.py`](../../../tests/test_runtime_tools_process.py) | **R04 真实进程/仓库**：`exec.run`（exit code、超时杀进程、输出上限杀进程、环境擦洗含无 `HOME`、deny-list、坏 argv、cwd 逃逸、字面 argv 无 shell）；`git.status`/`git.diff`（干净/脏/暂存/空仓库/非仓库/路径过滤/只读不改树） |
 | [`tests/test_runtime_tools_loop.py`](../../../tests/test_runtime_tools_loop.py) | **R04 端到端**：真实临时 worktree + `LoopRuntime` + `ToolRegistry`：`tool.started`/`tool.done`、内容回灌到第二轮 `ProviderRequest`、逃逸调用变 error 且 loop 继续、恰好一个终态、两次工具调用的审计 |
+| [`tests/test_runtime_approvals.py`](../../../tests/test_runtime_approvals.py) | **R05 判定/通道**：三种模式 × 只读/写/exec、有序规则（first-match、AND、非法正则）、路径 glob（解析后相对路径、`..`/绝对/符号链接逃逸、大小写与 `*` 跨目录、无 resolver 时 fail closed）、网络三类的 never/auto/ask、危险命令硬底线（与 R04 deny-list 相等）、冻结决策 + `to_row` + store 接缝、parking 的一次性/未知/过期/超时/abort |
+| [`tests/test_runtime_approvals_loop.py`](../../../tests/test_runtime_approvals_loop.py) | **R05 端到端**：真实临时 worktree + `LoopRuntime` + `ToolRegistry` + `RuleApprovalGate` + `InMemoryApprovalPark`：deny 永不执行（审计为空/文件不存在）、auto 只读放行、ask→allow 只执行一次、ask→deny 回灌并继续、`scope=run` 抑制第二次 ask、无 park 保持 R03 fail-closed、parked abort/timeout 各一个终态、parked 期间换符号链接被 TOCTOU 拦住、网络命令在自动模式被拒、决策落 store |
 | [`tests/runtime_tools_util.py`](../../../tests/runtime_tools_util.py) | R04 测试脚手架（非测试文件）：真实临时 worktree / `git init` 仓库、`RecordingSink`/`FailingSink`、脚本化 provider 序列 |
 | [`tests/test_runtime_purity.py`](../../../tests/test_runtime_purity.py) | 纯模块 AST 无 IO/网络/上层；唯一网络文件是 `openai_chat.py`；包导入不加载适配器；gate-layers 逐文件登记 |
 | [`tests/test_bind.py::test_git_subprocess_shell_is_disabled`](../../../tests/test_bind.py) | 全包文本扫描：runtime 里不能出现子进程字面量（R01 踩坑） |
@@ -503,7 +611,8 @@ named gap）。R03 加 `ToolCallRef(id, name, arguments)` + `Message.tool_calls=
 | [`tests/openai_stub.py`](../../../tests/openai_stub.py) | 真实 `http.server` stub（非测试文件）：记录请求、脚本化状态/body/流式 chunk/延迟 |
 
 反向验证（09 §2.1）：[`tests/test_reverse_checks.py`](../../../tests/test_reverse_checks.py) 的
-`R01 #1–#4`、`R02 #1–#5` 与 `R03 #1–#3` —— 取消被吞掉、id 写死、注册表缺变体、未知 type 降级、
-错误码归一错、能力位写死、tool-call 参数覆盖、响应体进错误消息、fake 不校验能力位、**终态重复 /
-provider 错误被吞 / assistant 历史丢 tool_calls / 符号链接逃逸不再被拒 / 工具调用不留审计**，
+`R01 #1–#4`、`R02 #1–#5`、`R03 #1–#3`、`R04 #1–#2` 与 `R05 #1–#2` —— 取消被吞掉、id 写死、注册表
+缺变体、未知 type 降级、错误码归一错、能力位写死、tool-call 参数覆盖、响应体进错误消息、fake 不
+校验能力位、**终态重复 / provider 错误被吞 / assistant 历史丢 tool_calls / 符号链接逃逸不再被拒 /
+工具调用不留审计 / 拒绝分支被短路（denied 真的执行） / resume 重复执行（ask 恢复后跑两次）**，
 各自必须让上面某条测试变红。
