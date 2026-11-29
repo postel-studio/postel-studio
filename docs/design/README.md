@@ -25,6 +25,7 @@
 | [19-repo-domain.md](19-repo-domain.md) | Repo 域状态机（P05）：worktree/workstream/submission/review、auto 门禁与保护路径、ff-only 集成 | E0 设计冻结 |
 | [20-design-freeze.md](20-design-freeze.md) | E0 设计冻结清单：已定决策、未决问题、验收与变更控制（P06） | E0 设计冻结 |
 | [21-prp-adapter-seam.md](21-prp-adapter-seam.md) | PRP 适配器接缝（G07）：新增 Gitee/GitCode 适配器要实现什么、conformance runner 强制什么、加一个适配器的步骤（设计说明，无实现） | M3 车道 B |
+| [22-ui-parity-checklist.md](22-ui-parity-checklist.md) | UI 对等清单（U00）：把 v3 原型拆成逐项可验收的行（视图/状态/弹窗/交互/动画/视觉 token），每行带 ID、归属切片与证明方式；D29 的 100% 对等门禁就按这张表逐行判定 | M4 UI 车道（D29 门禁） |
 
 ## 原型
 
