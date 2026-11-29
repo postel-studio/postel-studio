@@ -963,6 +963,34 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R02 #5：fake provider 不再拒绝 reasoning=False 的 thinking 脚本（能力诚实只写在文档里）",
     ),
+    # ---- G02：凭据边界的三大硬约束（09 §2.1）----
+    # 这一刀碰的是「token 不能泄漏 / OAuth state 不能跳 / capability 不能撒谎」三条安全约束，
+    # 每条都必须有一条注入证明测试真的守得住，而不是「写了测试」。
+    (
+        "postel_studio/remote/github/errors.py",
+        "from postel_studio.security.redact import redact\n",
+        "def redact(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
+        _target_test("test_error_messages_never_contain_the_token", file="test_github_adapter"),
+        "G02 #1 / D5：把唯一的 redact 换成恒等函数（错误消息里开始回显真实 token）",
+    ),
+    (
+        "postel_studio/remote/github/oauth.py",
+        (
+            "        if event.state is None or not secrets.compare_digest("
+            "event.state, expected_state):\n"
+        ),
+        "        if False:  # 注入：loopback 不再校验 state\n",
+        _target_test("test_loopback_rejects_a_mismatched_state", file="test_github_oauth"),
+        "G02 #2 / D6：loopback 回调不再比对 state（CSRF 回调会被当成合法授权）",
+    ),
+    (
+        "postel_studio/remote/github/adapter.py",
+        "        return GITHUB_READ_CAPABILITIES\n",
+        "        return GITHUB_PLATFORM_CAPABILITIES  # 注入：capability 撒谎\n",
+        _target_test("test_effective_capabilities_are_read_only", file="test_github_adapter"),
+        "G02 #3 / D8：capabilities() 改成平台的 {read,comment,pull_request} "
+        "（声明了写能力但写操作仍 forbidden）",
+    ),
 )
 
 
