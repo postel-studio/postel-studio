@@ -385,26 +385,28 @@ It is a design note: G07 ships **no** Gitee/GitCode code.
 > of the branch (09 §1.1); this evidence section was filled from runs made before the merge request,
 > never from memory.
 
+> Verified on the final branch tip after rebasing onto `main` = `7ebdf6d` (R05 merged). Every number
+> below is the tail of a command run in this worktree; nothing is quoted from memory.
+
 ```bash
 # 1) 09 §1.1: the repo's own guard accepts this slice as spec-first
-python3 scripts/check-spec-first.py; echo "rc=$?"
+python3 scripts/check-spec-first.py
 ```
 
 ```text
-base: 3041d8994091dd1da4251e0d2c9bf1e9093e3297  head: ec12286397ff954ec72bf5863cb625596279602c
-first commit: ec12286397 docs(g07): spec for the adapter conformance suite and Gitee/GitCode seam
+base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: 484320f5eafbf2cca14b69e942b3c9f257b84633
+first commit: ca6ea9a2fd docs(g07): spec for the adapter conformance suite and Gitee/GitCode seam
 spec files in first commit: ['docs/design/issues/G07-adapter-conformance.md']
 ✅ 09 §1.1 spec-first OK
-rc=0
 ```
 
 ```bash
-# 2) the conformance suite itself (17 tests: 3 green adapters + parity/exceptions + 6 lies + skip contract)
+# 2) the conformance suite itself (3 green adapters, parity/exceptions, 6 lies, skip contract)
 uv run python -m pytest --no-cov -o addopts= -q tests/test_conformance.py
 ```
 
 ```text
-17 passed in 2.80s
+17 passed in 3.09s
 ```
 
 ```bash
@@ -439,32 +441,32 @@ E         - write_honesty:post_comment: AssertionError: a declared comment capab
 --- injected: G07 #2 / D9：list_comments 把 marker 转义后再返回（逐字节原文被破坏） ---
 E       AssertionError: fake: 4 conformance failure(s)
 E         - raw_body_preservation: AssertionError: comment 1001 HTML-escaped the body; PRP returns raw text
-2 passed, 136 deselected in 0.45s
+2 passed, 140 deselected in 0.46s
 ```
 
 ```bash
-# 5) every pre-existing reverse injection is still standing (append-only file)
+# 5) every pre-existing reverse injection is still standing (append-only file; +2 G07 rows)
 uv run python -m pytest --no-cov -o addopts= -q tests/test_reverse_checks.py --collect-only
 ```
 
 ```text
-138 tests collected in 0.01s
+142 tests collected in 0.01s
 ```
 
 ```bash
-# 6) the full gate (all 1673 tests, coverage, docs/layers/codemap/secrets)
-bash scripts/check.sh all; echo "rc=$?"
+# 6) the full gate (1831 tests, coverage, docs/layers/codemap/secrets)
+bash scripts/check.sh all
 ```
 
 ```text
-1673 passed, 1 skipped in 260.89s (0:04:20)
-Required test coverage of 60.0% reached. Total coverage: 90.40%
+1831 passed, 1 skipped in 262.70s (0:04:22)
+Required test coverage of 60.0% reached. Total coverage: 90.67%
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 97 / 内联行号 94 / 模块符号行 884 / 模块符号跳过 141 / 符号行 15 / 行数表 67 / 链接 534 / 页面 id 1）
+✅ 文档门禁通过（md 文件 100 / 内联行号 94 / 模块符号行 998 / 模块符号跳过 162 / 符号行 15 / 行数表 69 / 链接 550 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（78 个模块，78 条登记）
+✅ 层依赖门禁通过（80 个模块，80 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
@@ -474,7 +476,6 @@ Required test coverage of 60.0% reached. Total coverage: 90.40%
 ✅ secrets
 
 质量门禁全部通过
-rc=0
 ```
 
 ```bash
@@ -483,7 +484,6 @@ bash scripts/check.sh build
 ```
 
 ```text
-0.2.0
 ✅ build
 ```
 
