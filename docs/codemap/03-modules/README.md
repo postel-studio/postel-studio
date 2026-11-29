@@ -41,6 +41,12 @@
 | L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
 | L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 84 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
 | L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/tokens.py` | 126 | G05：ULID 基元 + `<postel-b-ULID>` / `<postel-m-ULID>` 标记语法（纯） |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/serializer.py` | 217 | G05：`MessageDoc` → 原始正文；bot 标记首字节、mention 编码、拒绝不可逆文档 |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/parser.py` | 266 | G05：正文 → text/mention/code 分段；围栏与行内代码不透明；位置精确 |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/trust.py` | 62 | G05：注入式信任边界——只有 `remote_comment_refs.trusted=1` 的评论采信 marker |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/render.py` | 162 | G05：active/deleted/unresolved 三态渲染模型（不含用户文案） |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 118 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 143 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 999 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
@@ -52,6 +58,7 @@
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2157 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
+| L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 333 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |

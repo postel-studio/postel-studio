@@ -81,6 +81,7 @@
 | `storage/paths.py` 的 Bot 记忆空间（`bot_memory_dir` / `ensure_memory_space` / `read_charter`） | S6 D3、05 §4.1（目录 0700 / 文件 0600）、06 T38、`test_ensure_memory_space_*`、D12 #1~#4 | 权限变松 / 覆盖用户编辑的 charter / 名字穿越写出状态根 |
 | `storage/db.py` 的 `bots` 表（v3 → v7 → **v10 全局身份重建**）/ `BotStore` | 06 §2.2、07 §4.7 的 8 字段、doc 18 §2.2、doc 14 §5、真库 v2→v3 / v6→v7 / v9→v10 迁移测试、`tests/test_schema_v10.py` | 老库升级丢 bots 行或子行（重建事务外关外键这一条）/ 载荷与列对不上（`origin_repo_id` 映射）/ 全局重名未去重导致唯一索引炸掉 / 墓碑语义写反（名册与渲染器读同一份数据）/ 派生列又长回来 |
 | `assets.py` 的 `#bots[data-state]` / `#charter[data-state]` 状态机与行结构 | S6 D8（DOM 契约）、`node tools/acceptance/s6_bots.mjs`、`test_bot_charter.py` 的页面契约用例 | 断连留旧 charter / 切仓库不清空 / 选中的 Bot 与 repo 脱钩 / charter 进 `innerHTML`（XSS） |
+| `markers/` 的标记语法 / 序列化规则 / 信任判定 / 墓碑三态（G05） | [14 §2–§5](../design/14-agent-comment-markers.md)、G04 的 `raw_body.startswith(marker)`、`scripts/gate-layers.py` 的两档登记、`tests/test_markers.py` / `tests/test_markers_store.py`、反向注入 G05 #1~#3 | G04 查重失效（同一评论重复发）/ 伪造 marker 变成真身份 / 围栏里的 marker 变成活的 mention / 已删除 Bot 的历史丢名字 / 纯包把 SQLite 拖进 composer |
 | `scripts/accept_m1.py` 的步骤与输出格式 | D10 的契约（`PASS S<n>` / `M1 OK`）、`tests/test_accept_m1.py`、README/CONTRIBUTING 的验收命令 | M1 收口静默失效；改格式会让 `test_accept_m1.py` 红 |
 | `scripts/accept_m2.py` 的步骤与输出格式 | S14 的契约（`✓ <step> (<sec>s)` / `M2 OK (10/10 steps)` / `M2 FAILED at <step>` / `SKIP M2:`）、`tests/test_accept_m2.py`、README/CONTRIBUTING 的验收命令 | M2 收口静默失效；改格式会让 `test_accept_m2.py` 红 |
 | `assets.py` 的 `#repos[data-state]` 机制 | 06 T8/T27、D1 的验收 | 断连时显示空列表 = 撒谎 |

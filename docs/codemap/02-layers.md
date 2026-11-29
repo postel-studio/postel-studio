@@ -30,6 +30,7 @@
   │     remote/github/errors.py 状态→7 类错误（G02）│  纯映射，不碰网络
   │     remote/local.py  离线本地 git 适配器（G06）│  remote/ 唯一的子进程例外：只跑本地只读 git
   ├─────────────────────────────────────────────┤
+  │ L0  markers/*.py     标记序列化/解析/信任/墓碑渲染（G05）│  纯契约（store.py 是唯一的存储边界）
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
   │     agent/acp_client.py ACP 客户端（S9）      │  起 Agent 子进程（第二条子进程线）
@@ -120,6 +121,15 @@ G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github
 `remote/github/oauth.py`（loopback `http.server`）两个文件；`adapter.py` 拿注入的 `Transport`，
 `service.py` 连 `urllib` 都不 import。`security/vault.py` 是 L0：碰 `cryptography` 与本地文件，
 但不知道状态根在哪（目录注入，和 `logging.py` 同款），也不碰任何上层包或网络。
+**G05 加了一个纯包、七个文件**：`markers/`（doc 14 的执行形态）。五个纯文件
+（`tokens` / `serializer` / `parser` / `trust` / `render`）只依赖标准库与同包模块——U03 的 composer
+与 U08 的渲染器都要 import 它，不能因为一个 regex 把 SQLite/远端栈拉进来；`store.py` 是这个包
+**唯一**的存储边界（读 D03 的 `remote_comment_refs` trust 位与 `bots` 墓碑身份，写 ref 一行）。
+`__init__.py` 故意不导出 `store`，所以 `import postel_studio.markers` 不会打开 `state.db`。
+这条纪律由 `scripts/gate-layers.py` 的两档登记（`_MARKERS_PURE_FORBIDDEN` /
+`_MARKERS_STORE_FORBIDDEN`）执行：解析/序列化不认识 PRP、页面或框架，marker 的身份语义也不会
+把 G04 的逐字节写面又变成"第二份 Markdown 实现"。
+
 **G06 又加了一个源文件**：`remote/local.py`（离线本地 git 适配器）。它是 `remote/` 里
 **唯一**允许起子进程的文件：`subprocess.run` 是字面数组、`shell=False`、5 秒超时、子进程环境
 剔除 `GIT_DIR` 等继承变量，且子命令白名单只含只读本地命令（G06 D13）。它**不 import
@@ -277,6 +287,9 @@ graph TD
 | `orchestrator → domain`（S10） | `Task` / `WorktreeLease` / `ulid` / `prompt_ok` / 状态机 / `permission_covers` | 否 |
 | `orchestrator → frames`（S10） | 抛 `FrameError`（同款） | 否 |
 | `security/__init__ → security.{redact,vault}`（G02） | 包公开面 re-export | 否 |
+| `markers/* → 标准库/同包`（G05，L0 纯） | 标记方言、序列化、解析、信任判定、三态渲染；五个纯文件不认识其它 `postel_studio` 包 | 否 |
+| `markers/store.py → storage.db`（G05，L1） | 唯一的存储边界：读 `remote_comment_refs` 的 trust 位与 `bots` 的墓碑身份；写 ref 一行 | 否 |
+| **`markers → remote/api/web/...`** | **不存在，也不许有**（G05 D1）：标记是应用域契约；PRP 的正文必须保持逐字节透明（G01/G02/G04） | — |
 | `remote/github/errors → remote.errors + security.redact`（G02） | 7 类错误 + 边界脱敏；adapter 与 OAuth 共用 | 否 |
 | `remote/github/adapter → remote.{adapter,errors,pagination,types}`（G02） | PRP 类型、错误、cursor 契约 | 否 |
 | `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
@@ -363,6 +376,8 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `domain/repos.py`（V01，L0） | `api` / `web` / `gitops` / `storage` / `remote`——与 `models.py` 同款纯词汇 |
 | `storage/repo_bindings.py`（V01，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` |
 | `repo_service.py`（V01，L3） | `api`（全部，含 `frames`——D04 才接帧）/ `web` / `runtime` / 同层编排 + 框架 + `subprocess` / `sqlite3` / `socket` / `urllib` / `http` |
+| `markers/{tokens,serializer,parser,trust,render}.py`（G05，L0 纯） | **任何**其它 `postel_studio` 包 + 框架 + `subprocess`/`sqlite3` + 网络模块 + `pathlib`——composer 与渲染器都要 import 它，拉起 IO 就把纯契约变重 |
+| `markers/store.py`（G05，L1） | `api`/`web`/`gitops`/`domain`/`agent`/`remote`/`runtime`/… + 框架 + 网络模块 + `subprocess`——只允许 D03 的两张表（`remote_comment_refs` / `bots`） |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
 
 两条比旧片段更严的地方：
