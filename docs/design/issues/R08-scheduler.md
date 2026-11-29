@@ -280,7 +280,7 @@ FAILED tests/test_scheduler_runs.py::test_restart_marks_every_state_exactly_once
 The same command without injection: `2 passed` (the injector runner and its copy checks). Injecting
 either defect while *not* running that test leaves the rest of the suite untouched — the injections
 are appended to `tests/test_reverse_checks.py`'s `INJECTIONS`, so the existing parametrised runner
-executes them; no entry was edited or removed (`len(INJECTIONS)` 130 → 132, the 9 composite
+executes them; no entry was edited or removed (`len(INJECTIONS)` 132 → 134, the 9 composite
 entries untouched).
 
 ### 5.5 Full local gate (`bash scripts/check.sh all`)
