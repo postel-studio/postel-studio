@@ -257,35 +257,48 @@ Every assertion above has a runnable command; the tail is pasted from the comman
 in by the implementation commit of this branch.
 
 ```text
+# The slice's own acceptance tests (real temp SQLite files, real POSTEL_HOME, no mocks).
 $ uv run pytest tests/test_bot_identity.py tests/test_remote_accounts.py \
       tests/test_review_vocabulary.py tests/test_permission_write.py
-<pasted at implementation commit>
+60 passed in 0.27s
 
+# The shipped schema/Bot suites this slice must not disturb.
 $ uv run pytest tests/test_schema_v8.py tests/test_schema_v9.py tests/test_schema_v10.py \
       tests/test_bot_create.py tests/test_bot_charter.py
-<pasted at implementation commit>
+123 passed in 1.67s
 
+# Every reverse lock: 122 historical + D04a #1/#2.
 $ uv run pytest tests/test_reverse_checks.py
-<pasted at implementation commit>
+124 passed in 44.98s
 
+# 09 §1.1 spec-first: the branch's first commit is this document.
+$ uv run python scripts/check-spec-first.py
+✅ 09 §1.1 spec-first OK
+
+# Quality gates.
 $ bash scripts/check.sh all
-<pasted at implementation commit>
+Required test coverage of 60.0% reached. Total coverage: 89.47%
+1435 passed, 1 skipped in 223.79s (0:03:43)
+质量门禁全部通过
 ```
 
 ## 10. DoD checklist (09)
 
-- [ ] Spec is the **first commit** of the branch (`docs(d04a): …`), branch
+- [x] Spec is the **first commit** of the branch (`docs(d04a): …`), branch
       `feat/d04a-state-normalization`, one PR.
-- [ ] Acceptance → test mapping filled (§7); boundary matrix enumerated from the data model (§5).
-- [ ] `bash scripts/check.sh all` green; tail quoted in the PR body and §9.
-- [ ] Two reverse injections (D04a #1/#2) added append-only; historical entries untouched.
-- [ ] Code map updated: new module page, module index row/line count, `storage-db` symbol
-      table/line numbers, `paths` page, `02-layers` if the import edges change.
-- [ ] `docs/design/18-schema-v8.md` amended additively only (§2.2/§3.2/§3.3 notes); v10 stays final.
-- [ ] `scripts/gate-layers.py` registers the new module; `runtime/`, `remote/`, `web/`, `api/`
-      untouched.
-- [ ] No new dependency; `sqlite3` + stdlib only.
-- [ ] Every D03 open question answered in §6.
+- [x] Acceptance → test mapping filled (§7); boundary matrix enumerated from the data model (§5).
+- [x] `bash scripts/check.sh all` green; tail quoted in the PR body and §9
+      (`1435 passed, 1 skipped`, coverage `89.47%`, `质量门禁全部通过`).
+- [x] Two reverse injections (D04a #1/#2) added append-only; historical entries untouched
+      (`tests/test_reverse_checks.py`: 122 → 124, all green).
+- [x] Code map updated: `03-modules/state.md` (new), module index row/line counts,
+      `storage-db` symbol table/line numbers + D04a section, `paths` page, `domain` page,
+      `02-layers`, `05-change-impact`, `01-overview`/`04-capabilities` line refs.
+- [x] `docs/design/18-schema-v8.md` amended additively only (§2.2/§3.2/§3.3 notes); v10 stays final.
+- [x] `scripts/gate-layers.py` registers the new module; `runtime/`, `remote/`, `web/`, `api/`
+      untouched (`git diff --stat` in the PR body shows it).
+- [x] No new dependency; `sqlite3` + stdlib only.
+- [x] Every D03 open question answered in §6.
 
 ## 11. Open questions / notes for the wave-1 lead
 
@@ -301,3 +314,9 @@ $ bash scripts/check.sh all
 4. **`ReviewStore` is the minimal write boundary, not the review flow.** Round cap (10), stale
    round after `MAIN_MOVED`, submission state transitions and events stay V04/D04. This slice only
    guarantees that the two vocabulary columns cannot receive an invented value.
+5. **The spec-first guard needed a one-character widening.** `scripts/check-spec-first.py` accepted
+   `<PREFIX><digits>` only, so the *mandated* amendment-slice naming (`D04a-state-normalization.md`,
+   first commit `docs(d04a): …`) was reported as a §1.1 violation by a shipped guard. The fix
+   accepts a lowercase suffix (`[0-9]+[a-z]?`) and is covered by two new cases in
+   `tests/test_spec_first.py` (the pass case and the still-fails-when-spec-is-late case). It is
+   outside the six-deliverable list but is a **process prerequisite**, declared in the PR body.
