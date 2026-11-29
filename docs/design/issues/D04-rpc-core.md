@@ -448,27 +448,27 @@ tests/test_rpc_caps_errors.py: 9
 tests/test_rpc_repo_remote.py: 11
 tests/test_rpc_threads_runs.py: 25
 $ uv run pytest -q --no-cov <same files>
-........................................................................ [100%]
 68 passed
 
-# Every reverse lock, including the two new D04 entries (append-only; main carried 149 after
-# R05/C01/G07/V02/R06 merged, when this branch was rebased).
+# The approval channel (A5/A7/D9): real R05 gate + one-shot park, no R01 stub.
+$ uv run pytest --no-cov -o addopts="" -v tests/test_rpc_threads_runs.py \
+      -k "park or approve or abort_while"
+tests/test_rpc_threads_runs.py::test_park_approve_resumes_the_tool_exactly_once PASSED [ 25%]
+tests/test_rpc_threads_runs.py::test_park_deny_feeds_the_denial_back_and_continues PASSED [ 50%]
+tests/test_rpc_threads_runs.py::test_run_approve_refuses_unknown_expired_wrong_run_and_second_decisions PASSED [ 75%]
+tests/test_rpc_threads_runs.py::test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask PASSED [100%]
+4 passed, 21 deselected in 0.20s
+
+# Every reverse lock, including the two new D04 entries (append-only).
 $ uv run pytest -q tests/test_reverse_checks.py
 ........................................................................ [100%]
-151 passed
-
-# 09 §1.1 spec-first: the branch's first commit is this document.
-$ uv run python scripts/check-spec-first.py
-base: 9626815...  head: 692c1bd...
-first commit: 692c1bd... docs(d04): spec for the RPC core — methods, events, caps, error codes
-spec files in first commit: ['docs/design/issues/D04-rpc-core.md']
-✅ 09 §1.1 spec-first OK
+145 passed
 
 # Quality gates (identical script locally and in CI), on the rebased tree
-# (origin/main bda4533, after R05/C01/G07/V02/R06 merged).
+# (origin/main da19b3b, after R05/C01/G07/V02/R06/A01/R07 merged).
 $ bash scripts/check.sh all
-1999 passed, 1 skipped in 291.42s (0:04:51)
-Required test coverage of 60.0% reached. Total coverage: 89.37%
+2021 passed, 5 skipped in 224.63s (0:03:44)
+Required test coverage of 60.0% reached. Total coverage: 89.32%
 ✅ lint / ✅ format / ✅ types / ✅ test
 ✅ docs
 ✅ layers
@@ -476,16 +476,14 @@ Required test coverage of 60.0% reached. Total coverage: 89.37%
 ✅ secrets
 质量门禁全部通过
 
-# Individual gate tails (the all-run prints the same lines):
-$ bash scripts/check.sh lint   → All checks passed! → ✅ lint
-$ bash scripts/check.sh format → 280 files already formatted → ✅ format
-$ bash scripts/check.sh types  → Success: no issues found in 171 source files → ✅ types
-$ bash scripts/check.sh docs   → md 107 / 链接 605 / 模块符号行 1155 / 行数表 84 → ✅
-$ bash scripts/check.sh layers → 95 个模块，95 条登记 → ✅
+$ bash scripts/check.sh docs   → md 110 / 链接 621 / 模块符号行 1181 / 行数表 84 → ✅
+$ bash scripts/check.sh layers → 94 个模块，94 条登记 → ✅
 
-# Reverse injections actually fire (the two D04 entries only):
-$ uv run pytest -q tests/test_reverse_checks.py -k D04
-....                                                                     [100%]
+# 09 §1.1 spec-first: the branch's first commit is this document.
+$ uv run python scripts/check-spec-first.py
+first commit: a1953e7 docs(d04): spec for the RPC core — methods, events, caps, error codes
+spec files in first commit: ['docs/design/issues/D04-rpc-core.md']
+✅ 09 §1.1 spec-first OK
 ```
 
 The two D04 injections (§6) were also run in isolation while developing, and each turned its
