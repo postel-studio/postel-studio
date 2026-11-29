@@ -218,7 +218,7 @@ Every number below is pasted from the command that produced it (09 §3.4).
 
 ```console
 $ uv run pytest tests/test_scheduler_runs.py
-27 passed in 0.68s
+27 passed in 0.29s
 $ uv run pytest tests/test_scheduler_cancel_loop.py tests/test_scheduler_purity.py
 6 passed in 0.10s
 ```
@@ -231,12 +231,12 @@ real `LoopRuntime` + `InMemoryApprovalPark` cancel/resume integration (B10); `te
 
 ```console
 $ for i in $(seq 1 10); do uv run pytest     tests/test_scheduler_runs.py::test_concurrent_claims_have_exactly_one_winner     tests/test_scheduler_runs.py::test_concurrent_dispatch_invokes_the_worker_exactly_once     tests/test_scheduler_runs.py::test_concurrent_submits_have_exactly_one_winner 2>&1 | tail -1; done
-      3 passed in 0.12s   (×2)
-      3 passed in 0.14s   (×2)
-      3 passed in 0.15s
-      3 passed in 0.16s   (×2)
-      3 passed in 0.17s
-      3 passed in 0.18s   (×2)
+      3 passed in 0.14s
+      3 passed in 0.16s
+      3 passed in 0.17s   (×3)
+      3 passed in 0.18s   (×3)
+      3 passed in 0.19s
+      3 passed in 0.21s
 ```
 
 All 10 runs: **`3 passed`** (no flake in 30 race executions).
@@ -247,7 +247,7 @@ Concurrent claim, 8 real threads with 8 real connections:
 
 ```console
 $ uv run python /tmp/r08_claim_trace.py
-claimers=8 winners=1 winner=run_01M8MHQ1N4AEGJHZZ982QCHBKP
+claimers=8 winners=1 winner=run_01M8MMT69915KNZW0BDB7W7FMV
 row: state=running started_at=set finished_at=None
 ```
 
@@ -271,7 +271,7 @@ second recovery interrupted: ()
 $ REVERSE_SHOW_RED=1 uv run pytest     "tests/test_reverse_checks.py::test_injected_defect_turns_the_target_test_red" -q -s -k R08
 --- injected: R08 #1：claim 丢掉 `state = 'queued'` 守卫（已 running 的行也能被第二个 claimer 认领→ 双重派发） ---
 >       assert len(winners) == 1, [record.run_id for record in winners]
-E       AssertionError: ['run_01M8MHZB3N8HNMFB0H1B842B2M', 'run_01M8MHZB3N8HNMFB0H1B842B2M', ...]
+E       AssertionError: ['run_01M8MMTC10RZ7YP9CJ9V3C8PEF', 'run_01M8MMTC10RZ7YP9CJ9V3C8PEF', ...]
 FAILED tests/test_scheduler_runs.py::test_concurrent_claims_have_exactly_one_winner
 --- injected: R08 #2：重启恢复只处理 running（waiting_approval 行变成没有 worker 的活行→ 重启后留下假 running/parked 状态） ---
 >           assert set(report.interrupted_ids) == {ids["running"], ids["waiting_approval"]}
@@ -282,8 +282,9 @@ FAILED tests/test_scheduler_runs.py::test_restart_marks_every_state_exactly_once
 The same command without injection: `2 passed` (the injector runner and its copy checks). Injecting
 either defect while *not* running that test leaves the rest of the suite untouched — the injections
 are appended to `tests/test_reverse_checks.py`'s `INJECTIONS`, so the existing parametrised runner
-executes them; no entry was edited or removed (`len(INJECTIONS)` 136 → 138, the 9 composite
-entries untouched).
+executes them; no entry was edited or removed (`len(INJECTIONS)` 131 → 133 on the final
+`da19b3b` base; every reverse injection merged after R08 — G07, V02, R06, A01, R07 — is preserved
+in the same tuple, which the 133-count and the green suite below confirm).
 
 ### 5.5 Full local gate (`bash scripts/check.sh all`)
 
@@ -293,24 +294,24 @@ $ bash scripts/check.sh all
 All checks passed!
 ✅ lint
 === format ===
-304 files already formatted
+309 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 187 source files
+Success: no issues found in 189 source files
 ✅ types
 === test ===
 ...
 src/postel_studio/scheduler/runs.py              239     29     74     19    84%   ...
 src/postel_studio/storage/run_queue.py           226     24     50     15    85%   ...
 ...
-Required test coverage of 60.0% reached. Total coverage: 89.70%
-1962 passed, 1 skipped in 271.88s (0:04:31)
+Required test coverage of 60.0% reached. Total coverage: 89.68%
+1984 passed, 5 skipped in 216.44s (0:03:36)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 107 / 内联行号 95 / 模块符号行 1146 / 模块符号跳过 167 / 符号行 15 / 行数表 79 / 链接 602 / 页面 id 1）
+✅ 文档门禁通过（md 文件 110 / 内联行号 93 / 模块符号行 1172 / 模块符号跳过 180 / 符号行 15 / 行数表 79 / 链接 618 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（83 个模块，83 条登记）
+✅ 层依赖门禁通过（89 个模块，89 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
@@ -321,9 +322,9 @@ Required test coverage of 60.0% reached. Total coverage: 89.70%
 质量门禁全部通过
 ```
 
-The 33 new tests are part of that `1962 passed` (the merged tip had 1929 + our 33 = 1962; the one
-skip is the pre-existing real-model/opencode gate). This gate was re-run after rebasing onto the
-latest `main` (`bda4533`, R06 + G07 + V02 merged).
+The 33 new tests are part of that `1984 passed` (the `da19b3b` tip had 1951 + our 33 = 1984; the
+5 skips are the pre-existing real-model/opencode gates). This gate was re-run on the final rebase
+over `da19b3b` (G07 + V02 + R06 + A01 + R07 merged).
 
 ### 5.6 Packaging smoke (`build` is intentionally outside `all`)
 
@@ -339,14 +340,17 @@ $ bash scripts/check.sh build
 
 ```console
 $ git log --oneline --reverse origin/main..HEAD
-08dc5de docs(r08): spec for the single-process run scheduler
-c0a621a feat(r08): single-process run scheduler with a transactional claim
-b2bb8a2 test(r08): prove claim, restart, cancel and resume on real SQLite
-236c3c5 test(r08): add the no-double-dispatch and no-fake-running reverse injections
+5274284 docs(r08): spec for the single-process run scheduler
+c8dedb2 feat(r08): single-process run scheduler with a transactional claim
+4c3bf55 test(r08): prove claim, restart, cancel and resume on real SQLite
+b38f929 test(r08): add the no-double-dispatch and no-fake-running reverse injections
 ```
 
 The spec (acceptance, rulings, boundary matrix) landed as the branch's first commit, before any
-implementation.
+implementation. Final base: `da19b3b` (R07 merged). The branch was rebased several times while
+concurrent slices (G07, V02, R06, A01, R07) landed on `main`; each rebase resolved the append-only
+tables by keeping **both** sides, and every reverse injection merged after R08 remains in
+`tests/test_reverse_checks.py` (`len(INJECTIONS)` 131 → 133, suite green above).
 
 ## 6. Reverse checks (09 §2.1)
 
