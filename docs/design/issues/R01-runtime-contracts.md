@@ -108,7 +108,9 @@ Enumerated from the event protocol and the data model, not from the happy path.
 | Event identity | every variant carries `run_id` + `thread_id`; wrong/empty id is a failure | `test_every_variant_carries_run_and_thread_ids`, `test_ids_are_propagated_to_every_event` |
 | Terminal event | `done` / `error` / `cancelled`; exactly one, last | `test_stub_emits_every_documented_variant`, `test_stub_error_terminal_carries_normalised_code`, `test_abort_terminates_the_iteration` |
 | Codec | known type / unknown type / missing `type` / missing required field / unknown extra field / non-string `type` | `test_payload_round_trips_through_the_codec`, `test_payload_is_json_serialisable`, `test_unknown_event_type_is_rejected`, `test_missing_required_field_is_rejected`, `test_unknown_fields_are_ignored_so_the_union_can_grow` |
-| Abort | before first event / mid-stream / after terminal / unknown id / twice | `test_abort_terminates_the_iteration`, `test_abort_of_unknown_or_finished_run_is_a_noop` |
+| Abort | before first event / mid-stream / after terminal / unknown id / twice | `test_abort_terminates_the_iteration`, `test_abort_before_the_first_event_cancels_the_run`, `test_abort_of_unknown_or_finished_run_is_a_noop`, `test_abort_is_idempotent_mid_stream` |
+| Duplicate run id | same id started twice concurrently is rejected; sequential reuse after a terminal event is allowed | `test_second_concurrent_run_with_the_same_id_is_rejected` |
+| Contract types | every request/provider type rejects mutation | `test_contract_types_are_frozen` |
 | Determinism | same request twice; ids derived from request only | `test_stub_run_is_deterministic` |
 | Subagent cap (U33) | cap 1 (default) emits exactly one child level; cap 0 emits none; no grand-child | `test_subagent_events_respect_the_depth_cap` |
 | Provider capabilities | full profile / minimal (no tools, no reasoning) / frozen | `test_provider_capabilities_are_complete_and_frozen` |
@@ -121,44 +123,112 @@ Enumerated from the event protocol and the data model, not from the happy path.
 | R01-A1 | `tests/test_runtime_events.py::test_union_covers_every_documented_event_type`, `tests/test_runtime_stub.py::test_stub_emits_every_documented_variant` |
 | R01-A2 | `tests/test_runtime_events.py::test_every_variant_carries_run_and_thread_ids`, `tests/test_runtime_stub.py::test_ids_are_propagated_to_every_event` |
 | R01-A3 | `tests/test_runtime_events.py::test_payload_round_trips_through_the_codec`, `::test_payload_is_json_serialisable`, `::test_unknown_event_type_is_rejected`, `::test_missing_required_field_is_rejected`, `::test_unknown_fields_are_ignored_so_the_union_can_grow` |
-| R01-A4 | `tests/test_runtime_stub.py::test_abort_terminates_the_iteration`, `::test_abort_of_unknown_or_finished_run_is_a_noop` |
+| R01-A4 | `tests/test_runtime_stub.py::test_abort_terminates_the_iteration`, `::test_abort_before_the_first_event_cancels_the_run`, `::test_abort_of_unknown_or_finished_run_is_a_noop`, `::test_abort_is_idempotent_mid_stream` |
+| D8 duplicate run id | `tests/test_runtime_stub.py::test_second_concurrent_run_with_the_same_id_is_rejected` |
+| D2/D4 frozen contract types | `tests/test_runtime_contract.py::test_contract_types_are_frozen` |
+| D9 pure package + layer registration | `uv run python scripts/gate-layers.py` (no IO/framework imports, all 5 files registered) — output in §5.3 |
 | R01-A5 | `tests/test_runtime_stub.py::test_stub_run_is_deterministic` |
 | R01-A6 | `tests/test_runtime_contract.py::test_provider_capabilities_are_complete_and_frozen` |
 | D5 terminal fields | `tests/test_runtime_stub.py::test_stub_error_terminal_carries_normalised_code` |
 | D6 / U33 | `tests/test_runtime_stub.py::test_subagent_events_respect_the_depth_cap`, `tests/test_runtime_contract.py::test_run_request_defaults` |
 | type-checked at build time | `mypy --strict` over `tests/`: `assert_type` narrowing of `AgentRuntimeEvent`, and `runtime: AgentRuntime = StubRuntime()` structural-conformance assignment |
 
-## 5. Executable evidence
+## 5. Executed evidence
 
-Every command below is run from the worktree; expected outputs are recorded in the evidence commit
-and in the PR body.
+Every command below was run in this worktree (`/home/postel/workspace/wt/r01`, branch
+`feat/r01-runtime-contracts`) on 2026-11-30; the blocks are the **tails of the real output**, per
+09 §3.4 (numbers pasted from commands, never from memory).
+
+### 5.1 Contract tests
 
 ```bash
-# 1. the contract objects exist and the stub emits every documented variant
-uv run pytest tests/test_runtime_events.py tests/test_runtime_stub.py tests/test_runtime_contract.py -q
-# expected: all tests pass; 0 failed
+uv run pytest tests/test_runtime_events.py tests/test_runtime_stub.py tests/test_runtime_contract.py \
+  --no-cov -o addopts="--strict-markers --strict-config"
+```
+```text
+tests/test_runtime_contract.py ..............                            [100%]
 
-# 2. a live run: emitted type strings, in order, with ids checked
-uv run python -c 'import asyncio; from postel_studio.runtime import StubRuntime, RunRequest, ModelRef, Limits, ApprovalPolicy, WorkspaceRef
+============================== 69 passed in 0.06s ==============================
+```
+
+### 5.2 A live run through the stub
+
+```bash
+uv run python -c 'import asyncio
+from postel_studio.runtime import StubRuntime, RunRequest, ModelRef, Limits, ApprovalPolicy, WorkspaceRef
 async def main():
-    rt = StubRuntime(); req = RunRequest(run_id="r-1", thread_id="t-1", bot_id="b-1", model=ModelRef(provider="openai_chat", model_id="stub"), system_prompt="", messages=(), tools=(), limits=Limits(max_turns=4, max_tokens=1000, wall_clock_seconds=30, max_tool_output_bytes=4096), approval_policy=ApprovalPolicy(mode="auto"), workspace=WorkspaceRef(path="/tmp/wt", branch="main"))
+    rt = StubRuntime()
+    req = RunRequest(run_id="r-1", thread_id="t-1", bot_id="b-1",
+                     model=ModelRef(provider="openai_chat", model_id="stub"), system_prompt="",
+                     messages=(), tools=(),
+                     limits=Limits(max_turns=4, max_tokens=1000, wall_clock_seconds=30.0,
+                                   max_tool_output_bytes=4096),
+                     approval_policy=ApprovalPolicy(mode="auto"),
+                     workspace=WorkspaceRef(path="/tmp/wt", branch="main"))
     kinds = [e.type async for e in rt.run(req)]
     print(len(kinds), sorted(set(kinds)))
 asyncio.run(main())'
-# expected: 16 events, a sorted set of 16 distinct type strings (run.cancelled needs abort, see test)
-
-# 3. the runtime package is registered and does not import upwards
-uv run python scripts/gate-layers.py
-# expected: ✅ 层依赖门禁通过（… 个模块，… 条登记） with no FAIL line
-
-# 4. full quality gate
-bash scripts/check.sh all
-# expected: each gate ✅ and the final line 质量门禁全部通过
+```
+```text
+16 ['ask', 'checkpoint', 'run.done', 'run.started', 'subagent.done', 'subagent.started', 'text.delta', 'text.done', 'thinking.delta', 'tool.done', 'tool.started', 'tool.updated', 'turn.done', 'turn.started', 'usage']
 ```
 
-Spec-first guard: the branch's first commit is this file. Note that
+16 of the 17 variants appear on the `done` path; `run.cancelled` is produced by the abort path
+(`test_abort_terminates_the_iteration`), and `test_stub_emits_every_documented_variant` asserts the
+union of the three paths equals `EVENT_TYPES`.
+
+### 5.3 Layer / docs gates
+
+```bash
+uv run python scripts/gate-layers.py
+```
+```text
+✅ 层依赖门禁通过（37 个模块，37 条登记）
+```
+```bash
+uv run python scripts/gate-docs.py
+```
+```text
+✅ 文档门禁通过（md 文件 78 / 内联行号 92 / 模块符号行 413 / 模块符号跳过 57 / 符号行 15 / 行数表 29 / 链接 365 / 页面 id 1）
+```
+
+### 5.4 Full gate (`bash scripts/check.sh all`)
+
+```text
+Required test coverage of 60.0% reached. Total coverage: 87.86%
+779 passed in 145.97s (0:02:25)
+✅ test
+
+✅ docs
+
+✅ layers
+
+✅ codemap
+
+✅ secrets
+
+质量门禁全部通过
+```
+
+Individual gates: `ruff check .` → `All checks passed!`; `ruff format --check .` →
+`162 files already formatted`; `mypy` → `Success: no issues found in 74 source files`.
+The new runtime files are covered: `events.py` 99% (155 stmts), `contract.py` / `providers.py` /
+`stub.py` 100%.
+
+### 5.5 Reverse checks
+
+```bash
+uv run pytest tests/test_reverse_checks.py --no-cov -k "R01"
+```
+```text
+....                                                                     [100%]
+```
+Each of the four injected defects (see §6) turns its named test red for the right reason.
+
+Spec-first guard: the branch's first commit is this file (`4329f58`, `docs(r01): …`). Note that
 `scripts/check-spec-first.py` only recognises `docs(sN):` / `S<N>-*.md` slice names; R01 is the
-first `R` slice, so the guard needs a `[SR]\d+` widening (out of this slice's write scope — see §7).
+first `R` slice, so the manual guard needs a `[SR]\d+` widening (out of this slice's write scope —
+see §7).
 
 ## 6. Reverse checks (09 §2.1)
 
