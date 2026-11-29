@@ -48,12 +48,15 @@ _RUNTIME_FORBIDDEN: tuple[str, ...] = (
     "sqlite3",
 )
 
-# G01：PRP 包的两档禁止项。放在 LAYERS 外面是为了让五个文件共用同一份事实源——
-# 复制五份同样的元组，改一处忘四处就是下一个 bug。
+# G01：PRP 包的两档禁止项。放在 LAYERS 外面是为了让同一档的文件共用一份事实源——
+# 复制多份同样的元组，改一处忘几处就是下一个 bug。
 #   _PRP_PURE_FORBIDDEN：纯数据模块（types / errors）。禁止前缀 `postel_studio` 表示**任何**
 #     包内 import 都不许，连 remote 自己也不行——它们没有依赖，才能被一行断言验证。
 #   _PRP_LEAF_FORBIDDEN：允许向下依赖 remote.types / remote.errors / remote.pagination，
 #     但不许碰任何上层包、框架或 IO 模块（D13：G01 的 remote/ 是 IO 自由的）。
+# G06 加了**第三档**（`_PRP_LOCAL_FORBIDDEN`）：`remote/local.py` 是 remote 包里唯一允许起
+# 子进程的文件（本地 git 适配器，见 G06 D1），所以它放行 `subprocess` / `pathlib`；网络模块在
+# 它这里**显式**禁止——「无网络」是 G06 的验收项，不是口号。
 _PRP_PURE_FORBIDDEN: tuple[str, ...] = (
     "postel_studio",
     "fastapi",
@@ -83,6 +86,34 @@ _PRP_LEAF_FORBIDDEN: tuple[str, ...] = (
     "sqlite3",
     "socket",
     "pathlib",
+)
+
+# G06：离线本地 git 适配器。与 `_PRP_LEAF_FORBIDDEN` 的差别只有两个放行（subprocess / pathlib，
+# 它就是要起 git 的那一层）与一组更严的网络禁止项（socket 已在上面，这里再点名 urllib/http 等）。
+# 它同样不许 import kernel 的 gitops（PRP 包要自成一体的 seam，见 G06 D1）。
+_PRP_LOCAL_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.domain",
+    "postel_studio.agent",
+    "postel_studio.logging",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "postel_studio.memory",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "sqlite3",
+    "socket",
+    "ssl",
+    "urllib",
+    "http",
+    "httpx",
+    "requests",
+    "aiohttp",
 )
 
 # R02：runtime 里除 wire adapter 外的文件都**不许** import 网络栈，也不许 import 唯一的 IO
@@ -256,6 +287,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "remote/pagination.py": _PRP_LEAF_FORBIDDEN,
     "remote/adapter.py": _PRP_LEAF_FORBIDDEN,
     "remote/fake.py": _PRP_LEAF_FORBIDDEN,
+    # G06：唯一起本地 git 子进程的 PRP 文件（第三档，见上面的注释）。
+    "remote/local.py": _PRP_LOCAL_FORBIDDEN,
     # ---- G02：本地 vault + 凭据脱敏（L0 叶子，网络只到 adapter/vault 之外的模块）----
     "security/__init__.py": _SECURITY_INIT_FORBIDDEN,
     "security/redact.py": _SECURITY_REDACT_FORBIDDEN,

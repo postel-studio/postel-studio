@@ -1,33 +1,42 @@
 # 03 · remote — `src/postel_studio/remote/`
 
-> Layer L0 (types/errors/pagination, pure data) + L1 (interface/fake, no IO) · 1459 lines ·
+> Layer L0 (types/errors/pagination, pure data) + L1 (interface/fake) + L1-git (local adapter, the
+> package's one subprocess boundary) · 2196 lines ·
 > Upstream: [module index](README.md) · Related:
 > [17-remote-protocol](../../design/17-remote-protocol.md),
 > [07 §1.3](../../design/07-api-contract.md), [15 §3.2](../../design/15-build-plan-70.md),
-> [G01 spec](../../design/issues/G01-prp-adapter.md)
+> [G01 spec](../../design/issues/G01-prp-adapter.md),
+> [G06 spec](../../design/issues/G06-local-adapter.md)
 
 ## Responsibility
 
 The **PRP seam** (doc 17 §1): the app core only ever talks to normalised domain types and operations,
 and every remote platform (GitHub today, the local adapter, future Gitee/GitCode) is an
 implementation of the same interface. G01 built the seam itself — types, interface, error taxonomy,
-pagination, and a deterministic fake adapter with its contract suite. It has **no caller yet**: G02
-wires the first real adapter, G07 runs this contract suite against every adapter.
+pagination, and a deterministic fake adapter with its contract suite. G06 added the first **real**
+adapter: the offline local git adapter, backed by the real `git` executable. Neither has a caller
+yet: G02 wires the first remote adapter, V01 consumes the local one, G07 runs one conformance suite
+across all of them.
 
-Nothing here does IO: no network, no filesystem, no SQLite. The contract test
-`test_remote_package_has_no_io_imports` AST-scans the six files and fails on an IO import; G02
-introduces network in a *new* module and re-decides the layer table, rather than loosening this one.
+Six of the seven files are IO-free (no network, no filesystem, no SQLite, no process); the contract
+test `test_remote_package_has_no_io_imports` AST-scans **those six** and fails on an IO import. The
+seventh, `local.py`, is the deliberate exception (G06 D1): it spawns `git` as a subprocess, because
+reading a repository through the real executable is the whole point of the local adapter. Its own
+guard is `tests/test_bind.py::test_git_subprocess_shell_is_disabled` (literal argv, `shell=False`,
+timeout) plus the local-only subcommand allowlist and the environment hardening in G06 D13. G02
+introduces network in a *new* module and re-decides the layer table rather than loosening this one.
 
 ## Files
 
 | File | Lines | Content |
 |---|---|---|
-| `__init__.py` | 112 | public surface re-exports (types, errors, pagination, interface); the fake stays in its module |
+| `__init__.py` | 119 | public surface re-exports (types, errors, pagination, interface, `LocalGitAdapter`); the fake stays in its module |
 | `types.py` | 283 | the 12 doc-17 §2 types + the 3 registered extra shapes + 7 enums; frozen dataclasses, `slots` |
 | `errors.py` | 139 | `RemoteErrorKind` (closed 7-kind taxonomy), `RemoteError`, and the 07 §1.3 projection |
 | `pagination.py` | 135 | opaque cursor codec, query fingerprint (cursor↔query binding), `page_of` slicing |
 | `adapter.py` | 185 | `RemoteAdapter` Protocol (12 read + 3 write ops), `READ_OPS`/`WRITE_OPS`, `require_capability` |
 | `fake.py` | 605 | deterministic in-memory adapter + `FakeDataset.demo()`/`.empty()` fixtures + fault injection |
+| `local.py` | 730 | G06 offline local git adapter: real `git` subprocesses, read-only, local-only subcommand allowlist (the package's one IO exception) |
 
 ## 符号表（`remote/types.py`）
 
@@ -116,6 +125,43 @@ introduces network in a *new* module and re-decides the layer table, rather than
 | `restore_auth()` | 372 | `FakeRemoteAdapter` 恢复凭据（证明 `auth` 不是永久态） | D7 测试 |
 | `list_commits` | 469 | `FakeRemoteAdapter` 分页示例：夹具存最新在后，返回最新在前 | 分页测试 |
 
+## 符号表（`remote/local.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `GIT_TIMEOUT_SECONDS` | 81 | 5 秒：本地只读 git 命令的正常耗时是毫秒级，超时就是卡住 | `_run_git` |
+| `MAX_FILE_BYTES` | 85 | 4 MiB：`get_file`/`get_readme` 是文本面，更大的 blob 先量尺寸再拒绝（`platform`） | `_read_text_blob` |
+| `README_CANDIDATES` | 88 | 根 README 的查找顺序（G06 D8；13 个名字，大小写敏感） | `get_readme` |
+| `_ALLOWED_SUBCOMMANDS` | 106 | **只读本地子命令白名单**：`rev-parse`/`for-each-ref`/`ls-tree`/`cat-file`/`log`/`symbolic-ref` | `_checked_subcommand`（G06 D13） |
+| `_NETWORK_SUBCOMMANDS` | 112 | 能碰网络的子命令清单，仅用于「白名单与它不相交」的断言 | `tests/test_local_adapter.py` |
+| `_DROPPED_ENV` | 127 | 会静默改绑仓库的继承变量（`GIT_DIR` 等），子进程环境里剔除 | `_environment` |
+| `_LOG_FORMAT` | 150 | `git log` 的 NUL 字段格式；六个单行字段 + 可含换行的 `%B`，末尾 `%x00` 定帧 | `list_commits` / `_parse_log` |
+| `validated_ref` | 188 | ref 入参校验：对象 id / `HEAD` / ref 名，**拒绝 rev expression（`main~1`）** → `not_found` | `_resolve_commit` |
+| `validated_path` | 204 | 路径入参校验：仓库相对、无 `.`/`..` 段 → `not_found` | `get_file` |
+| `_environment` | 232 | 子进程环境：剔 `_DROPPED_ENV` + `GIT_TERMINAL_PROMPT=0` / `GIT_CONFIG_NOSYSTEM=1` / `GIT_OPTIONAL_LOCKS=0` | `_run_git` |
+| `_run_git` | 256 | 唯一执行 git 的地方之一：字面数组、`shell=False`、5 秒超时、严格 UTF-8；起不来/超时/解码失败 → `platform` | 所有读操作 |
+| `_run_git_bytes` | 287 | 同上但保留原始字节（blob 内容先不解码；二进制判定需要字节） | `_read_text_blob` |
+| `_resolve_repository_root` | 310 | 构造期探测：worktree → `--show-toplevel`，裸仓库 → `--absolute-git-dir`，其余 → `not_found` | `LocalGitAdapter.__init__` |
+| `_repo_ref` | 353 | 本地 `RepoRef`：`id=local:<路径 sha256 前 16 位>`、`owner=local`、`private=True`、能力只有 `read` | `LocalGitAdapter.__init__` |
+| `_parse_log` | 400 | 按 NUL 分帧解析 `git log` 输出（多行 message 不会被切坏） | `list_commits` |
+| `LocalGitAdapter` | 450 | 离线的 `RemoteAdapter` 实现；构造即探测仓库，读操作每次都向 git 求证 | 契约测试、V01 |
+| `__init__` | 463 | 校验 `page_size`（`ValueError`）→ 解析仓库根 → 构造 `RepoRef` | 调用方 |
+| `_resolve_commit` | 485 | `rev-parse --verify --end-of-options <ref>^{commit}` + 自己校验对象 id 形状 | 所有 ref 读操作 |
+| `_refs` | 500 | `for-each-ref` 解析：分支在前、tag 在后，注解 tag 剥到 commit，非 commit 的 tag 跳过 | `list_refs` |
+| `_ls_tree` | 537 | `ls-tree -r -t -l -z`：扁平递归树（含目录项），目录 size=None，路径不转义 | `get_tree` / `get_readme` |
+| `_read_text_blob` | 563 | 先 `cat-file -s` 量尺寸再读 blob；二进制 / 非 UTF-8 / 超限 → `platform` | `get_file` / `get_readme` |
+| `_refuse_write` | 608 | 能力门控（`forbidden`）+ 防御性兜底；本地没有可写的远端存储 | 三个写操作 |
+| `capabilities` | 621 | 恒为 `{read}`（G06 D11）：`RepoRef.capabilities` 与它同源 | 装配层、契约测试 |
+| `get_repo` | 625 | 重新确认仓库还在（消失 → `not_found`）并返回 `RepoRef` | 读操作 |
+| `list_refs` | 633 | 分支 + tag | 读操作 |
+| `get_tree` | 636 | 递归扁平树 | 读操作 |
+| `get_file` | 640 | 某个 ref 上的 blob 文本（非 worktree 内容、无 filter） | 读操作 |
+| `get_readme` | 646 | 根 README 按 `README_CANDIDATES` 顺序查找 | 读操作 |
+| `list_commits` | 659 | 最新在前；`--skip`/`--max-count` 真分页；cursor 绑定**解析后的 commit** | 读操作 |
+| `post_comment` | 713 | `forbidden`（本地没有评论存储，G06 D11） | — |
+| `create_pull_request` | 716 | `forbidden`（本地没有 PR 存储） | — |
+| `submit_review` | 719 | `forbidden`（本地没有评审存储） | — |
+
 ## 关键决策与理由
 
 1. **类型是纯数据，字段集合由文档对账**（D1/D2）。`tests/test_remote_types.py` 解析
@@ -137,6 +183,21 @@ introduces network in a *new* module and re-decides the layer table, rather than
 6. **假适配器不冒充平台**（D12）。PR 与 issue 编号各用一套命名空间（真实 GitHub 共享编号），
    这个差异写在 `fake.py` 的 docstring 里，由 G03 的真实适配器负责映射——夹具只证明 PRP 语义。
    时间戳来自固定时钟 + 每次写 +1s，两次全新实例逐字段相等，所以契约测试没有 flaky 面。
+7. **本地适配器：git 是唯一事实源**（G06）。树/引用/提交都来自真实 `git` 子进程，不自己解析
+   packfile；命令是字面数组、`shell=False`、5 秒超时、子进程环境剔除 `GIT_DIR` 等继承变量。
+   `subprocess` 只出现在这一个文件里（G06 D1），并且子命令白名单只含**只读本地**命令——
+   「无网络」「不写仓库」因此是结构性的，不是承诺。
+8. **本地适配器：能力诚实而不是假数据**（G06 D11）。本地仓库没有 PR/issue/评审/评论，于是
+   `list_*` 返空页、按号取返 `not_found`、三个写操作走 G01 的 `require_capability` 抛
+   `forbidden`（`PERMISSION_DENIED`）。这与 17 §4「本地适配器 read + comment（本地评论存储）」
+   的差异是**有意延后**的：适配器不声明 `comment`，也不假装写成功；等本地评论存储落地再补。
+9. **本地适配器：ref 与 path 是受控词汇**（G06 D5/D6）。`ref` 只接受对象 id / `HEAD` / ref 名，
+   `main~1` 这类 rev expression 一律 `not_found`；path 必须是仓库相对且无 `.`/`..` 段。两者都是
+   `not_found`（不是 `platform`）：调用方要的是"这里没有这个对象"，不需要知道 git 的内部诊断。
+10. **本地适配器的错误消息不回显环境**（G06 D12）。git 的 stderr 可能含绝对路径与本地化文案，
+    所以 `platform` 消息一律是通用文本；`not_found` 只回显调用方自己给的 ref/相对路径。
+    `tests/test_local_adapter.py::test_not_found_messages_do_not_contain_the_repository_root`
+    把这条钉死。
 
 ## 修改须知
 
@@ -148,6 +209,11 @@ introduces network in a *new* module and re-decides the layer table, rather than
 - **别在 `remote/` 里 import `api`/`web`/`storage`/`gitops`/`domain` 或 IO 模块**：`gate-layers.py`
   的 `_PRP_LEAF_FORBIDDEN` 与 `test_remote_package_has_no_io_imports` 两道锁；G02 的真适配器是新
   模块、新裁决，不要放松这张表。
+- **别把 git 子进程挪出 `remote/local.py`**：它是这个包里唯一允许起进程的文件（G06 D1），并且
+  受 `tests/test_bind.py::test_git_subprocess_shell_is_disabled`（字面数组 / `shell=False` /
+  timeout）与 `_ALLOWED_SUBCOMMANDS` 白名单双重约束。要在别处起 git，先改 02-layers 的裁决。
+- **别放松 `_PRP_LOCAL_FORBIDDEN`**（`scripts/gate-layers.py`）：它显式禁止 socket/urllib/http
+  等网络模块——G06 的「无网络」是验收项。G02 的 GitHub 适配器是新文件、新裁决，不复用这一档。
 - **`frozen=True, slots=True` 的 dataclass 有个 CPython 怪点**：给**非字段名**赋值（例如
   `comment.body = ...`）会抛 `TypeError: super(type, obj): …` 而不是 `AttributeError`。测试里要
   验证不可变性就赋值一个真字段（`raw_body`），得到 `FrozenInstanceError`；别对 property 名赋值。
@@ -162,4 +228,6 @@ introduces network in a *new* module and re-decides the layer table, rather than
 | `tests/test_remote_errors.py` | 7 类错误与 17 §3 对账、投影只落在 07 §1.3 的码上、`retry_after` 不变量、封闭性 |
 | `tests/test_remote_pagination.py` | cursor 往返/确定性/不透明、畸形与跨查询 → `conflict`、`page_of` 五种分页状态 |
 | `tests/test_remote_contract.py` | 每个操作一条契约（Protocol 反射对账）、三种写操作门控、7 类错误各一个场景、分页翻完不重不漏、marker 逐字节透传、确定性/离线、错误注入 API |
-| `tests/test_reverse_checks.py` | 三条注入：marker 被归一化 → 透传测试红；写操作取消门控 → 门控测试红；cursor 不再绑定查询 → 跨查询测试红 |
+| `tests/test_local_adapter.py` | G06：真实临时仓库上的 12 个边界维度（普通/空/裸/游离/链接工作区/删除/非仓库；ref/path/cursor/二进制/非 UTF-8/超限；PATH shim 的边界审计；仓库零改动） |
+| `tests/test_local_contract.py` | G06：复用 G01 的契约表（`OP_CONTRACT` 对账 + 每操作一条本地检查）、cursor 语义与假适配器同款、**故意差异**（假适配器写成功 vs 本地 `forbidden`）、可达错误种类 |
+| `tests/test_reverse_checks.py` | 三条 G01 注入（marker 归一化 / 写门控 / cursor 查询绑定）+ 五条 G06 注入（能力门控 / ref 校验 / 路径点段 / 子命令白名单 / git 环境），每条都要求指定测试变红 |

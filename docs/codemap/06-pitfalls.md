@@ -1064,6 +1064,31 @@ G02 第一版用 `offset + len(filtered_items)` 生成 next cursor：某页 2 �
 授权码是一次性凭据；如果回调响应页把它回显出来，浏览器历史、截图、代理日志都会变成凭据泄漏面。
 `LoopbackCallback` 的响应是固定 HTML，且 `log_message` 被覆盖成不打印 query string（query 里就有
 code）。新增回调端点时照抄这两条。
+## 远端兼容层（G06 首次出现）
+
+### T56 ⚠️ 读 git 的四个「看起来对、解析出来是错的」形状（G06 已处理）
+
+G06 的本地适配器不重新实现 git，只解析 CLI 输出。四处形状是实测踩出来的，改这一段前先读：
+
+1. **`git log --format` 不能按行切**：`%B`（原始 message）本身含换行，按行切会把多行提交
+   消息切成两条记录。正解：字段之间、**记录末尾**都用 `\0`（`_LOG_FORMAT` 最后是 `%x00`），
+   按 NUL 分块、每 6 块一条记录；记录之间的那个 `\n` 落在下一块的**开头**，要
+   `removeprefix("\n")`。`--allow-empty-message` 造出的空消息也不会与分隔符混淆。
+2. **`ls-tree -r` 不含目录项**：G01 D6 要的是「递归扁平列表，目录和它的子项都是条目」，
+   `-r` 只给 blob/gitlink。必须 `-r -t`；要 size 再加 `-l`（tree/gitlink 是 `-` → `None`）；
+   非 ASCII 路径必须 `-z`，否则 `core.quotePath` 会把 `中文.md` 输出成 `"\344\270..."`，
+   适配器就会报告一个不存在的路径。字段顺序是 `mode type sha size<TAB>path`，size 右对齐。
+3. **`cat-file blob <rev>:<path>` 对目录/gitlink/不存在一律非零**，但**先量尺寸再读**要两条
+   命令（`cat-file -s` 能取对象大小、`cat-file blob` 才拒非 blob）。想只起一次进程用
+   `cat-file --batch`，但那要自己管超时——本刀选了两次 `subprocess.run`（各自 5s 超时）。
+4. **测试夹具里 `git add -A` 会把已登记的 gitlink 删掉**：先 `update-index --add --cacheinfo
+   160000,<sha>,vendor/lib` 再 `git add -A`，后者看到工作区没有 `vendor/lib`，就把 index 里的
+   子模块条目 stage 成删除。要造「树里有子模块」的仓库，`update-index` 必须放在最后一次
+   `git add -A` 之后。实测就是这样丢了一个 commit 的 gitlink（`test_get_tree_is_flat_*` 才发现）。
+
+**顺带的两条**：裸仓库没有工作区，探测顺序必须是 `--is-inside-work-tree` →
+`--is-bare-repository` → `--absolute-git-dir`（`.git` 目录两者都是 false，要拒绝）；游离 HEAD
+时 `symbolic-ref` 退出码是 1 而不是空串，`default_branch` 的兜底要按退出码判（G06 D3）。
 
 ## 已知未决问题
 
