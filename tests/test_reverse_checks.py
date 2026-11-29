@@ -1349,6 +1349,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R07 #2：工具执行后仍重试 provider 失败（retry after a tool call 失守）",
     ),
+
+    # ---- R08：单进程 run scheduler 的两条硬约束（09 §2.1）----
+    # 守的不是「能 claim」，而是「**只能 claim 一次**」：claim 的 CAS 守卫（`state = 'queued'`）
+    # 一旦放宽成"queued 或 running 都算"，同一行会被两个 claimer 各匹配一次，派发就会发生两次
+    # ——目标测试用 8 个真线程、8 条真连接跑，断言赢家恰好 1 个。
+    (
+        "postel_studio/storage/run_queue.py",
+        "                \"UPDATE runs SET state = 'running', started_at = ?\\n\""
+        "\n                \" WHERE run_id = ? AND state = 'queued'\\n\"",
+        "                \"UPDATE runs SET state = 'running', started_at = ?\\n\""
+        "\n                \" WHERE run_id = ? AND state IN ('queued', 'running')\\n\"",
+        _target_test("test_concurrent_claims_have_exactly_one_winner", file="test_scheduler_runs"),
+        "R08 #1：claim 丢掉 `state = 'queued'` 守卫（已 running 的行也能被第二个 claimer 认领"
+        "→ 双重派发）",
+    ),
+    # 守的是「重启之后没有假 running」：恢复集合一旦只剩 `running`，停在 `ask` 的
+    # `waiting_approval` 行就永远活着（既没有 worker、也不是终态），而目标测试逐状态核对
+    # 七种状态的重启映射 + `active()` 只剩 queued。
+    (
+        "postel_studio/storage/run_queue.py",
+        "_IN_FLIGHT_SQL: Final = \"('running', 'waiting_approval')\"",
+        "_IN_FLIGHT_SQL: Final = \"('running')\"",
+        _target_test("test_restart_marks_every_state_exactly_once", file="test_scheduler_runs"),
+        "R08 #2：重启恢复只处理 running（waiting_approval 行变成没有 worker 的活行"
+        "→ 重启后留下假 running/parked 状态）",
+    ),
 )
 
 
