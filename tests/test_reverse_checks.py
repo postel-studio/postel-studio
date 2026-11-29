@@ -790,6 +790,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "#38 #2 / T3：去掉 listener 的 SO_REUSEADDR → SIGKILL 后同固定端口重启撞 EADDRINUSE",
     ),
+    # ---- D01：schema v8 的三条硬约束（09 §2.1）----
+    (
+        "postel_studio/storage/db.py",
+        '    "CREATE UNIQUE INDEX runs_active_per_bot ON runs (bot_id)"\n'
+        "    \" WHERE state IN ('queued', 'running', 'waiting_approval')\",\n",
+        '    "SELECT 1",  # 注入：v8 不建"每 Bot 一个活跃 run"的部分唯一索引\n',
+        _target_test("test_one_active_run_per_bot", file="test_schema_v8"),
+        "D01 #1：v8 漏建 runs_active_per_bot → 同一 Bot 可同时有两条活跃 run"
+        "（并发派活的数据级保险丝没了）",
+    ),
+    (
+        "postel_studio/storage/db.py",
+        "        last_message_at REAL,\n"
+        "        CHECK ((bot_id IS NOT NULL) + (group_id IS NOT NULL)"
+        " + (repo_id IS NOT NULL) = 1)\n",
+        "        last_message_at REAL\n",
+        _target_test("test_thread_requires_exactly_one_target", file="test_schema_v8"),
+        "D01 #2：去掉 threads 的 exactly-one-target CHECK → 无目标/双目标的会话可以被写进去",
+    ),
+    (
+        "postel_studio/storage/db.py",
+        "                if not isinstance(step, str):\n",
+        "                if False:  # 注入：函数步骤的失败被吞掉并推进版本\n",
+        _target_test("test_failed_v8_step_leaves_the_v7_database_unchanged", file="test_schema_v8"),
+        "D01 #3：migrate() 吞掉函数步骤的失败并写 user_version=8 → 半套 schema 被标成迁移完成",
+    ),
 )
 
 
