@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -111,9 +112,30 @@ def write_text_atomic(path: Path, text: str) -> int:
     return len(data)
 
 
+def approval_path_resolver(root: Path) -> Callable[[object], str | None]:
+    """Bind R04's confinement to R05's pure path-rule resolver (R05 D5).
+
+    The approval gate may not resolve paths itself (``approvals.py`` is pure), so the composition
+    root injects this callable: it returns the resolved relative posix path for a confined argument
+    and ``None`` for anything R04 would reject (absolute, ``..``, NUL, non-string, symlink escape).
+    ``None`` is what makes the gate deny an escaping path **before** any rule can approve it.
+    """
+    resolved_root = root.resolve()
+
+    def resolve(raw: object) -> str | None:
+        try:
+            _, relative = resolve_workspace_path(resolved_root, raw)
+        except ToolError:
+            return None
+        return relative
+
+    return resolve
+
+
 __all__ = [
     "BINARY_SNIFF_BYTES",
     "MAX_PATH_CHARS",
+    "approval_path_resolver",
     "is_binary_file",
     "read_text_capped",
     "resolve_workspace_path",

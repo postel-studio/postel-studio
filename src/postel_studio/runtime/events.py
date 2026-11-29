@@ -162,13 +162,19 @@ class ToolDoneEvent(RuntimeEvent):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AskEvent(RuntimeEvent):
-    """``ask``: an approval request; the run parks until answered (doc 16 §3, §5)."""
+    """``ask``: an approval request; the run parks until answered (doc 16 §3, §5).
+
+    R05 extended this event **additively** with ``approval_id`` (default ``""``): the consumer
+    answers the parked ask through the approval channel, and doc 16 §2's fields stay untouched, so
+    every pre-R05 construction and every additive-only consumer keeps working (R05 D9).
+    """
 
     EVENT_TYPE: ClassVar[str] = "ask"
     call_id: str
     question: str
     tool: str
     risk: Risk
+    approval_id: str = ""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

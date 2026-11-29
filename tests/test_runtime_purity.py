@@ -40,6 +40,9 @@ TOOLS_PACKAGE = "postel_studio.runtime.tools"
 GATE_LAYERS = REPO_ROOT / "scripts" / "gate-layers.py"
 
 # R02 D8: the runtime files that must stay pure, and the one file allowed to speak HTTP.
+# R05 adds `approvals.py` (gate + parking channel): it decides and it parks, but it must not touch
+# storage, the network, a process or the tools package — the store, the resolver and the clock are
+# injected. That is what keeps `import postel_studio.runtime` capability-free.
 PURE_MODULES = frozenset(
     {
         "__init__.py",
@@ -50,6 +53,7 @@ PURE_MODULES = frozenset(
         "registry.py",
         "fake.py",
         "loop.py",
+        "approvals.py",
     }
 )
 IO_MODULES = frozenset({"openai_chat.py"})

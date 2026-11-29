@@ -427,6 +427,8 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "runtime/stub.py": _RUNTIME_PURE_FORBIDDEN,
     # R03：turn loop + streaming。纯模块（只注入 provider/executor/gate，自己不碰 IO/网络）。
     "runtime/loop.py": _RUNTIME_PURE_FORBIDDEN,
+    # R05：审批判定 + parking 通道（纯：只 import stdlib 与本包 contract/events）。
+    "runtime/approvals.py": _RUNTIME_PURE_FORBIDDEN,
     # 唯一允许 import 网络栈的 runtime 文件（OpenAI Chat Completions 适配器，doc 16 §4）。
     # 它仍然不许碰任何上层：调用方（R03 起的 app/调度器）负责注入，不是反向 import。
     "runtime/openai_chat.py": _RUNTIME_FORBIDDEN,

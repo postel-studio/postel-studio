@@ -44,7 +44,7 @@ from postel_studio.runtime.tools.types import (
     ToolError,
     ToolOutput,
 )
-from postel_studio.runtime.tools.workspace import resolve_workspace_path
+from postel_studio.runtime.tools.workspace import approval_path_resolver, resolve_workspace_path
 
 __all__ = [
     "DEFAULT_MAX_OUTPUT_BYTES",
@@ -63,6 +63,7 @@ __all__ = [
     "ToolOutput",
     "ToolRegistry",
     "ToolSchemaError",
+    "approval_path_resolver",
     "arguments_hash",
     "cap_content",
     "check_schema",
