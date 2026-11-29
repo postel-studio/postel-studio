@@ -434,6 +434,41 @@ def test_path_rule_without_a_resolver_fails_closed() -> None:
     assert gate.evaluate(fs_read_call(path="README.md"), ask) == "deny"
 
 
+def test_approval_subject_and_confirm_without_a_resolver() -> None:
+    """Without a resolver there is no subject to describe or re-validate (R05 D5/D10)."""
+    gate = RuleApprovalGate()
+    assert gate.approval_subject(fs_read_call(path="README.md")) is None
+    ask = request_for(FS_READ, subject="README.md")
+    # A subject was approved but the gate cannot re-resolve it: fail closed, never execute.
+    assert gate.confirm(ask, fs_read_call(path="README.md")) is False
+
+
+def test_confirm_is_true_when_no_path_was_approved(tmp_path: Path) -> None:
+    """Calls without a path have no TOCTOU surface: `confirm` is trivially true (R05 D10)."""
+    gate = RuleApprovalGate(resolver=approval_path_resolver(worktree(tmp_path)))
+    assert gate.confirm(request_for(GIT_STATUS), call_for(GIT_STATUS)) is True
+
+
+def test_path_argument_lookup_ignores_unknown_categories() -> None:
+    """Only fs/exec/git descriptors carry a path argument (R05 D5)."""
+    custom = ToolDescriptor(
+        name="mcp.thing",
+        description="custom",
+        input_schema={},
+        category="mcp",
+        risk="low",
+        idempotent=True,
+        timeout_ms=1000,
+        max_output_bytes=1024,
+        source="native",
+    )
+    gate = RuleApprovalGate(resolver=lambda raw: "x")
+    call = Call(call_id="call-1", name="mcp.thing", input={"path": "x"}, tool=custom)
+    assert gate.approval_subject(call) is None
+    unknown = Call(call_id="call-9", name="mcp.other", input={"path": "x"}, tool=None)
+    assert gate.approval_subject(unknown) is None
+
+
 # ---------------------------------------------------------------------------
 # A6/D11 — network egress and dangerous command classes
 # ---------------------------------------------------------------------------
@@ -525,6 +560,8 @@ def test_executable_name_and_dangerous_floor_are_basename_based() -> None:
     assert is_dangerous_command({"argv": ["echo", "sudo"]}) is False
     assert is_dangerous_command({"argv": []}) is False
     assert executable_name({"argv": "not-a-list"}) is None
+    assert executable_name({"argv": [42]}) is None
+    assert executable_name({"argv": [""]}) is None
 
 
 # ---------------------------------------------------------------------------
@@ -736,6 +773,44 @@ def test_park_rejects_a_duplicate_request_and_a_bad_scope() -> None:
             await park.decide("run-1", "call-1", allow=True, scope="forever")  # type: ignore[arg-type]
 
     run(scenario())
+
+
+def test_park_rejects_a_non_positive_timeout() -> None:
+    """A zero/negative approval timeout would already be expired; reject it at construction."""
+    with pytest.raises(ValueError):
+        InMemoryApprovalPark(timeout_seconds=0)
+    with pytest.raises(ValueError):
+        InMemoryApprovalPark(timeout_seconds=-1.0)
+
+
+def test_abort_after_the_decision_does_not_revoke_it() -> None:
+    """Once resolved, an abort cannot flip the decision (the call may already be running)."""
+
+    async def scenario() -> ApprovalDecision:
+        park = InMemoryApprovalPark()
+        ask = request_for(FS_WRITE)
+        park.request(ask)
+        await park.decide("run-1", "call-1", allow=True)
+        park.cancel_run("run-1")  # too late: the future is already resolved
+        return await park.wait(ask.approval_id)
+
+    assert run(scenario()).decision == "allow"
+
+
+def test_close_run_only_drops_the_asks_of_that_run() -> None:
+    """`close_run` is scoped: another run's parked ask stays answerable."""
+
+    async def scenario() -> ApprovalDecision:
+        park = InMemoryApprovalPark()
+        ask_one = request_for(FS_WRITE, run_id="run-1", call_id="call-1")
+        ask_two = request_for(FS_WRITE, run_id="run-2", call_id="call-2")
+        park.request(ask_one)
+        park.request(ask_two)
+        park.close_run("run-1")
+        assert park.pending_ids == (ask_two.approval_id,)
+        return await park.decide("run-2", "call-2", allow=False)
+
+    assert run(scenario()).decision == "deny"
 
 
 # ---------------------------------------------------------------------------

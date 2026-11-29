@@ -285,6 +285,42 @@ def test_always_allow_for_the_run_suppresses_the_second_ask(tmp_path: Path) -> N
     assert isinstance(single_terminal(events), RunDoneEvent)
 
 
+class BrokenPark:
+    """A park seam whose channel is down: the loop must fail closed, never crash (R05 D6)."""
+
+    def request(self, request: ApprovalRequest) -> None:
+        pass
+
+    async def wait(self, approval_id: str) -> ApprovalDecision:
+        raise RuntimeError("approval channel is down")
+
+    def cancel_run(self, run_id: str) -> None:
+        pass
+
+    def close_run(self, run_id: str) -> None:
+        pass
+
+
+def test_a_broken_park_channel_fails_closed_and_the_run_continues(tmp_path: Path) -> None:
+    """An ask channel that raises answers the call as denied and keeps one terminal (R05 D6)."""
+    root, registry, sink, provider = fixture_run(
+        tmp_path, scripts=[write_script("out.txt", "x"), canonical_script()]
+    )
+    request = with_policy(make_tool_request(root, registry), policy_for("ask"))
+    runtime = LoopRuntime(
+        provider,
+        executor=registry,
+        gate=RuleApprovalGate(resolver=approval_path_resolver(root)),
+        park=BrokenPark(),
+    )
+    events = asyncio.run(drain(runtime, request))
+
+    assert tool_events(events) == [("tool.done", "denied")]
+    assert not (root / "out.txt").exists()
+    assert sink.entries == []
+    assert isinstance(single_terminal(events), RunDoneEvent)
+
+
 def test_require_approval_without_a_park_is_denied(tmp_path: Path) -> None:
     """R03 D5 stays true: without a park seam an ask is a denial, never an execution."""
     root, registry, sink, provider = fixture_run(
