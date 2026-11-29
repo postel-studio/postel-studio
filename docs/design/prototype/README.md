@@ -8,7 +8,8 @@
 
 | 版本 | 文件 | 状态 |
 |---|---|---|
-| **v2（当前）** | [`postel-studio-proto-v2.html`](postel-studio-proto-v2.html) | 按真实 GitHub 复刻 7 个一级 tab + Insights 11 子页 |
+| v3（M4 草稿） | [`postel-studio-proto-v3.html`](postel-studio-proto-v3.html) | M4 设计稿：v2 + 团队面板 + Bot 页 + 本地提交/评审 + 收件箱 + 评审策略；数据标注与 CONTRACT 随后补 |
+| **v2（M1–M3 基线）** | [`postel-studio-proto-v2.html`](postel-studio-proto-v2.html) | 按真实 GitHub 复刻 7 个一级 tab + Insights 11 子页 |
 | v1 | [`postel-studio-proto-v1.html`](postel-studio-proto-v1.html) | 首次全仿 GitHub，含 Inbox / Agents tab |
 | v0 | [`v0/postel-studio-proto.html`](v0/postel-studio-proto.html) | 最初骨架，仅用于留档 |
 
@@ -25,7 +26,9 @@
 | 右侧 About | 无 | 无 | **有**（描述 / Topics / Releases / Packages / Contributors / Languages） |
 | 暗色主题 | 有 | 有 | 有 |
 
-**v2 是当前基线**。它与截图中的 7 个 tab 逐字一致，不含 Agents。
+**v2 是仓库页的基线**（与 7 个 tab 逐字一致）；**v3 是 M4 的候选稿**，在 v2 之上加了
+Bot/团队/提交/收件箱/评审策略。v3 目前是讨论稿：mock 数据仍是原型内容，元素到协议方法的映射
+将写入 `CONTRACT.md` 并在冻结时替换为真实数据契约。
 
 ## 一个刻意保留的缺口
 
