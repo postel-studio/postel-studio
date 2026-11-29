@@ -33,7 +33,7 @@ here is what those slices consume.
    index) and the `(repo_id, bot_id)` upsert-free insert. No edit to `storage/db.py`.
 3. **Layout safety**: paths are derived from ids only (`storage.paths.worktree_dir_for_bot` shape),
    the derived path must stay inside the state root, and symlinked roots/directories are refused.
-4. **Lease coupling**: a second acquire while a lease is held returns `WORKTREE_BUSY`; the DB's
+4. **Lease coupling**: a second acquire while a lease is held returns `BUSY`; the DB's
    `CHECK`/partial unique index make an illegal row unrepresentable even if the provider is wrong.
 5. **Dirty safety**: dirty is derived from `git status --porcelain` (git is the fact source); no
    read path writes; `reset --hard` exists in exactly one place, behind `confirm=True`; release
@@ -98,7 +98,7 @@ the value module).
 | `acquire(run_id=…)` — new checkout | `leased`, `lease_run_id=run_id` | one acquire call = acquire + lease, because doc 18 §5 has no separate `worktree.lease` |
 | `acquire` — existing row, not leased | `ready` / `dirty` | git is the fact source; nothing is written in the checkout |
 | `acquire` — existing row, same `run_id` | `leased` (unchanged) | idempotent; no git write |
-| `acquire` — existing row, other lease | *(unchanged)* | `WORKTREE_BUSY`, nothing written anywhere |
+| `acquire` — existing row, other lease | *(unchanged)* | `BUSY`, nothing written anywhere |
 | `release` | `ready` / `dirty` / `absent` | lease cleared; **no git write at all** |
 | `checkpoint` | `ready` if it was `ready`/`dirty`; `leased` unchanged | local commit only |
 | `reset(confirm=True)` | `ready` | checkout kept on disk, now clean |
@@ -116,8 +116,8 @@ dirtiness is still derivable from git; the lease outranks the cosmetic state.
 - The provider never writes a `leased` row without a run id and never clears one without
   `lease_run_id=NULL`; `release` always clears both halves in one UPDATE.
 - Claims go through `WorktreeStore.claim`, which maps the partial-unique violation to
-  `WORKTREE_BUSY`. A second acquire of a **different repo** for the same Bot is therefore
-  `WORKTREE_BUSY` too (the index is per Bot, not per repo) — tested.
+  `BUSY`. A second acquire of a **different repo** for the same Bot is therefore
+  `BUSY` too (the index is per Bot, not per repo) — tested.
 - The store pre-checks the `runs` FK and raises `INVALID_PARAMS` for an unknown `run_id` (a caller
   bug, not a user state), so a failed insert leaves neither a row nor a checkout.
 
@@ -125,7 +125,7 @@ dirtiness is still derivable from git; the lease outranks the cosmetic state.
 
 - `acquire` on a dirty checkout **succeeds** and preserves the files; the result reports
   `dirty=True`. A dirty worktree does *not* block an acquire by the Bot that owns it.
-- A **second run** is blocked by the lease (`WORKTREE_BUSY`), not by dirtiness; the dirty files are
+- A **second run** is blocked by the lease (`BUSY`), not by dirtiness; the dirty files are
   untouched (this is the doc-19 "one active lease per Bot" line, and the acceptance for V02).
 - `release` clears the lease and writes `dirty`/`ready`; it makes no git write.
 - No provider path runs `git reset`, `git clean`, `git checkout --` or `git worktree remove
@@ -153,9 +153,9 @@ dirtiness is still derivable from git; the lease outranks the cosmetic state.
 `reset(repo_id, bot_id, *, confirm: bool)`:
 
 1. Row must exist and be on disk; a missing row/checkout is an idempotent `reset=False` (nothing to
-   discard). A **leased** row is `WORKTREE_BUSY` even with `confirm=True` (doc 19 §1: reset requires
+   discard). A **leased** row is `BUSY` even with `confirm=True` (doc 19 §1: reset requires
    the lease to be free).
-2. `confirm=False`: dirty → `WORKTREE_DIRTY` (doc 18's pending code, freezes the refusal as a code,
+2. `confirm=False`: dirty → `WORKTREE_CONFLICT` (doc 18's pending code, freezes the refusal as a code,
    not as a message); clean → `INVALID_PARAMS` (a reset is destructive by contract, so it always
    needs the flag).
 3. `confirm=True`: if dirty, stage-all + hash the diff + create the WIP checkpoint (D6). Then
@@ -180,28 +180,33 @@ therefore implemented where the second checkout can actually live — the **git 
   kernel-computed base sha.
 - The count is derived from `git worktree list --porcelain` (branch prefix
   `<workstream-branch>-fix-`), so it survives restarts without a schema change; `n >= 2` (the
-  second fix checkout on top of the main one) → `WORKTREE_LIMIT`.
+  second fix checkout on top of the main one) → `WORKTREE_CONFLICT`.
 - Fix checkouts are intentionally **not** rows: v9's key makes them unrepresentable. Q1 is the
   schema question; until then `checkouts()` lists them from git so the Workspace panel can show
   them.
 
-### D9 — Error vocabulary: 07 codes + three frozen doc-19 codes
+### D9 — Error vocabulary: registered 07 codes only (frozen names wait for D04b)
 
-| Code | Source | Used for |
+V02 exposes no frame and `07 §1.3` is a frozen contract owned by the RPC slices, so this PR uses
+**only registered codes**. The doc-19/doc-18 names are recorded as the vocabulary D04b will
+register when it exposes `worktree.*` (Q2); V02 maps onto the closest registered code:
+
+| Code used by V02 | 07 §1.3 | Used for |
 |---|---|---|
-| `INVALID_PARAMS` | 07 §1.3 | non-string/empty ids, bad token shape, bad `task`, unknown `run_id` |
-| `REPO_NOT_BOUND` | 07 §1.3 | repo path missing / `.git` broken / not a usable repo |
-| `BAD_BASE_REF` | 07 §1.3 | base sha is not a full object id or not a commit |
-| `PATH_OUTSIDE_ROOT` | 07 §1.3 | root is a symlink / checkout resolves outside the state root |
-| `WORKTREE_CONFLICT` | 07 §1.3 (S7) | target occupied by someone else's data, branch checked out elsewhere, stale row path |
-| `WORKTREE_BUSY` | doc 19 §1 (frozen name; 07 registration pending — D04b) | one active lease per Bot |
-| `WORKTREE_DIRTY` | doc 18 §5 (frozen name; 07 registration pending — D04b) | reset of a dirty checkout without confirmation |
-| `WORKTREE_LIMIT` | doc 19 §1 (frozen name; 07 registration pending — D04b) | more than main + one fix checkout per workstream |
+| `INVALID_PARAMS` | 400 | non-string/empty ids, bad token shape, bad `task`, unknown `run_id`, clean reset without `confirm` |
+| `REPO_NOT_BOUND` | 404 | repo path missing / `.git` broken / not a usable repo |
+| `BAD_BASE_REF` | 422 | base sha is not a full object id or not a commit |
+| `PATH_OUTSIDE_ROOT` | 403 | root is a symlink / checkout resolves outside the state root |
+| `WORKTREE_CONFLICT` | 409 (S7) | target occupied, branch checked out elsewhere, stale row path, **dirty reset without `confirm`**, **fix-checkout cap** |
+| `BUSY` | 429 | one active lease per Bot (the lease *is* a run) |
+| `ADAPTER_UNAVAILABLE` / `INTERNAL` | 503 / 500 | git missing / git timed out |
 
-V02 exposes no frame, so it adds **no row to 07 §1.3 and no `ERROR_TEXT` entry** in this PR: the
-three pending codes are doc-18 §5's own "must be added to 07" list, and D04b adds them in the same
-PR that exposes the RPC (Q2). The codes are module constants here, not strings sprinkled through the
-code, so D04 can import/re-project them.
+Doc 19 §1's `WORKTREE_BUSY`, doc 18 §5's `WORKTREE_DIRTY` and doc 19 §1's `WORKTREE_LIMIT` are
+**frozen names with no 07 rows yet**. `tests/test_states.py::test_no_undocumented_code_is_used`
+mechanically refuses a `NAME: Final = "NAME"` constant that is not in 07 + `ERROR_TEXT`, and this
+slice may not edit `07`/`api/` (write scope), so the provider uses the registered codes above and
+keeps the frozen mapping in this spec. D04b adds the three rows + `ERROR_TEXT` in the PR that
+exposes the RPC (Q2); the V02 tests assert the registered codes so the mapping cannot drift silently.
 
 ### D10 — Subprocess discipline, no network, safe messages
 
@@ -237,8 +242,8 @@ sha256 digests only (a test scans the payloads for the state-root path).
 | B5 | row, git has no worktree, directory present with files | `WORKTREE_CONFLICT`; files untouched |
 | B6 | row.path ≠ id-derived layout | `WORKTREE_CONFLICT`; no git call on that path |
 | B7 | leased row, same `run_id` acquires again | idempotent reuse (`reused=True`), state still `leased` |
-| B8 | leased row, different `run_id` acquires | `WORKTREE_BUSY`; row and files unchanged |
-| B9 | another repo holds this Bot's lease | `WORKTREE_BUSY`; the new repository gets no row and no checkout |
+| B8 | leased row, different `run_id` acquires | `BUSY`; row and files unchanged |
+| B9 | another repo holds this Bot's lease | `BUSY`; the new repository gets no row and no checkout |
 | B10 | `run_id` that does not exist in `runs` | `INVALID_PARAMS`; no row, no checkout |
 | B11 | repo path moved/deleted / `.git` removed after the row exists | `REPO_NOT_BOUND` before any write |
 | B12 | repo path is a plain directory / a file | `REPO_NOT_BOUND` |
@@ -252,19 +257,19 @@ sha256 digests only (a test scans the payloads for the state-root path).
 | B20 | dirty checkout, `release` | row `dirty`, lease cleared, files untouched |
 | B21 | clean checkout, `release` | row `ready` |
 | B22 | release with no row | `released=False`, no row created |
-| B23 | reset dirty, `confirm=False` | `WORKTREE_DIRTY`; nothing changed |
+| B23 | reset dirty, `confirm=False` | `WORKTREE_CONFLICT`; nothing changed |
 | B24 | reset clean, `confirm=False` | `INVALID_PARAMS`; nothing changed |
 | B25 | reset dirty, `confirm=True` | WIP commit created, then hard reset to the pre-checkpoint HEAD; row `ready`; audit has diff sha + WIP sha; file gone; WIP sha still readable |
 | B26 | reset clean, `confirm=True` | succeeds (`reset=True`), no commit, no diff sha |
-| B27 | reset while leased | `WORKTREE_BUSY` even with `confirm=True`; files untouched |
+| B27 | reset while leased | `BUSY` even with `confirm=True`; files untouched |
 | B28 | reset with no row/checkout | `reset=False` (idempotent) |
 | B29 | reset with a broken checkout (git cannot answer) | typed refusal; never deletes files |
 | B30 | checkpoint on a clean checkout | `created=False`, no commit |
 | B31 | checkpoint on a dirty checkout with a remote configured | local commit only; branch absent from the remote |
 | B32 | checkpoint task with path/space/`..`/empty | `INVALID_PARAMS`; nothing committed |
-| B33 | second fix checkout for the same workstream | `WORKTREE_LIMIT`; first fix checkout untouched |
+| B33 | second fix checkout for the same workstream | `WORKTREE_CONFLICT`; first fix checkout untouched |
 | B34 | fix checkout when the main checkout is not registered | `WORKTREE_CONFLICT` |
-| B35 | two store claims racing on one Bot (DB level) | one `leased` row; the loser gets `WORKTREE_BUSY` (partial unique index) |
+| B35 | two store claims racing on one Bot (DB level) | one `leased` row; the loser gets `BUSY` (partial unique index) |
 
 ## 5. Acceptance → test mapping
 
@@ -275,7 +280,7 @@ Test file: `tests/test_worktree_provider.py` — **real** `git` executable, **re
 |---|---|
 | A1 · acquire creates the id-derived checkout and leases it | `::test_acquire_creates_id_derived_checkout_and_leases` |
 | A2 · acquire is idempotent for the same run | `::test_acquire_is_idempotent_for_the_same_run` |
-| A3 · a second acquire while leased is `WORKTREE_BUSY` and dirty work survives | `::test_second_acquire_while_leased_is_busy_and_keeps_dirty_work` |
+| A3 · a second acquire while leased is `BUSY` and dirty work survives | `::test_second_acquire_while_leased_is_busy_and_keeps_dirty_work` |
 | A4 · one active lease per Bot across repositories | `::test_one_active_lease_per_bot_across_repositories` |
 | A5 · release keeps a dirty checkout and records `dirty` | `::test_release_keeps_dirty_checkout_and_records_dirty_state` |
 | A6 · checkpoint is a local-only commit | `::test_checkpoint_commits_locally_and_never_pushes` |
@@ -305,7 +310,8 @@ Test file: `tests/test_worktree_provider.py` — **real** `git` executable, **re
 # gitops/worktree_provider.py
 WORKTREE_STATES = ("absent", "ready", "dirty", "leased", "released")
 INVALID_PARAMS, REPO_NOT_BOUND, BAD_BASE_REF, PATH_OUTSIDE_ROOT = ...
-WORKTREE_CONFLICT, WORKTREE_BUSY, WORKTREE_DIRTY, WORKTREE_LIMIT = ...
+WORKTREE_CONFLICT, BUSY = ...
+ADAPTER_UNAVAILABLE, INTERNAL = ...
 
 @dataclass(frozen=True) class WorktreeRecord:      # one `worktrees` row
     worktree_id: str; repo_id: str; bot_id: str; path: str; branch: str | None
@@ -427,7 +433,7 @@ reds). Both are "hard constraint without a test would be a decoration" rows per 
 | # | Question | Owner | Default in this slice |
 |---|---|---|---|
 | Q1 | v9's `UNIQUE(repo_id, bot_id)` cannot represent doc 19 §1's second (fix) checkout. Does the schema need a `purpose`/`workstream_id` column (additive, D02 change control) or should fix checkouts stay git-registry-only? | D02/D04 schema owner | git-registry-only; `checkouts()` lists them from git; no schema change here |
-| Q2 | `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` are frozen names in doc 19 §1 / doc 18 §5 but not rows in 07 §1.3. Add them + `ERROR_TEXT` when D04b exposes `worktree.*`? | D04b | provider-level constants only; no 07 edit in V02 (no frame), codes carried in `WorktreeProviderError.code` |
+| Q2 | doc 19 §1 names `WORKTREE_BUSY`, doc 18 §5 names `WORKTREE_DIRTY`, doc 19 §1 names `WORKTREE_LIMIT`; none are in 07 §1.3 yet. V02 may not edit `07`/`api/`, so it reuses `BUSY` / `WORKTREE_CONFLICT` / `WORKTREE_CONFLICT` (D9). Add the frozen names + `ERROR_TEXT` when D04b exposes `worktree.*`? | D04b | registered codes only; no 07 edit; the mapping is recorded in D9 |
 | Q3 | Who reads the discarded-diff/WIP audit record? doc 19 §1 says "the audit log"; `storage.paths.append_audit` is the JSONL sink. Wiring is the caller's (D04b) job or should V02 append to `audit.jsonl` itself? | D04b | injected `emit` sink; the provider never writes the audit file directly (keeps gitops free of storage IO) |
 | Q4 | doc 11 D11 allows `reset --hard` only in the Bot checkout "after a verified submission/integration". V02 cannot see submissions; who enforces that precondition? | V04/V05 | `confirm=True` is the explicit human/Bot confirmation; the semantic precondition is the caller's gate |
 | Q5 | Should `acquire` require a `run_id` (i.e. only a run may acquire)? The doc-19 diagram has acquire→ready then lease, but doc 18 §5 has no `worktree.lease` method. | D04b | both forms supported: with a run it writes `leased` atomically; without it writes `ready`/`dirty` (M3-style callers) |

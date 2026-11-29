@@ -11,7 +11,7 @@ The layer edge this module adds is deliberate: it imports the row value type and
 from :mod:`postel_studio.gitops.worktree_provider` (a peer L0 module). gitops keeps its "never
 imports storage" rule — the dependency points the other way — and ``scripts/gate-layers.py``
 registers this file as storage that may use the provider's **value** module but not the git
-subprocess modules.
+process-spawning modules.
 
 Invariants enforced here (not left to the provider):
 
@@ -19,13 +19,13 @@ Invariants enforced here (not left to the provider):
 - the lease coupling ``(state='leased') <=> (lease_run_id IS NOT NULL)`` is the D02 ``CHECK``;
   this store only ever writes both halves together, and it refuses a ``set_state('leased')``
   (that transition belongs to :meth:`claim`);
-- one active lease per Bot (D02's partial unique index) is mapped to ``WORKTREE_BUSY`` instead of
+- one active lease per Bot (D02's partial unique index) is mapped to ``BUSY`` instead of
   leaking a raw ``sqlite3.IntegrityError`` to the caller;
 - ``claim`` on a row that is already leased by the **same** run is idempotent (a retried acquire
-  must not fail), while a different run gets ``WORKTREE_BUSY``;
+  must not fail), while a different run gets ``BUSY``;
 - parent rows (repo / bot / run) are pre-checked so a refused write leaves no row and no checkout.
 
-L0 storage module: SQLite + the provider's value types, no upper-layer imports, no subprocess.
+L0 storage module: SQLite + the provider's value types, no upper-layer imports, no process.
 """
 
 from __future__ import annotations
@@ -38,9 +38,9 @@ from typing import Final, cast
 
 from postel_studio.domain.models import ulid
 from postel_studio.gitops.worktree_provider import (
+    BUSY,
     INVALID_PARAMS,
     REPO_NOT_BOUND,
-    WORKTREE_BUSY,
     WORKTREE_CONFLICT,
     WORKTREE_STATES,
     WorktreeRecord,
@@ -87,7 +87,7 @@ def _integrity_code(exc: sqlite3.IntegrityError) -> str:
     """Map a refused write onto the provider vocabulary (SQLite names the failing column/index)."""
     message = str(exc).lower()
     if "worktrees.bot_id" in message:
-        return WORKTREE_BUSY
+        return BUSY
     if "foreign key" in message:
         return REPO_NOT_BOUND
     return WORKTREE_CONFLICT
@@ -223,7 +223,7 @@ class WorktreeStore:
             if record.state == "leased":
                 if record.lease_run_id == run_id:
                     return record
-                raise WorktreeStateError(WORKTREE_BUSY, _MSG_LEASE_HELD)
+                raise WorktreeStateError(BUSY, _MSG_LEASE_HELD)
             self._require_run(run_id)
             try:
                 with self._conn:
@@ -271,7 +271,7 @@ class WorktreeStore:
                 raise WorktreeStateError(WORKTREE_CONFLICT, _MSG_ROW_REQUIRED)
             record = _row_to_record(row)
             if record.state == "leased":
-                raise WorktreeStateError(WORKTREE_BUSY, _MSG_LEASE_HELD)
+                raise WorktreeStateError(BUSY, _MSG_LEASE_HELD)
             with self._conn:
                 self._conn.execute(
                     "UPDATE worktrees SET state = ?, updated_at = ? WHERE worktree_id = ?",

@@ -84,11 +84,10 @@ ADAPTER_UNAVAILABLE: Final = "ADAPTER_UNAVAILABLE"
 INTERNAL: Final = "INTERNAL"
 NOT_SUPPORTED: Final = "NOT_SUPPORTED"
 
-#: Frozen doc-19/doc-18 names whose 07 §1.3 rows are added by D04b in the same PR that exposes the
-#: ``worktree.*`` RPC (V02 spec D9/Q2). They are constants here so no literal drifts.
-WORKTREE_BUSY: Final = "WORKTREE_BUSY"
-WORKTREE_DIRTY: Final = "WORKTREE_DIRTY"
-WORKTREE_LIMIT: Final = "WORKTREE_LIMIT"
+#: The 429 in 07 §1.3 ("the Bot already has a task running"). V02 maps "another run holds this
+#: Bot's worktree lease" onto it: the lease IS a run, and the frozen doc-19 name (`WORKTREE_BUSY`)
+#: cannot be used until D04b registers it in 07 (V02 spec D9/Q2).
+BUSY: Final = "BUSY"
 
 #: The five closed states of the v9 ``worktrees.state`` column (doc 18 §3.2). ``released`` is
 #: reserved for the abandon/removal flow (V04+); V02 never writes it.
@@ -636,7 +635,7 @@ class WorktreeProvider:
         The doc-19 lifecycle plus the crash-window rules of V02 spec D11: a checkout that exists in
         git but has no row is adopted (read branch/HEAD from git), a row whose checkout was removed
         is recreated, an occupied directory is a conflict and is never deleted, and a second run is
-        ``WORKTREE_BUSY`` with nothing written anywhere.
+        ``BUSY`` with nothing written anywhere.
         """
         repo_id, bot_id = self._validate_identity(request.repo_id, request.bot_id)
         _, token = self._validate_token(repo_id, request.bot_token)
@@ -655,7 +654,7 @@ class WorktreeProvider:
                 )
             other_lease = self._store.leased_for_bot(bot_id)
             if other_lease is not None:
-                raise WorktreeProviderError(WORKTREE_BUSY, MSG_BUSY)
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
             self._ensure_layout(repo_id)
             entries = self._entries(repo_root)
             entry = _entry_for(entries, path)
@@ -708,7 +707,7 @@ class WorktreeProvider:
         if record.state == "leased":
             # A live lease owns the checkout: another run never touches it (doc 19 §1).
             if request.run_id is None or request.run_id != record.lease_run_id:
-                raise WorktreeProviderError(WORKTREE_BUSY, MSG_BUSY)
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
             if entry is None or not path.is_dir():
                 raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_LEASE_WITHOUT_CHECKOUT)
             dirty = bool(self._status_lines(path))
@@ -719,7 +718,7 @@ class WorktreeProvider:
         if request.run_id is not None:
             other = self._store.leased_for_bot(bot_id)
             if other is not None and other.worktree_id != record.worktree_id:
-                raise WorktreeProviderError(WORKTREE_BUSY, MSG_BUSY)
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
         if entry is not None and entry.prunable:
             prune_worktrees(repo_root)
             entries = self._entries(repo_root)
@@ -886,7 +885,7 @@ class WorktreeProvider:
             if record is None:
                 raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_ROW)
             if record.state == "leased" and run_id != record.lease_run_id:
-                raise WorktreeProviderError(WORKTREE_BUSY, MSG_BUSY)
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
             path = self._recorded_path(record)
             if not path.is_dir():
                 raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_CHECKOUT)
@@ -914,7 +913,7 @@ class WorktreeProvider:
     ) -> ResetResult:
         """The one destructive path: checkpoint, then hard-reset the Bot's own checkout.
 
-        ``confirm`` is mandatory (``WORKTREE_DIRTY`` for a dirty checkout without it,
+        ``confirm`` is mandatory (``WORKTREE_CONFLICT`` for a dirty checkout without it,
         ``INVALID_PARAMS`` for a clean one). A leased worktree cannot be reset. The discarded diff
         sha256, the WIP commit sha and the file count go to the injected audit/event sink; the hard
         reset exists nowhere else in this module.
@@ -933,7 +932,7 @@ class WorktreeProvider:
                     wip_commit=None,
                 )
             if record.state == "leased":
-                raise WorktreeProviderError(WORKTREE_BUSY, MSG_BUSY)
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
             path = self._recorded_path(record)
             if not path.is_dir():
                 if record.state != "absent":
@@ -950,7 +949,7 @@ class WorktreeProvider:
             lines = self._status_lines(path)
             if not confirm:
                 if lines:
-                    raise WorktreeProviderError(WORKTREE_DIRTY, MSG_CONFIRM_REQUIRED)
+                    raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_CONFIRM_REQUIRED)
                 raise WorktreeProviderError(INVALID_PARAMS, MSG_CONFIRM_REQUIRED)
             pre_head = self._head(path)
             files = 0
@@ -995,7 +994,7 @@ class WorktreeProvider:
         workstream_branch: object,
         base_sha: object,
     ) -> FixCheckoutResult:
-        """Create the workstream's one fix checkout; a second one is ``WORKTREE_LIMIT``.
+        """Create the workstream's one fix checkout; a second one is ``WORKTREE_CONFLICT``.
 
         Doc 19 §1 allows at most two checkouts per workstream (the main worktree + one fix
         checkout). v9 cannot store the second one (``UNIQUE(repo_id, bot_id)``), so the count is
@@ -1017,7 +1016,7 @@ class WorktreeProvider:
             prefix = f"{branch}{_FIX_SUFFIX}"
             existing = [entry for entry in entries if (entry.branch or "").startswith(prefix)]
             if len(existing) >= 1:
-                raise WorktreeProviderError(WORKTREE_LIMIT, MSG_TARGET_OCCUPIED)
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_TARGET_OCCUPIED)
             index = len(existing) + 1
             fix_branch = f"{prefix}{index}"
             self._validate_branch(fix_branch)
@@ -1032,6 +1031,7 @@ class WorktreeProvider:
 __all__ = [
     "ADAPTER_UNAVAILABLE",
     "BAD_BASE_REF",
+    "BUSY",
     "INTERNAL",
     "INVALID_PARAMS",
     "MSG_BUSY",
@@ -1039,10 +1039,7 @@ __all__ = [
     "NOT_SUPPORTED",
     "PATH_OUTSIDE_ROOT",
     "REPO_NOT_BOUND",
-    "WORKTREE_BUSY",
     "WORKTREE_CONFLICT",
-    "WORKTREE_DIRTY",
-    "WORKTREE_LIMIT",
     "WORKTREE_STATES",
     "AcquireRequest",
     "AcquireResult",

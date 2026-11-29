@@ -1,7 +1,7 @@
 # 03 · worktree-provider — Bot 工作区生命周期（V02）
 
 > Layer **L0**（`gitops/worktree_provider.py` 生命周期 + git 子进程；
-> `storage/worktree_store.py` `worktrees` 行）· 1059 + 311 lines · Upstream:
+> `storage/worktree_store.py` `worktrees` 行）· 1056 + 311 lines · Upstream:
 > [module index](README.md) · Related: [gitops](gitops.md)（只读探测 + S7/S11 写面）,
 > [storage-db](storage-db.md)（v9 `worktrees` 表、CHECK、D02 索引）,
 > [paths](paths.md)（`worktree_dir_for_bot`：id 派生路径）,
@@ -31,50 +31,50 @@ v9 `worktrees` 行上。两个文件各管一件、边界不重叠：
 
 | File | Lines | Content |
 |---|---|---|
-| `gitops/worktree_provider.py` | 1059 | 布局/路径断言、`WorktreeProvider`（acquire/release/checkpoint/reset/checkouts/acquire_fix_checkout）、错误码常量、类型化结果、`WorktreeStateStore` Protocol、唯一 git 外壳 `_run` |
+| `gitops/worktree_provider.py` | 1056 | 布局/路径断言、`WorktreeProvider`（acquire/release/checkpoint/reset/checkouts/acquire_fix_checkout）、错误码常量、类型化结果、`WorktreeStateStore` Protocol、唯一 git 外壳 `_run` |
 | `storage/worktree_store.py` | 311 | `WorktreeStore`：get/list/leased_for_bot/insert/claim/release/set_state；`worktrees` 行 ↔ `WorktreeRecord`；DB 完整性冲突 → provider 词汇 |
 
 ## 符号表（`gitops/worktree_provider.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `INVALID_PARAMS` / `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` | 78-92 | 错误码常量：前三个按 07 §1.3，后三个是 doc 19 §1 / doc 18 §5 的冻结名（D04b 登记进 07） | `WorktreeProviderError`、D04b 的 RPC 映射、测试 |
-| `WORKTREE_STATES` | 95 | v9 `worktrees.state` 的五个值（D02 CHECK 的同一份词汇） | store 的写前校验 |
-| `MSG_*` | 100-122 | 固定文案：不含路径/用户输入/git 本地化输出（05 §4.2） | 所有错误路径 |
-| `_REPO_ID_RE` / `_BOT_TOKEN_RE` / `_OBJECT_ID_RE` / `_BRANCH_RE` / `_TASK_RE` | 126-137 | 进路径或 argv 前的形状白名单 | `layout_path` / `acquire` / `checkpoint` |
-| `_COMMIT_CONFIG` | 143 | 内核提交身份 + `commit.gpgsign=false`（用户的 git 配置不能改结果） | `_commit_checkpoint` |
-| `WorktreeProviderError` | 163 | 类型化失败：`code` 是契约 | D04b、测试 |
-| `WorktreeStateError` | 172 | store 层拒绝写入时抛的同一套码；provider 原样翻成自己的异常 | `WorktreeStore` |
-| `WorktreeRecord` | 198 | 一行 `worktrees` 的不可变快照（十个字段） | store / provider / D04b |
-| `AcquireRequest` | 214 | acquire 的入参（ids、`bot_token`、repo 根、base sha、branch、run） | 调用方（未来的 D04b） |
-| `AcquireResult` / `ReleaseResult` / `CheckpointResult` / `ResetResult` | 227-258 | 类型化结果（`reused`/`created`/`dirty`/`wip_commit`/discarded hash） | 调用方、测试 |
-| `CheckoutEntry` / `FixCheckoutResult` | 261-281 | git 注册表里的 checkout（main/fix）与 fix checkout 结果 | Workspace 面板（U06） |
-| `WorktreeStateStore` | 283 | 持久化 Protocol（七个方法）；实现见 `storage/worktree_store.py` | `WorktreeProvider.__init__` |
-| `WorktreeProvider` | 361 | 生命周期门面；注入 store/root/clock/emit | D04b |
-| `layout_path()` | 389 | `<root>/<repo-id>/<bot-token>`，含 symlink/包含断言（不创建任何东西） | acquire、测试、D04b |
-| `_canonical_root()` | 394 | 拒绝非绝对 / symlink / 非目录的 worktrees 根 | `layout_path` |
-| `_layout_under()` | 403 | 路径形状 + `resolved != root/repo/token` 的双重断言（反向注入 V02 #2 的锚点） | `layout_path`、fix checkout |
-| `_run()` | 464 | **唯一 git 外壳**：字面 argv、`shell=False`、30s、`git_env()`、`stdin=DEVNULL` | 全部 git 调用 |
-| `_checkout_state()` | 503 | dirty 的唯一判定（`status --porcelain` 非空；反向注入 V02 #1 的锚点） | acquire / release |
-| `_verify_base_sha()` | 528 | base 必须是真实 commit 的完整 object id（`cat-file -e <sha>^{commit}`） | acquire、fix checkout |
-| `acquire()` | 633 | 创建/收养/复用 + 租约；崩溃窗口按 D11 处理 | D04b |
-| `_acquire_existing()` | 688 | 行已存在的一半：租约占用 → `WORKTREE_BUSY`；缺目录 → 重建 | `acquire` |
-| `_adopt()` | 747 | 把磁盘上已有的 checkout 落成一行（创建或崩溃收养） | `acquire` |
-| `release()` | 842 | 清租约；**零 git 写**；脏仍是脏 | D04b |
-| `checkpoint()` | 877 | 本地 `wip(<task>): checkpoint`；clean 时 no-op | run / D04b |
-| `reset()` | 907 | 唯一 destructive 路径：confirm 检查 → WIP checkpoint → hard reset → 审计 | D04b |
-| `acquire_fix_checkout()` | 989 | main + 1 fix 的第二个 checkout（git 注册表计数，`WORKTREE_LIMIT`） | V04/D04b |
+| `INVALID_PARAMS` / `BUSY` / `WORKTREE_CONFLICT` / `ADAPTER_UNAVAILABLE` | 78-90 | 错误码常量：**只用 07 §1.3 已登记的码**（V02 D9/Q2：doc-19 的冻结名由 D04b 登记，V02 映射到 `BUSY` / `WORKTREE_CONFLICT`） | `WorktreeProviderError`、D04b 的 RPC 映射、测试 |
+| `WORKTREE_STATES` | 94 | v9 `worktrees.state` 的五个值（D02 CHECK 的同一份词汇） | store 的写前校验 |
+| `MSG_*` | 98-118 | 固定文案：不含路径/用户输入/git 本地化输出（05 §4.2） | 所有错误路径 |
+| `_REPO_ID_RE` / `_BOT_TOKEN_RE` / `_OBJECT_ID_RE` / `_BRANCH_RE` / `_TASK_RE` | 125-137 | 进路径或 argv 前的形状白名单 | `layout_path` / `acquire` / `checkpoint` |
+| `_COMMIT_CONFIG` | 142 | 内核提交身份 + `commit.gpgsign=false`（用户的 git 配置不能改结果） | `_commit_checkpoint` |
+| `WorktreeProviderError` | 162 | 类型化失败：`code` 是契约 | D04b、测试 |
+| `WorktreeStateError` | 171 | store 层拒绝写入时抛的同一套码；provider 原样翻成自己的异常 | `WorktreeStore` |
+| `WorktreeRecord` | 197 | 一行 `worktrees` 的不可变快照（十个字段） | store / provider / D04b |
+| `AcquireRequest` | 213 | acquire 的入参（ids、`bot_token`、repo 根、base sha、branch、run） | 调用方（未来的 D04b） |
+| `AcquireResult` / `ReleaseResult` / `CheckpointResult` / `ResetResult` | 226-257 | 类型化结果（`reused`/`created`/`dirty`/`wip_commit`/discarded hash） | 调用方、测试 |
+| `CheckoutEntry` / `FixCheckoutResult` | 260-280 | git 注册表里的 checkout（main/fix）与 fix checkout 结果 | Workspace 面板（U06） |
+| `WorktreeStateStore` | 282 | 持久化 Protocol（七个方法）；实现见 `storage/worktree_store.py` | `WorktreeProvider.__init__` |
+| `WorktreeProvider` | 360 | 生命周期门面；注入 store/root/clock/emit | D04b |
+| `layout_path()` | 388 | `<root>/<repo-id>/<bot-token>`，含 symlink/包含断言（不创建任何东西） | acquire、测试、D04b |
+| `_canonical_root()` | 393 | 拒绝非绝对 / symlink / 非目录的 worktrees 根 | `layout_path` |
+| `_layout_under()` | 402 | 路径形状 + `resolved != root/repo/token` 的双重断言（反向注入 V02 #2 的锚点） | `layout_path`、fix checkout |
+| `_run()` | 463 | **唯一 git 外壳**：字面 argv、`shell=False`、30s、`git_env()`、`stdin=DEVNULL` | 全部 git 调用 |
+| `_checkout_state()` | 502 | dirty 的唯一判定（`status --porcelain` 非空；反向注入 V02 #1 的锚点） | acquire / release |
+| `_verify_base_sha()` | 527 | base 必须是真实 commit 的完整 object id（`cat-file -e <sha>^{commit}`） | acquire、fix checkout |
+| `acquire()` | 632 | 创建/收养/复用 + 租约；崩溃窗口按 D11 处理 | D04b |
+| `_acquire_existing()` | 687 | 行已存在的一半：租约占用 → `BUSY`；缺目录 → 重建 | `acquire` |
+| `_adopt()` | 746 | 把磁盘上已有的 checkout 落成一行（创建或崩溃收养） | `acquire` |
+| `release()` | 841 | 清租约；**零 git 写**；脏仍是脏 | D04b |
+| `checkpoint()` | 876 | 本地 `wip(<task>): checkpoint`；clean 时 no-op | run / D04b |
+| `reset()` | 906 | 唯一 destructive 路径：confirm 检查 → WIP checkpoint → hard reset → 审计 | D04b |
+| `acquire_fix_checkout()` | 988 | main + 1 fix 的第二个 checkout（git 注册表计数，`WORKTREE_CONFLICT`） | V04/D04b |
 
 ## 符号表（`storage/worktree_store.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `_COLUMNS` | 52 | doc 18 §3.2 的十列，读顺序的唯一来源 | 全部 SELECT |
-| `_integrity_code()` | 86 | SQLite 冲突 → provider 词汇（`worktrees.bot_id` 唯一索引 → `WORKTREE_BUSY`） | `insert` / `claim` |
+| `_integrity_code()` | 86 | SQLite 冲突 → provider 词汇（`worktrees.bot_id` 唯一索引 → `BUSY`） | `insert` / `claim` |
 | `WorktreeStore` | 100 | 自有 SQLite 连接 + 锁；`worktrees` 的唯一写边界 | `WorktreeProvider`、测试 |
 | `get()` / `list_for_repo()` / `leased_for_bot()` | 139-157 | 按 v9 唯一键 / repo / 活跃租约读行 | provider 的读路径 |
 | `insert()` | 168 | 新行：state 闭集 + 租约耦合先校验，父行（repo/bot/run）先查；失败不留行 | `_adopt` |
-| `claim()` | 216 | ready/dirty/absent → `leased`；同一 run 幂等；另一个 run → `WORKTREE_BUSY` | `acquire` |
+| `claim()` | 216 | ready/dirty/absent → `leased`；同一 run 幂等；另一个 run → `BUSY` | `acquire` |
 | `release()` | 241 | 一次 UPDATE 同时清 `state` 与 `lease_run_id`（D02 CHECK 的两半） | `release` |
 | `set_state()` | 260 | 非租约态写入；`leased` 在这里被拒绝（只能走 claim/release） | acquire/checkpoint/reset |
 
@@ -105,7 +105,7 @@ v9 `worktrees` 行上。两个文件各管一件、边界不重叠：
 | `reset` 的破坏性 | doc 19 §1「explicit reset」+ doc 11 D11「只在 Bot 自己 checkout」+ 反向注入 V02 #1 的邻居；确认 WIP 先于 hard reset |
 | dirty 判定 | `_checkout_state` 是唯一入口；反向注入 V02 #1 钉住它；`release` 只读不写（05 §4 红线） |
 | 布局 / 路径 | `storage.paths.worktree_dir_for_bot`（D04a）+ `layout_path` 的双重断言 + 反向注入 V02 #2 + 05 §3.2 路径红线 |
-| 租约 | D02 的两个约束 + `WorktreeStore.claim/release` + D04b 的错误码登记（`WORKTREE_BUSY` 不在 07 表里是**故意**） |
+| 租约 | D02 的两个约束 + `WorktreeStore.claim/release` + D04b 的错误码登记（`BUSY` 不在 07 表里是**故意**） |
 | `worktrees` 表的列 | `storage/db.py` 的 v9 DDL（D02 拥有）+ `_COLUMNS` + `WorktreeRecord` + 本页 |
 | 接 RPC（D04b） | 帧参数只传 id + 已解析的 base sha；`WorktreeProviderError.code` 原样作 `error.code`；07 §1.3 补三行 + `ERROR_TEXT` |
 

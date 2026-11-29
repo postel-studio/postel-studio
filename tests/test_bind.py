@@ -1028,6 +1028,7 @@ def test_git_subprocess_shell_is_disabled() -> None:
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktrees.py",
+        REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktree_provider.py",
         REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
         REPO_ROOT_SRC / "postel_studio" / "remote" / "local.py",
     ]

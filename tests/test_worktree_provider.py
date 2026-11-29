@@ -30,13 +30,11 @@ from postel_studio.domain.models import Repo, repo_id
 from postel_studio.domain.state import bot_path_token
 from postel_studio.gitops.worktree_provider import (
     BAD_BASE_REF,
+    BUSY,
     INVALID_PARAMS,
     PATH_OUTSIDE_ROOT,
     REPO_NOT_BOUND,
-    WORKTREE_BUSY,
     WORKTREE_CONFLICT,
-    WORKTREE_DIRTY,
-    WORKTREE_LIMIT,
     AcquireRequest,
     WorktreeProvider,
     WorktreeProviderError,
@@ -305,7 +303,7 @@ def test_second_acquire_while_leased_is_busy_and_keeps_dirty_work(env: Env) -> N
     checkout = Path(first.record.path)
     _touch(checkout, "keep.txt", "held by run-1")
 
-    with _expect(WORKTREE_BUSY):
+    with _expect(BUSY):
         env.provider.acquire(_request(env, run_id=other))
 
     assert (checkout / "keep.txt").read_text(encoding="utf-8") == "held by run-1"
@@ -320,8 +318,16 @@ def test_one_active_lease_per_bot_across_repositories(env: Env) -> None:
     runner = _make_run(env)
     env.provider.acquire(_request(env, run_id=runner))
 
-    with _expect(WORKTREE_BUSY):
-        env.provider.acquire(_request(env, run_id=runner, repo=other_repo, repo_id_=other_id))
+    with _expect(BUSY):
+        env.provider.acquire(
+            _request(
+                env,
+                run_id=runner,
+                repo=other_repo,
+                repo_id_=other_id,
+                base_sha=_head(other_repo),
+            )
+        )
 
     assert _raw_row(env, other_id, env.bot_id) is None
     assert not paths.worktree_dir_for_bot(other_id, env.bot_id).exists()
@@ -433,12 +439,12 @@ def test_checkpoint_rejects_unsafe_task_labels(env: Env) -> None:
 
 
 def test_reset_requires_explicit_confirmation(env: Env) -> None:
-    """A8: a dirty checkout without ``confirm`` is WORKTREE_DIRTY; a clean one is INVALID_PARAMS."""
+    """A8: dirty without ``confirm`` is WORKTREE_CONFLICT; clean is INVALID_PARAMS."""
     acquired = env.provider.acquire(_request(env))
     checkout = Path(acquired.record.path)
     _touch(checkout, "keep.txt", "unconfirmed")
 
-    with _expect(WORKTREE_DIRTY):
+    with _expect(WORKTREE_CONFLICT):
         env.provider.reset(env.repo_id, env.bot_id, confirm=False)
     assert (checkout / "keep.txt").read_text(encoding="utf-8") == "unconfirmed"
 
@@ -490,7 +496,7 @@ def test_reset_is_refused_while_leased(env: Env) -> None:
     checkout = Path(acquired.record.path)
     _touch(checkout, "keep.txt", "leased work")
 
-    with _expect(WORKTREE_BUSY):
+    with _expect(BUSY):
         env.provider.reset(env.repo_id, env.bot_id, confirm=True)
     assert (checkout / "keep.txt").read_text(encoding="utf-8") == "leased work"
     assert _raw_row(env, env.repo_id, env.bot_id) == ("leased", run)
@@ -698,7 +704,7 @@ def test_acquire_rejects_an_unsafe_branch_name(env: Env) -> None:
 
 
 def test_fix_checkout_limit_is_two_total(env: Env) -> None:
-    """A18: main + one fix checkout; the second fix checkout is WORKTREE_LIMIT."""
+    """A18: main + one fix checkout; the second fix checkout is WORKTREE_CONFLICT."""
     env.provider.acquire(_request(env))
 
     fix = env.provider.acquire_fix_checkout(
@@ -716,7 +722,7 @@ def test_fix_checkout_limit_is_two_total(env: Env) -> None:
     assert _head(Path(fix.path)) == env.base_sha
     assert _raw_row(env, env.repo_id, env.bot_id) == ("ready", None)  # fix checkouts are not rows
 
-    with _expect(WORKTREE_LIMIT):
+    with _expect(WORKTREE_CONFLICT):
         env.provider.acquire_fix_checkout(
             repo_id=env.repo_id,
             bot_token=env.token,
@@ -788,7 +794,7 @@ def test_errors_and_events_do_not_leak_absolute_paths(env: Env) -> None:
 
 
 def test_store_claim_on_a_leased_bot_is_refused(env: Env) -> None:
-    """B35: the D02 partial unique index (one lease per Bot) is surfaced as WORKTREE_BUSY."""
+    """B35: the D02 partial unique index (one lease per Bot) is surfaced as BUSY."""
     _other_repo, other_id = _add_repo(env, "repo-two")
     first_run = _make_run(env, "run-a")
     second_run = _make_run(env, "run-b", state="done")
@@ -806,5 +812,5 @@ def test_store_claim_on_a_leased_bot_is_refused(env: Env) -> None:
     )
     with pytest.raises(WorktreeStateError) as caught:
         env.store.claim(other_id, env.bot_id, run_id=second_run, now=1000.0)
-    assert caught.value.code == WORKTREE_BUSY
+    assert caught.value.code == BUSY
     assert _raw_row(env, other_id, env.bot_id) == ("ready", None)
