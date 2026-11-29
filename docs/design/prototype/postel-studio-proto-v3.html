@@ -944,6 +944,15 @@ h1,h2,h3{letter-spacing:-.012em}
 .chat-float{position:absolute;top:12px;right:14px;z-index:3;background:var(--bg);border:1px solid var(--rk-border)}
 
 .toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--fg);color:var(--bg);font-size:12.5px;padding:8px 16px;border-radius:999px;z-index:100;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+
+/* ================= repo Bots tab (group chat inside the repo) ================= */
+#pg-bots{padding:0}
+.repo-chat{display:flex;flex-direction:column;height:calc(100vh - 92px);min-height:0}
+.repo-chat-top{padding:18px 26px 0;flex:none}
+.repo-chat .grp-thread{flex:1;overflow:auto;padding:16px 26px 8px}
+.repo-chat .rkb-composer{flex:none}
+.rp-sub{font-size:11px;color:var(--rk-muted-fg);font-weight:400}
+
 </style>
 </head>
 <body>
@@ -1233,7 +1242,8 @@ h1,h2,h3{letter-spacing:-.012em}
 
     <!-- 一级 tab：与你截图完全一致，无 Agents -->
     <nav class="tabs" id="tabs">
-      <button class="tab on" data-page="code"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H4.5v-13Zm4.25 0v13h6.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>Code</button>
+      <button class="tab on" data-page="bots"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 0a.75.75 0 0 1 .75.75V2h2.5A3.75 3.75 0 0 1 15 5.75v5.5A3.75 3.75 0 0 1 11.25 15h-6.5A3.75 3.75 0 0 1 1 11.25v-5.5A3.75 3.75 0 0 1 4.75 2h2.5V.75A.75.75 0 0 1 8 0ZM4.75 3.5A2.25 2.25 0 0 0 2.5 5.75v5.5a2.25 2.25 0 0 0 2.25 2.25h6.5a2.25 2.25 0 0 0 2.25-2.25v-5.5a2.25 2.25 0 0 0-2.25-2.25h-6.5ZM6 7.25a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm4 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>Bots <span class="live"></span></button>
+      <button class="tab" data-page="code"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H4.5v-13Zm4.25 0v13h6.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>Code</button>
       <button class="tab" data-page="issues"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg>Issues <span class="cn">0</span></button>
       <button class="tab" data-page="pulls"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354Z"/></svg>Pull requests <span class="cn">3</span></button>
       <button class="tab" data-page="actions"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>Actions</button>
@@ -1243,6 +1253,28 @@ h1,h2,h3{letter-spacing:-.012em}
     </nav>
 
     <div class="body">
+
+      <!-- ================= Bots（仓库群聊） ================= -->
+      <section class="page on" id="pg-bots">
+        <div class="repo-chat">
+          <div class="repo-chat-top">
+            <div class="grp-headpill"><span class="gav"><span class="rkb-av sm" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span><span class="rkb-av sm" style="--av:#3EC5A8"><i class="e"></i><i class="e"></i></span></span><span id="rp-title">postel-studio</span><span class="rp-sub" id="rp-meta">仓库 · main</span></div>
+          </div>
+          <div class="grp-thread">
+            <div class="rkb-msg"><div class="rkb-bname" style="color:#8B8CFF">Builder</div><div class="rkb-text">我在这个仓库里负责实现：读取、修改、跑测试，完成工作后提交评审。</div></div>
+            <div class="rkb-msg"><div class="rkb-bname" style="color:#3EC5A8">Reviewer</div><div class="rkb-text">我负责对抗式评审：有新的 head SHA 就按仓库规则复核，并把结论回报到这里。</div></div>
+            <div class="rkb-msg"><div class="rkb-bname" style="color:#F5A03C">Maintainer</div><div class="rkb-text">我维护 main：只做 ff-only 集成；main 动了就退回给 Builder 重新整理。</div></div>
+            <span class="rkb-sys">仓库群聊 · 3 个 Bot · 工作区是各自的 git worktree</span>
+          </div>
+          <div class="rkb-composer">
+            <div class="rkb-pill">
+              <button class="rkb-plus" title="添加内容">+</button>
+              <input class="rkb-input" placeholder="给这个仓库的 Bot 发消息">
+              <button class="rkb-send" title="发送"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 13.5a.75.75 0 0 1-.75-.75V5.56L5.03 7.78a.75.75 0 0 1-1.06-1.06l3.5-3.5a.75.75 0 0 1 1.06 0l3.5 3.5a.75.75 0 1 1-1.06 1.06L8.75 5.56v7.19a.75.75 0 0 1-.75.75Z"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- ================= Code ================= -->
       <section class="page" id="pg-code">
@@ -2254,7 +2286,7 @@ document.querySelectorAll('.st-nav-item').forEach(b => {
 const chatViewEl = document.getElementById('chat-view');
 const repoViewEl = document.getElementById('repo-view');
 function showChatMode(){ if (chatViewEl) chatViewEl.hidden = false; if (repoViewEl) repoViewEl.hidden = true; }
-function showRepoMode(){ if (chatViewEl) chatViewEl.hidden = true; if (repoViewEl) repoViewEl.hidden = false; document.querySelectorAll('.tab').forEach(x => x.classList.remove('on')); const code = document.querySelector('.tab[data-page="code"]'); if (code) code.classList.add('on'); document.querySelectorAll('.page').forEach(pg => pg.classList.remove('on')); const codePage = document.getElementById('pg-code'); if (codePage) codePage.classList.add('on'); }
+function showRepoMode(){ if (chatViewEl) chatViewEl.hidden = true; if (repoViewEl) repoViewEl.hidden = false; document.querySelectorAll('.tab').forEach(x => x.classList.remove('on')); const bots = document.querySelector('.tab[data-page="bots"]'); if (bots) bots.classList.add('on'); document.querySelectorAll('.page').forEach(pg => pg.classList.remove('on')); const botsPage = document.getElementById('pg-bots'); if (botsPage) botsPage.classList.add('on'); }
 function selectRailBot(btn){
   document.querySelectorAll('.cbot,.cgroup').forEach(x => x.classList.remove('sel'));
   btn.classList.add('sel');
@@ -2280,15 +2312,18 @@ function wireRepoRow(r) {
   r.addEventListener('click', () => {
     document.querySelectorAll('.cbot,.cgroup,.crepo').forEach(x => x.classList.remove('sel'));
     r.classList.add('sel');
-    showChatMode();
-    showRepoChat(r);
+    showRepoMode();
+    const title = document.getElementById('rp-title');
+    const meta = document.getElementById('rp-meta');
+    if (title) title.textContent = r.dataset.repo || '仓库';
+    if (meta) meta.textContent = '仓库 · ' + (r.dataset.path || '~/code/' + (r.dataset.repo || 'repo')) + ' · main';
   });
 }
 document.querySelectorAll('.crepo').forEach(wireRepoRow);
 // deep links: repo pages open repo mode, bot opens chat mode
 const shellParams = new URLSearchParams(location.search);
 const shellPage = shellParams.get('page');
-if (shellPage && ['code','issues','pulls','actions','projects','security','insights'].includes(shellPage)) {
+if (shellPage && ['bots','code','issues','pulls','actions','projects','security','insights'].includes(shellPage)) {
   showRepoMode();
   document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
   const tab = document.querySelector('.tab[data-page="' + shellPage + '"]');
