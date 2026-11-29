@@ -265,7 +265,7 @@ def _run(root: Path, sock: socket.socket) -> int:
     那份文件是客户端「内核已可用」的唯一信号（02b §2.1），而它一出现，`Kernel` 测试脚手架、
     页面与 CLI 就开始读写库。旧顺序（先写标记、后 `create_app`）留下了一个
     「标记已在、schema 还没迁完」的窗口：在这个窗口里 SIGKILL 内核，下一任内核会读到半套
-    schema（CI 实测 `no such table: worktree_leases`，见 06-pitfalls T53）。
+    schema（CI 实测 `no such table: worktree_leases`，见 06-pitfalls T60）。
 
     S19 修的一个老洞：建设期（`_BUILDING` 为真）收到 SIGTERM 时，处理器只记账、不抛异常，
     但**被打断的 syscall 仍会抛 `InterruptedError`**（PEP 475 的自动重试不覆盖 `chmod`

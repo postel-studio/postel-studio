@@ -330,7 +330,7 @@ def test_interrupted_startup_exits_zero_and_cleans_up(
 #   write_token + write_server_info → create_app()（迁移在后者里）
 # 于是存在「标记已在、schema 还是 v0」的窗口：`test_recovery.py::`
 # `test_real_kernel_restart_interrupts_half_done_task` 恰在这个窗口里 SIGKILL 第一任内核，
-# 下一任内核读到半套 schema —— CI 实测 `no such table: worktree_leases`（见 06-pitfalls T53）。
+# 下一任内核读到半套 schema —— CI 实测 `no such table: worktree_leases`（见 06-pitfalls T60）。
 # ---------------------------------------------------------------------------
 
 
