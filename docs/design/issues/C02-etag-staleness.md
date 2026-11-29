@@ -174,13 +174,15 @@ Boundary matrix (states this slice touches, not the happy path):
 
 ## 6. Evidence (commands actually run; outputs pasted from the terminal)
 
-> Verified on branch tip `37faa4d` (after rebasing onto `origin/main` = `da19b3b`, the R07 merge).
-> Main moved three times while this branch was in flight (V02 → R06/A01 → R07), so the branch was
-> rebased each time; the C02 pitfall is **T63** because R06's T61/T62 landed first. The union merge
-> of `tests/test_reverse_checks.py` (R07 + C02 injection entries) left one blank line for `ruff
-> format`; the style-only commit `37faa4d` removed it, and the full gate below is the run on that
-> tip. The docs-only commit carrying this section is one commit *after* that tip; it changes no
-> code, no test and no fixture, so every number below is unchanged by it.
+> Verified on branch tip `d8e4bf2` (after rebasing onto `origin/main` = `f38c03f`, the R08 merge).
+> Main moved four times while this branch was in flight (V02 → R06/A01 → R07 → R08), so the branch
+> was rebased each time; the C02 pitfall is **T63** because R06's T61/T62 landed first. The docs-only
+> commit carrying this section is one commit *after* that tip; it changes no code, no test and no
+> fixture, so every number below is unchanged by it.
+>
+> The union merge of `tests/test_reverse_checks.py` (R08 + C02 injection entries, all kept) left no
+> formatting change on this rebase — an earlier R07-era style commit was therefore dropped as
+> redundant, and the gate below was run on the rebased tip.
 
 **Red before the fix** — the four new tests, run with the pre-fix `adapter.py` restored (tests and
 fixture kept, so the failure is the adapter's, not a missing test):
@@ -211,10 +213,10 @@ $ uv run pytest <the four nodes above> -v
 tests/test_github_adapter.py ...                                         [ 75%]
 tests/test_github_write.py .                                             [100%]
 
-============================== 4 passed in 2.06s ===============================
+============================== 4 passed in 2.40s ===============================
 
 $ uv run pytest tests/test_github_adapter.py tests/test_github_write.py
-98 passed in 43.73s
+98 passed in 43.72s
 ```
 
 **The §1 reproduction script, after the fix** (same command as §1):
@@ -240,30 +242,30 @@ tests/test_github_adapter.py:461: AssertionError
 1 failed in 0.55s
 
 .
-1 passed, 143 deselected in 0.71s
+1 passed, 145 deselected in 0.72s
 ```
 
-**Full gate** (`bash scripts/check.sh all`, final tip `37faa4d`):
+**Full gate** (`bash scripts/check.sh all`, final tip `d8e4bf2`):
 
 ```text
 === lint ===
 All checks passed!
 ✅ lint
 === format ===
-302 files already formatted
+310 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 183 source files
+Success: no issues found in 189 source files
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 89.89%
-1954 passed, 5 skipped in 216.85s (0:03:36)
+Required test coverage of 60.0% reached. Total coverage: 89.68%
+1989 passed, 5 skipped in 217.44s (0:03:37)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 109 / 内联行号 93 / 模块符号行 1114 / 模块符号跳过 180 / 符号行 15 / 行数表 76 / 链接 606 / 页面 id 1）
+✅ 文档门禁通过（md 文件 111 / 内联行号 93 / 模块符号行 1173 / 模块符号跳过 180 / 符号行 15 / 行数表 79 / 链接 619 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（86 个模块，86 条登记）
+✅ 层依赖门禁通过（89 个模块，89 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
