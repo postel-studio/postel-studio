@@ -1199,6 +1199,19 @@ Agent 完全可以拒绝执行、或压根没调用工具，这条验收**照样
 **别再踩**：验收里的「证据」要指到**被测行为**上，不能指到「配置存在」。规则存在只证明
 我们打算拦，不证明拦住了；`agent` 行 + 副作用（哨兵、refs）三条一起才算。
 
+### R01 ⚠️ 全包按**文本**扫 `subprocess`：在 runtime 的 docstring 里提到它，S5 的守卫会红
+
+`tests/test_bind.py::git_subprocess_shell_is_disabled` 不只查 AST 调用：第 2 步会
+`rglob("*.py")` 扫整个 `src/postel_studio/`，**只要文件文本里出现 `subprocess` 这个字面量**
+就算违规（白名单只有 `gitops/`、`agent/acp_client.py`、`diagnostics.py`）。R01 写
+`runtime/__init__.py` 的 docstring 时顺口写了「no subprocess」，S5 的守卫当场变红——而 runtime
+里一行子进程代码都没有。
+
+**修法**：换成「process spawning」这类不触发文本扫描的说法。**别再踩**：给新模块写「本包不做
+什么」的声明之前，先 grep 一遍守卫会按文本扫的词——**「声明没做某事」的句子，可能正好触发
+「做了某事」的检测**（这与 S19 的「脱敏测试只写 `token=<值>`」是同一类：守卫的判定口径比
+它想守的行为更宽）。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

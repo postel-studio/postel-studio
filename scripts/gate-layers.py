@@ -28,6 +28,26 @@ import ast
 import sys
 from pathlib import Path
 
+# R01：原生 runtime 的契约层（事件联合 / 运行请求 / provider 能力 / 确定性 stub）。
+# 它是 L0 的纯数据层：不认识任何上层，也不许自己起子进程、碰 SQLite 或框架。provider / store /
+# tool / approval 全部由调用方注入（R02+）——这就是「runtime 不直接碰网络、GitHub 或 DB」
+# （doc 16 §1）的机械版本，比口头约定更难绕过。
+_RUNTIME_FORBIDDEN: tuple[str, ...] = (
+    "postel_studio.api",
+    "postel_studio.web",
+    "postel_studio.storage",
+    "postel_studio.gitops",
+    "postel_studio.agent",
+    "postel_studio.orchestrator",
+    "postel_studio.candidates",
+    "postel_studio.diagnostics",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "subprocess",
+    "sqlite3",
+)
+
 # 每个源文件「不许 import 的包前缀」。**新增模块必须在这里登记**，否则门禁直接报未登记。
 # 键是相对 `src/postel_studio/` 的路径；值是禁止的前缀（匹配模块名或 import 的名字）。
 LAYERS: dict[str, tuple[str, ...]] = {
@@ -62,6 +82,12 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.agent",
     ),
+    # ---- R01：原生 runtime 契约（L0，纯数据；新模块必须登记）----
+    "runtime/__init__.py": _RUNTIME_FORBIDDEN,
+    "runtime/contract.py": _RUNTIME_FORBIDDEN,
+    "runtime/events.py": _RUNTIME_FORBIDDEN,
+    "runtime/providers.py": _RUNTIME_FORBIDDEN,
+    "runtime/stub.py": _RUNTIME_FORBIDDEN,
     "gitops/repo.py": (
         "postel_studio.api",
         "postel_studio.web",

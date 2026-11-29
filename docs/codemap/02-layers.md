@@ -31,6 +31,7 @@
   │     storage/db.py     state.db（S3）          │  唯一碰 SQLite 的地方
   │     storage/paths.py  文件系统                │  状态根/锁/原子写
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
+  │     runtime/         原生 runtime 契约（R01）  │  纯数据：事件联合/请求/能力/stub
   │     __init__.py       CLI 入口                │
   └─────────────────────────────────────────────┘
 ```
@@ -54,6 +55,13 @@ S7 还顺手把两条**共享判定**下沉了一层：`ref_name_ok`（→ `doma
 目录与文件名由调用方传进来；两个权限常量与 `paths.py` 各一份，靠测试对账防漂）与
 `diagnostics.py`（L3 的 CLI 面：`doctor` 只向下读 `storage/` + `gitops/` + `agent/` +
 `logging`，**不碰任何 `api/*` handler**，也不许把 CLI 逻辑塞进网关）。
+
+**R01 加了四个源文件**：`runtime/` 下的 `events.py`（事件联合 + 编解码）、`contract.py`
+（`RunRequest` + `AgentRuntime` Protocol）、`providers.py`（能力数据）、`stub.py`（确定性实现）。
+这一层是 M4 原生 runtime 的地基，**纯数据、无 IO**：provider / store / tool / approval 都要由
+调用方注入（R02+），正是 doc 16 §1「runtime 不直接碰网络、GitHub 或 DB」的机械版本。它对外
+**零依赖**——包内只有 `contract → events`、`stub → contract/events` 两条边，所以事件联合可以
+在没有网络、没有数据库、没有子进程的进程里被逐字段断言。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -230,6 +238,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `api/frames.py`（L1，纯数据变换） | 上面全部 + `fastapi` / `starlette` / `uvicorn` / `websockets` / `subprocess` / `sqlite3` |
 | `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表 |
 | `logging.py`（S19，L0） | 任何包内模块（含 `diagnostics`）：它不知道状态根在哪，目录由调用方传 |
+| `runtime/*.py`（R01，L0 纯契约） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + `fastapi` / `starlette` / `uvicorn` / `subprocess` / `sqlite3`（5 个文件共用 `_RUNTIME_FORBIDDEN`） |
 | `diagnostics.py`（S19，CLI 面） | `api`（全部）/ `web` / `orchestrator` / `candidates` + 框架——CLI 不许复用 handler 的判定 |
 | `api/server.py`（L2） | `repository` / `web` / `storage.db` |
 | `api/app.py` | `api/server.py`（反向会成环） |
@@ -267,6 +276,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | ~~`agent/`（ACP 客户端、子进程）~~ → **已出现（S9）**：`agent/acp_client.py`（协议）+ `agent/registry.py`（通道表） | L0 | `api/agents.py` |
 | `permission/`（纯函数判定） | L1（**无 IO**） | 执行前 |
 | ~~`memory/`（charter 与上下文注入）~~ → **S6 拆成两处**：charter 文件 IO 在 `storage/paths.py`（L0）、编排在 `api/bots.py`（L3）。**S17 新增 `memory/inject.py`**（只读上下文装配：实时读 AGENTS.md/README.md/charter，不复制；冲突/预算判定）——与 S6 的「charter IO 在 paths」不冲突：paths 只管 charter 文件，inject 管仓库规范层的只读装配 | L0（只读 IO + 纯函数，禁 import api/web/gitops/agent） | `storage/paths.py`、`api/bots.py`、`orchestrator.py` |
+| ~~`runtime/`~~ → **已出现（R01）**：`events.py` 事件联合 + `contract.py` 请求/接口契约 + `providers.py` 能力数据 + `stub.py` 确定性实现 | L0（纯数据，无 IO） | 测试与后续 runtime 切片（R02–R09）；由未来的 `app`/调度器注入依赖 |
 | 新的 `api/*.py` handler 模块 | L3 | app/gateway |
 
 **关键约束（来自 05-security）**：`permission/` 必须是**纯函数、无 IO**，且判定发生在执行之前。

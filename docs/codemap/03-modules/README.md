@@ -16,6 +16,10 @@
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed） |
 | L1 | [agent](agent.md) | `src/postel_studio/agent/gate.py` | 85 | S16：会话启动前注入权限规则 + 写审计；不读 Agent 类型/凭据 |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 339 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/contract.py` | 144 | R01：`RunRequest` 及请求内类型 + `AgentRuntime` Protocol（`run()` / `abort()`） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/providers.py` | 26 | R01：`ProviderCapabilities` 六个能力位（适配器在 R02） |
+| L0 | [runtime](runtime.md) | `src/postel_studio/runtime/stub.py` | 217 | R01：确定性 `StubRuntime`——契约的真实实现（事件脚本 + 协作式 abort） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 1707 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore` / `TaskStore` / `LeaseStore` / `CandidateStore` |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
