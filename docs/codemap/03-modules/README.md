@@ -61,7 +61,7 @@
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2960 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
-| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 337 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用） |
+| L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 161 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入 |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 333 | WS 认证与帧分派（22 个业务方法，另含 `system.echo` / `system.health` 两个系统口，共 24 个 `if method ==`）+ `subscribe` 特判与事件泵（S10） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |

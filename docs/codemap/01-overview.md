@@ -10,20 +10,24 @@
 已经有：`state.db`、只读的 git 子进程、按需拉起的 Agent 子进程（ACP，一任务一进程）、
 `~/.postel/logs/` 的轮转日志，以及只读的 `doctor`。
 
-下面的启动顺序图仍是 S3 画的形状：`serve` 的骨架没变（S19 只把整段建设期挪进 `try` 并接了
-日志 handler，S20 让网关的 handler 跑进线程池）。
+下面的启动顺序图是 S3 的形状，之后被三次改动动过：S19 把整段建设期挪进 `try` 并接了
+日志 handler，S20 让网关的 handler 跑进线程池，**C01 把就绪标记挪到迁移之后**（⑤⑥ 的顺序
+是硬约束，理由见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换) 与 06 T60）。
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
 │  单进程：postel-studio serve                    （前台，Ctrl+C 停） │
 │                                                                  │
 │  主线程 ────────────────────────────────────────────────────────  │
-│   ⓪ 删掉上一轮 SIGKILL 残留的 server.json（看见文件=内核在听）    │
+│   ⓪ 删掉上一轮 SIGKILL 残留的 server.json（看见文件=内核可用）    │
 │   ① 抢锁 kernel.lock（O_EXCL 原子）                              │
 │   ② bind(127.0.0.1, 0) → 内核自行选端口                          │
-│   ③ 装信号处理器（SIGTERM/SIGINT）  ← 必须早于 ④                │
-│   ④ 写 token 文件 + server.json                                  │
-│   ⑤ uvicorn.run(sockets=[已监听的 sock])                        │
+│   ③ 装信号处理器（SIGTERM/SIGINT）  ← 必须早于 ⑥                │
+│   ④ 写 token 文件                                                │
+│   ⑤ create_app()：各 store 构造 → migrate(state.db) 提交         │
+│        ← 必须早于 ⑥（C01：SIGKILL 落在这条窗口里会留下半套 schema）│
+│   ⑥ 写 server.json（看见它 = 库已是当前版本 + 正在听）           │
+│   ⑦ uvicorn.run(sockets=[已监听的 sock])                        │
 │        └─ asyncio 事件循环                                       │
 │             ├─ HTTP: GET /            → 渲染页面（含一次性 ticket）│
 │             ├─ HTTP: GET /api/health  → 版本/状态根                │
@@ -31,7 +35,7 @@
 │             └─ WS  : /gateway/<sha16> → 帧往返                   │
 │                   ├─ repo.bind → git 子进程（只读探测）           │
 │                   └─ repo.list → state.db（SQLite）               │
-│   ⑥ finally：删 server.json、删 token、关 socket、删自己的锁      │
+│   ⑧ finally：删 server.json、删 token、关 socket、删自己的锁      │
 └──────────────────────────────────────────────────────────────────┘
                               ▲
                               │ 用户点开终端里打印的 http://127.0.0.1:PORT
@@ -192,6 +196,13 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体
 }
 ```
+
+**`server.json` 的出现时机是契约，不是实现细节（C01）。** 它只在 `create_app()`（各 store
+构造 → `migrate(state.db)` 提交）**返回之后**才写：客户端拿它当「内核可用」的唯一信号，
+而 `state.db` 的迁移恰好发生在 `create_app()` 里。反过来写（先标记、后迁移）会留一条
+「标记已在、schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会读到半套 schema
+（CI 实测 `no such table: worktree_leases`）→ 06 T60、规格
+[`C01`](../design/issues/C01-kernel-readiness-order.md)。
 
 **S1/S2 的三个文件在正常退出时全部删除。** SIGKILL 时全部残留，下次启动会覆盖锁与 server.json。
 

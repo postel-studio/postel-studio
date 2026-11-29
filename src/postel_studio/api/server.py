@@ -258,7 +258,14 @@ def gateway_path(root: Path) -> str:
 
 
 def _run(root: Path, sock: socket.socket) -> int:
-    """写完 `server.json` → 起 uvicorn → 收场。**整个建设期都在 `try` 里**（见下）。
+    """令牌 → **迁移** → `server.json` → 起 uvicorn → 收场。**整个建设期都在 `try` 里**（见下）。
+
+    顺序（C01）：`create_app()` 会构造各个 store，每个 store 的构造函数都跑可重入的
+    `migrate()`；它返回 = `state.db` 已经是当前 schema。**必须等它返回再写 `server.json`**：
+    那份文件是客户端「内核已可用」的唯一信号（02b §2.1），而它一出现，`Kernel` 测试脚手架、
+    页面与 CLI 就开始读写库。旧顺序（先写标记、后 `create_app`）留下了一个
+    「标记已在、schema 还没迁完」的窗口：在这个窗口里 SIGKILL 内核，下一任内核会读到半套
+    schema（CI 实测 `no such table: worktree_leases`，见 06-pitfalls T60）。
 
     S19 修的一个老洞：建设期（`_BUILDING` 为真）收到 SIGTERM 时，处理器只记账、不抛异常，
     但**被打断的 syscall 仍会抛 `InterruptedError`**（PEP 475 的自动重试不覆盖 `chmod`
@@ -276,6 +283,12 @@ def _run(root: Path, sock: socket.socket) -> int:
     try:
         token_file = write_token(token)
         ws_path = gateway_path(root)
+        log_path = _prepare_kernel_log()
+        # C01：**先迁移，再发布就绪标记**（理由见本函数 docstring）。这行不能挪到
+        # `write_server_info` 之后——`tests/test_server_boot.py::
+        # test_readiness_marker_waits_for_schema_migration` 会在迁移被外部写锁挡住时断言
+        # 标记不存在，反向注入也会把顺序换回去看它变红。
+        app = create_app(ws_path, host=host, port=port)
         write_server_info(
             {
                 "host": host,
@@ -299,8 +312,6 @@ def _run(root: Path, sock: socket.socket) -> int:
         print(f"  状态根   {root}", flush=True)
         print("Ctrl+C 停止", flush=True)
 
-        log_path = _prepare_kernel_log()
-        app = create_app(ws_path, host=host, port=port)
         config = uvicorn.Config(
             app,
             # uvicorn 的缺省 logging 配置里**没有 root logger 项**：不挂流处理器，我们自己模块

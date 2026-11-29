@@ -1255,6 +1255,24 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "R05 #2：resume 重复执行已批准的调用 → ask 恢复后工具跑了两次（resume exactly once 失守）",
     ),
+    # ---- C01：就绪标记必须晚于 state.db 迁移（05-change-impact「server.py 启动顺序」）----
+    # 旧顺序（先写 server.json 再 create_app）不是"风格问题"：客户端拿 server.json 当
+    # 「内核可用」的唯一信号，而迁移在 create_app 里。把标记挪回迁移之前，目标用例记录到的
+    # 调用顺序会变成 marker 在前 / 发布时 schema 还是 v0 —— 这正是 CI 上
+    # `test_recovery.py::test_real_kernel_restart_interrupts_half_done_task` 偶发红的窗口。
+    (
+        "postel_studio/api/server.py",
+        "        app = create_app(ws_path, host=host, port=port)\n        write_server_info(\n",
+        "        write_server_info(\n"
+        '            {"host": host, "port": port, "pid": os.getpid(), "wsPath": ws_path}\n'
+        "        )\n"
+        "        app = create_app(ws_path, host=host, port=port)\n"
+        "        write_server_info(\n",
+        _target_test(
+            "test_readiness_marker_is_published_after_create_app", file="test_server_boot"
+        ),
+        "C01：就绪标记恢复成「先发布、后迁移」（窗口回来：标记已在、schema 还是 v0）",
+    ),
 )
 
 

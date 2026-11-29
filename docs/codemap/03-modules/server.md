@@ -1,12 +1,12 @@
 # 03 · server — `src/postel_studio/api/server.py`
 
-> 层 L2 · 337 行 · 上游：[模块索引](README.md)
+> 层 L2 · 348 行 · 上游：[模块索引](README.md)
 > **这是整个仓库最难的一个文件**。它管进程生死，而进程生死充满竞态。
 
 ## 职责
 
-**唯一拥有 socket 与信号处理器的模块。** 抢锁 → 选端口 → 装信号 → 写发现文件 →
-起 uvicorn（前台常驻）→ 退出即清场。
+**唯一拥有 socket 与信号处理器的模块。** 抢锁 → 选端口 → 装信号 → 写令牌 → **迁移 DB** →
+写发现文件 → 起 uvicorn（前台常驻）→ 退出即清场。
 
 ## 符号表
 
@@ -28,23 +28,35 @@
 | `_prepare_kernel_log()` | 230 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
 | `_install_signal_handlers()` | 207 | SIGTERM/SIGINT → 优雅停止 | `_run` |
 | `gateway_path(root)` | 248 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 260 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下） | `serve` |
+| `_run(root, sock)` | 260 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下）；**C01**：`create_app()`（迁移）之后才写 `server.json`（见下） | `serve` |
 
 ## 关键决策与理由
 
-### 顺序是有讲究的：五步不能换
+### 顺序是有讲究的：启动七步不能换
 
 ```
-① acquire_lock      ← O_EXCL，先抢锁再谈其它
-② listen(port)      ← 内核自己 bind，拿到端口
-③ _install_signal_handlers()   ← **必须早于** 写 server.json
-④ write_token + write_server_info   ← 客户端「看见文件」= 「内核已经在听」
-⑤ uvicorn.run(sockets=[sock])
+① acquire_lock                 ← O_EXCL，先抢锁再谈其它
+② listen(port)                 ← 内核自己 bind，拿到端口
+③ _install_signal_handlers()   ← **必须早于** ⑥ 写 server.json
+④ write_token                  ← 客户端发现内核后要靠它换 ticket
+⑤ create_app()                 ← 内含各 store 构造的 migrate()：库迁到 SCHEMA_VERSION
+⑥ write_server_info            ← 「看见文件」= 「库已迁移 + 正在听」（**必须晚于 ⑤**，C01）
+⑦ uvicorn.run(sockets=[sock])
 ```
 
-**③ 必须在 ④ 之前**，这是 S1 实测出来的坑：客户端一看见 `server.json` 就可能发信号。
+**③ 必须在 ⑥ 之前**，这是 S1 实测出来的坑（T1）：客户端一看见 `server.json` 就可能发信号。
 若信号处理器还没装好，Python 走**缺省动作**——`SIGTERM` 直接终止进程，`finally` 根本不执行，
 盘上留下 `server.json` + 锁。实测这个窗口约 15~20ms。
+
+**⑥ 必须在 ⑤ 之后**，这是 C01（CI flake
+`test_recovery.py::test_real_kernel_restart_interrupts_half_done_task`，`no such table:
+worktree_leases`，约 2/80）修出来的坑（T60）：`server.json` 是客户端「内核可用」的唯一信号，
+而 `state.db` 的迁移在 `create_app()` 里。旧顺序（先写标记、后 `create_app`）留下一条
+「标记已在、schema 还是 v0」的窗口——在窗口里 SIGKILL，下一任内核会读到半套 schema。
+**这条顺序被两条测试钉住**（见 §测试），其中进程内那条带反向注入。
+
+`⑤` 要等 `create_app()` **返回**，不是等它开始：`migrate()` 是每个 store 构造函数里跑的
+（可重入），只有构造函数全部返回才代表所有 store 看到的库都是当前版本。
 
 ### 为什么自己 `bind(0)` 而不是给 uvicorn 传 `port=`
 
@@ -188,7 +200,7 @@ S2 初版每次启动随机生成 `/gateway/<random>`。审核时实测：
 
 | 如果你要… | 还必须 |
 |---|---|
-| 改启动顺序 | 重读本页 §「顺序是有讲究的」；跑 `test_server_boot.py` 全部 |
+| 改启动顺序 | 重读本页 §「顺序是有讲究的」；跑 `test_server_boot.py` 全部 21 个。**⑤⑥ 不能换**（C01 / T60），`test_readiness_marker_waits_for_schema_migration` 与 `test_readiness_marker_is_published_after_create_app` 会红 |
 | 改信号处理 | 至少跑 `test_sigterm_deletes_server_json_and_leaves_no_process`；**别删 `_BUILDING`** |
 | 让内核同时监听别的地址 | **禁止**（05 §1.1 硬约束） |
 | 加日志 | 确认不会打印 token / ticket / 绝对敏感路径（05 §4.2、§7 清单） |
@@ -200,6 +212,8 @@ S2 初版每次启动随机生成 `/gateway/<random>`。审核时实测：
 | 测试 | 守什么 |
 |---|---|
 | `test_serve_writes_server_json_and_serves_health` | 启动后文件齐全、健康检查通 |
+| `test_readiness_marker_waits_for_schema_migration` | **C01 / T60**：从外部拿 `state.db` 写锁，让迁移提交不了 → `server.json` 必须不出现；释放后迁移完成、库为 `SCHEMA_VERSION`。修复前确定性红（CI flake 的窗口） |
+| `test_readiness_marker_is_published_after_create_app` | **C01 / T60**：进程内记录 `create_app()` / `write_server_info` 的调用顺序，并在两处各读一次 `PRAGMA user_version`；反向注入 C01 把顺序换回旧形状时必须红 |
 | `test_page_shows_version_and_state_root` | 页面内容 |
 | `test_server_json_does_not_carry_secrets_or_token` | 05 §4.1 |
 | `test_sigterm_deletes_server_json_and_leaves_no_process` | SIGTERM 收场（无残留进程） |
@@ -227,3 +241,13 @@ socket 复测推翻了它**：新 listener **带** `SO_REUSEADDR` 时，服务�
 `test_restart_on_same_fixed_port_after_sigkill_*`（见上表），反向注入是
 `tests/test_reverse_checks.py` 的 `#38 #2`。实测数据与结论全文见
 [06-pitfalls T3](../06-pitfalls.md)。
+
+### 就绪标记晚于迁移：为什么不是「先写文件、再慢慢迁」（C01 / T60）
+
+`server.json` 的语义是「内核可用」，不是「进程还活着」。客户端（页面、`doctor`、测试脚手架
+`gateway_util.Kernel`）一看见它就开始读写 `state.db`；而迁移在 `create_app()` 的 store
+构造函数里。旧顺序先写标记、后 `create_app`，留下一条「标记已在、`schema` 还是 v0」的窗口；
+在窗口里 SIGKILL，下一任内核会读到半套 schema（CI 实测 `no such table: worktree_leases`，
+根因是 legacy `executescript` 迁移步不原子 + 版本推进判定把「部分应用」当成「已完成」，
+后者不在本文件里、已登记为 06 U24）。回归：上表两条；反向注入：`tests/test_reverse_checks.py`
+的 C01 条目。
