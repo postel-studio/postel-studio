@@ -295,23 +295,28 @@ error: provider_rate_limit | status: 429 | provider rate limit exceeded (rate_li
 uv run python scripts/gate-layers.py
 ```
 ```text
-✅ 层依赖门禁通过（40 个模块，40 条登记）
+✅ 层依赖门禁通过（46 个模块，46 条登记）
 ```
 ```bash
 uv run python scripts/gate-docs.py
 ```
 ```text
-✅ 文档门禁通过（md 文件 80 / 内联行号 92 / 模块符号行 501 / 模块符号跳过 72 / 符号行 15 / 行数表 32 / 链接 389 / 页面 id 1）
+✅ 文档门禁通过（md 文件 83 / 内联行号 94 / 模块符号行 578 / 模块符号跳过 86 / 符号行 15 / 行数表 37 / 链接 423 / 页面 id 1）
 ```
 
 ### 5.5 Full gate (`bash scripts/check.sh all`)
 
+The branch is rebased onto `origin/main` (G01 and D02 landed after R02 started) and the whole gate
+was re-run on the rebased tree, so these are the final numbers this PR ships. The first local run
+hit a real-agent (`tests/test_permission_gate.py`, `@needs_agent`) 90s timeout under machine load;
+that test passed in isolation (7.58s) and the clean re-run below is the one quoted:
+
 ```text
 All checks passed!
-175 files already formatted
-Success: no issues found in 85 source files
-Required test coverage of 60.0% reached. Total coverage: 88.99%
-927 passed in 159.58s (0:02:39)
+189 files already formatted
+Success: no issues found in 96 source files
+Required test coverage of 60.0% reached. Total coverage: 89.89%
+1096 passed in 191.13s (0:03:11)
 ✅ test
 
 ✅ docs
@@ -328,22 +333,36 @@ Required test coverage of 60.0% reached. Total coverage: 88.99%
 New runtime files are well covered: `providers.py` 100%, `registry.py` 100%, `fake.py` 100%,
 `openai_chat.py` 93% (the uncovered lines are defensive parser branches).
 
+### 5.7 Packaging smoke (`bash scripts/check.sh build`, not part of `all`)
+
+```text
+0.2.0
+✅ build
+
+质量门禁全部通过
+```
+
 ### 5.6 Reverse checks
 
 ```bash
 uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q -k "R02"
+uv run pytest tests/test_reverse_checks.py --no-cov -o addopts="--strict-markers --strict-config" -q -k "R02 or D02"
 ```
 ```text
 .....                                                                    [100%]
-5 passed, 101 deselected in 1.90s
+5 passed, 107 deselected in 1.95s
+........                                                                 [100%]
+8 passed, 104 deselected in 2.49s
 ```
-Each of the five injected defects (see §6) turns its named test red for the right reason; the
-earlier R01/S/D01 entries in `INJECTIONS` are untouched.
+Each of the five injected defects (see §6) turns its named test red for the right reason; every
+other entry in `INJECTIONS` is untouched — the 15 wave-1 injections are R01 #1–#4, G01 #1–#3,
+D02 #1–#3 and R02 #1–#5.
 
 ## 6. Reverse checks (09 §2.1)
 
-Four injected defects in `tests/test_reverse_checks.py` `INJECTIONS`; each must turn exactly the
-named test red. Appended only — R01's `#1–#4` and every earlier entry stay untouched.
+Five injected defects in `tests/test_reverse_checks.py` `INJECTIONS`; each must turn exactly the
+named test red. Appended only — R01's `#1–#4`, G01's `#1–#3`, D02's `#1–#3` and every earlier entry
+stay untouched.
 
 | # | Injected defect | Must turn red |
 |---|---|---|
@@ -351,6 +370,7 @@ named test red. Appended only — R01's `#1–#4` and every earlier entry stay u
 | R02 #2 | `ModelDescriptor.capabilities` hardcodes `parallel_tool_calls=True` for every model | `test_capabilities_come_from_the_descriptor` |
 | R02 #3 | `assemble_tool_calls` replaces argument fragments instead of appending them | `test_assembled_tool_call_arguments_span_chunks` |
 | R02 #4 | `_http_error` puts the raw response body into the message | `test_provider_error_never_echoes_the_api_key` |
+| R02 #5 | `FakeProvider` stops rejecting a thinking script when `reasoning=False` | `test_fake_provider_rejects_thinking_without_reasoning` |
 
 ## 7. Decisions, named gaps and open questions
 
