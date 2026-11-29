@@ -216,9 +216,9 @@ Every number below is pasted from the command that produced it (09 §3.4).
 
 ```console
 $ uv run pytest tests/test_scheduler_runs.py
-27 passed in 0.61s
+27 passed in 0.34s
 $ uv run pytest tests/test_scheduler_cancel_loop.py tests/test_scheduler_purity.py
-6 passed in 0.08s
+6 passed in 0.09s
 ```
 
 `test_scheduler_runs.py` = the boundary matrix (§3 B1–B25); `test_scheduler_cancel_loop.py` = the
@@ -291,21 +291,21 @@ $ bash scripts/check.sh all
 All checks passed!
 ✅ lint
 === format ===
-287 files already formatted
+292 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 174 source files
+Success: no issues found in 177 source files
 ✅ types
 === test ===
 ...
 src/postel_studio/scheduler/runs.py              239     29     74     19    84%   ...
 src/postel_studio/storage/run_queue.py           226     24     50     15    85%   ...
 ...
-Required test coverage of 60.0% reached. Total coverage: 90.55%
-1869 passed, 1 skipped in 274.88s (0:04:34)
+Required test coverage of 60.0% reached. Total coverage: 90.09%
+1901 passed, 1 skipped in 277.43s (0:04:37)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 103 / 内联行号 95 / 模块符号行 1057 / 模块符号跳过 162 / 符号行 15 / 行数表 72 / 链接 565 / 页面 id 1）
+✅ 文档门禁通过（md 文件 105 / 内联行号 95 / 模块符号行 1091 / 模块符号跳过 167 / 符号行 15 / 行数表 74 / 链接 576 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（83 个模块，83 条登记）
@@ -319,8 +319,9 @@ Required test coverage of 60.0% reached. Total coverage: 90.55%
 质量门禁全部通过
 ```
 
-The 33 new tests are part of that `1869 passed` (G07's merged tip count was 1836 + 33 = 1869; the
-one skip is the pre-existing real-model/opencode gate). This gate was re-run on the rebased tip.
+The 33 new tests are part of that `1901 passed` (the merged tip had 1868 + our 33 = 1901; the one
+skip is the pre-existing real-model/opencode gate). This gate was re-run after rebasing onto the
+latest `main` (`787f2aa`, G07 + V02 merged).
 
 ### 5.6 Packaging smoke (`build` is intentionally outside `all`)
 
@@ -336,10 +337,10 @@ $ bash scripts/check.sh build
 
 ```console
 $ git log --oneline --reverse origin/main..HEAD
-02e21a1 docs(r08): spec for the single-process run scheduler
-b00176c feat(r08): single-process run scheduler with a transactional claim
-a419917 test(r08): prove claim, restart, cancel and resume on real SQLite
-7439cbd test(r08): add the no-double-dispatch and no-fake-running reverse injections
+0d3ae3b docs(r08): spec for the single-process run scheduler
+15006b5 feat(r08): single-process run scheduler with a transactional claim
+0434e5b test(r08): prove claim, restart, cancel and resume on real SQLite
+315f00f test(r08): add the no-double-dispatch and no-fake-running reverse injections
 ```
 
 The spec (acceptance, rulings, boundary matrix) landed as the branch's first commit, before any
