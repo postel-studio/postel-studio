@@ -27,6 +27,7 @@
   │     remote/fake.py    内存假适配器（G01）     │  契约测试的对照实现
   │     remote/github/adapter.py GitHub 读适配器（G02）│  不 import 网络，Transport 注入
   │     remote/github/errors.py 状态→7 类错误（G02）│  纯映射，不碰网络
+  │     remote/local.py  离线本地 git 适配器（G06）│  remote/ 唯一的子进程例外：只跑本地只读 git
   ├─────────────────────────────────────────────┤
   │ L0  gitops/repo.py    git 只读探测（S3）      │  
   │     gitops/worktrees.py git 写面（S7 三条 + S11 三条）│  唯一改 .git/worktrees 的地方
@@ -96,6 +97,13 @@ G01 的「IO 自由」没有被放宽——网络**只**出现在 `remote/github
 `remote/github/oauth.py`（loopback `http.server`）两个文件；`adapter.py` 拿注入的 `Transport`，
 `service.py` 连 `urllib` 都不 import。`security/vault.py` 是 L0：碰 `cryptography` 与本地文件，
 但不知道状态根在哪（目录注入，和 `logging.py` 同款），也不碰任何上层包或网络。
+**G06 又加了一个源文件**：`remote/local.py`（离线本地 git 适配器）。它是 `remote/` 里
+**唯一**允许起子进程的文件：`subprocess.run` 是字面数组、`shell=False`、5 秒超时、子进程环境
+剔除 `GIT_DIR` 等继承变量，且子命令白名单只含只读本地命令（G06 D13）。它**不 import
+`postel_studio.gitops`**——PRP 包要自成一体的 seam（G02 的远端适配器与它同包，用不到内核的 git
+层），所以 G01 D13 的「IO 自由」对另外六个文件继续成立，对这一处是**登记过的例外**：
+`scripts/gate-layers.py` 用第三档 `_PRP_LOCAL_FORBIDDEN` 表达（放行 `subprocess`/`pathlib`，
+显式禁止 socket/urllib/http 等网络模块）。
 
 **规则一句话：只能向下 import，不能向上；同层之间尽量不 import（唯一例外见 §3）。**
 
@@ -301,6 +309,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `remote/github/oauth.py`（G02，L0） | `api` / `web` / `storage` / `gitops` / `domain` / `agent` / `orchestrator` / … + 框架；允许 `http.server`/`urllib`（loopback 回调是它的职责） |
 | `remote/github/service.py`（G02，L2） | `api` / `web` / `gitops` / `domain` / `agent` / … + `storage.db` + 框架 + `urllib`/`socket`——只允许 `storage.paths`（默认工厂） |
 | `remote/github/__init__.py`（G02） | `api` / `web` / `storage` / `gitops` / … + 框架 |
+| `remote/local.py`（G06，L1-git） | 其它包 + 框架 + `sqlite3` + **网络模块**（`socket` / `ssl` / `urllib` / `http` / `httpx` / `requests` / `aiohttp`）；**允许** `subprocess` / `pathlib`（它就是本地 git 子进程边界）+ `remote.{types,errors,pagination,adapter}` |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
 
 两条比旧片段更严的地方：
@@ -349,4 +358,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 - **禁止** `api/bots.py` import `web`（S6 的 `LAYERS` 登记只有这一条禁令）：页面由 `app` 渲染，
   业务编排不产出任何面向用户的 HTML。
 - **禁止** `domain/` 碰 IO（不 `open`、不 `subprocess`、不 `sqlite3`）：它无依赖才能被一行断言。
-- **禁止** 在 `gitops/` 之外再写 `subprocess.run([... "git" ...])`：允许根（D4）只有一处实现。
+- **禁止** 在 `gitops/` 与 `remote/local.py` 之外再写 `subprocess.run([... "git" ...])`：内核侧的
+  允许根（D4）只有 `gitops/` 一处实现；PRP 侧只有 `remote/local.py` 一处（G06 D1，且受
+  `tests/test_bind.py::test_git_subprocess_shell_is_disabled` 的 AST 断言与子命令白名单约束）。
+  新增第三处要同时改本表、`scripts/gate-layers.py` 与该守卫的白名单。
