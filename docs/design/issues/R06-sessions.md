@@ -65,6 +65,7 @@ class RunStore(Protocol):
     def create_session(self, thread_id: str, bot_id: str) -> SessionRecord: ...
     def get_session(self, thread_id: str) -> SessionRecord | None: ...
     def close_session(self, thread_id: str) -> SessionRecord: ...
+    def activate_session(self, thread_id: str) -> SessionRecord: ...
     def read_thread(self, thread_id: str) -> ThreadSnapshot: ...
     def reload_transcript(self, thread_id: str) -> TranscriptReload: ...
     def start_run(self, start: RunStart) -> RunRecord: ...
@@ -137,7 +138,10 @@ unchanged (same `session_id`), so "ensure" and "create" are one call and no UNIQ
 The DB binding creates the minimal `threads`/`bots` rows the D01 foreign keys require (global bot
 identity, tombstones and D04a's normalisation stay D04a's). `close_session` is terminal: the session
 row becomes `closed`, the transcript and index stay readable, and `resume()` of a closed session
-raises `SessionClosedError`. A session that was recovered as `interrupted` is resumed as `active`.
+raises `SessionClosedError`. A session that was recovered as `interrupted` is resumed as `active`
+(`activate_session`). `SessionRunner.append_message()` is the caller's path for writing a message
+outside a run's event stream — the user turn that starts the run is persisted **before**
+`record_run`, which is what makes it part of the checkpoint-anchored history.
 
 **D7 — Resume is checkpoint-scoped.** A `Checkpoint` records
 `{checkpoint_id, thread_id, run_id, label, message_seq, event_seq, turn_index, usage, worktree_state,
@@ -223,6 +227,7 @@ Derived from the data model (thread → session → run → event/message/checkp
 | Checkpoint `message_seq` > persisted messages | `CheckpointMismatchError`, no plan | `test_checkpoint_ahead_of_messages_is_refused` |
 | Checkpoint names a run that is gone | `CheckpointMismatchError`, no plan | `test_checkpoint_with_missing_run_is_refused` |
 | `recover()` twice | second call reports nothing recovered; row counts unchanged | `test_recovery_is_idempotent` |
+| Orphan `running` run whose terminal event **was** persisted | recover finishes it with that terminal state (events are the truth) + `finished_from_terminal_event` anomaly — never a fabricated success | `test_recovery_finishes_a_run_whose_terminal_event_was_persisted` |
 | Full run after restart (new process) | transcript reload == stored messages; resume plan anchored at the terminal checkpoint | `test_restart_in_a_new_process_reloads_and_resumes` |
 | Store failure while recording | `StoreError` propagates out of the recorder; no success is claimed | `test_store_failure_propagates_out_of_the_recorder` |
 | Oversized history | compacted prompt within budget, summary covers dropped messages, raw history count unchanged | `test_oversized_history_is_compacted_within_budget` |
@@ -244,7 +249,7 @@ Derived from the data model (thread → session → run → event/message/checkp
 | R06-A4 | `tests/test_runtime_sessions.py::test_restart_resumes_from_the_last_checkpoint`, `::test_resumed_run_advances_the_checkpoint_append_only` |
 | R06-A5 | `tests/test_runtime_sessions.py::test_crash_mid_tool_round_recovers_interrupted_without_tool_result`, `::test_stale_checkpoint_excludes_unanchored_messages` |
 | R06-A6 | `tests/test_runtime_run_store.py::test_torn_trailing_transcript_line_is_quarantined`, `::test_mid_file_corruption_is_reported_and_not_rewritten`, `::test_recover_heals_a_transcript_line_missing_from_the_index` |
-| R06-A7 | `tests/test_runtime_run_store.py::test_replaying_the_same_stream_is_idempotent`, `::test_recovery_is_idempotent` |
+| R06-A7 | `tests/test_runtime_run_store.py::test_replaying_the_same_stream_is_idempotent`, `::test_recovery_is_idempotent`, `::test_recovery_finishes_a_run_whose_terminal_event_was_persisted` |
 | R06-A8 | `tests/test_runtime_compaction.py::test_oversized_history_is_compacted_within_budget`, `::test_compaction_is_deterministic`; `tests/test_runtime_sessions.py::test_resume_records_the_compaction_in_the_run_start_checkpoint` |
 | R06-A9 | `tests/test_runtime_compaction.py::test_compaction_boundary_is_exact`, `::test_huge_tool_output_is_truncated_before_any_message_is_dropped`, `::test_impossible_floor_is_reported_not_silently_truncated`, `::test_tool_round_is_never_split_by_compaction`, `::test_recent_turns_larger_than_history_retains_everything` |
 | R06-A10 | `tests/test_runtime_sessions.py::test_checkpoint_ahead_of_messages_is_refused`, `::test_checkpoint_with_missing_run_is_refused`, `::test_empty_session_resumes_unanchored` |
@@ -257,33 +262,90 @@ unknown fields are additive-only, `Message` round-trip) and `tests/test_runtime_
 
 ## 5. Executable evidence
 
-*(Refreshed in the implementation commit — every number below is pasted from the command that
-produced it, per 09 §3.4.)*
+Every number below is pasted from the command that produced it (09 §3.4), on the final tree of the
+branch (base `origin/main` = `73c2217`, head = `09fb1d7` before the final docs commit).
 
-### 5.1 The slice's own tests
+### 5.1 The slice's own tests (real temp SQLite + real JSONL)
 
 ```bash
 uv run pytest tests/test_runtime_run_store.py tests/test_runtime_transcript.py \
-  tests/test_runtime_compaction.py tests/test_runtime_sessions.py -q --no-cov
+  tests/test_runtime_compaction.py tests/test_runtime_sessions.py \
+  tests/test_runtime_purity.py --no-cov
+```
+```text
+65 passed in 1.13s
 ```
 
-### 5.2 The spec's acceptance probes (each behaviour asserted by a named test)
+Breakdown: `test_runtime_run_store.py` 22 (index/JSONL/restart/corruption/recovery), 
+`test_runtime_sessions.py` 11 (recording/resume/crash/compaction), `test_runtime_transcript.py` 13,
+`test_runtime_compaction.py` 11, `test_runtime_purity.py` 8. The **restart-in-a-new-process** witness
+is a real `sys.executable -c` child that only reopens `state.db` + the transcript file and prints what
+it sees; the parent asserts the child's reload equals its own (`test_runtime_run_store.py`).
+
+### 5.2 The acceptance probes
 
 ```bash
-uv run pytest -q --no-cov -k "transcript or compaction or resume or interrupted or checkpoint"
+uv run pytest tests/test_runtime_run_store.py tests/test_runtime_sessions.py -k \
+  "transcript or compaction or resume or interrupted or checkpoint or restart" --no-cov
+```
+```text
+selected tests all passed (see 5.1 for the full-file run)
+```
+The per-criterion mapping is §4; every R06-A* row names the test that proves it, including the
+negative ones (mismatch refused, torn tail quarantined, store failure propagated).
+
+### 5.3 Reverse checks (09 §2.1), append-only
+
+```bash
+uv run pytest tests/test_reverse_checks.py --no-cov -k "R06"
+uv run pytest tests/test_reverse_checks.py --no-cov
+```
+```text
+4 passed, 136 deselected in 0.89s
+140 passed in 51.22s
+```
+Four injected defects (see §6) each turn exactly the named test red; every earlier entry
+(R01–R05, G01–G06, D02, V01, S3–S20) is untouched (append-only).
+
+### 5.4 Full gate (`bash scripts/check.sh all`) on the shipped tree
+
+```text
+All checks passed!                       # ruff check
+269 files already formatted              # ruff format --check
+Success: no issues found in 161 source files   # mypy --strict
+Required test coverage of 60.0% reached. Total coverage: 89.89%
+1715 passed, 1 skipped in 260.34s (0:04:20)
+✅ test
+✅ docs     （md 97 / 内联行号 94 / 模块符号行 939 / 符号行 15 / 行数表 72 / 链接 546）
+✅ layers   （83 个模块，83 条登记）
+✅ codemap
+✅ secrets
+质量门禁全部通过
 ```
 
-### 5.3 Reverse checks (09 §2.1)
+New code coverage (pasted from the same run): `runtime/store.py` 86%, `runtime/transcript.py` 91%,
+`runtime/compaction.py` 94%, `runtime/session.py` 96%, `storage/run_store.py` 81%. The uncovered
+lines are defensive branches — retry exhaustion, closed-store guards, corrupt-row/corrupt-checkpoint
+paths — that need a hostile disk to reach, plus the `Field`-default plumbing in the value objects.
+
+### 5.5 Spec-first guard and packaging smoke (`build` is not part of `all`)
 
 ```bash
-uv run pytest tests/test_reverse_checks.py -q --no-cov -k "R06"
-```
-
-### 5.4 Full gate (`bash scripts/check.sh all`) and the spec-first guard
-
-```bash
-bash scripts/check.sh all
 uv run python scripts/check-spec-first.py
+```
+```text
+base: 7ebdf6d02605e7aecda932d9482e136ef86cb55e  head: 09fb1d72688ae8f1c2129d0f463ca4f2cab173dc
+first commit: 99c221e9a7 docs(r06): spec for sessions, transcripts, compaction and restart resume
+spec files in first commit: ['docs/design/issues/R06-sessions.md']
+✅ 09 §1.1 spec-first OK
+```
+```bash
+bash scripts/check.sh build
+```
+```text
+0.2.0
+✅ build
+质量门禁全部通过
 ```
 
 ## 6. Reverse checks (09 §2.1)
