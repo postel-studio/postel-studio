@@ -322,7 +322,7 @@ git log --reverse --format='%h %s' origin/main..HEAD | head -3
 ```
 
 ```text
-e0810da docs(g01): spec for PRP types, adapter interface and fake adapter
+4d4cb64 docs(g01): spec for PRP types, adapter interface and fake adapter
 ```
 
 ```bash
@@ -361,7 +361,7 @@ uv run python -m pytest --no-cov tests/test_reverse_checks.py -k "G01"
 ```
 
 ```text
-3 passed, 94 deselected in 0.52s
+3 passed, 97 deselected in 0.53s
 ```
 
 ```bash
@@ -377,11 +377,11 @@ bash scripts/check.sh all; echo "rc=$?"
 === types ===
 ✅ types
 === test ===
-Required test coverage of 60.0% reached. Total coverage: 88.20%
-858 passed in 127.05s (0:02:07)
+Required test coverage of 60.0% reached. Total coverage: 88.35%
+872 passed in 140.37s (0:02:20)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 78 / 内联行号 92 / 模块符号行 433 / 模块符号跳过 55 / 符号行 15 / 行数表 30 / 链接 373 / 页面 id 1）
+✅ 文档门禁通过（md 文件 79 / 内联行号 92 / 模块符号行 453 / 模块符号跳过 58 / 符号行 15 / 行数表 30 / 链接 381 / 页面 id 1）
 ✅ docs
 === layers ===
 ✅ 层依赖门禁通过（38 个模块，38 条登记）
