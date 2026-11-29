@@ -1090,6 +1090,20 @@ G06 的本地适配器不重新实现 git，只解析 CLI 输出。四处形状�
 `--is-bare-repository` → `--absolute-git-dir`（`.git` 目录两者都是 false，要拒绝）；游离 HEAD
 时 `symbolic-ref` 退出码是 1 而不是空串，`default_branch` 的兜底要按退出码判（G06 D3）。
 
+### T56 ❌ 评论按 marker 「查重」用子串会把围栏里的引用当成已发过（G04 已处理）
+
+GitHub 的 issue comment 没有幂等键，G04 用正文里的 bot marker 当身份：POST 之前先查有没有
+`raw_body` 以该 marker 开头的评论。第一版很自然写成 `marker in comment.raw_body`——**那是个坑**：
+doc 14 §3 说 marker 在围栏/行内代码里是**字面文本**，于是「别人在代码块里引用我们的 marker」
+（一句解释、一个示例）会被当成「这条已经发过了」，`post_comment` 直接返回那条别人的评论，
+真正的评论永远发不出去，而且**测试全绿**（happy path 里没有这种评论）。
+**修法**：查重是**前缀身份**——`raw_body.startswith(marker)`，与 doc 14「Bot 正文以恰好一个 bot
+marker 开头」的契约一致。测试：`tests/test_github_write.py::test_post_comment_marker_inside_a_fence_is_not_an_idempotency_key`
+（预置一条「围栏里引用 marker」的评论 → 仍必须 POST 且返回新 id）。反向注入 G04 #1 打的是同一片
+代码的字节完整性（body 归一化 → 逐字节测试红），两条合起来才守住「marker 是身份、不是文本」。
+**别再踩**：凡是「在正文里找一段特殊文本」的判定，先问「这段文本在正文里合法出现的所有位置」——
+身份类标记只在**约定位置**（开头）才有身份含义。
+
 ## 已知未决问题
 
 **S4.5 起的规则**：每项必须有「到期切片」——到那一刀开工前，要么修掉，要么明确豁免并写清后果。
