@@ -405,12 +405,12 @@ command, never from memory).
 
 ```bash
 # The slice's own acceptance tests (real temp SQLite files).
-uv run pytest tests/test_schema_v8.py -q
+uv run pytest tests/test_schema_v8.py
 # expected: 11 passed
 
 # The two shipped migration tests that the version bump directly touches.
 uv run pytest tests/test_bind.py::test_v1_database_upgrades_to_v2_without_rewriting_any_repo_id \
-              tests/test_bot_charter.py::test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column -q
+              tests/test_bot_charter.py::test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column
 # expected: 2 passed
 
 # Manual, from-scratch proof of the user path: build a real v7 database with the shipped v7
@@ -446,7 +446,7 @@ PY
 # expected: user_version 8 / repos 1 bots 1 tasks 1 / thread_id None / report ('migration', 'schema.migrate', 'v7->v8') / backup ['state.db.v7.bak']
 
 # The reverse locks (09 §2.1): each injected defect turns its named test red.
-uv run pytest tests/test_reverse_checks.py -q -k "D01"
+uv run pytest tests/test_reverse_checks.py -k "D01"
 # expected: 3 passed
 
 # Quality gates.
