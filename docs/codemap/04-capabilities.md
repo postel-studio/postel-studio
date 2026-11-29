@@ -13,10 +13,11 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
-| 打印地址 | `api/server.py:286`（`_run` 里那几行 `print`） |
+| 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
+| 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T58）：看见文件 = 库已是当前 schema + 正在听 |
 | 渲染页面 | web/assets.py:2593 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
-| 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root` |
+| 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
 ### C2 · 单实例保护（不重复启动）
 
@@ -32,8 +33,8 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | `Ctrl+C` 或 `kill` → 进程退出、三个文件全删 |
-| 信号处理器 | `api/server.py:197` `_install_signal_handlers()` |
-| 收场 | `api/server.py:316`（`_run` 的 `finally`） |
+| 信号处理器 | `api/server.py:207` `_install_signal_handlers()` |
+| 收场 | `api/server.py:337`（`_run` 的 `finally`） |
 | 建设期竞态保护 | `api/server.py:70-71` `_BUILDING` / `_STOP` |
 | 由谁守住 | `test_server_boot.py::test_sigterm_deletes_server_json_and_leaves_no_process`、`::test_sigint_...` |
 
@@ -101,7 +102,7 @@
 |---|---|
 | WS 访问日志脱敏 | `api/server.py:124` `_WsQueryRedactor` |
 | 内核 logger 挂载 | `api/server.py:142` `log_config()` |
-| token 不进 server.json | `api/server.py:291`（只放 `tokenFingerprint`） |
+| token 不进 server.json | `api/server.py:304`（只放 `tokenFingerprint`） |
 | 由谁守住 | `test_gateway.py::test_ticket_never_reaches_kernel_logs`、`::test_page_does_not_carry_the_long_term_token`、`test_server_boot.py::test_server_json_does_not_carry_secrets_or_token` |
 
 ### C11 · 绑定本地仓库（`repo.bind`）—— S3
@@ -329,7 +330,9 @@
 ```
 ① 先读 docs/codemap/03-modules/server.md §「顺序是有讲究的」
 ② 再读 docs/design/issues/S1-kernel-visible.md（那个竞态的故事）
-③ 跑 test_server_boot.py 全部 16 个
+③ 就绪标记的位置改不得：C01（`docs/design/issues/C01-kernel-readiness-order.md`）把它钉在
+   `create_app()` 之后，06 T58 是同一条约束的陷阱记录
+④ 跑 test_server_boot.py 全部 21 个
 ```
 
 ---

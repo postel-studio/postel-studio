@@ -19,10 +19,10 @@
 **原因**：信号缺失省动作——`SIGTERM` 缺省是直接终止，**不抛异常**，所以 `finally` 不跑。
 窗口期实测约 15~20ms。
 
-**已修**：`_install_signal_handlers()` 移到写文件之前（`server.py:261-262`，紧接 `_BUILDING.set()`；`server.json` 在 269 才写），
+**已修**：`_install_signal_handlers()` 移到写文件之前（`server.py:278-279`，紧接 `_BUILDING.set()`；`server.json` 在 292 才写），
 并加了 `_BUILDING`/`_STOP` 处理「装好处理器但 uvicorn 还没接管」的那段。
 
-**别再踩**：这五步的顺序是硬要求，见 [03/server §顺序](03-modules/server.md#顺序是有讲究的五步不能换)。
+**别再踩**：这七步的顺序是硬要求，见 [03/server §顺序](03-modules/server.md#顺序是有讲究的启动七步不能换)；C01 新增的 ⑤→⑥（迁移 → 就绪标记）见 T58。
 
 ### T2 ❌ 给 uvicorn 传 `port=` 或 `fd=`（已避免，别引入）
 
@@ -65,6 +65,64 @@
 
 **别再踩**：`tcp_fin_timeout` / `TIME-WAIT` 仍会影响**不带** `SO_REUSEADDR` 的 bind；
 看到"同端口重启失败"先确认新 listener 真的设置了这个选项（`port=0` 分支以前是不设的）。
+
+---
+
+### T58 ❌ 就绪标记（`server.json`）先于 `state.db` 迁移发布 → 下一任内核读到半套 schema（C01 已修）
+
+**现象**：CI 上 `tests/test_recovery.py::test_real_kernel_restart_interrupts_half_done_task`
+偶发红（实测约 2/80，重跑就绿）：
+
+```text
+sqlite3.OperationalError: no such table: worktree_leases
+```
+
+**这条 flake 的因果链**（每一步都单独可复现）：
+
+1. `_run()` 的旧顺序是 `write_token()` + `write_server_info()` → `create_app()`；而
+   `create_app()` 里每个 store 的构造函数才跑 `migrate()`。于是 `server.json` 出现时
+   `state.db` 可能还是 v0。
+2. 测试脚手架 `gateway_util.Kernel` 以 `server.json` 为就绪信号：它一出现就返回，测试随即
+   `SIGKILL` 第一任内核——kill 落进「标记已在、迁移未提交」的窗口。
+3. 迁移的 legacy 步骤是 `executescript`（**不原子**，T50）：kill 可能落在 v4 的
+   `CREATE TABLE tasks`（及其索引）与 `CREATE TABLE worktree_leases` 之间，即
+   「`tasks` 已提交、`worktree_leases` 不存在、`user_version` 还停在 3」。
+4. 下一任连接重跑 v4：第一条 `CREATE TABLE tasks` 撞 `table tasks already exists`，
+   `migrate()` 的兜底把「对象已在」当成「这一步做完了」并推进 `user_version`（U23 的修法只
+   能区分「整步重放」与「真失败」，**区分不了「同一大步只应用了一半」**）→ 版本继续升到 10。
+5. v10 的 `bots` 重建要数每张子表行数（`_V10_BOT_CHILD_TABLES` 含 `worktree_leases`）→
+   `SELECT COUNT(*) FROM worktree_leases` → **`no such table: worktree_leases`**，内核起不来。
+
+实测（用与生产逐字一致的 v1~v3 DDL 建库、再手工补 v4 的前半段，重开 `open_state_db` 必现）：
+
+```text
+tables before: ['bots', 'repos', 'tasks']
+RAISED: OperationalError no such table: worktree_leases
+```
+
+**已修（C01）**：`_run()` 里把 `create_app()`（= 所有 store 构造 = `migrate()` 提交）挪到
+`write_server_info()` **之前**（`server.py:291-292`）。就绪标记的语义因此变成
+「库已是当前 schema + 正在听」——SIGKILL 在标记出现之前发生，下一任内核看到的是「没有标记」
+（客户端会等下一次启动），而不是「标记在、库半套」。规格：
+[`docs/design/issues/C01-kernel-readiness-order.md`](../design/issues/C01-kernel-readiness-order.md)。
+
+**回归锁**（两条，一条外部、一条进程内）：
+`tests/test_server_boot.py::test_readiness_marker_waits_for_schema_migration` —— 测试进程用
+`BEGIN IMMEDIATE` 拿住 `state.db` 的写锁，让内核迁移「能开始、不能提交」，然后断言
+`server.json` 不出现；释放锁后迁移必须完成、库必须是 `SCHEMA_VERSION`。修复前**确定性红**
+（旧顺序下标记紧跟令牌就写出来了），不靠 kill 的时机或概率。
+`::test_readiness_marker_is_published_after_create_app` —— 进程内记录 `create_app()` /
+`write_server_info()` 的调用顺序、并在两处各读一次 `PRAGMA user_version`。反向注入
+`tests/test_reverse_checks.py` 的 C01 条目把顺序换回旧形状 → 第二条必须红（实测红在断言上：
+`实际顺序：[('marker', 0), ('create_app', 10), ('marker', 10)]`）。
+
+**为什么没顺手改迁移本身**：根因的另一半在 `storage/db.py::migrate` 的「部分应用」判定，
+不在本刀写面（`api/`），且要改就得给 v1~v6 的 legacy 步骤补后置条件/原子性——那是数据层
+的一刀。**残留风险与建议修法已登记 06 U24**：在迁移判定里加「对象集合后置条件」，
+而不是只认 `already exists`。
+
+**别再踩**：`server.json` 是**就绪**信号，不是「进程起来了」信号。任何「先发通知、后做准备」
+的启动顺序都会把准备过程暴露给消费者，而消费者看见通知后的第一个动作往往是杀进程/读写库。
 
 ---
 
@@ -1172,6 +1230,7 @@ Mention("Reviewer")`，序列化出来是 `请Reviewer<postel-m-…>`，解析�
 
 
 | U23 | **SIGKILL 落在 migration 的 `executescript` 与 `user_version` 写入之间 → 下一任连接撞 `table candidates already exists`**：PR #32 CI 的 `test_real_kernel_restart_interrupts_half_done_task` 确定性失败（本地全量偶发）。`executescript` 隐式 commit，`with conn` 保不住这一步原子性；表/列已建但版本还停在旧值。 | **已修（S17）**：`storage/db.py::migrate` 捕获「table already exists / duplicate column name / duplicate index」三类「对象已在」错误，若 `user_version >= version`（说明这一步其实做完了）就推进版本继续，其它错误照常抛；`tests/test_recovery.py::test_migration_is_idempotent_when_version_lags` 确定性复现（建库 → 版本退回 0 → 重开必须幂等成功），反向注入 S17 #4 守住 | ✅ **已收口（幂等迁移）** | — |
+| U24 | **legacy 迁移步「部分应用」仍会被 `migrate()` 的幂等兜底误判成「这一步做完了」**（U23 修法的剩余缺口；C01 在多任内核重启里实测到）：v1~v6 是 `executescript` 字符串步骤（T50：不原子）。SIGKILL 落在同一步的多个 DDL 之间时，库里是「前几张表已提交、后几张没有、`user_version` 还是旧值」；下次重跑第一步就撞 `already exists`，兜底按「对象已在 = 整步完成」推进版本 → 缺表被标成迁移完成，直到 v10 数子表行数才炸 `no such table: worktree_leases`。C01 把就绪标记挪到迁移之后，去掉了**经由就绪标记**进入这条窗口的路径；但任意 `kill -9` / OOM 落在迁移中仍可触发（见 T58）。 | **未修（C01 只记录；`storage/db.py` 不在 C01 写面）**。建议修法：给每一步 legacy 迁移补「对象集合后置条件」（表/列/索引清单，形状同 `_v8_postcondition_met`），兜底只在后置条件全满足时推进版本；或把字符串步骤改成「逐条 execute + 显式事务」（SQLite 的 DDL 在显式事务里可回滚）。 | **下一个内核可靠性切片 / 数据层切片**（到期前不得假设「升级中途崩溃能自愈」） | 真用户升级途中崩溃（kill -9 / 断电 / OOM）留下半套 schema，内核此后**每次启动都失败**，且报错离现场很远；目前只能人工删 `state.db`（丢绑定关系）。C01 的回归只覆盖「就绪标记不早于迁移」，不覆盖「任意时刻崩溃后的库自愈」 |
 
 ---
 
