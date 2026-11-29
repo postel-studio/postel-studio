@@ -376,12 +376,11 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 
 
 /* ================= M4 v3·2 — repo-only rail + Rakazo-style Bot surface ================= */
-#app.focus-bot .tabs,#app.focus-bot .forksrc{display:none}
 .rail-foot{margin-top:auto;padding:10px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--fg-muted);line-height:1.6}
 .rail-foot code{font-family:var(--mono);font-size:10.5px}
 .bshell{display:grid;grid-template-columns:232px minmax(0,1fr) 344px;height:calc(100vh - 132px);min-height:620px;margin:0 -16px -1px;border-top:1px solid var(--border-muted)}
 .blist,.bchat,.bpanel{min-height:0}
-#app.focus-bot .bshell{height:calc(100vh - 108px)}
+.tab .live{width:7px;height:7px;border-radius:50%;background:var(--success);display:inline-block}
 @media(max-width:1240px){.bshell{grid-template-columns:208px minmax(0,1fr)}.bshell .bpanel{display:none}}
 .blist{border-right:1px solid var(--border);padding:12px 8px 16px;background:var(--bg-muted);overflow:auto}
 .blist-h{display:flex;align-items:center;gap:8px;padding:2px 8px 10px;font-size:11.5px;font-weight:600;color:var(--fg-muted);text-transform:uppercase;letter-spacing:.05em}
@@ -499,7 +498,8 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 
     <!-- 一级 tab：与你截图完全一致，无 Agents -->
     <nav class="tabs" id="tabs">
-      <button class="tab on" data-page="code"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H4.5v-13Zm4.25 0v13h6.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>Code</button>
+      <button class="tab on" data-page="bot"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M7.25 0h1.5a.75.75 0 0 1 .75.75V2h1.5A3.75 3.75 0 0 1 14.75 5.75v5.5A3.75 3.75 0 0 1 11 15H5a3.75 3.75 0 0 1-3.75-3.75v-5.5A3.75 3.75 0 0 1 5 2h1.5V.75A.75.75 0 0 1 7.25 0ZM5 3.5A2.25 2.25 0 0 0 2.75 5.75v5.5A2.25 2.25 0 0 0 5 13.5h6a2.25 2.25 0 0 0 2.25-2.25v-5.5A2.25 2.25 0 0 0 11 3.5H5Zm1 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm4 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>Bot <span class="live"></span></button>
+      <button class="tab" data-page="code"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H4.5v-13Zm4.25 0v13h6.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>Code</button><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H4.5v-13Zm4.25 0v13h6.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>Code</button>
       <button class="tab" data-page="issues"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg>Issues <span class="cn">0</span></button>
       <button class="tab" data-page="pulls"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354Z"/></svg>Pull requests <span class="cn">3</span></button>
       <button class="tab" data-page="actions"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"/></svg>Actions</button>
@@ -511,7 +511,7 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
     <div class="body">
 
       <!-- ================= Code ================= -->
-      <section class="page on" id="pg-code">
+      <section class="page" id="pg-code">
         <div class="repo-layout">
           <div>
             <div class="bar2">
@@ -552,22 +552,6 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
           </div>
 
           <aside class="side">
-            <!-- M4 · 团队面板（DSH 形态；常驻在仓库页右栏 About 之上） -->
-            <div class="team" data-source="bot.roster">
-              <div class="team-h">Bots<span class="sub">postel-studio/postel-studio</span></div>
-              <div class="team-env" data-source="system.health"><span>环境</span> <code>~/.postel</code>
-                <span class="sep">·</span> 2 仓库 <span class="sep">·</span> <span class="ok">内核已连接</span>
-              </div>
-              <div class="team-totals" data-empty="没有运行中的 Bot">1 运行中 · 1 等待评审 · 3 已完成</div>
-              <button class="member" data-goto="bot" data-bot="Builder"><span class="avatar-mini">B</span><div><div class="nm">Builder</div><div class="meta">L2 · 实现与修复</div></div><span class="st run">t2 运行中</span></button>
-              <button class="member" data-goto="bot" data-bot="Reviewer"><span class="avatar-mini" style="background:#1f883d">R</span><div><div class="nm">Reviewer</div><div class="meta">L1 · 只读 · 评审建议</div></div><span class="st wait">等待评审</span></button>
-              <button class="member" data-goto="bot" data-bot="Maintainer"><span class="avatar-mini" style="background:#bc4c00">M</span><div><div class="nm">Maintainer</div><div class="meta">主 Bot · 依赖与集成</div></div><span class="st">空闲</span></button>
-              <div class="team-more">共 3 个 Bot · 1 个空闲 · 点行查看 Bot 页</div>
-              <div class="team-sec">工作流</div>
-              <div class="ws-row" data-source="workstream.list"><code>bot/builder/01JM4…</code><span class="st">t1 待审 · t2 运行中</span></div>
-              <div class="ws-row"><code>bot/reviewer/01JM3…</code><span class="st">已完成</span></div>
-              <button class="team-inbox" data-goto="inbox">打开变更收件箱 · 2 待审</button>
-            </div>
             <div><h2>About</h2><p>以仓库为第一视图的 Agent 工作台</p>
               <div class="side-link"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Z"/></svg><a href="#">pypi.org/project/postel-studio</a></div>
               <div class="topics"><span class="topic">git</span><span class="topic">agent</span><span class="topic">workbench</span><span class="topic">worktree</span></div>
@@ -643,8 +627,7 @@ select.inp{font:inherit;font-size:12.5px;color:var(--fg);background:var(--bg-ins
 
       <!-- ================= Bot 页（产品区；从团队面板/左栏进入，不是一级 tab） ================= -->
       <!-- ================= Bot 面（仓库内；Rakazo 式：Bot 列表 + 会话 + 右侧面板） ================= -->
-      <section class="page" id="pg-bot">
-        <a class="breadcrumb-back" data-goto="code">Back to postel-studio / postel-studio</a>
+      <section class="page on" id="pg-bot">
         <div class="bshell">
           <!-- 内层 Bot 列表（只在仓库内出现；全局左栏只有仓库） -->
           <aside class="blist" data-source="bot.roster">
@@ -1284,7 +1267,7 @@ document.querySelectorAll('.tab[data-page]').forEach(t => {
 if (qs.get('theme')) document.documentElement.dataset.theme = qs.get('theme');
 const p = qs.get('page');
 if (p) {
-  if (p === 'bot') { setBotCrumb('Builder'); showPage('bot'); }
+  if (p === 'bot') { showPage('bot'); }
   else if (p === 'submission' || p === 'inbox' || p === 'code' || p === 'pulls' || p === 'issues' || p === 'actions' || p === 'projects' || p === 'security' || p === 'insights') {
     showPage(p);
   }
@@ -1306,8 +1289,6 @@ document.querySelectorAll('[data-switch]').forEach(b => {
     if (st) { st.className = 'chip ' + (name === 'Builder' ? 'run' : name === 'Reviewer' ? 'wai' : 'bot'); st.textContent = name === 'Builder' ? 'running' : name === 'Reviewer' ? 'waiting review' : 'idle'; }
     const inp = document.getElementById('ch-input');
     if (inp) inp.placeholder = '给 ' + name + ' 发消息（当前回合内会排队）';
-    const crumb = document.querySelector('.gtop .crumb');
-    if (crumb) crumb.innerHTML = 'postel-studio <span class="sep">/</span> postel-studio <span class="sep">/</span> <span class="r">' + name + '</span> <span class="pill">Bot</span>';
   });
 });
 document.querySelectorAll('.rtab').forEach(tb => {
@@ -1319,26 +1300,6 @@ document.querySelectorAll('.rtab').forEach(tb => {
     if (pane) pane.classList.add('on');
   });
 });
-// focus mode: hide the GitHub tab bar while in a Bot surface
-const appEl = document.getElementById('app');
-const origShow = window.showPage;
-window.showPage = function (name) {
-  origShow(name);
-  if (appEl) appEl.classList.toggle('focus-bot', name === 'bot');
-};
-document.querySelectorAll('[data-goto]').forEach(el => {
-  el.addEventListener('click', () => {
-    if (appEl) appEl.classList.toggle('focus-bot', el.dataset.goto === 'bot');
-  });
-});
-document.querySelectorAll('.tab[data-page]').forEach(t => {
-  t.addEventListener('click', () => { if (appEl) appEl.classList.remove('focus-bot'); });
-});
-// initial load: if the Bot surface is already open (deep link / screenshot param), enter focus mode
-if (document.getElementById('pg-bot') && document.getElementById('pg-bot').classList.contains('on') && appEl) {
-  appEl.classList.add('focus-bot');
-}
-
 </script>
 </body>
 </html>
