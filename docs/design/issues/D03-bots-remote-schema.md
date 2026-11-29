@@ -54,7 +54,7 @@ Each criterion is behaviour the user (or the next kernel boot) can observe. Test
 | # | Acceptance |
 |---|---|
 | AC1 | A **v9 database built by the shipped v9 migration code** upgrades on the next open: `user_version` becomes 10, every v7 row (`repos`/`tasks`/`worktree_leases`/`candidates`) and every v8 row (`threads`/`messages`/`runs`/`events`/`sessions`/`audit_log`) and every v9 row (`worktrees`/`workstreams`/`submissions`/`review_*`) is still there with identical values, and **all bots rows are preserved**: same `bot_id`, `permission`, `created_at`, and `origin_repo_id` = the old `repo_id`; `provider`/`model`/`folder_id`/`avatar_seed`/`deleted_at` are NULL unless §2.2 maps them; `color` and `approval_mode` take their defaults. |
-| AC2 | A **fresh install** (no `state.db`) is created directly at v10: the new `bots` shape (11 columns), the two §3.3 tables, the five new indices and `foreign_keys=ON` are in force, and **no** backup file is produced (nothing to preserve). The v10 report says `backup: null`. |
+| AC2 | A **fresh install** (no `state.db`) is created directly at v10: the new `bots` shape (12 columns), the two §3.3 tables, the seven new indices and `foreign_keys=ON` are in force, and **no** backup file is produced (nothing to preserve). The v10 report says `backup: null`. |
 | AC3 | Re-opening any v10 database is a **no-op**: version stays 10, the full `sqlite_master` schema and the rows are unchanged, no duplicate-object error, no second migration report, no second Bot rename. |
 | AC4 | A v10 step that fails leaves the database at **v9 unchanged**: `user_version` stays 9, `bots` still has its v9 shape (`repo_id`/`agent_kind`, no `deleted_at`), no v10 table/column exists, every v7/v8/v9 row is intact (**the rebuild rolled back together with the rest of the step**), `.v9.bak` was already written (the restore point), and the error propagates (the kernel does not boot on a half-migrated database). A repaired database still upgrades (the failed attempt left nothing behind). |
 | AC5 | **Crash-point reentrancy**: a database whose v10 objects were committed but whose `user_version` was not advanced (SIGKILL between `COMMIT` and the version write) re-opens successfully, advances to 10, does not try to re-create or re-copy anything, does not rename the bots a second time, and does not overwrite the pristine `.v9.bak`. |
@@ -214,8 +214,8 @@ whole vocabulary, not an invented state list. `scopes`, `remote_accounts.login`,
   "to_version": 10,
   "tables": ["bots", "remote_accounts", "remote_comment_refs"],
   "indices": ["bots_name_nocase", "bots_deleted_at", "bots_origin_repo",
-              "remote_accounts_platform_login", "remote_comment_refs_platform_comment",
-              "remote_comment_refs_thread"],
+              "remote_accounts_platform_login", "remote_comment_refs_account_comment",
+              "remote_comment_refs_platform_comment", "remote_comment_refs_thread"],
   "bots": {
     "total": 3,
     "renamed": [{"bot_id": "r2/builder", "from": "builder", "to": "builder (2)"}],
@@ -434,58 +434,63 @@ Reverse injections (09 §2.1), each must turn its named test **red for an assert
 
 ## 9. Executable evidence (commands the author ran)
 
-Every behaviour assertion above has a runnable command. The tail is quoted next to the command;
-actual outputs are appended to the PR body (09 §3.4 — numbers copied from the command, never from
-memory).
+Every behaviour assertion above has a runnable command. The tail is the **actual** output pasted
+from the command (09 §3.4 — numbers copied from the command, never from memory).
 
 ```bash
 # The slice's own acceptance tests (real temp SQLite files, real v9 fixture).
-uv run pytest tests/test_schema_v10.py
-# expected: 15 passed
+$ uv run pytest tests/test_schema_v10.py
+15 passed in 0.15s
 
 # The v8/v9 suites whose version pins and Bot-shape reads this slice retargeted.
-uv run pytest tests/test_schema_v8.py tests/test_schema_v9.py
-# expected: all passed
+$ uv run pytest tests/test_schema_v8.py tests/test_schema_v9.py
+25 passed in 0.20s
 
 # The M3 consumers retargeted at the new Bot shape.
-uv run pytest tests/test_bot_charter.py tests/test_bot_create.py
-# expected: all passed
+$ uv run pytest tests/test_bot_charter.py tests/test_bot_create.py
+83 passed in 1.30s
 
 # Everything that stores Bots through BotStore (no direct SQL of the old shape).
-uv run pytest tests/test_dispatch.py tests/test_recovery.py tests/test_inbox_list.py tests/test_review.py tests/test_worktree.py
-# expected: all passed
+$ uv run pytest tests/test_dispatch.py tests/test_recovery.py tests/test_inbox_list.py       tests/test_review.py tests/test_worktree.py
+79 passed in 5.58s
 
 # The reverse locks (09 §2.1): each injected defect turns its named test red.
-uv run pytest tests/test_reverse_checks.py -k "D03"
-# expected: 2 passed
+$ uv run pytest tests/test_reverse_checks.py -k "D03"
+2 passed, 107 deselected in 0.43s
+
+# Every historical reverse lock still works (the v10 anchors did not disarm any of them).
+$ uv run pytest tests/test_reverse_checks.py
+109 passed in 38.16s
 
 # 09 §1.1 spec-first: the branch's first commit is this document.
-uv run python scripts/check-spec-first.py
-# expected: ✅ 09 §1.1 spec-first OK
+$ uv run python scripts/check-spec-first.py
+✅ 09 §1.1 spec-first OK
 
 # Quality gates.
-bash scripts/check.sh all
-# expected tail: 质量门禁全部通过
+$ bash scripts/check.sh all
+Required test coverage of 60.0% reached. Total coverage: 89.19%
+988 passed in 142.06s (0:02:22)
+质量门禁全部通过
 ```
 
 ## 10. DoD checklist (09)
 
-- [ ] Spec is the **first commit** of the branch (`docs(d03): …`), branch `feat/d03-bots-v10`,
+- [x] Spec is the **first commit** of the branch (`docs(d03): …`), branch `feat/d03-bots-v10`,
       one PR.
-- [ ] `bash scripts/check.sh all` green; tail quoted in the PR body.
-- [ ] Each new hard constraint has a reverse injection (D03 #1–#2); historical entries kept.
-- [ ] Code map updated: `03-modules/storage-db.md` (header line count, symbol table line numbers,
+- [x] `bash scripts/check.sh all` green; tail quoted in the PR body.
+- [x] Each new hard constraint has a reverse injection (D03 #1–#2); historical entries kept.
+- [x] Code map updated: `03-modules/storage-db.md` (header line count, symbol table line numbers,
       v10 DDL section, migration rules, test table), `03-modules/README.md` row,
       `01-overview.md` `SCHEMA_VERSION` row, `05-change-impact.md` migration/impact rows.
-- [ ] `docs/design/18-schema-v8.md` §6.1 still records D01=v8, D02=v9, D03=v10, append-only; §1–§5
+- [x] `docs/design/18-schema-v8.md` §6.1 still records D01=v8, D02=v9, D03=v10, append-only; §1–§5
       are not rewritten (a clarification may be added to §2.2/§3.3 only if implementation found a
       contradiction).
-- [ ] No new module → `scripts/gate-layers.py` unchanged; no `runtime/`, `remote/`, `web/`, `api/`
+- [x] No new module → `scripts/gate-layers.py` unchanged; no `runtime/`, `remote/`, `web/`, `api/`
       edits.
-- [ ] No new dependency; standard-library `sqlite3` only.
-- [ ] Migration failure rollback-tested (AC4), reentrancy crash-tested (AC5), and the downgrade
+- [x] No new dependency; standard-library `sqlite3` only.
+- [x] Migration failure rollback-tested (AC4), reentrancy crash-tested (AC5), and the downgrade
       refusal documented (§7/AC15).
-- [ ] Existing shape-pinning tests retargeted to the current shape without weakening any
+- [x] Existing shape-pinning tests retargeted to the current shape without weakening any
       historical-step assertion (D9).
 
 ## 11. Open questions / notes for the wave-1 lead
