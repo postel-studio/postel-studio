@@ -29,10 +29,10 @@ One sentence: what does the user do → what do they see?
 # `node tools/acceptance/<x>.mjs` CHECK ✓/✗ counts (including regressions of existing scripts)
 ```
 
-## Budget (see [`04-task-breakdown.md §1.1`](docs/design/04-task-breakdown.md); counts `src/` only)
+## Changes (no `src/` budget — see [`04-task-breakdown.md §1`](docs/design/04-task-breakdown.md))
 
-- `src/`: N files / +A −B (limits: 12 files / 1000 lines)
 - Full `git diff --stat`:
+- Is this reviewable in one pass? (if not, split it):
 
 ## Not done / not verified (**separate the two**)
 

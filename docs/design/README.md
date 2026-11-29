@@ -18,6 +18,7 @@
 | [12-rakazo-borrowing.md](12-rakazo-borrowing.md) | Rakazo 借鉴记录：参考了哪些设计/内核思路、在 Python 里如何重写、原创边界与署名 | 阶段 4 借鉴与署名 |
 | [13-rakazo-protocol.md](13-rakazo-protocol.md) | Rakazo 协议解剖（contracts / oRPC / 事件 / runtime / approvals / groups）与 Postel fork 的增删计划 | 阶段 4 决策：基于 Rakazo |
 | [14-agent-comment-markers.md](14-agent-comment-markers.md) | Agent 评论标记（GitHub 隐形的 `<postel-…>` 标签）、渲染管线与已删除 Bot 的历史/墓碑处理 | 阶段 4 协议设计 |
+| [15-build-plan-70.md](15-build-plan-70.md) | 通往 70–80% 完整产品的构建计划：目标定义、原生 runtime 移植、PRP 适配链、ACP 删除、切片与依赖 DAG、里程碑 | 执行契约 |
 
 ## 原型
 

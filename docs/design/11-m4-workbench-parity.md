@@ -343,6 +343,11 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D21 | Bot folders + create dialogs | Bots live in collapsible folders (folders act as directories); group and repo creation are centered dialogs whose member picker selects by folder or individually |
 | D22 | Drag management | every rail row is draggable: reorder within a list, move a Bot between folders (folders open on drag-over); rows that shift animate with a FLIP transform (~180ms); folder counts update live |
 | D23 | Motion | subtle Rakazo-style transitions for folders, the right panel, dialogs, menus, page switches and press states; disabled under prefers-reduced-motion |
+| D24 | Native runtime | the agent runtime is a Python port of Rakazo's design (contracts, events, tool loop, sessions, approvals); ACP is removed | 
+| D25 | Remote compatibility | GitHub adapter → Postel Remote Protocol (normalised domain) → app; Gitee/GitCode are later adapters on the same seam |
+| D26 | Budget retired | `src/` ≤1000 lines / ≤12 files is no longer a rule; one reviewable user-path slice is |
+| D27 | Markers | `<postel-b-ULID>` / `<postel-m-ULID>` invisible on GitHub, rendered by our app; deleted Bots keep tombstones |
+| D28 | Build target | [15-build-plan-70.md](15-build-plan-70.md) defines the 70–80% product, slices, DAG and milestones |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
 | D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |

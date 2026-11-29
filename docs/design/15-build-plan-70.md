@@ -1,0 +1,490 @@
+# 15 · Build plan: 70–80% of the complete product
+
+**Status:** build plan, 2026-11-30. **Goal:** a single-user, locally installed Postel Studio that is
+70–80% of the complete product — not a demo, not a prototype. This document is the execution
+contract for the next phase: it fixes the target, the architecture the plan assumes, the slice
+breakdown and the dependency DAG. It supersedes the fork plan in [13](13-rakazo-protocol.md) and the
+"small diff" line budget in `04 §1`.
+
+**Fixed input from review (2026-11-30):**
+
+1. The native agent runtime **ports Rakazo's design** (behaviour, contracts, event model, tool and
+   approval semantics), implemented in Python. Verbatim code only with Apache-2.0 attribution.
+2. The git platform is an **adapter**: GitHub adapter → Postel's own normalized remote protocol
+   (compatibility layer) → the app. Gitee / GitCode are later adapters on the same seam.
+3. The `src/` ≤ 1000-line / ≤ 12-file budget is **retired** (`04 §1`).
+4. ACP is deleted and rewritten onto the native runtime.
+5. Comment markers and deleted-Bot handling follow [14](14-agent-comment-markers.md).
+6. This plan is the "what to build in which order"; each slice still gets its own issue + DoD.
+
+---
+
+## 1. Definition: what 70–80% means
+
+Percentages are not lines of code. A capability counts only when a user can do it end to end on a
+clean install, with tests, and it survives restart.
+
+### 1.1 Must work (the 70–80%)
+
+| Area | Acceptance |
+|---|---|
+| Install & run | `uvx postel-studio` (or `uv run`) starts the loopback app; settings, data and logs live under the app home; clean uninstall/backup documented |
+| Accounts & remote | connect GitHub with a local token; bind a remote repo; read tree/README/commits/branches/PRs/issues; post comments and PRs from the app; token stored locally, never logged |
+| Chat-first shell | three rail sections (Bots in folders / 群聊 / 仓库); folders collapse, rows drag and reorder; Bot, group and repo-Bots-tab chats; streaming replies; stop button; message history after restart |
+| Bots | create/edit/delete (tombstone), model + tools + approval settings, folders, mentions; deleted Bots remain readable in history |
+| Native runtime | model provider, turn loop, streaming events, tool calls in a worktree, permission/approval gate, sessions/transcripts persisted, interrupt/retry, usage accounting; no ACP code path remains |
+| Repos & worktrees | bind repo, acquire/release/reset a Bot worktree (dirty/WIP handling), branch allocation, per-Bot workstreams |
+| Submissions & review | Bot produces a candidate/submission; review rounds with comments; review policy (manual/assisted/auto); maintainer integrates to main ff-only; rejected work returns to the Bot |
+| Remote write path | Bot comments are posted through the user's account with invisible `<postel-…>` markers; mentions render only inside the app; deleted-Bot markers degrade safely |
+| Repo views | Code (tree/README/commits/branches), Pull requests, Issues, Actions, Projects, Security and quality, Insights: real data or honest empty/error states |
+| Settings | model/provider, approvals, repositories, memory/workspace, appearance; centered dialogs from the prototype |
+| Quality | `check.sh all` green, browser acceptance for every user path, docs/codemap current, marker/token trust tested |
+
+### 1.2 Explicitly out of this phase (the remaining 20–30%)
+
+Routines scheduler, third-party integrations/messaging/calls, multi-space/orgs/billing, mobile and
+desktop shells, non-GitHub adapters in production, cloud computers/sandboxes, marketplace/plugins,
+i18n, auto-update, always-on sessions across reboots. They must not block the 70–80% path; the
+architecture keeps their seams (adapters, event topics, capability flags).
+
+---
+
+## 2. Locked decisions
+
+| # | Decision | Consequences |
+|---|---|---|
+| D24 | Native runtime is a **port of Rakazo's design** to Python (contracts, events, tool loop, sessions, approvals) | We own the implementation and tests; no Node/Pi dependency; the port map is §3.1; verbatim code carries Apache-2.0 headers + NOTICE |
+| D25 | Remote platforms are reached through **PRP** (Postel Remote Protocol): GitHub adapter → compat layer → app | App never calls GitHub directly; adapters normalise types/errors/pagination; Gitee/GitCode are new adapters + conformance suite, no core changes |
+| D26 | `src/` line/file budget **retired**; reviewability is the only size rule | Slices may be large when cohesive; the DoD still requires one visible result, test mapping, evidence and a reviewable diff |
+| D27 | Markers `<postel-b-ULID>` / `<postel-m-ULID>` in raw bodies; deleted Bots keep tombstones | See [14](14-agent-comment-markers.md); markers never render on GitHub, trust is scoped to integration-created comments |
+| D28 | 70–80% completion is defined by §1.1 and gated at M5; no feature without a browser-acceptance path counts | Scope changes require amending §1.1, not redefining "80%" after the fact |
+
+---
+
+## 3. Architecture the plan assumes
+
+### 3.1 Native runtime — port map
+
+| Rakazo source (design + code shape) | Python target | Disposition |
+|---|---|---|
+| `packages/adapter-kit/src/interfaces.ts` (`AgentRuntime`, `AgentRuntimeEvent`) | `runtime/contracts.py`, `runtime/events.py` | port contract; async iterator + abort |
+| `packages/adapter-kit/src/types.ts` (event union) | `runtime/events.py` (text/thinking/turn/tool/ask/usage/checkpoint/subagent/done) | port fields; add run/thread ids |
+| `packages/adapters/src/runtime/pi/*` (loop, session, model call, tools) | `runtime/loop.py`, `runtime/providers/`, `runtime/tools/`, `runtime/session.py` | reimplement loop; no Pi dependency |
+| `packages/adapters/src/runtime/pi/session` + transcript/history | `runtime/transcript.py` | port storage shape (JSONL + DB index) |
+| Tool definitions, deferred `use_tool`, tool schemas | `runtime/tools/registry.py`, `runtime/tools/worktree.py` | port schema conventions; local worktree tools |
+| `packages/core/src/runs/action-approval.ts` and approval contracts | `runtime/approvals.py` + permission gate | port semantics (`never/auto/ask`, rule effects) |
+| `packages/contracts/.../realtime` event names (`run.*`, `thread.message.*`, `agent.tool.*`) | protocol events (`07` addendum) | port naming; single-user subset |
+| `docs/run-execution.md` leases/fences/drain | `scheduler/runs.py` | simplify: one process, transactional claim, no leases; keep run states/checkpoints for parity |
+| Model catalog / provider registry | `runtime/models.py` | OpenAI-compatible + DeepSeek first; capability flags |
+| Computers / sandbox providers / home snapshots / takeover | — | **not ported**; replaced by local git worktree provider |
+
+Module shape: `runtime/{contracts,events,loop,providers,tools,session,transcript,approvals,usage}.py`,
+`scheduler/runs.py`. Acceptance: a fake provider streams text/thinking/tool/usage events; a tool call
+runs in a worktree behind the permission gate; interrupt stops within one turn; transcript reload
+resumes a session; no `acp` import remains.
+
+### 3.2 Remote platform compatibility layer (PRP)
+
+```
+app core  ──RPC──▶  Postel services  ──PRP──▶  adapters  ──HTTPS──▶  GitHub
+                                      ├─ local git adapter (offline)
+                                      └─ future Gitee / GitCode adapters
+```
+
+PRP is a **normalised domain protocol**, not a mirror of the GitHub API:
+
+- Types: `RepoRef`, `Ref`, `TreeEntry`, `CommitSummary`, `Readme`, `PullRequest`, `Review`, `Issue`,
+  `Comment`, `Actor`, `Page<T>`, `Capability`.
+- Operations (read): `getRepo`, `listBranches`, `getTree`, `getFile`, `getReadme`, `listCommits`,
+  `listPullRequests`, `getPullRequest`, `listComments`, `listIssues`, `getIssue`.
+- Operations (write): `postComment`, `createPullRequest`, `submitReview` (capability-gated).
+- Errors normalize to `auth | forbidden | not-found | conflict | rate-limited | network | platform`;
+  retries only for idempotent reads / rate-limited writes; pagination is adapter-owned.
+- Comment envelope: adapter returns **raw body + platform comment id + author**; the compat layer
+  parses/serialises markers (14) and only trusts comments recorded by our integration. Local adapter
+  keeps the same shape with no markers.
+- Auth: PAT first (device flow later); local secret store (OS keyring or encrypted file), minimal
+  scopes, redaction in logs. Token never crosses into the UI or docs.
+- Caching/limits: ETag/If-None-Match for reads, per-adapter rate-limit budget, one retry budget per
+  request, no unbounded fan-out.
+- Capability flags per adapter so UI can hide unsupported tabs (e.g., Actions on a platform without
+  it) instead of faking data.
+- Conformance suite: the fake adapter and GitHub adapter pass the same contract tests; a new adapter
+  is done when it passes them.
+
+### 3.3 ACP removal
+
+1. Inventory: every `acp` import, config key, fake harness, acceptance script and doc reference.
+2. Replace the ACP client/session factory with the native runtime (`runtime/loop.py`); keep external
+   protocol compatibility only where it is still a documented surface (none planned).
+3. Rewrite M2/M3 acceptance scripts to drive the native runtime; replace fake ACP with the fake model
+   provider fixture.
+4. Remove dead docs/codemap entries; grep gate must be clean (`rg -i '\bacp\b' src tests tools docs`
+   shows only historical design notes).
+5. Reverse checks: a test proves no ACP import and that a session cannot be created through it.
+
+### 3.4 Data model (schema v8+)
+
+Single-user SQLite; one migration chain with backup/restore:
+
+- runtime: `threads`, `messages`, `events`, `runs`, `tool_calls`, `approvals`, `sessions`,
+  `transcripts`, `usage`.
+- identity: `bots`, `bot_folders`, `chat_groups`, `chat_group_members`, `bot_tombstones`;
+  marker→comment references live in `remote_comment_refs` (comment id, thread, trust flag).
+- repo: `repos`, `worktrees`, `workstreams`, `submissions`, `review_rounds`, `review_comments`,
+  `review_decisions`.
+- remote: `remote_accounts`, `remote_tokens` (encrypted), `remote_cache` (etag).
+- settings: single-row settings + audit log.
+
+No Postgres, no leases; the scheduler uses a single transactional claim. Every table has a
+created/updated timestamp and a migration test.
+
+### 3.5 Protocol additions
+
+RPC groups: `runtime.*` (start/stop/status/sessions), `threads.*`/`messages.*`/`events.*` (subscribe),
+`bots.*`/`folders.*`/`groups.*`, `repos.*` (bind/tree/readme/commits/branches), `worktrees.*`,
+`workstreams.*`, `submissions.*`/`reviews.*`, `remote.*` (accounts/connect/pull requests/comments),
+`settings.*`. Events reuse `07`'s envelope; new error codes require a `07` update in the same slice.
+Caps and limits (page size, body limits, max mention count) are part of the contract.
+
+### 3.6 UI
+
+The prototype (`docs/design/prototype/postel-studio-proto-v3.html`) is the visual/IA contract. The
+real UI keeps static HTML/CSS/JS served by the kernel (no bundler), with component modules, server
+data and event-stream wiring. Loading / empty / error / disconnected states are per-page states, not
+afterthoughts. Animations, drag, folders and modals documented in 11 §7 are part of the contract.
+
+---
+
+## 4. Slice breakdown
+
+Sizes: S ≤ 1 day, M ≤ 3 days, L ≤ 5 days, XL split before starting. Every slice gets an issue and a
+DoD (09); "acceptance" below is the user-visible proof.
+
+### E0 — Plan and design freeze
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| P01 | Retire `src/` budget in docs/PR template | — | docs green; no budget checks remain |
+| P02 | Runtime port design: module map, event contract, tool/approval/session semantics | P01 | design doc merged; fake-provider acceptance named |
+| P03 | PRP + adapter interface design (types, ops, errors, marker envelope, auth) | P01 | doc merged; contract tests list frozen |
+| P04 | Schema v8 + protocol addendum design | P01 | migration/table/RPC/event tables reviewed |
+| P05 | Repo/worktree/workstream/submission/review state machines | P04 | every state + transition + reverse case documented |
+| P06 | 70–80% acceptance checklist + gate definitions (browser + API) | P02–P05 | checklist maps each §1.1 row to an acceptance command |
+
+### E1 — Native runtime
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| R01 | Runtime contracts + event types | P02 | typed events emitted by a stub runtime |
+| R02 | Provider adapter + fake provider | R01 | fake provider streams text/usage; provider capabilities surfaced |
+| R03 | Turn loop + streaming + model call | R02 | one prompt streams to UI/debug; errors normalized |
+| R04 | Tool registry + worktree tools (read/write/patch/run/git) | R03 | tool call reads/edits/runs in a worktree; audit row written |
+| R05 | Permission gate + approvals (`never/auto/ask`, rules) | R04 | denied tool never executes; ask pauses; auto proceeds |
+| R06 | Sessions/transcripts + compaction | R03, D01 | restart resumes a session; transcript reload matches |
+| R07 | Interrupt/cancel/retry/usage | R03 | stop ends within a turn; retry is idempotent; usage recorded |
+| R08 | Single-process run scheduler (claim, state, checkpoint) | R03, D01 | restart-safe run states; no double dispatch |
+| R09 | Runtime conformance suite | R02–R08 | fake-provider suite green incl. interrupt/approval/compaction |
+
+### E2 — ACP removal
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| A01 | Remove ACP client/session factory; route to native runtime | R03, R05 | app still starts; no ACP import in runtime path |
+| A02 | Rewrite M2/M3 tests + acceptance onto fake provider | A01 | acceptance suites green; reverse checks updated |
+| A03 | Docs/codemap sweep for ACP | A01 | grep shows only historical notes; docs/codemap green |
+
+### E3 — Data and protocol
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| D01 | Schema v8 runtime tables + migration | P04 | migration up/down test; old DB upgrades |
+| D02 | Repo/worktree/workstream/submission/review schema | P05 | migration + state constraints tested |
+| D03 | Bots/folders/groups/tombstones/remote refs schema | P04, P05 | deletion/rename/marker refs tested |
+| D04 | RPC methods + events + caps + error codes | D01–D03 | contract test per method; caps enforced |
+| D05 | Backup/restore + migration safety | D01–D03 | restore round-trip; failed migration rolls back |
+| D06 | Protocol conformance suite | D04 | every method/event covered by fixtures |
+
+### E4 — Remote platform
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| G01 | PRP types + adapter interface + fake adapter | P03 | fake adapter passes contract tests |
+| G02 | GitHub auth + read: repo/refs/tree/readme/commits/branches | G01 | real repo renders in UI/API |
+| G03 | GitHub read: PRs/issues/reviews/comments (raw bodies) | G02 | list/detail pages populate |
+| G04 | GitHub write: comments with markers + PR creation + retry/rate limit | G03 | comment/PR created; marker body byte-checked |
+| G05 | Marker serializer/parser + trust + deleted-Bot rendering | G03, D03 | marker round-trip; spoofed marker ignored; deleted/unresolved chips |
+| G06 | Local git adapter (offline) | G01 | same contract; no network; UI degrades honestly |
+| G07 | Adapter conformance + future Gitee/GitCode seam doc | G02–G06 | contract suite runs for fake + local + GitHub |
+
+### E5 — Repo domain
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| V01 | Repo bind/list/tree/readme/commits/branches | D02, G02/G06 | bind remote/local; code page real |
+| V02 | Worktree provider: acquire/release/reset, dirty/WIP handling | D02 | allocate/release/reset proven; dirty state preserved |
+| V03 | Workstreams: branch allocation + Bot assignment | V02, D02 | workstream shows branch/base/status; no branch collisions |
+| V04 | Submission/review rounds + review policy | V03, D02 | submit → review rounds → accept/reject with events |
+| V05 | Maintainer integration (ff-only, protected paths) | V04 | integrate succeeds only ff-only; protected path blocks |
+| V06 | Remote sync: fetch/push, divergence/conflict cases | V01, G04 | push/PR path works; conflicts surface as states |
+
+### E6 — UI
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| U01 | Shell: rail sections/folders/drag/collapse/motion, real data | D04 | folders/drag persist; keyboard/pointer usable |
+| U02 | Chat: Bot, group, repo Bots tab; streaming turns; stop | R03, D04, U01 | stream renders tokens/tools; stop works; history reload |
+| U03 | Composer mentions → markers; interrupt; queue rules | U02, G05 | mention serializes to marker; GitHub mentions never render |
+| U04 | Repo views: Code/PRs/Issues/Actions/Projects/Security/Insights | U01, V01, G03 | real data or honest empty/error state per tab |
+| U05 | Submission page: rounds, comments, decision, integrate | U01, V04 | review flow complete in one page |
+| U06 | Inbox/dispatch/hand-to-maintainer | U01, V03, V04 | inbox counts/actions match server state |
+| U07 | Settings + new Bot/group/folder/repo dialogs | U01, D03, D04 | all prototype dialogs functional; settings persist |
+| U08 | Marker + deleted-Bot rendering across pages | U02, G05, D03 | tombstone/unresolved states render without breakage |
+| U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01–U08 | every path has a scripted check; parity reviewed |
+
+### E7 — Quality and release
+
+| ID | Slice | Deps | Acceptance |
+|---|---|---|---|
+| Q01 | Full acceptance run (API + browser) | U09, A02 | `check.sh all` + all acceptance scripts green |
+| Q02 | Security: token storage, trust boundary, sanitizer, no `@` leakage | G05, U03 | review + tests; redaction proven |
+| Q03 | Performance/streaming: p95 turn latency, browser memory | U02, R08 | budgets met on fixture repo; no UI stall |
+| Q04 | Docs/codemap/DoD sync + migration guide | Q01 | docs gates green; upgrade guide tested |
+| Q05 | Packaging/release: uvx install, versioning, backup/restore | Q01, Q03 | clean install → 70–80% checklist passes |
+
+### E8 — Stretch (not part of the gate)
+
+`X01` routines; `X02` multi-space; `X03` Gitee/GitCode adapters; `X04` session resume/always-on.
+Each starts only after M5 and requires amending §1.1.
+
+---
+
+## 5. DAG
+
+Epic-level:
+
+```mermaid
+flowchart LR
+  P[E0 design freeze] --> R[E1 native runtime]
+  P --> D[E3 data & protocol]
+  P --> G[E4 remote platform]
+  P --> V[E5 repo domain]
+  R --> A[E2 ACP removal]
+  D --> R
+  G --> V
+  V --> U[E6 UI]
+  R --> U
+  D --> U
+  A --> Q[E7 quality & release]
+  V --> Q
+  G --> Q
+  U --> Q
+```
+
+Slice-level (arrows mean "depends on"):
+
+```mermaid
+flowchart TD
+  subgraph E0[E0 design freeze]
+    P01[P01 budget retired] --> P02[P02 runtime design]
+    P01 --> P03[P03 PRP design]
+    P01 --> P04[P04 schema+protocol design]
+    P04 --> P05[P05 repo domain states]
+    P02 --> P06[P06 70% checklist]
+    P03 --> P06
+    P05 --> P06
+  end
+  subgraph E1[E1 native runtime]
+    R01[R01 contracts] --> R02[R02 provider+fake]
+    R02 --> R03[R03 turn loop]
+    R03 --> R04[R04 tools]
+    R04 --> R05[R05 approval gate]
+    R03 --> R06[R06 sessions]
+    R03 --> R07[R07 interrupt/retry]
+    R03 --> R08[R08 scheduler]
+    R02 --> R09[R09 conformance]
+    R03 --> R09
+    R04 --> R09
+    R05 --> R09
+    R06 --> R09
+    R07 --> R09
+  end
+  subgraph E2[E2 ACP removal]
+    A01[A01 remove ACP path] --> A02[A02 rewrite tests]
+    A01 --> A03[A03 docs sweep]
+  end
+  subgraph E3[E3 data and protocol]
+    D01[D01 runtime schema] --> D04[D04 RPC+events]
+    D02[D02 repo schema] --> D04
+    D03[D03 identity schema] --> D04
+    D01 --> D05[D05 backup]
+    D02 --> D05
+    D03 --> D05
+    D04 --> D06[D06 protocol conformance]
+  end
+  subgraph E4[E4 remote]
+    G01[G01 PRP+fake] --> G02[G02 GitHub read repo]
+    G02 --> G03[G03 GitHub read PR/issues]
+    G03 --> G04[G04 GitHub write]
+    G03 --> G05[G05 markers+deleted bots]
+    G01 --> G06[G06 local adapter]
+    G02 --> G07[G07 conformance+seam]
+    G03 --> G07
+    G04 --> G07
+    G05 --> G07
+    G06 --> G07
+  end
+  subgraph E5[E5 repo domain]
+    V01[V01 repo read] --> V06[V06 sync/conflicts]
+    V02[V02 worktree] --> V03[V03 workstream]
+    V03 --> V04[V04 submission/review]
+    V04 --> V05[V05 maintainer integrate]
+  end
+  subgraph E6[E6 UI]
+    U01[U01 shell] --> U02[U02 chat]
+    U02 --> U03[U03 mentions/interrupt]
+    U01 --> U04[U04 repo views]
+    U01 --> U05[U05 submission page]
+    U01 --> U06[U06 inbox]
+    U01 --> U07[U07 settings/dialogs]
+    U02 --> U08[U08 marker/deleted render]
+    G05 --> U08
+    U01 --> U09[U09 browser acceptance]
+    U02 --> U09
+    U03 --> U09
+    U04 --> U09
+    U05 --> U09
+    U06 --> U09
+    U07 --> U09
+    U08 --> U09
+  end
+  subgraph E7[E7 quality]
+    Q01[Q01 full acceptance] --> Q04[Q04 docs/DoD]
+    Q01 --> Q05[Q05 release]
+    Q02[Q02 security] --> Q01
+    Q03[Q03 performance] --> Q05
+  end
+  P02 --> R01
+  P03 --> G01
+  P04 --> D01
+  P05 --> D02
+  R03 --> A01
+  R05 --> A01
+  R03 --> U02
+  D01 --> R06
+  D01 --> R08
+  D04 --> U01
+  D03 --> G05
+  D03 --> U07
+  D02 --> V01
+  D02 --> V02
+  G02 --> V01
+  G03 --> U04
+  G06 --> V01
+  A02 --> Q01
+  U09 --> Q01
+  G05 --> Q02
+  U03 --> Q02
+  U02 --> Q03
+  R08 --> Q03
+```
+
+**Critical path:** P01 → P02 → R01 → R02 → R03 → R04 → R05 → A01 → A02 → U02 → U03 →
+U09 → Q01 → Q05, with the data branch P04 → D01 → D04 → U01 and the remote/repo branch
+P03 → G01 → G02 → G03 → G04 → V01 → V04 → V05 → U05 feeding Q01.
+
+---
+
+## 6. Milestones and gates
+
+| Milestone | User-visible result | Gate |
+|---|---|---|
+| **M0 — design frozen** | docs 14/15 approved; runtime/PRP/schema/state designs merged | P01–P06 done; no open design blocker for wave 1 |
+| **M1 — runtime vertical** | a Bot answers with streaming text and a worktree tool card, stop works | R01–R05, R07, R09, D01, A01; fake provider acceptance |
+| **M2 — local full loop** | bind local repo → dispatch Bot → worktree → tools → artifact → submission → review → integrate main | R06, R08, V01–V05, D02, A02; API acceptance |
+| **M3 — remote + markers** | connect GitHub, read repo/PRs, post comment/PR with invisible markers, render bot identity & tombstones | G01–G07, D03, U03, U08; marker trust tests |
+| **M4 — UI parity** | all prototype pages/actions backed by real data and streaming | U01–U09; browser acceptance for §1.1 |
+| **M5 — 70–80% release** | §1.1 checklist passes on a clean install; security/perf/docs gates green | Q01–Q05; release notes + upgrade guide |
+
+---
+
+## 7. Execution lanes
+
+| Lane | Owns | Can start after | Writes |
+|---|---|---|---|
+| A — runtime | R01–R09 | P02 | `src/postel_studio/runtime/`, `scheduler/` |
+| B — remote | G01–G07 | P03 | `src/postel_studio/remote/` |
+| C — data/protocol | D01–D06 | P04 | `domain/`, `storage/`, `api/` migrations |
+| D — repo domain | V01–V06 | P05, D02 | `gitops/`, repo/submission services |
+| E — UI | U01–U09 | D04, R03 | `web/` assets/templates |
+| F — ACP removal | A01–A03 | R03/R05 | runtime + tests/docs |
+| G — quality | Q01–Q05 | continuously | `tests/`, `tools/acceptance/`, docs |
+
+Max concurrent agents is 8: run waves as {A, B, C} → {A, D, E-first, F} → {E, G}. Each slice has a
+single owner, a write scope recorded on its task, and merges only when its DoD evidence is green.
+Runtime (A) and data (C) are the critical pair; UI (E) must not invent data contracts — it consumes
+D04's protocol.
+
+---
+
+## 8. Estimate
+
+Assumptions: one driver agent with subagents, review overhead included, GitHub API behaves; no
+multi-tenant/Postgres work.
+
+| Epoch | Slices | Estimate |
+|---|---|---|
+| E0 design freeze | 6 | 1–1.5 weeks |
+| E1 runtime | 9 | 3–4 weeks |
+| E2 ACP removal | 3 | 1 week |
+| E3 data/protocol | 6 | 2–3 weeks |
+| E4 remote | 7 | 2–3 weeks |
+| E5 repo domain | 6 | 2–3 weeks |
+| E6 UI | 9 | 3–4 weeks |
+| E7 quality/release | 5 | 1.5–2 weeks |
+
+With parallel lanes: **~10–13 weeks** to M5 (calendar), assuming no scope change. Critical path is
+runtime → chat UI → browser acceptance; remote/repo can run in parallel but gate M3/M4.
+
+---
+
+## 9. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Runtime port becomes a rewrite in disguise | Critical path slips | Port contracts/events first, fake-provider suite before real providers; slice R09 is the gate |
+| GitHub API limits/sanitizer behaviour changes | Remote write path breaks | Adapter capability + normalized errors; marker renderer tested; fixtures not live-CI dependent |
+| Marker spoofing / `@` leakage | Identity spoof, pings real users | Trust only recorded comments; serializer never emits `@name`; Q02 tests |
+| ff-only integration conflicts | Review loop stuck | V05 state machine + conflict reason surfaced; V06 fetch/push paths |
+| Removing budget invites mega-PRs | Review quality drops | §1 reviewability rule + DoD; slice issues still one user path |
+| UI diverges from prototype | Rework | U09 screenshot parity; prototype is the contract |
+| Schema churn after M2 | Migration pain | D05 backup/restore in every migration; schema frozen at M2 except additive tables |
+| Single-maintainer bus factor | Stalls | Each slice has design + tests + docs; codemap and DoD keep state reproducible |
+
+---
+
+## 10. 70–80% release checklist (copy into M5 issue)
+
+- [ ] clean `uvx` install; loopback only; backup/restore documented
+- [ ] GitHub token connect + repo bind; token never in logs/UI/docs
+- [ ] rail: Bots (folders) / 群聊 / 仓库; drag, collapse, motion; persisted after restart
+- [ ] Bot/group/repo-Bots chats stream, stop, reload history
+- [ ] mentions serialize to markers; GitHub body has no visible marker and no `@Bot`
+- [ ] deleted Bot renders tombstone; unknown marker degrades without losing text
+- [ ] native runtime: fake + real provider; tools in worktree; approval gate; interrupt; usage
+- [ ] `rg -i '\bacp\b' src` empty; M2/M3 acceptance on native runtime
+- [ ] local full loop: dispatch → worktree → artifact → submission → review → integrate main
+- [ ] remote: comments/PR created; real tree/README/commits/PR/issues pages
+- [ ] repo tabs: Code/PRs/Issues/Actions/Projects/Security/Insights honest states
+- [ ] settings + create-Bot/group/folder/repo dialogs functional
+- [ ] `check.sh all` green + all browser acceptance paths green
+- [ ] 70–80% sign-off recorded against §1.1
+
+---
+
+## 11. Non-goals and follow-on
+
+Out for M5: routines, integrations, multi-space/orgs, mobile/desktop, voice/meetings, cloud
+computers, third-party adapters in production, marketplace, i18n, auto-update, always-on sessions.
+Follow-on work starts by amending §1.1 and adding E8 slices; the architecture seams (PRP adapters,
+event topics, capability flags, tombstone identity) are the extension points.
