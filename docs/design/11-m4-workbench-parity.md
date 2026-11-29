@@ -183,9 +183,11 @@ Selection state is `(repoId, botId?, branch?)`.
   `owner/repo`, pending-review badge — plus an environment footer (state root, kernel and
   agent-channel status). Collapsed mode keeps the tiles and a status dot; a round handle on the
   rail edge toggles it.
-- Breadcrumb `owner/repo` + visibility pill; theme toggle (`data-theme`, persisted); tab bar with
-  **Bot** first (a live dot when a Bot is running), then Code, Issues, Pull requests, Actions,
-  Projects, Security and quality, Insights; fork/upstream line under the breadcrumb.
+- Compact top bar: repo tile + breadcrumb `owner/repo` + visibility pill on the left, a quiet
+  search pill and theme toggle (`data-theme`, persisted) on the right; no second explanatory line.
+  Tab bar with **Bot** first (a live dot when a Bot is running), then Code, Issues, Pull requests,
+  Actions, Projects, Security and quality, Insights. Fork/upstream metadata lives in the About
+  sidebar as a small block instead of a full-width banner.
 - **Bot tab** is the Bots entry point; the former right-column team panel is gone. The inner list
   carries the DSH-style member information instead:
   - each Bot row: avatar, name, last activity snippet, relative time, status dot;
@@ -249,9 +251,9 @@ an honest empty state.
 | Insights | commit/contributor/language statistics where real | subpages without real data show the reference empty copy |
 | About | fork header, description/topics, releases (tags), contributors, languages | read-only; fork/upstream derived from remotes |
 
-Fork/upstream header: derive `fork of owner/repo`, `main ↔ upstream/main`, ahead/behind from a remote
-named `upstream`; if no such remote exists, show "upstream not configured" (never guess). Display
-only in M4; sync/push is M5.
+Fork/upstream metadata (About block): derive `fork of owner/repo`, `main ↔ upstream/main`,
+ahead/behind from a remote named `upstream`; if no such remote exists, show "upstream not
+configured" (never guess). Display only in M4; sync/push is M5.
 
 ## 8. Prototype v3 and the frozen contract
 

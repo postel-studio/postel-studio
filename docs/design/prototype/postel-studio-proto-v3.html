@@ -646,6 +646,33 @@ h1,h2,h3{letter-spacing:-.012em}
 .decide .btn{justify-content:center}
 .newbadge,.pill{border-color:var(--border)}
 
+
+/* ================= compact top bar (Rakazo-derived) ================= */
+.gtop{display:flex;align-items:center;gap:12px;padding:12px 20px 10px;border-bottom:0}
+.gtile{width:24px;height:24px;border-radius:8px;background:var(--fg);color:var(--bg);display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.crumb{font-size:15px;gap:5px}
+.crumb .o{color:var(--fg-muted);font-weight:400}
+.crumb .r{color:var(--fg);font-weight:600}
+.crumb .o:hover{color:var(--fg);text-decoration:none}
+.vis{display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:17px;color:var(--fg-muted);border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin-left:2px}
+.gtop-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.search{min-width:0;width:236px;height:30px;border-radius:999px;border:1px solid transparent;background:var(--bg-muted);padding:0 12px;gap:7px;margin-left:0}
+.search:focus-within{border-color:var(--input);background:var(--bg)}
+.search input{font-size:13px;color:var(--fg)}
+.search input::placeholder{color:var(--fg-subtle)}
+.icobtn{width:30px;height:30px;border-radius:999px;display:grid;place-items:center;color:var(--fg-muted);border:1px solid transparent}
+.icobtn:hover{background:var(--bg-muted);color:var(--fg)}
+.tabs{padding:0 20px;border-bottom:1px solid var(--border);gap:2px}
+.tab{height:44px;padding:0 10px;gap:6px;font-size:13px;color:var(--fg-muted);border-bottom:2px solid transparent}
+.tab .oct{width:14px;height:14px;color:currentColor}
+.tab:hover{color:var(--fg);border-bottom-color:transparent}
+.tab.on{color:var(--fg);font-weight:500;border-bottom-color:var(--fg)}
+.tab .cn{background:var(--bg-muted);color:var(--fg-muted);font-size:11px;line-height:16px;padding:0 6px}
+.tab .live{width:6px;height:6px}
+.about-fork{margin:10px 0 2px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:11.5px;line-height:17px;color:var(--fg-muted)}
+.about-fork b{color:var(--fg);font-weight:500}
+.about-fork .m{display:block;color:var(--fg-subtle);font-size:11px;line-height:16px;margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -686,14 +713,15 @@ h1,h2,h3{letter-spacing:-.012em}
   <!-- 主区 -->
   <div class="main">
     <div class="gtop">
-      <div class="crumb"><span class="o">postel-studio</span><span class="sep">/</span><span class="r">postel-studio</span><span class="pill">Private</span></div>
-      <div class="search"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></svg><input placeholder="Type / to search"></div>
-      <button class="icobtn" id="theme" title="切换主题"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg></button>
-    </div>
-
-    <div class="forksrc" data-source="repo.list · upstream（只读推导）">fork of <b>postel-studio/postel-studio</b>
-      <span class="sep">·</span> <span class="warn">upstream 未配置</span>
-      <span class="sep">·</span> main 由维护 Bot <b>Maintainer</b> 集成；PR 只提交 main 到 upstream（M5）
+      <span class="gtile">P</span>
+      <div class="crumb">
+        <span class="o">postel-studio</span><span class="sep">/</span><span class="r">postel-studio</span>
+        <span class="vis"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M4 4a4 4 0 0 1 8 0v2h.25A2.75 2.75 0 0 1 15 8.75v4.5A2.75 2.75 0 0 1 12.25 16h-8.5A2.75 2.75 0 0 1 1 13.25v-4.5A2.75 2.75 0 0 1 3.75 6H4Zm1.5 0a2.5 2.5 0 0 1 5 0v2h-5Z"/></svg>Private</span>
+      </div>
+      <div class="gtop-right">
+        <div class="search"><svg class="oct" viewBox="0 0 16 16" width="14" height="14"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"/></svg><input placeholder="搜索仓库"></div>
+        <button class="icobtn" id="theme" title="切换主题"><svg class="oct" viewBox="0 0 16 16" width="15" height="15"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg></button>
+      </div>
     </div>
 
     <!-- 一级 tab：与你截图完全一致，无 Agents -->
@@ -753,6 +781,9 @@ h1,h2,h3{letter-spacing:-.012em}
 
           <aside class="side">
             <div><h2>About</h2><p>以仓库为第一视图的 Agent 工作台</p>
+              <div class="about-fork" data-source="repo.list · upstream（只读推导）">
+                fork of <b>postel-studio/postel-studio</b><span class="m">upstream 未配置 · main 由 Maintainer 集成 · 同步是 M5</span>
+              </div>
               <div class="side-link"><svg class="oct" viewBox="0 0 16 16" width="16" height="16"><path d="M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2 2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0 0-4.95-4.95l-1.25 1.25Z"/></svg><a href="#">pypi.org/project/postel-studio</a></div>
               <div class="topics"><span class="topic">git</span><span class="topic">agent</span><span class="topic">workbench</span><span class="topic">worktree</span></div>
             </div>
