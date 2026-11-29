@@ -94,8 +94,8 @@ Issues, Pull requests, …) keeps its GitHub/Primer tokens. Nothing here is Raka
   the Rakazo repository. The studied design and architecture are ported into Python/HTML/CSS.
 - **D16 — retire ACP as the agent boundary.** The embedded-runtime model studied in Rakazo (core
   owns threads/runs/tools/approvals; the agent loop runs in-process) replaces the ACP adapter
-  layer. M4 keeps rendering the current behavior; the runtime replacement is M5 work, recorded in
-  the design doc and to be sliced separately.
+  layer. M4 keeps rendering the current behavior; the runtime replacement is M5 work, planned in
+  issue #43 (impact list, slices, risks and open questions).
 
 ## Facts that could change this record
 

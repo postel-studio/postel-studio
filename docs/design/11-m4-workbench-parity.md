@@ -151,8 +151,8 @@ M4 adopts a **turn model** on the existing WebSocket subscription mechanism:
   code.
 - **Agent-boundary direction (D16):** the embedded-runtime model studied in Rakazo replaces the
   ACP adapter layer. M4 keeps the current ACP-backed behavior and renders its states; the Python
-  embedded runtime (threads, runs, tools, approvals, routines as slices) is M5 work. See
-  [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md).
+  embedded runtime (threads, runs, tools, approvals, routines as slices) is M5 work, planned in
+  issue #43. See [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md).
 
 ## 7. UI information architecture
 
@@ -359,7 +359,7 @@ All new methods follow `07-api-contract.md` conventions: existing error codes on
 | D13 | Shell ownership | the global rail lists **repos only**; Bots are repo members |
 | D14 | Bot tab | the repo gets a **Bot tab before Code, and it is the default landing tab**; the Bot surface uses Rakazo's chat-first shape (inner Bot list, conversation, right panel) with our git review events; the former right-column team panel is removed, and the seven reference tab names stay verbatim after Bot |
 | D15 | Stay Python | no TypeScript/Node/Postgres pivot and no fork of Rakazo; its design language and agent-core architecture are reimplemented in our Python/HTML/CSS stack (see [`12-rakazo-borrowing.md`](12-rakazo-borrowing.md)) |
-| D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced separately |
+| D16 | Retire ACP | the embedded in-process agent runtime replaces ACP adapters; M4 renders current behavior, the runtime replacement is M5 and sliced in issue #43 |
 | D17 | Visual language | the **whole prototype** now uses a Rakazo-derived token set — monochrome ink, bot identity colours, Rakazo web palettes, dark default, Rakazo radii/type/control sizes. The GitHub-shaped reference area keeps GitHub's **layout, information architecture and component structure**, not its palette (supersedes the earlier product-area-only split) |
 
 ## 14. Non-goals

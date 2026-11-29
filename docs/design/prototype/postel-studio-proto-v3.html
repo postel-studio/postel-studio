@@ -883,7 +883,7 @@ h1,h2,h3{letter-spacing:-.012em}
     </button>
     <div class="rail-foot" data-source="system.health">
       <div class="env"><span class="env-dot"></span><span class="env-txt">内核已连接</span></div>
-      <div class="env-sub"><code>~/.postel</code> · acp-stdio 可用</div>
+      <div class="env-sub"><code>~/.postel</code> · 内置 Agent 就绪</div>
     </div>
   </aside>
 
@@ -1071,8 +1071,8 @@ h1,h2,h3{letter-spacing:-.012em}
                 <div class="nm"><span id="rkc-name">Builder</span>
                   <span class="rkb-status" id="rkc-status">运行中 · t2</span></div>
                 <div class="sub" data-source="bot.list · agent.capabilities">
-                  <span>L2</span><span>·</span><span>acp-stdio</span><span>·</span>
-                  <span>OpenCode 1.19.6</span><span>·</span>
+                  <span>L2</span><span>·</span><span>内置运行时</span><span>·</span>
+                  <span>DeepSeek V4.1 Flash</span><span>·</span>
                   <code>bot/builder/01JM4…</code>
                 </div>
               </div>
@@ -1201,7 +1201,7 @@ h1,h2,h3{letter-spacing:-.012em}
               <div class="rkb-empty"><div class="t2">Routines</div>定时 / 邮件 / webhook 触发派活，运行历史。<br>M5 才做，这是诚实空态。</div>
             </div>
             <div class="rkb-pane" data-rpane="apps">
-              <div class="rkb-empty"><div class="t2">Apps &amp; integrations</div>Agent 通道（acp-stdio）已在用；<br>Git 平台适配器 / MCP 属于 M5 设计线。</div>
+              <div class="rkb-empty"><div class="t2">Apps &amp; integrations</div>内置 Agent 运行时已在用；<br>Git 平台适配器 / MCP 属于 M5 设计线。</div>
             </div>
             <div class="rkb-pane" data-rpane="settings" data-source="bot.set_permission · review policy（人工配置）">
               <div class="rkb-card">
@@ -1708,11 +1708,11 @@ h1,h2,h3{letter-spacing:-.012em}
         <section class="st-pane" data-stpane="model">
         <div class="st-sec"><div class="st-sec-h">主模型</div>
           <div class="st-card">
-          <div class="st-row"><div class="st-lab">通道</div><span class="st-mono">acp-stdio · OpenCode 1.19.6</span></div>          <div class="st-row"><div class="st-lab">备用模型<div class="st-sub">主通道不可用时按顺序回退（M5）。</div></div><button class="st-btn">添加</button></div>
+          <div class="st-row"><div class="st-lab">主模型</div><span class="st-mono">DeepSeek V4.1 Flash</span></div>          <div class="st-row"><div class="st-lab">备用模型<div class="st-sub">主通道不可用时按顺序回退（M5）。</div></div><button class="st-btn">添加</button></div>
           </div>
         </div>        <div class="st-sec"><div class="st-sec-h">提供商</div>
           <div class="st-card">
-          <div class="st-row"><div class="st-lab">acp-stdio<div class="st-sub">Agent 适配器；权限门禁仍在执行前生效。</div></div><span class="st-tag ok">已连接</span></div>          <div class="st-row"><div class="st-lab">模型提供商<div class="st-sub">OpenCode / 本地模型（M5）。</div></div><button class="st-btn">添加</button></div>
+          <div class="st-row"><div class="st-lab">DeepSeek<div class="st-sub">用户密钥；原生运行时直接调用，权限门禁仍在执行前生效。</div></div><span class="st-tag ok">已连接</span></div>          <div class="st-row"><div class="st-lab">模型提供商<div class="st-sub">本地模型 / 其他 OpenAI 兼容端点（M5）。</div></div><button class="st-btn">添加</button></div>
           </div>
         </div>
         </section>
