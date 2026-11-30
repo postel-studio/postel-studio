@@ -91,8 +91,10 @@ gateway.handler
    │     · "repo.bind"     → providers.repo_bind(params)
    │     · "repo.list"     → providers.repo_list()      ← 这两个也由 app 注入
    │     · D04（bots/folders/groups/threads/runs/repo 读/remote/settings）→ providers.*
+   │     · D04b：thread.events（读 events 表）→ providers.thread_events
+   │              worktree.get/reset、workstream.* → api/worktree_rpc.py（V02/V03）
+   │              submission.*、review.*、submission.integrate → api/submission_rpc.py（V04/V05）
    │     · "thread.subscribe" 连接级特判：替换本连接的订阅集合（不进 dispatch）
-   │     · D04b 的 worktree.get/reset、workstream.*、submission.*、review.* → 未注册 → UNKNOWN_METHOD
    │     · 其它            → raise FrameError(UNKNOWN_METHOD)
    └─ state.take_seq()  → frames.encode_response(id, seq, data)
    ▼
@@ -225,7 +227,8 @@ S3 也没有退出收场（连接不显式 close，靠进程退出回收；WAL �
 |---|---|---|
 | 其余业务方法（task/candidate/memory/agent、`repo.unbind`、`bot.delete`） | S4~S13 | `dispatch()` 已从 4 个分支长到 **13 个**（S8 结束）→ **已经到该考虑改注册表的时候**了（S10 的 `task.*` 会再加 4 个） |
 | Bot / Task / Candidate / WorktreeLease 表 | 后续切片 | 现在只有 `repos` 一张表；新表 append 一版迁移 |
-| D04b：`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*` | D04b（V02–V05 之后） | 帧方法现在回 `UNKNOWN_METHOD`；D04b 才注册，**不要加占位 handler** |
+| ~~D04b：`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*`~~ | **D04b 已注册** | 见 `03-modules/repo-rpc.md`：handler 全在 `api/worktree_rpc.py` / `api/submission_rpc.py`；**没有占位 handler**（每个方法都由真 service 回答，反向注入 D04b #2 守着「不许回占位空页」）。仍然没有的：`worktree.remove`、`workstream.rebase`、`submission.resubmit/abandon`、`session.transcript/compact` |
+| doc-19 §7 的事件名（`submission.created` / `workspace.reset` / …） | 尚未注册 topic | V02–V05 的 `emit` 在生产里**没有**接 hub（D04b D12）：这些名字不在 `frames.KNOWN_TOPICS` 里，发布出去也没人订阅得到；动作结果走应答载荷。接 topic 的那一刀只需把 hub 适配器传给同一批构造函数 |
 | 生产 provider 接线（`RunFactory`） | A01 | D04 的 `thread.send` 会落消息 + `queued` run，但没有工厂时 run 诚实失败为 `ADAPTER_UNAVAILABLE` |
 | 审批决策（`run.approve` 真接线） | R05 | `run.approve` 已注册、参数校验完成，但回 `NOT_SUPPORTED`；`ApprovalDecisionSink` 接缝已在 D04 |
 | 订阅/topic 机制 | S10 前后 | `encode_event` 已存在但**从未被调用** |

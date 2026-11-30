@@ -163,7 +163,7 @@ def new_env(
     )
     threads = ThreadsService(protocol_store, bots, repos)
     legacy = BotService(bots, repos)
-    bots_rpc = BotsService(protocol_store, bots, repos, legacy)
+    bots_rpc = BotsService(protocol_store, bots, repos, legacy, settings=settings_store)
     return D04Env(
         store=protocol_store,
         bots=bots,

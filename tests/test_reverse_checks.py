@@ -1769,6 +1769,69 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C08 #1：message_safe 摘掉 URL pass（帧 message 里的 access_token= 值重新裸奔）",
     ),
+    # ---- D04b #1：`thread.events` 返回**落库的**事件，不是现编的（spec §7；AC1）----
+    # 注入把持久化的 payload 换成只有 `type` 的合成对象：行还在、seq 还在、`topic` 还看得见，
+    # 但工具卡需要的 `call_id`/`name`/`output` 全没了。目标测试逐字段比对"帧 == 存的那一行"，
+    # 它变红证明这条读路径真的以 `events` 表为唯一事实源。
+    (
+        "postel_studio/api/protocol_events.py",
+        "    topic = live_topic(row.type)\n"
+        "    return {\n"
+        '        "seq": row.seq,\n'
+        '        "type": row.type,\n'
+        '        "runId": row.run_id,\n'
+        '        "topic": topic,\n'
+        '        "payload": row.payload,\n',
+        "    topic = live_topic(row.type)\n"
+        "    return {\n"
+        '        "seq": row.seq,\n'
+        '        "type": row.type,\n'
+        '        "runId": row.run_id,\n'
+        '        "topic": topic,\n'
+        '        "payload": {"type": row.type},  # D04b 注入：payload 现编，不读落库的那份\n',
+        _target_test(
+            "test_thread_events_reads_persisted_rows_and_paginates", file="test_d04b_events_tools"
+        ),
+        "D04b #1：thread.events 合成 payload（工具卡在刷新后重建不出来）",
+    ),
+    # ---- D04b #2：`submission.list` 真的读服务（spec §7；AC10）----
+    # 注入让 list 直接回空页：形状合法、`counts` 全 0，界面上就是"这个仓库没有提交"——
+    # 一个占位实现最典型的失败方式。目标测试断言真行与真计数，两边同时变红。
+    (
+        "postel_studio/api/submission_rpc.py",
+        "        counts: dict[str, int] = {state: 0 for state in SUBMISSION_STATES}\n"
+        "        for record in records:\n"
+        "            counts[record.state] = counts.get(record.state, 0) + 1\n",
+        "        counts: dict[str, int] = {state: 0 for state in SUBMISSION_STATES}  # D04b 注入\n"
+        "        records = []  # D04b 注入：占位实现\n",
+        _target_test("test_submission_list_counts_and_state_filter", file="test_d04b_rpc_groups"),
+        "D04b #2：submission.list 回占位空页（真实提交在界面上消失）",
+    ),
+    # ---- D04b #3：工具输出按**帧上限**截断并带标记（spec §7；AC3）----
+    # 注入把 `frame_output` 退回"不截断"：一帧就可能撞上 1 MiB 上限，且客户端会把被截断的
+    # 补丁当成完整补丁显示。目标测试断言长度与截断标记，两个都红。
+    (
+        "postel_studio/api/runs.py",
+        "                    output, truncated = protocol.frame_output(event.output)\n",
+        "                    output, truncated = event.output, False  # 注入：不截断\n",
+        _target_test("test_tool_done_output_is_capped_and_marked", file="test_d04b_events_tools"),
+        "D04b #3：agent.tool.done 的 output 不截断（超帧上限、且截断不可见）",
+    ),
+    # ---- D04b #4：租约拒绝必须是 `WORKTREE_BUSY`（spec §7；AC6/AC8）----
+    # 注入把 lease 分支退回粗粒度 `WORKTREE_CONFLICT`：用户看到"有未提交的改动"，而真实原因
+    # 是"有个运行正占着"——下一步动作完全不同（等它结束 vs 确认丢弃）。目标测试断言的是码。
+    (
+        "postel_studio/api/worktree_rpc.py",
+        '            if record.state == "leased":\n'
+        "                raise _fail(WORKTREE_BUSY, MSG_BUSY)\n",
+        '            if record.state == "leased":\n'
+        "                raise _fail(WORKTREE_CONFLICT, MSG_BUSY)  # D04b 注入：码退回粗粒度\n",
+        _target_test(
+            "test_worktree_reset_requires_confirm_and_classifies_dirty_and_leased",
+            file="test_d04b_rpc_groups",
+        ),
+        "D04b #4：worktree.reset 的租约拒绝报成 WORKTREE_CONFLICT（用户拿到错误的下一步）",
+    ),
 )
 
 

@@ -51,6 +51,9 @@
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
 | `RUN_BUSY` | 429 | 该 Bot 已有活跃 run（会话回答中）；D04 新增，与 `BUSY` 分开是因为 UI 文案不同 | 稍后 |
 | `INTEGRATION_BLOCKED` | 409 | 集成被 gate 拒绝（V05 新增）：提交不是 `accepted` / `main` 已动 / 不能 ff / 受保护路径 / 作者即评审。**可行动的原因在 `blockers`**（`MAIN_MOVED` / `NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / …），它们是策略数据不是错误码 | rebase + 新轮次 / 人工评审后可 |
+| `WORKTREE_BUSY` | 429 | 该 Bot 的工作区租约被一个 run 持有（D04b 新增；doc 19 §1 的名字）：`worktree.acquire` / `worktree.reset` 在租约未释放时拒绝，什么都不写 | 等 run 结束或先释放后可 |
+| `WORKTREE_DIRTY` | 409 | 工作区有未提交改动而调用方没给 `confirm:true`（D04b 新增；doc 19 §1 的显式 reset）：丢弃前必须明说要丢，盘上的字节不动 | 加 `confirm:true`（先 checkpoint）后可 |
+| `WORKTREE_LIMIT` | 429 | 超过 doc 19 §1 的检出上限（D04b 新增）：一个 workstream 最多 2 个检出（主 + 一个 fix），再要一个就是它 | 先清理 `worktrees_root` 下多余的 fix 检出 |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 

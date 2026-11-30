@@ -559,6 +559,8 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "defaultProvider": None,
                     "defaultModel": None,
                     "defaultApprovalMode": "ask",
+                    # D04b D11: the server-side appearance key (U07-S19's remaining half).
+                    "theme": None,
                 }
                 written = frame_result(
                     await _call(
@@ -586,10 +588,12 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "defaultProvider": "openai_chat",
         "defaultModel": "test-model",
         "defaultApprovalMode": "never",
+        # D04b D11: the fourth key exists and keeps its "never chosen" value through the round trip.
+        "theme": None,
     }
-    # 落盘：一个 JSON 文件，键就是契约里的三个（没有发明第四个）
+    # 落盘：一个 JSON 文件，键就是契约里的四个（D04b 加 `theme`；没有发明第五个）
     payload = json.loads(clean_settings.read_text(encoding="utf-8"))
-    assert set(payload) == {"defaultProvider", "defaultModel", "defaultApprovalMode"}
+    assert set(payload) == {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme"}
     assert payload["defaultApprovalMode"] == "never"
     assert clean_settings.stat().st_mode & 0o777 == 0o600
 

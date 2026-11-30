@@ -249,7 +249,7 @@
 | 选择 | `web/assets.py:2593` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
 | 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:1921` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
-| 方法表 | `api/gateway.py:215` `repo.list` / `:221` `bot.list` / `:265` `folder.list` / `:273` `group.list` |
+| 方法表 | `api/gateway.py:231` `repo.list` / `:237` `bot.list` / `:281` `folder.list` / `:289` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
 | 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
 
@@ -431,8 +431,8 @@
 ### D04 RPC 核心能力
 
 D04 把「已有服务支撑」的协议面接上 WS 帧；每个能力都有一页契约（07 §4.14）和一组契约测试。
-deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*`）**故意不注册**
-（D04b），收到 `UNKNOWN_METHOD` 而不是假成功。
+deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.*`）当时**故意不注册**
+（D04b 那一刀补上，见下表 C54–C60）；未注册的方法回 `UNKNOWN_METHOD` 而不是假成功。
 
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
@@ -441,14 +441,31 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
 | C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:475` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
 | C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:211`、`api/runs.py:219`、`api/runs.py:410` | 同上（含真 R03 协作式取消） |
-| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:370` | 同上 |
+| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:368` | 同上 |
 | C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:78` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:164` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
-| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:38`、`domain/protocol.py:304` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
-| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:475`、`api/protocol_store.py:839` | 反向注入 D04 #2 + 顺序用例 |
+| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:38`、`domain/protocol.py:328` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:475`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
 | C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:475`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
+
+### D04b 仓库域能力
+
+D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/§7.2）。每个方法都由**真 service**
+回答，没有占位 handler（反向注入 D04b #2 把 `submission.list` 换成空页，目标测试立刻红）。
+
+| # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
+|---|---|---|---|
+| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:909` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
+| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:562`、`domain/protocol.py:50`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
+| C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:121`、`:211` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
+| C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:278`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |
+| C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:166` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |
+| C59 | 提交/看提交（轮次、评论、diff 增量）、评审开始/评论/决策（**移状态**，不只关轮次） | `api/submission_rpc.py:92`…`:210` | 同上（`test_submission_*` / `test_review_*`） |
+| C60 | 集成到 main（ff-only）：成功给 sha、拒绝给 `blockers`/`nextStep`（拒绝是结果不是错误帧） | `api/submission_rpc.py:243` | 同上（`test_submission_integrate_*`） |
+| C60a | `defaultApprovalMode` 有消费者：新建 Bot 继承它，run 的 `approval_policy.mode` 用它 | `api/protocol_rpc.py:129`、`:183` | `tests/test_d04b_events_tools.py::test_the_approval_default_reaches_a_run` |
+| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:459`、`api/protocol_rpc.py:368` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
 
 ### U02 会话表面能力
 

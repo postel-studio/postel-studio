@@ -48,6 +48,12 @@ MENTIONS_MAX: Final = 10
 #: Tool output per call, in UTF-8 bytes. R04 already bounds the executor output; the event payload
 #: is truncated here as the last line of defence with :data:`TRUNCATION_MARKER`.
 TOOL_OUTPUT_MAX_BYTES: Final = 1024 * 1024
+
+#: What one `agent.tool.done` frame may carry as `output` (D04b D2). Smaller than
+#: :data:`TOOL_OUTPUT_MAX_BYTES` on purpose: a frame must fit 02b §5's 1 MiB envelope **including**
+#: the addressing/result fields, and 64 KiB is already four times R04's default per-call ceiling.
+TOOL_OUTPUT_FRAME_MAX_BYTES: Final = 64 * 1024
+
 TRUNCATION_MARKER: Final = "\n[truncated]"
 
 #: `repo.tree` / `repo.readme` caps (doc 11 §273's "caps enforced inside gitops" numbers).
@@ -74,10 +80,16 @@ RUN_TERMINAL: Final[frozenset[str]] = frozenset({"done", "failed", "cancelled", 
 APPROVAL_MODES: Final[frozenset[str]] = frozenset({"never", "auto", "ask"})
 APPROVAL_DECISIONS: Final[frozenset[str]] = frozenset({"allow", "deny"})
 
-#: Settings vocabulary (D04 spec D17). `defaultApprovalMode` is the same closed set as a Bot's.
+#: Settings vocabulary (D04 spec D17; D04b D11 adds `theme` and nothing else). `defaultApprovalMode`
+#: is the same closed set as a Bot's; `theme` is the one **appearance** key that has a real consumer
+#: (the settings dialog), while density/language/timezone stay M5-only because no frame owns them.
 SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
-    {"defaultProvider", "defaultModel", "defaultApprovalMode"}
+    {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme"}
 )
+
+#: The closed set of `theme` values (D04b D11). `None` is "not configured" — a user who never chose
+#: stays distinguishable from a user who chose "follow the OS".
+THEMES: Final[frozenset[str]] = frozenset({"system", "light", "dark"})
 
 #: ID fields are opaque strings; a frame id is already capped at 128, business ids are shorter.
 ID_MAX_CHARS: Final = 200
@@ -301,6 +313,18 @@ def ensure_approval_mode(params: Mapping[str, object], field: str = "approvalMod
     return value
 
 
+def frame_output(text: str) -> tuple[str, bool]:
+    """One tool output as a frame carries it, plus "is this the **whole** output?" (D04b D2).
+
+    Two layers can cut a tool result: the run's `max_tool_output_bytes` (`runtime/loop.py` marks its
+    cut with the same marker) and this frame cap. `truncated` therefore reports **either** cut — the
+    marker is the observable evidence — so a client never presents a shortened tool result as
+    complete (doc 18 §5).
+    """
+    capped, cut = bounded_bytes(text, TOOL_OUTPUT_FRAME_MAX_BYTES)
+    return capped, cut or capped.endswith(TRUNCATION_MARKER)
+
+
 def bounded_bytes(text: str, limit: int = TOOL_OUTPUT_MAX_BYTES) -> tuple[str, bool]:
     """UTF-8-safe truncation for event payloads: `(text, truncated)`.
 
@@ -419,11 +443,16 @@ def repo_payload(bound: BoundRepo, capabilities: tuple[str, ...]) -> dict[str, o
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """The effective kernel settings; `None` means "not configured", never `""`."""
+    """The effective kernel settings; `None` means "not configured", never `""`.
+
+    `theme` (D04b D11) is the one appearance key with a real consumer; `None` is "the user never
+    chose", which the settings dialog distinguishes from an explicit `system`.
+    """
 
     default_provider: str | None = None
     default_model: str | None = None
     default_approval_mode: str = "ask"
+    theme: str | None = None
 
     def to_payload(self) -> dict[str, object]:
         """camelCase frame payload."""
@@ -431,6 +460,7 @@ class Settings:
             "defaultProvider": self.default_provider,
             "defaultModel": self.default_model,
             "defaultApprovalMode": self.default_approval_mode,
+            "theme": self.theme,
         }
 
 
@@ -444,6 +474,7 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     provider = raw.get("defaultProvider")
     model = raw.get("defaultModel")
     mode = raw.get("defaultApprovalMode")
+    theme = raw.get("theme")
     return Settings(
         default_provider=provider if isinstance(provider, str) and provider.strip() else None,
         default_model=model if isinstance(model, str) and model.strip() else None,
@@ -452,6 +483,7 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
             if isinstance(mode, str) and mode in APPROVAL_MODES
             else DEFAULT_SETTINGS.default_approval_mode
         ),
+        theme=theme if isinstance(theme, str) and theme in THEMES else DEFAULT_SETTINGS.theme,
     )
 
 
@@ -468,6 +500,7 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
     provider = current.default_provider
     model = current.default_model
     mode = current.default_approval_mode
+    theme = current.theme
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -489,7 +522,20 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
         if not isinstance(raw, str) or raw not in APPROVAL_MODES:
             raise invalid("defaultApprovalMode 必须是 never、auto 或 ask")
         mode = raw
-    return Settings(default_provider=provider, default_model=model, default_approval_mode=mode)
+    if "theme" in patch:
+        raw = patch["theme"]
+        if raw is None:
+            theme = None
+        elif isinstance(raw, str) and raw in THEMES:
+            theme = raw
+        else:
+            raise invalid("theme 必须是 system、light、dark 或 null")
+    return Settings(
+        default_provider=provider,
+        default_model=model,
+        default_approval_mode=mode,
+        theme=theme,
+    )
 
 
 __all__ = [
@@ -515,7 +561,9 @@ __all__ = [
     "RUN_STATES",
     "RUN_TERMINAL",
     "SETTINGS_KEYS",
+    "THEMES",
     "THREAD_KINDS",
+    "TOOL_OUTPUT_FRAME_MAX_BYTES",
     "TOOL_OUTPUT_MAX_BYTES",
     "TREE_MAX_ENTRIES",
     "TRUNCATION_MARKER",
@@ -524,6 +572,7 @@ __all__ = [
     "bot_payload",
     "bounded_bytes",
     "ensure_approval_mode",
+    "frame_output",
     "invalid",
     "merge_settings",
     "optional_bool",

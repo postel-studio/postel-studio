@@ -181,6 +181,22 @@ class Providers:
     remote_pr_get: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_pr_create: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_comment_post: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- D04b: the deferred groups + `thread.events`. Same defaults, same refusal.
+    thread_events: Callable[[dict[str, object]], object] = _unregistered_provider
+    worktree_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    worktree_reset: Callable[[dict[str, object]], object] = _unregistered_provider
+    workstream_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    workstream_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    workstream_allocate: Callable[[dict[str, object]], object] = _unregistered_provider
+    workstream_abandon: Callable[[dict[str, object]], object] = _unregistered_provider
+    submission_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    submission_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    submission_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    submission_diff: Callable[[dict[str, object]], object] = _unregistered_provider
+    review_start: Callable[[dict[str, object]], object] = _unregistered_provider
+    review_comment: Callable[[dict[str, object]], object] = _unregistered_provider
+    review_decide: Callable[[dict[str, object]], object] = _unregistered_provider
+    submission_integrate: Callable[[dict[str, object]], object] = _unregistered_provider
 
 
 class EventHubLike(Protocol):
@@ -254,8 +270,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.candidate_approve(params)
     if method == "candidate.reject":  # S13 / 07 §2.5：拒绝（理由持久化）
         return providers.candidate_reject(params)
-    # ---- D04 RPC core (spec §3 D1). Deferred groups (worktree/workstream/submission/review,
-    # spec D2/§4) are deliberately **not** here: an unbuilt service must not get a placeholder. ----
+    # ---- D04 RPC core (spec §3 D1). D04b registers the four groups D04 deferred, because their
+    # services (V02–V05) now exist; a method is only added together with the handler behind it. ----
     if method == "bot.get":
         return providers.bot_get(params)
     if method == "bot.update":
@@ -340,6 +356,37 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.remote_pr_create(params)
     if method == "remote.comment.post":
         return providers.remote_comment_post(params)
+    # ---- D04b: the groups D04 deferred (their services now exist) + the events read frame. ----
+    if method == "thread.events":
+        return providers.thread_events(params)
+    if method == "worktree.get":
+        return providers.worktree_get(params)
+    if method == "worktree.reset":
+        return providers.worktree_reset(params)
+    if method == "workstream.list":
+        return providers.workstream_list(params)
+    if method == "workstream.get":
+        return providers.workstream_get(params)
+    if method == "workstream.allocate":
+        return providers.workstream_allocate(params)
+    if method == "workstream.abandon":
+        return providers.workstream_abandon(params)
+    if method == "submission.list":
+        return providers.submission_list(params)
+    if method == "submission.get":
+        return providers.submission_get(params)
+    if method == "submission.create":
+        return providers.submission_create(params)
+    if method == "submission.diff":
+        return providers.submission_diff(params)
+    if method == "review.start":
+        return providers.review_start(params)
+    if method == "review.comment":
+        return providers.review_comment(params)
+    if method == "review.decide":
+        return providers.review_decide(params)
+    if method == "submission.integrate":
+        return providers.submission_integrate(params)
     raise frames.FrameError(frames.UNKNOWN_METHOD, f"未知方法：{method}")
 
 

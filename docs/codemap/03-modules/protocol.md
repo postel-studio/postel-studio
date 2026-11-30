@@ -28,8 +28,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `ProtocolError` / `invalid()` / `unsupported()` | 97/110/115 | 纯层拒绝：带 07 §1.3 码，不 import 帧层 | 所有校验函数 |
 | `require_id` / `require_text` / `require_list_of_ids` / `page_size` | 125/143/170/202 | 参数形状与 caps（**越界报错不夹紧**；lone surrogate 挡掉） | handler |
 | `require_ref` / `require_thread_kind` / `thread_target` | 218/229/237 | ref 形状（复用 `domain.models.ref_name_ok`）、线程 kind、三选一目标 | threads/repo handler |
-| `require_permission` | 282 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
-| `bounded_bytes` | 304 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `require_permission` | 294 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
+| `bounded_bytes` | 328 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
 | `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 409/425/428/446 | settings 值 + 读时 fail-soft + 写时严格 | `protocol_rpc.SettingsService` |
@@ -41,17 +41,17 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `StoreStateError` | 76 | 写边界拒绝（带码；网关按已登记码转发） | `transition_run` |
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
-| `new_message_id` | 218 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
-| `ProtocolStore` | 361 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
-| `ProtocolStore.insert_message` | 627 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
-| `ProtocolStore.insert_run` | 707 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
-| `ProtocolStore.transition_run` | 758 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
-| `ProtocolStore.append_event` | 839 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
+| `new_message_id` | 219 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
+| `ProtocolStore` | 389 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
+| `ProtocolStore.insert_message` | 655 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
+| `ProtocolStore.insert_run` | 735 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
+| `ProtocolStore.transition_run` | 786 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
+| `ProtocolStore.append_event` | 867 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
 | `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |
-| `ProtocolStore.list_events` | 881 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
+| `ProtocolStore.list_events` | 909 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
 | `ProtocolStore.ensure_session` / `set_session_state` | 982/1001 | run 起时惰性建 session、终态置 idle | runs |
-| `ProtocolStore.update_bot_profile` | 1040 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1062 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `ProtocolStore.update_bot_profile` | 1062 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1084 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `SettingsStore` / `SettingsStore.read` / `SettingsStore.write` | 1044/1054/1063 | `<状态根>/settings.json`（0600 原子写；坏文件退默认） | settings handler |
 
 ## 符号表（`api/protocol_payload.py`）
@@ -76,13 +76,13 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 |---|---|---|---|
 | `THREAD_TOPICS` | 49 | `thread.subscribe` 的会话级 topic 集合 | gateway 特判 |
 | `BotsService` | 77 | bot 的兼容铰链：`repoId` → 已发布 M3 路径；无 → v10 全局身份 | providers |
-| `BotsService.create` | 110 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
-| `BotsService.update` | 148 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
-| `BotsService.delete` | 188 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
+| `BotsService.create` | 73 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
+| `BotsService.update` | 155 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
+| `BotsService.delete` | 195 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
 | `FoldersService` / `FoldersService.delete` | 233/260 | `bot_folders`；删文件夹后 Bot 由 FK 自动解绑（不删 Bot） | 帧 |
 | `GroupsService` / `GroupsService.add_members` | 267/305 | `chat_groups` + 成员（幂等加/删）；有会话时拒绝删除 | 帧 |
 | `SettingsService` / `ModelsService` | 350/370 | settings 文件 / `model.list`（无配置回 `[]`） | 帧 |
-| `ThreadsService` | 407 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
+| `ThreadsService` | 425 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
 | `ThreadsService.messages` / `ThreadsService.read` | 449/462 | 向后 / 向前分页（caps 生效） | 帧 |
 
 ## 符号表（`api/runs.py`）
@@ -98,10 +98,10 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `RunsService.send` | 362 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
 | `RunsService.execute` | 435 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
 | `RunsService._drive` | 475 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；恰好一个终态 | `execute` |
-| `RunsService._finish` | 636 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 709 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 726 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
-| `RunsService._spec_for` | 740 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
+| `RunsService._finish` | 647 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
+| `RunsService._fail_run` | 720 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
+| `RunsService._cancel` | 737 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
+| `RunsService._spec_for` | 751 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 
 ## 符号表（`api/repo_rpc.py`）
 
