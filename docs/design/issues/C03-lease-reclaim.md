@@ -184,11 +184,18 @@ Boundary matrix (states this slice touches, not the happy path):
 
 ## 6. Evidence (commands actually run; outputs pasted from the terminal)
 
-> Base: `origin/main` = `6b22ea96c` (A02's acceptance rewrite had landed). Branch tip when the
-> numbers below were taken: the `fix(kernel): …` commit on top of this spec.
+> Base: `origin/main` = `119f0f2da` (V04 landed while this slice was in flight; the branch was
+> rebased onto it, and the numbers below were re-taken **after** that rebase — the earlier
+> pre-rebase run said the same thing, so nothing here is a copy of a stale tree). Branch tip when
+> they were taken: the `fix(kernel): …` commit on top of this spec.
+>
+> The rebase was not a fast-forward: `docs/codemap/06-pitfalls.md` and
+> `tests/test_reverse_checks.py` conflicted with V04's T67–T69 and U01b entries. Both merges kept
+> **every** entry — this slice's pitfall is therefore **T70**, not T67, and its three reverse
+> injections sit after U01b #2's.
 
 **Red before the fix.** The tests are the *new* ones; only `src/` is rolled back to the spec commit
-(`git archive a30c1ccbf src`), so every failure is the product's, not a missing test:
+(`git archive e0b761de3 src`), so every failure is the product's, not a missing test:
 
 ```text
 $ PYTHONPATH=/tmp/c03-prefix/src uv run pytest \
@@ -197,6 +204,9 @@ $ PYTHONPATH=/tmp/c03-prefix/src uv run pytest \
     tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot -q
 >       assert leases.active_for_task(task.task_id) is None, "活跃租约必须被释放"
 E       AssertionError: 活跃租约必须被释放
+E       assert WorktreeLease(lease_id='01M8NMZ1ECYYHRR5GQJQ9K6EA8', bot_id='0123456789ab/a',
+E        task_id='01M8NMZ1EC5909N4ASJTMDXETC', path='/tmp/postel-wt', created_at=1796022961.6122324,
+E        released_at=None) is None
 >       assert final.state == "failed", f"任务必须如实终结，实际 {final.state}"
 E       AssertionError: 任务必须如实终结，实际 queued
 E       assert 'queued' == 'failed'
@@ -215,9 +225,9 @@ assertion on an internal accessor, just a task that never leaves `queued`:
 $ PYTHONPATH=/tmp/c03-prefix/src uv run pytest \
     tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds -q
 >       raise RuntimeError(f"任务 {task_id} 在 {timeout}s 内没有终态：{task}")
-E       RuntimeError: 任务 01M8NKY5PC02TSNYRFRB2Z4MRD 在 60.0s 内没有终态：
-E       {'taskId': '01M8NKY5PC02TSNYRFRB2Z4MRD', 'botId': 'd853ef3d332a/builder', 'state': 'queued',
-E        'prompt': '再派一次', 'baseRef': None, 'createdAt': 1796021884.6207066}
+E       RuntimeError: 任务 01M8NMZ96GWKMWFH8GT501J42C 在 60.0s 内没有终态：
+E       {'taskId': '01M8NMZ96GWKMWFH8GT501J42C', 'botId': 'f96309284b15/builder', 'state': 'queued',
+E        'prompt': '再派一次', 'baseRef': None, 'createdAt': 1796022969.5523174}
 FAILED tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds
 ```
 
@@ -228,7 +238,7 @@ $ uv run pytest tests/test_lease_reclaim.py tests/test_dispatch.py::test_worktre
 tests/test_lease_reclaim.py ........                                     [ 80%]
 tests/test_dispatch.py ..                                                [100%]
 
-============================== 10 passed in 1.37s ==============================
+============================== 10 passed in 1.05s ==============================
 ```
 
 **Reverse injection (09 §2.1)** — restore the old behaviour and the named test must go red:
@@ -250,7 +260,7 @@ E       AssertionError: ('failed', 'INTERNAL')
 E       assert ('failed' == 'failed' and 'INTERNAL' == 'BUSY')
 1 failed in 0.11s
 
-12 passed, 148 deselected in 4.16s
+12 passed, 152 deselected in 4.04s
 ```
 
 **Full gate** (`bash scripts/check.sh all`):
@@ -260,21 +270,20 @@ E       assert ('failed' == 'failed' and 'INTERNAL' == 'BUSY')
 All checks passed!
 ✅ lint
 === format ===
-348 files already formatted
+357 files already formatted
 ✅ format
 === types ===
-Success: no issues found in 212 source files
+Success: no issues found in 217 source files
 ✅ types
 === test ===
-TOTAL                                           14747   1255   3778    647    89%
-Required test coverage of 60.0% reached. Total coverage: 89.20%
-2195 passed, 1 skipped in 274.09s (0:04:34)
+Required test coverage of 60.0% reached. Total coverage: 89.00%
+2282 passed, 1 skipped in 280.30s (0:04:40)
 ✅ test
 === docs ===
-✅ 文档门禁通过（md 文件 123 / 内联行号 130 / 内联行号跳过 1 / 模块符号行 1335 / 模块符号跳过 221 / 符号行 18 / 行数表 89 / 链接 779 / 页面 id 1）
+✅ 文档门禁通过（md 文件 126 / 内联行号 131 / 内联行号跳过 1 / 模块符号行 1411 / 模块符号跳过 243 / 符号行 18 / 行数表 92 / 链接 795 / 页面 id 1）
 ✅ docs
 === layers ===
-✅ 层依赖门禁通过（101 个模块，101 条登记）
+✅ 层依赖门禁通过（104 个模块，104 条登记）
 ✅ layers
 === codemap ===
 ✅ 代码与代码地图同时改动
