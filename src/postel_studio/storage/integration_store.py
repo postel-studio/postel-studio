@@ -30,7 +30,8 @@ Invariants enforced here (not left to the caller):
   cannot exist;
 - a refusal leaves no row behind.
 
-L0 storage module: SQLite + the pure domain types, no upper layer, no subprocess, no git.
+L0 storage module: SQLite + the pure domain types; no upper layer, and no git access (the ref
+write lives in `gitops/branch_advance.py`).
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 
 > Layer **L3**（`integration_service.py` 编排）+ **L0**（`domain/integration.py` 纯 gate 词汇、
 > `storage/integration_store.py` 持久化、`gitops/branch_advance.py` git 写面）·
-> 447 + 207 + 303 + 786 lines · Upstream: [module index](README.md) · Related:
+> 447 + 207 + 304 + 786 lines · Upstream: [module index](README.md) · Related:
 > [submissions](submissions.md)（V04：提交/轮次/策略 gate —— 本刀复用它的受保护路径匹配器与
 > blocker 码）、[worktree-provider](worktree-provider.md)（V02：`release`，脏工作区保留）、
 > [workstreams](workstreams.md)（V03：`active → merged`）、[gitops](gitops.md)（`repo.py` 的只读
@@ -93,12 +93,12 @@ V05 要动的是「`main`」；两条生命周期放进一个文件，审任何�
 |---|---|---|---|
 | `AUDIT_INTEGRATION_FAILED` / `_AUDIT_ACTIONS` | 56/57 | 失败动作名 + 允许 `record_attempt` 的两个动作（成功只由事务写） | `record_attempt` |
 | `_MSG_*` | 62-65 | 固定文案：不含路径 / 用户输入 / SQL（05 §4.2） | 所有拒绝路径 |
-| `IntegrationStore` | 68 | 自有连接 + 锁；三行审计与状态迁移的唯一写边界 | service、测试 |
-| `integration_record()` | 90 | 从审计行读回一次成功集成（v10 没有列，spec D5） | `IntegrationService.get` / 第二次点击 |
-| `accepted_decision_actor()` | 133 | 接受决策的 actor（doc 20 U35 的第二半：不得自批） | `distinct_maintainer` gate |
-| `submission_exists()` | 154 | store 侧的廉价存在性探针 | 测试 |
-| `record_attempt()` | 163 | 幂等写一行 `integration.started/failed`（同一 key 不会写两次） | `_apply` / `_fail` |
-| `commit_integration()` | 189 | **一个事务**：两个条件 UPDATE（`accepted→merged` / `active→merged`）+ 成功审计行；任一不成立就整体回滚 | `_apply` |
+| `IntegrationStore` | 69 | 自有连接 + 锁；三行审计与状态迁移的唯一写边界 | service、测试 |
+| `integration_record()` | 91 | 从审计行读回一次成功集成（v10 没有列，spec D5） | `IntegrationService.get` / 第二次点击 |
+| `accepted_decision_actor()` | 134 | 接受决策的 actor（doc 20 U35 的第二半：不得自批） | `distinct_maintainer` gate |
+| `submission_exists()` | 155 | store 侧的廉价存在性探针 | 测试 |
+| `record_attempt()` | 164 | 幂等写一行 `integration.started/failed`（同一 key 不会写两次） | `_apply` / `_fail` |
+| `commit_integration()` | 190 | **一个事务**：两个条件 UPDATE（`accepted→merged` / `active→merged`）+ 成功审计行；任一不成立就整体回滚 | `_apply` |
 
 ## 符号表（`integration_service.py`）
 
