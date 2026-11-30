@@ -1261,7 +1261,7 @@ INDEX_HTML: Final = """<!doctype html>
             <span class="sr-only" id="rkc-sub"></span>
             <span class="sr-only" id="rkc-perm"></span>
           </div>
-          <div class="rkb-empty-thread" id="bot-empty" hidden>
+          <div class="rkb-empty-thread" id="bot-thread-empty" hidden>
             <div class="t2" id="bot-empty-title"></div>
             <div id="bot-empty-body"></div>
           </div>
@@ -1295,26 +1295,21 @@ INDEX_HTML: Final = """<!doctype html>
         </div>
       </div>
       <aside class="rkb-panel" id="bot-panel" aria-label="右侧栏">
-        <div class="rkb-tabs" id="bot-tabs" role="tablist" aria-label="右侧栏">
-          <button class="rkb-tab on" type="button" role="tab" data-rtab="ws"
-                  aria-selected="true">工作区</button>
-          <button class="rkb-tab" type="button" role="tab" data-rtab="subs"
-                  aria-selected="false">提交</button>
-          <button class="rkb-tab" type="button" role="tab" data-rtab="mem"
-                  aria-selected="false">记忆</button>
-          <button class="rkb-tab" type="button" role="tab" data-rtab="routines"
-                  aria-selected="false">例程</button>
-          <button class="rkb-tab" type="button" role="tab" data-rtab="apps"
-                  aria-selected="false">应用</button>
-          <button class="rkb-tab" type="button" role="tab" data-rtab="settings"
-                  aria-selected="false">设置</button>
+        <div class="rkb-tabs" id="bot-tabs" aria-label="右侧栏">
+          <button class="rkb-tab on" type="button" data-rtab="ws"
+                  aria-current="page">工作区</button>
+          <button class="rkb-tab" type="button" data-rtab="subs">提交</button>
+          <button class="rkb-tab" type="button" data-rtab="mem">记忆</button>
+          <button class="rkb-tab" type="button" data-rtab="routines">例程</button>
+          <button class="rkb-tab" type="button" data-rtab="apps">应用</button>
+          <button class="rkb-tab" type="button" data-rtab="settings">设置</button>
         </div>
-        <div class="rkb-pane on" role="tabpanel" data-rpane="ws" id="rp-ws"></div>
-        <div class="rkb-pane" role="tabpanel" data-rpane="subs" id="rp-subs"></div>
-        <div class="rkb-pane" role="tabpanel" data-rpane="mem" id="rp-mem"></div>
-        <div class="rkb-pane" role="tabpanel" data-rpane="routines" id="rp-routines"></div>
-        <div class="rkb-pane" role="tabpanel" data-rpane="apps" id="rp-apps"></div>
-        <div class="rkb-pane" role="tabpanel" data-rpane="settings" id="rp-settings"></div>
+        <div class="rkb-pane on" role="region" data-rpane="ws" id="rp-ws"></div>
+        <div class="rkb-pane" role="region" data-rpane="subs" id="rp-subs"></div>
+        <div class="rkb-pane" role="region" data-rpane="mem" id="rp-mem"></div>
+        <div class="rkb-pane" role="region" data-rpane="routines" id="rp-routines"></div>
+        <div class="rkb-pane" role="region" data-rpane="apps" id="rp-apps"></div>
+        <div class="rkb-pane" role="region" data-rpane="settings" id="rp-settings"></div>
       </aside>
     </div>
   </section>
@@ -1340,7 +1335,7 @@ INDEX_HTML: Final = """<!doctype html>
             <span class="nm" id="gp-title"><span id="grp-name"></span></span>
             <span class="sr-only" id="grp-sub"></span>
           </div>
-          <div class="rkb-empty-thread" id="grp-empty" hidden>
+          <div class="rkb-empty-thread" id="grp-thread-empty" hidden>
             <div class="t2" id="grp-empty-title"></div>
             <div id="grp-empty-body"></div>
           </div>
@@ -1400,7 +1395,7 @@ INDEX_HTML: Final = """<!doctype html>
         </div>
         <div class="grp-thread" id="rp-thread" role="log" aria-live="polite"
              aria-label="仓库群聊">
-          <div class="rkb-empty-thread" id="rp-empty" hidden>
+          <div class="rkb-empty-thread" id="rp-thread-empty" hidden>
             <div class="t2" id="rp-empty-title"></div>
             <div id="rp-empty-body"></div>
           </div>
@@ -1912,6 +1907,9 @@ INDEX_HTML: Final = """<!doctype html>
   var botsState = document.getElementById("bots-state");
   var botsError = document.getElementById("bots-error");
   var botList = document.getElementById("bot-list");
+  // T65：`#bot-empty` 是 M3 面板的空态（S6/S8/s18 的脚本与 test_states 按它读）；U02 的
+  // 会话空态另有 id（`#bot-thread-empty`），两个 id 不能相同，否则 getElementById 永远只
+  // 拿到文档里靠前的那一个。
   var botEmpty = document.getElementById("bot-empty");
   var charterEl = document.getElementById("charter");
   var charterTitle = document.getElementById("charter-title");
@@ -2548,19 +2546,19 @@ INDEX_HTML: Final = """<!doctype html>
   var chatSurfaces = {
     bot: makeSurface({
       key: "bot", kind: "bot",
-      thread: "bot-thread", empty: "bot-empty", emptyTitle: "bot-empty-title",
+      thread: "bot-thread", empty: "bot-thread-empty", emptyTitle: "bot-empty-title",
       emptyBody: "bot-empty-body", jump: "bot-jump", input: "rkc-input", send: "rkc-send",
       status: "rkc-status", title: "rkc-name", placeholder: "给 {name} 发消息"
     }),
     group: makeSurface({
       key: "group", kind: "group",
-      thread: "grp-thread", empty: "grp-empty", emptyTitle: "grp-empty-title",
+      thread: "grp-thread", empty: "grp-thread-empty", emptyTitle: "grp-empty-title",
       emptyBody: "grp-empty-body", jump: "grp-jump", input: "grp-input", send: "grp-send",
       route: "grp-route", placeholder: "给 {name} 发消息"
     }),
     repo: makeSurface({
       key: "repo", kind: "repo",
-      thread: "rp-thread", empty: "rp-empty", emptyTitle: "rp-empty-title",
+      thread: "rp-thread", empty: "rp-thread-empty", emptyTitle: "rp-empty-title",
       emptyBody: "rp-empty-body", jump: "rp-jump", input: "rp-input", send: "rp-send",
       route: "rp-route", title: "rp-title", placeholder: "给这个仓库的 Bot 发消息"
     })
@@ -3516,7 +3514,8 @@ INDEX_HTML: Final = """<!doctype html>
         for (var j = 0; j < tabs.length; j++) {
           var on = tabs[j] === this;
           tabs[j].classList.toggle("on", on);
-          tabs[j].setAttribute("aria-selected", on ? "true" : "false");
+          if (on) { tabs[j].setAttribute("aria-current", "page"); }
+          else { tabs[j].removeAttribute("aria-current"); }
         }
         var panes = document.querySelectorAll("#bot-panel .rkb-pane");
         for (var k = 0; k < panes.length; k++) {

@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:3196` 的 `setRepoState()`）。
+（`assets.py:4982` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1846,3 +1846,48 @@ argv（`ps -o args` / `/proc/<pid>/cmdline` 看不到），这是相对 `-c http
 `postel_studio.remote.*` 都禁了）；② 环境只允许加 `GIT_CONFIG_COUNT/KEY_n/VALUE_n`（设不了
 `GIT_DIR`/`GIT_ASKPASS`/`http.proxy`），值必须单行；③ 每条网络命令带 `-c credential.helper=`，
 本地 helper 不能替我们认证；④ 远端 URL 出结果前过 `security/redact.redact`。
+### T75 ⚠️ 用 id 拼 CSS 选择器会静默返回 `null`：R05 的 `approvalId` 里带 `/`（U02 实测）
+
+**现象**：R05 的 approval id 形状是 `"<runId>/<callId>"`（`approval_id_for`）。把它拼进
+`querySelector('.rkb-approval[data-approval="' + id + '"]')` 时，`/` 让选择器语法报错或匹配不到，
+`querySelector` 返回 `null`；下一句 `card.querySelector(...)` 当场
+`TypeError: Cannot read properties of null`。浏览器验收里它表现为「审批卡点不动」，
+而 `PAGEERROR` 只在控制台里——只看超时消息会误判成"后端没回包"。
+
+**为什么容易踩**：`runId` / `messageId` 是 ULID（安全），`approvalId` / `callId` 却带分隔符；
+"大多数 id 都能拼"让人以为全部都能拼。
+
+**正解**：按 `dataset` 扫一遍（`findByData(host, key, value, selector)`），不拼选择器；
+确需拼时用 `CSS.escape`。验收脚本第一版就把这条当成超时查了半天——**先看 `PAGEERROR`**。
+
+### T76 ⚠️ `hidden` 属性在 SVG 上不生效（U02 实测）
+
+**现象**：发送钮要在"发送/停止"两个 10~15px 图标之间切换，用的是两个常驻 `<svg>` +
+`hidden`。`svg.hidden = true` 在 SVG 元素上**不是** HTML 的反射属性：它只加了一个 JS 对象属性，
+CSS 没有规则理会，两块图标于是同时画出来（截图里按钮里挤着箭头和方块）。
+
+**为什么容易踩**：`display:grid` 的容器里两块 svg 叠在一起，看起来像"图标画错了"，而不像
+"hidden 没生效"。
+
+**正解**：用 `setAttribute("hidden", "")` / `removeAttribute("hidden")` 显式增删**属性**，
+并补一条 `svg[hidden]{display:none}`；断言读"当前 display 不为 none 的那一块"的 `data-icon`
+（`u02_chat.mjs` 的 `U02-S16`）。**不要**改成替换 `innerHTML`——那会破零注入（U01b-S29）。
+
+### T77 ⚠️ 群聊/仓库线程的 `thread.send` 必须点名 `botId`（U02 实测）
+
+**现象**：`RunsService._responding_bot` 对非 `bot` 线程要求调用方给 `params.botId`，
+不给就是 `INVALID_PARAMS`。UI 若"悄悄发给第一个人"，用户会以为发给了整个群。
+
+**正解**：`addressedBot(surface)` 取群聊的**第一个真实成员**（或仓库的第一个 Bot），
+把 `botId` 显式发出去，并在输入条上写「发给 <名字>」（`updateRouteLabel`）。群聊没有成员时
+输入框禁用并说明原因——**不**静默降级成私聊，那是另一种撒谎。
+
+### T78 ⚠️ run 的 `errorCode` 不是帧错误码：拿 `ERROR_TEXT` 翻会答「未登记的错误码」（U02 实测）
+
+**现象**：`run.updated` 的 `errorCode` 来自 doc 16 §4 的 provider 命名空间
+（`provider_network` / `ADAPTER_UNAVAILABLE` / `INTERNAL` …），而页面里那张表是 07 §1.3 的
+**帧**错误码（`INVALID_PARAMS` / `REPO_NOT_BOUND` …）。用同一张表翻译 provider 码，用户会看到
+「内核返回了未登记的错误码」——把一条正常的能力缺口报成内核 bug。
+
+**正解**：页面另立 `RUN_ERROR_TEXT`（只服务 run 终态），表外码显示「错误码 X」而不是假装认识它。
+反向断言：`test_u02_chat.py` 检查 `provider_network` **不在** `errors.ERROR_TEXT` 里。

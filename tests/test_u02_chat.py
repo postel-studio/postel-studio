@@ -92,19 +92,19 @@ def test_page_has_the_chat_surface_contract() -> None:
         '<div class="chat-pill">',
         '<span class="rkb-av" id="rkc-av"',
         '<span class="st" id="rkc-status" data-state="idle"',
-        '<div class="rkb-empty-thread" id="bot-empty" hidden>',
+        '<div class="rkb-empty-thread" id="bot-thread-empty" hidden>',
         '<div class="rkb-jump" id="bot-jump" hidden>',
         '<textarea class="rkb-input" id="rkc-input" rows="1"',
         '<button class="rkb-send" id="rkc-send" type="button" title="发送"',
         '<div class="grp-thread" id="grp-thread" role="log" aria-live="polite"',
         '<div class="grp-headpill">',
         '<div class="grp-thread" id="rp-thread" role="log" aria-live="polite"',
-        '<div class="rkb-tabs" id="bot-tabs" role="tablist"',
+        '<div class="rkb-tabs" id="bot-tabs" aria-label="右侧栏"',
     ):
         assert fragment in page, fragment
     # 头部胶囊在 thread **里面**（原型 P:1096–1100）：清空历史不能把胶囊一起删掉
     pill = page.index('<div class="chat-pill">')
-    assert page.index('id="bot-thread"') < pill < page.index('id="bot-empty"')
+    assert page.index('id="bot-thread"') < pill < page.index('id="bot-thread-empty"')
     # 原型 P:941–945 的几何
     assert ".chat-pill { display: flex; align-items: center; gap: 8px; width: max-content;" in page
     assert "max-width: 82%;" in page
@@ -309,7 +309,7 @@ def test_page_history_and_panel_contract() -> None:
     # 六个页签、工作区默认 on
     for tab in ("ws", "subs", "mem", "routines", "apps", "settings"):
         assert f'data-rtab="{tab}"' in page
-    assert 'class="rkb-tab on" type="button" role="tab" data-rtab="ws"' in page
+    assert 'class="rkb-tab on" type="button" data-rtab="ws"' in page
     # 没有帧的页签如实说没有，不摆假行
     assert "提交属于 U05" in js and "例程属于 M5" in js
     # run 的错误码是 provider_* 命名空间，不能拿帧错误码表解释

@@ -471,8 +471,8 @@ async function main() {
         composerBottom: composer.getBoundingClientRect().bottom,
         viewport: innerHeight,
         workbench: getComputedStyle(document.getElementById("workbench")).display,
-        emptyHidden: document.getElementById("bot-empty").hidden,
-        emptyText: document.getElementById("bot-empty").textContent.replace(/\s+/g, " ").trim(),
+        emptyHidden: document.getElementById("bot-thread-empty").hidden,
+        emptyText: document.getElementById("bot-thread-empty").textContent.replace(/\s+/g, " ").trim(),
         live: el.getAttribute("aria-live"),
         placeholder: document.getElementById("rkc-input").placeholder,
       };
@@ -530,7 +530,7 @@ async function main() {
         const mi = nodes.findIndex((n) => n.classList.contains("rkb-msg"));
         return di >= 0 && (mi < 0 || di < mi);
       })(),
-      emptyHidden: document.getElementById("bot-empty").hidden,
+      emptyHidden: document.getElementById("bot-thread-empty").hidden,
     }));
     check("U02-S19 打开会话就渲染**真实历史**（种子里的两条），不是空列",
       hist.msgs.length === 2 && hist.msgs[0].user && hist.emptyHidden === true
@@ -622,8 +622,8 @@ async function main() {
     await pickRail(page, "bot", "scratch");
     await sleep(800);
     const emptyState = await page.evaluate(() => ({
-      hidden: document.getElementById("bot-empty").hidden,
-      text: document.getElementById("bot-empty").textContent.replace(/\s+/g, " ").trim(),
+      hidden: document.getElementById("bot-thread-empty").hidden,
+      text: document.getElementById("bot-thread-empty").textContent.replace(/\s+/g, " ").trim(),
       title: (document.getElementById("bot-empty-title") || {}).textContent || "",
     }));
     check("U02-S20 新 Bot：诚实的空态点名 Bot 并给出第一动作（不是空白列）",

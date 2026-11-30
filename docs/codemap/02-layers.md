@@ -17,6 +17,7 @@
   │     api/bots.py       Bot 与 charter 编排（S6）│  不碰 fastapi
   │     api/worktrees.py  工作区编排（S7）        │  不碰 fastapi
   │     api/agents.py     Agent 通道编排（S9/A01）│  不碰 fastapi（原生 runtime 回答）
+  │     api/native_runs.py D04 RunFactory 生产接线（U02）│  **唯一**允许向上 import 的 L3：装配 runtime
   │     runner.py         原生 runtime 组合根（A01）│  不碰 api/web，不 import 同层 handler
   │     orchestrator.py   派活编排 + EventHub（S10）│  不碰 fastapi、不 import 同层 handler
   │     diagnostics.py    doctor 的九项自检（S19） │  CLI 面：不碰 api / web
@@ -420,6 +421,7 @@ graph TD
 | `runner → run_spec` / `runtime` / `runtime.tools` / `runtime.openai_chat`（A01） | 构造一次 run 的 provider、registry、gate、park、audit，并把事件流折成 `RunOutcome` | 否 |
 | `runner → domain/state`（A01） | D04a `provider_for_new_run`（`acp-legacy` 读时映射） | 否 |
 | `runner → storage/paths`（A01） | 追加既有 `audit.jsonl` 行（`source="runtime"`） | 否 |
+| `app → native_runs`（U02） | 构造 `NativeRunFactory`（`provider_factory` + 共享的 `InMemoryApprovalPark`），只在没有人注入 `run_factory` 时生效：它是 D04 的 U-D04-2 缺口，见 [U02 规格 §9](../design/issues/U02-chat.md) | 这是**向上**的一条边（L3 → L2 组合根），在 `scripts/gate-layers.py` 的 `api/native_runs.py` 条目里登记了理由 |
 | `agents → frames`（S9） | 抛 `FrameError`（与 repository / bots / worktrees 同款） | 否 |
 | `app → orchestrator`（S10） | 构造 `Orchestrator`（TaskStore/LeaseStore/EventHub + `WorktreeService` + A01 的 `SessionFactory` 注入） | 否 |
 | `orchestrator → db`（S10） | `TaskStore` / `LeaseStore` / `BotStore` 读写 | 否 |
