@@ -1693,6 +1693,39 @@ Bot 插进第二条活跃租约 → 撞 `leases_active_per_bot` **部分唯一�
 
 防线：`tests/test_lease_reclaim.py`（回收 / 活租约不动 / 幂等 / 真内核 SIGKILL 后重派活能走完）、
 `tests/test_dispatch.py` 的两条可见性用例、反向注入 C03 #1–#3。
+## 集成（V05 首次出现）
+
+### T71 ⚠️ 改 `main` 是「一次 CAS」，不是「检出 + 合并」：`read-tree` 会拒绝，`reset --hard` 会吃人（V05 实测）
+
+**现象**：V05 的第一版实现想走「`git merge --ff-only` 要求检出站在 `main` 上」这条路。实测两个
+坑：(a) 用户的主工作区可能检出在别的分支、游离 HEAD，甚至仓库是**裸**的（V02 的 worktree 也是从
+裸仓库建的，实测可以）；(b) 让检出跟上新 head 的顺手写法是 `git reset --hard` / `checkout -f`，
+那会**删掉**用户没提交的改动——doc 20 D10 明令禁止。
+
+**为什么容易踩**：`update-ref` 只动 ref，不动索引与工作区；这时 `git status` 会把「新提交里的文件」
+显示成**待删除**（实测 `D  f.txt`），看起来像坏事，其实是索引还停在旧 tree。
+
+**正解（V05）**：CAS `update-ref refs/heads/<b> <new> <old>` 之后，用
+`read-tree -n -u -m <new>`（先干跑）与 `read-tree -u -m <new>`（再真跑）让索引/工作区跟上：有本地
+改动时它**拒绝**而不是覆盖（实测 `error: Entry 'x' not uptodate. Cannot merge.` /
+`Untracked working tree file 'y' would be overwritten by merge.`），正好把 D10 变成 git 自己的
+语义。只在「这个检出本来就检出着默认分支且不是裸仓库」时才做，否则跳过并在结果里写
+`reconciled=False`。
+
+### T72 ⚠️ 受保护路径要按**最终 diff** 判，而 rebase 过的提交会改变这个 diff（V05 实测）
+
+**现象**：V04 的提交记录 `base_sha`（分支起点）与 `head_sha`（squash 后的提交）。评审人看的是
+`base..head`。但 worker 可能已经 rebase 到新的 `main`：这时 `base..head` 里**包含 main 自己的提交**，
+于是「main 上本来就有的 `.github/workflows/ci.yml`」会把这条提交判成「碰了受保护路径」，而
+main 早在别处就集成过它了。
+
+**为什么容易踩**：它只在"rebase 过 + main 上恰好有受保护路径改动"时出现，而这两件事都很常见；
+按 `base..head` 判看起来"更严格"，实际是**误伤**，而误伤会被人当成"门禁坏了"绕过。
+
+**正解（V05）**：gate 读**最终 diff**——可 ff 时是 `main..head`（`update-ref` 真正要带进 main 的
+那一组改动），不可 ff 时退回评审的 `base..head`（这时无从谈"最终"，宁可严）。两边都用
+`--no-renames`，所以「重命名到 `LICENSE`」会显示成一删一增，两侧名字都进匹配（`test_protected_path_via_rename_is_caught`）。
+另有 `test_store_failure_after_the_ref_update_rolls_main_back` 证明写后失败会回到原值。
 
 ## 一条通用教训（如果只能记住一句）
 

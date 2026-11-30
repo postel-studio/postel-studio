@@ -518,6 +518,22 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # V05：一次集成尝试的持久化（三行审计 + 「提交 merged / workstream merged」的**一个**事务）。
+    # 与 submission_store 同为 L0：SQLite + 纯 domain，git 一律不碰（写 ref 在 gitops/），
+    # 不改 storage/db.py（schema 仍 v10）。
+    "storage/integration_store.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
+    ),
     # R06：运行时持久化的唯一 IO 实现（v8 的 sessions/messages/events/runs/usage 表 + JSONL
     # transcript）。允许 import 纯 runtime 类型；上层、框架、网络、子进程一律禁止。
     "storage/run_store.py": _RUNTIME_STORE_FORBIDDEN,
@@ -597,6 +613,22 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.orchestrator",
         "postel_studio.candidates",
         "postel_studio.diagnostics",
+    ),
+    # V05：集成（ff-only）的 gate 词汇 + 值类型 + store Protocol（纯）。与 submissions.py 同为 L0：
+    # 八条 gate 的每个判定、blocker 码与 next_step 都要能在一行断言里验证。受保护路径匹配**复用**
+    # `domain.submissions`（本模块不自造第二套 glob），三个共享 blocker 码也来自 V04 的闭集。
+    "domain/integration.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "sqlite3",
         "subprocess",
         "socket",
     ),
@@ -707,6 +739,28 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.storage",
         "postel_studio.domain",
         "postel_studio.remote",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+        "httpx",
+        "requests",
+        "aiohttp",
+    ),
+    # V05：**第二个**登记的 git 写面——把默认分支前进一格（CAS `update-ref`）并让检出跟上
+    # （`read-tree`）。与 worktrees.py 同为 L0 的 git 写面，但生命周期完全不同（main vs. Bot 的
+    # 工作区），所以另起一个可审计的文件而不是扩 worktrees.py 的允许清单。无网络、无 force。
+    "gitops/branch_advance.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.domain",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
         "socket",
         "ssl",
         "urllib",
@@ -1039,6 +1093,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # **不 import api/web**（D04b 才接帧）。`gitops.worktrees` 因此**不在**禁止清单里——
     # 与 workstream_service 的差别就在这里，02-layers §2 记了这条边。
     "submission_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+    ),
+    # V05：维护者集成（八条 gate → CAS 前进默认分支 → 一个事务把提交/工作流置 merged → V02 释放
+    # 工作区）。与 submission_service 同为 L3：git 读经 `gitops/repo.py`、**唯一的写**是
+    # `gitops/branch_advance.py` 的 CAS + read-tree，行经注入的 store，**不 import api/web**。
+    "integration_service.py": (
         "postel_studio.api",
         "postel_studio.web",
         "postel_studio.runtime",

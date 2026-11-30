@@ -1020,11 +1020,16 @@ def test_git_subprocess_shell_is_disabled() -> None:
     来自**工具描述符**（`timeout_ms`）而不是模块常量，所以断言换成等价强度：显式
     `shell=False`、命令是字面数组、无 f-string / 拼接、同一函数里有 `threading.Timer` 且它的
     间隔**不是数字字面量**（防止把超时写死）。白名单随之扩到 5 个文件：**范围扩大，强度不变**。
+
+    **V05 扩展**：`gitops/branch_advance.py` 是**第二个** git 写面（CAS `update-ref` +
+    `read-tree`）。它照 `worktrees.py` 的样子用 `subprocess.run`，因此进白名单并**跑同一套
+    AST 断言**（`shell=False` / timeout / 字面数组 / 无拼接）——范围扩大，强度不变。
     """
     sources = [
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "repo.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktrees.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "worktree_provider.py",
+        REPO_ROOT_SRC / "postel_studio" / "gitops" / "branch_advance.py",
         REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
         REPO_ROOT_SRC / "postel_studio" / "remote" / "local.py",
     ]

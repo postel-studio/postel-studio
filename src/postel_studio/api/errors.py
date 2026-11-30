@@ -42,6 +42,11 @@ ERROR_TEXT: Final[dict[str, str]] = {
     "RUN_BUSY": "这个 Bot 正在回答上一条消息，等它结束再发",
     # D04：远程账号需要重新授权。不是"你对这个仓库没权限"——客户端的下一步是重新连接账号。
     "REMOTE_AUTH": "远程账号需要重新授权（令牌缺失、过期或无效）",
+    # V05（07 §1.3 同 PR 追加）：集成被 gate 拒绝。原因在载荷的 blockers 里（MAIN_MOVED /
+    # NOT_FAST_FORWARD / PROTECTED_PATH_TOUCHED / …），码只说"这一下没成、别硬来"。
+    "INTEGRATION_BLOCKED": (
+        "这次集成没有通过检查：main 已动、不能快进或改动含受保护路径；按提示处理后重试"
+    ),
     "INTERNAL": "内核处理失败，请查看启动它的终端",
 }
 
