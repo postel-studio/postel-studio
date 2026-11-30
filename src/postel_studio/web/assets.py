@@ -87,6 +87,10 @@ INDEX_HTML: Final = """<!doctype html>
     --link: #58a6ff; --ok: #3fb950; --warn: #d29922;
     --danger: #f85149; --danger-text: #ffb4ab;
     --shadow: rgb(0 0 0 / 45%);
+    /* U01b / Q18（= U01a-T05）：原型在 `P:664`（搜索框聚焦边框）与 `P:791`（`#nb-perm`）用了
+       `--input` 却从未定义，那两条声明在原型里是无效的。这里按原型 `--rk-input` 的取值
+       （`P:480` 暗 / `P:490` 浅）把它定义成真实 token，两处边框才真的看得见。 */
+    --input: #f5f5f538;
   }
   @media (prefers-color-scheme: light) {
     :root {
@@ -96,6 +100,7 @@ INDEX_HTML: Final = """<!doctype html>
       --warn: #9a6700; --danger: #cf222e; --danger-text: #a40e26;
       --shadow: rgb(31 35 40 / 16%);
       --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
+      --input: #1c1c1c3d;
     }
   }
 
@@ -616,6 +621,16 @@ INDEX_HTML: Final = """<!doctype html>
     border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
   .view-body { flex: 1; min-height: 0; overflow: auto; padding: 24px;
     display: flex; flex-direction: column; }
+  /* U01b · Bot 视图的对话列 + 右侧栏（原型 P:890 的同一个网格）。对话内容是 U02 的事，
+     这里只保证"右栏收起 → 对话列真的变宽"这一条可测量。 */
+  .rkb-chat { min-width: 0; min-height: 0; display: flex; flex-direction: column;
+    position: relative; }
+  .rkb-chat .view-head { background: var(--bg); }
+  .rkb-chat .view-body { padding: 24px; }
+  .rkb-panel-h { padding: 14px 16px 6px; font-size: 12px; font-weight: 600;
+    letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .rkb-panel-note { margin: 0; padding: 0 16px 14px; font-size: 12px; line-height: 18px;
+    color: var(--muted); }
   .repo-tabs { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--line);
     overflow-x: auto; flex: none; }
   .repo-tab { padding: 0 10px; height: 44px; font: inherit; font-size: 13px;
@@ -633,6 +648,253 @@ INDEX_HTML: Final = """<!doctype html>
   #view-repo[data-tab="projects"] #pg-projects,
   #view-repo[data-tab="security"] #pg-security,
   #view-repo[data-tab="insights"] #pg-insights { display: block; }
+  /* =====================================================================
+     U01b · shell part B — drag/FLIP, + menu, centered dialogs, right-panel collapse, toast.
+     Every value below is copied from docs/design/prototype/postel-studio-proto-v3.html:
+       P:981–984  drag rows / .dragging / .drop-hover
+       P:931–935  .newmenu / .newmenu-search / .newmenu-item / .mi
+       P:717–726  .modal / .modal-mask / .modal-panel
+       P:772–795  .nb-panel / .nb-* (new Bot + add repo)
+       P:903–915  .grp-panel / .grp-x / .grp-inp / .grp-row / .grp-link / .grp-mrow / .grp-frow
+       P:748–753  .app.side-hidden chat grid + code page
+       P:890–891  .rkb-panel opacity transition
+       P:949, :994  .toast
+       P:988–994  @keyframes popIn / fadeIn / slideUp
+     壳里的显隐仍由属性与 `hidden` 决定（T8）；本段只加**新面**（拖拽态、菜单、四个弹窗、右栏、
+     toast），不改 U01a 已冻结的左栏规则。
+     ===================================================================== */
+  :root {
+    /* 原型自己只在侧栏里用这两个值（P:857 一带的 --bg-muted / --bg-emphasis）；
+       本页两套主题共用同一对语义名，颜色仍全部来自上面的 token 表。 */
+    --bg-muted: var(--field-alt);
+    --bg-emphasis: var(--field);
+    --rk-secondary: var(--field);
+    --rk-border: var(--line);
+    --rk-fg: var(--text);
+    --rk-muted-fg: var(--muted);
+    --rk-faint: var(--muted);
+  }
+  /* 原型在 `P:44` 有全局 `*{box-sizing:border-box}`；本页没有那套全局 reset（U01a 的既有
+     规则按 content-box 写死了宽度语义），所以本段把 U01b 的新面单独对齐到 border-box——
+     否则 `width:270px` 的菜单会量成 288px、`width:460px` 的弹窗会量成 462px（与原型的
+     几何断言差一个 padding+border）。 */
+  .newmenu, .newmenu *, .modal, .modal *, .toast, .rkb-panel, .rkb-chat,
+  .repo-layout, .repo-layout * { box-sizing: border-box; }
+  /* ---- 拖拽（P:981–984，逐值） ---- */
+  .cbot, .cgroup, .crepo { cursor: grab; }
+  .cbot.dragging, .cgroup.dragging, .crepo.dragging { opacity: .4; }
+  /* U01b-S08：原型只有 `cursor:grab`；拖动中的 `grabbing` 是本刀**有意补充**的一条
+     （用户在拖动时需要"我正抓着它"的反馈），规格 §1 已登记。 */
+  .cbot.dragging, .cgroup.dragging, .crepo.dragging, .folder-h.drag-source { cursor: grabbing; }
+  .folder-body.drop-hover, .crail-list.drop-hover {
+    background: var(--bg-muted); border-radius: 10px;
+  }
+  .bot-folder.drop-hover .folder-h { background: var(--bg-muted); }
+  /* 落点被拒绝时（跨类型 / 没有真实帧可写）先闪一下再复原：用户要看见"没成"，而不是静默 */
+  .cbot.drop-rejected, .cgroup.drop-rejected, .crepo.drop-rejected {
+    animation: dropReject .28s ease both;
+  }
+  @keyframes dropReject {
+    from { transform: translateX(0); }
+    30% { transform: translateX(-3px); }
+    60% { transform: translateX(3px); }
+    to { transform: translateX(0); }
+  }
+  /* ---- `+` 菜单（P:931–935 / :993 / :1004） ---- */
+  .rail-brand .spacer { flex: 1; }
+  .crail-ibtn { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: transparent; color: var(--muted); flex: none; border: none; cursor: pointer;
+    font: inherit; transition: background .14s ease, color .14s ease, transform .14s ease; }
+  .crail-ibtn:hover { background: var(--field); color: var(--text); }
+  .crail-ibtn:active { transform: scale(.92); }
+  .newmenu { position: absolute; left: 8px; top: 52px; width: 270px; z-index: 30;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 22%); padding: 8px;
+    animation: popIn .16s cubic-bezier(.2,.8,.2,1) both; transform-origin: top left; }
+  .newmenu[hidden] { display: none; }
+  .newmenu-search { width: 100%; box-sizing: border-box; height: 32px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--field); color: var(--text);
+    padding: 0 10px; font: inherit; font-size: 12.5px; outline: none; margin-bottom: 6px; }
+  .newmenu-search:focus { border-color: var(--input); }
+  .newmenu-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 10px; border-radius: 9px; font: inherit; font-size: 13.5px; color: var(--text);
+    background: none; border: none; cursor: pointer; transition: background .12s ease; }
+  .newmenu-item:hover:not(:disabled) { background: var(--field); }
+  .newmenu-item .mi { width: 18px; text-align: center; color: var(--muted); font-size: 14px;
+    flex: none; }
+  .newmenu-item.on { background: var(--field); }
+  /* Q12：`导入智能体` 是**禁用条目 + M5 标签**，不是"点了弹一句占位 toast"（D29 禁止占位话术）。 */
+  .newmenu-item:disabled { opacity: .55; cursor: not-allowed; }
+  .newmenu-item .m5 { margin-left: auto; padding: 0 6px; font-size: 10px; line-height: 16px;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
+  .newmenu-empty { margin: 4px 6px 6px; font-size: 12px; color: var(--muted); }
+  .newmenu-empty[hidden] { display: none; }
+  /* ---- 居中弹窗（P:717–726 / :991–992 / :903–915 / :772–795） ---- */
+  .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; }
+  .modal[hidden] { display: none; }
+  .modal-mask { position: absolute; inset: 0; background: rgb(0 0 0 / 50%);
+    animation: fadeIn .18s ease both; }
+  .modal-panel { position: relative; width: 540px; max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 80px); overflow: auto; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+    animation: popIn .2s cubic-bezier(.2,.8,.2,1) both; }
+  /* Q5：原型关窗是瞬时移除；这里补 ~140ms 的淡出 + 缩小（规格 §2 D5）。 */
+  .modal.closing .modal-panel { animation: popOut .14s cubic-bezier(.2,.8,.2,1) both; }
+  .modal.closing .modal-mask { animation: fadeOut .14s ease both; }
+  .modal-h { display: flex; align-items: center; gap: 8px; padding: 16px 20px 12px;
+    font-size: 15px; font-weight: 600; }
+  .modal-x { margin-left: auto; width: 28px; height: 28px; border-radius: 999px;
+    display: grid; place-items: center; color: var(--muted); font-size: 13px; background: none;
+    border: none; cursor: pointer; font: inherit; }
+  .modal-x:hover { background: var(--field); color: var(--text); }
+  .modal-b { padding: 2px 20px 20px; }
+  /* 群聊 / 分组弹窗（.grp-*） */
+  .grp-panel { width: 460px; max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 80px); overflow: auto; }
+  .grp-mhead { display: flex; align-items: center; padding: 16px 18px 8px;
+    font-size: 14.5px; font-weight: 600; }
+  .grp-mbody { padding: 4px 18px 14px; }
+  .grp-mfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;
+    border-top: 1px solid var(--line); }
+  .grp-x { margin-left: auto; width: 26px; height: 26px; border-radius: 999px;
+    display: grid; place-items: center; color: var(--muted); font-size: 12px; background: none;
+    border: none; cursor: pointer; font: inherit; }
+  .grp-x:hover { background: var(--field); color: var(--text); }
+  .grp-l { font-size: 12px; color: var(--muted); margin: 4px 0 6px; }
+  .grp-inp { width: 100%; box-sizing: border-box; height: 34px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--field); color: var(--text);
+    padding: 0 12px; font: inherit; font-size: 13px; outline: none; margin-bottom: 12px; }
+  .grp-inp:focus { border-color: var(--input); }
+  .grp-row { display: flex; align-items: center; margin: 0 0 8px; }
+  .grp-row .grp-l { margin: 0; }
+  .grp-link { margin-left: auto; font-size: 11.5px; color: var(--muted); background: none;
+    border: none; cursor: pointer; font: inherit; padding: 0; }
+  .grp-link:hover, .grp-link.on { color: var(--text); }
+  .grp-hint { font-size: 11px; color: var(--muted); margin: 6px 0 8px; }
+  .grp-members { display: flex; flex-direction: column; gap: 2px; }
+  .grp-mrow { display: flex; align-items: center; gap: 9px; padding: 7px 8px;
+    border-radius: 10px; font-size: 13px; transition: background .12s ease; }
+  .grp-mrow:hover { background: var(--field); }
+  .grp-mrow .nm { flex: 1; }
+  .grp-mrow input { width: 15px; height: 15px; accent-color: var(--text); }
+  .grp-frow { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px;
+    font-size: 12px; color: var(--muted); margin-top: 6px; background: var(--field);
+    transition: background .12s ease; }
+  .grp-frow input { accent-color: var(--text); }
+  .grp-frow .cnt { margin-left: auto; font-size: 10.5px; color: var(--muted); }
+  .grp-mrow[hidden], .grp-frow[hidden] { display: none; }
+  .rkb-pillbtn { height: 28px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--text); font-size: 12px; line-height: 16px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: none;
+    cursor: pointer; font-family: inherit; }
+  .rkb-pillbtn:hover:not(:disabled) { background: var(--field); }
+  .rkb-pillbtn.primary { background: var(--text); color: var(--bg); border-color: transparent;
+    font-weight: 500; }
+  .rkb-pillbtn:disabled { opacity: .45; cursor: not-allowed; }
+  /* 新建 Bot / 添加仓库弹窗（.nb-*） */
+  .nb-panel { width: 460px; max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 80px); overflow: auto; }
+  .nb-h { position: relative; text-align: center; font-size: 15px; font-weight: 600;
+    padding: 18px 20px 4px; }
+  .nb-h .modal-x { position: absolute; right: 14px; top: 12px; margin-left: 0; }
+  .nb-body { padding: 0 26px; display: flex; flex-direction: column; align-items: center; }
+  .nb-avwrap { height: 100px; display: grid; place-items: center; margin: 4px 0 12px; }
+  .nb-av { width: 76px; height: 76px; gap: 9px; }
+  .nb-av .e { width: 6px; height: 10px; }
+  .nb-name { width: 100%; box-sizing: border-box; height: 40px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg); padding: 0 16px; font: inherit;
+    font-size: 13px; text-align: center; outline: none; color: var(--text); }
+  .nb-name:focus { border-color: var(--link); box-shadow: 0 0 0 3px rgb(77 155 255 / 18%); }
+  .nb-shapes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; width: 100%;
+    margin: 16px 0 10px; --nb-color: #3ec5a8; }
+  .nb-shape { height: 40px; border-radius: 10px; display: grid; place-items: center;
+    border: 1px solid transparent; background: none; cursor: pointer; }
+  .nb-shape:hover { background: var(--field); }
+  .nb-shape.on { border-color: var(--text); }
+  .nb-shape .mini { width: 22px; height: 22px; display: flex; align-items: center;
+    justify-content: center; gap: 3px; background: var(--nb-color); }
+  .nb-shape .mini i { width: 2.5px; height: 4px; border-radius: 999px; background: #101014; }
+  .nb-colors { display: flex; gap: 9px; justify-content: center; flex-wrap: wrap;
+    margin: 2px 0 4px; }
+  .nb-color { width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer; }
+  .nb-color.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+  .nb-perm { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px;
+    color: var(--muted); margin-top: 10px; }
+  .nb-perm span { flex: none; }
+  .nb-select { flex: 1; height: 30px; border-radius: 9px; border: 1px solid var(--input);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 12px; padding: 0 8px; }
+  .nb-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 16px;
+    border-top: 1px solid var(--line); margin-top: 14px; }
+  /* 头像形状：原型 P:797–805 的 10 个 blob（数据，不是主题色） */
+  .sh1 { border-radius: 54% 46% 48% 52% / 50% 56% 44% 50%; }
+  .sh2 { border-radius: 50%; }
+  .sh3 { border-radius: 38%; }
+  .sh4 { border-radius: 60% 40% 55% 45% / 45% 60% 40% 55%; }
+  .sh5 { border-radius: 42% 58% 62% 38% / 55% 45% 55% 45%; }
+  .sh6 { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; }
+  .sh7 { border-radius: 50% 50% 50% 50% / 60% 40% 60% 40%; }
+  .sh8 { border-radius: 70% 30% 50% 50% / 30% 30% 70% 70%; }
+  .sh9 { border-radius: 45% 55% 40% 60% / 55% 45% 55% 45%; }
+  .sh10 { border-radius: 35% 65% 65% 35% / 65% 35% 65% 35%; }
+  /* 弹窗内的错误条（错误文案仍来自 ERROR_TEXT / 各弹窗自己的兜底，不贴服务端 message） */
+  .modal-error { margin: 8px 0 0; padding: 7px 10px; font-size: 12px; color: var(--danger-text);
+    background: rgb(248 81 73 / 12%); border: 1px solid rgb(248 81 73 / 45%);
+    border-radius: 8px; }
+  .modal-error[hidden] { display: none; }
+  /* ---- 右栏收起 / 展开（P:748–753 / :890–891） ---- */
+  #rail { position: relative; }   /* `#newmenu` 的绝对定位基准 = 原型 `.crail{position:relative}` */
+  #view-bot .rkb { display: grid; grid-template-columns: minmax(0, 1fr) 344px;
+    transition: grid-template-columns .22s cubic-bezier(.2,.8,.2,1); }
+  body.side-hidden #view-bot .rkb { grid-template-columns: minmax(0, 1fr) 0px; }
+  .rkb-panel { min-width: 0; overflow: hidden; border-left: 1px solid var(--line);
+    background: var(--bg); transition: opacity .16s ease; }
+  body.side-hidden #view-bot .rkb-panel { opacity: 0; pointer-events: none;
+    border-left-color: transparent; }
+  #pg-code .repo-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+  #pg-code .repo-bar-note { font-size: 12px; color: var(--muted); }
+  #pg-code .repo-bar .side-toggle { margin-left: auto; }
+  #pg-code .repo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px; }
+  body.side-hidden #pg-code .repo-layout { grid-template-columns: minmax(0, 1fr); }
+  body.side-hidden #pg-code .repo-layout > .side { display: none; }
+  /* 切换按钮：原型那条指向 id `side-toggle` 的规则（P:755）是死规则（元素带的是 class），
+     本页**不抄**（U01b-S35）；过渡挂在类上，
+     与 `.chat-float` 的按下缩放（P:999–1000）一起。 */
+  .side-toggle { transition: color .12s ease, background .12s ease, transform .15s ease; }
+  .side-toggle.on { background: var(--field); color: var(--text); }
+  .side-toggle:active { transform: scale(.94); }
+  .chat-float { position: absolute; top: 12px; right: 14px; z-index: 3; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 50%; }
+  .rkb-chat { position: relative; min-width: 0; }
+  /* ---- toast（P:949 / :994） ---- */
+  .toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%);
+    background: var(--text); color: var(--bg); font-size: 12.5px; padding: 8px 16px;
+    border-radius: 999px; z-index: 100; box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+    animation: toastIn .2s ease both; max-width: calc(100vw - 40px); }
+  /* 原型的 `.toast{transform:translateX(-50%)}` 与 `animation:slideUp … both` 互相打架：
+     keyframes 的 `transform:none` 会覆盖居中位移，动画结束后 toast 的左边缘停在视口中线。
+     这里用只给 toast 用的 `toastIn`（保留 slideUp 的等时长/等缓动，把 -50% 写进每一帧），
+     视觉语言不变、居中真的成立；偏差记在规格 §2 D7 与 checklist U01b-S36 的注里。 */
+  /* ---- 共享关键帧（P:988–990） ---- */
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes popOut {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translateY(8px) scale(.985); }
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
   /* 原型 :1008 的全局关动画：折叠/过渡在 reduced-motion 下逐条关掉（D4 的最后一行）。 */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important;
@@ -645,7 +907,7 @@ INDEX_HTML: Final = """<!doctype html>
     background: transparent; box-shadow: none; }
 </style>
 </head>
-<body class="shell">
+<body class="shell" id="app">
 <aside class="rail crail" id="rail" aria-label="Bots、群聊与仓库">
   <div class="rail-brand">
     <span class="logo" aria-hidden="true">P</span>
@@ -653,6 +915,32 @@ INDEX_HTML: Final = """<!doctype html>
       <span class="bn">Postel Studio</span>
       <span class="bs">本地 Agent 工作台</span>
     </span>
+    <!-- U01b · `+` 菜单入口（原型 P:1026 的 #new-menu）。菜单绝对定位在左栏里，
+         覆盖行而不是把行推下去（P:931）。 -->
+    <span class="spacer" aria-hidden="true"></span>
+    <button class="crail-ibtn" id="new-menu" type="button" title="新建" aria-label="新建"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="newmenu">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+        d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5
+          0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg>
+    </button>
+  </div>
+  <div class="newmenu" id="newmenu" role="menu" aria-label="新建" hidden>
+    <input class="newmenu-search" id="newmenu-search" type="text" placeholder="至: 搜索"
+           aria-label="搜索新建项" autocomplete="off" spellcheck="false">
+    <button class="newmenu-item" type="button" role="menuitem" data-new="bot"><span class="mi"
+      aria-hidden="true">+</span>新建 Bot</button>
+    <!-- Q12：导入属于 M5 —— 禁用条目 + M5 标签，不是"点了弹占位 toast"。 -->
+    <button class="newmenu-item" type="button" role="menuitem" data-new="import" disabled
+            aria-disabled="true" title="导入智能体属于 M5"><span class="mi"
+              aria-hidden="true">⇩</span>导入智能体<span class="m5">M5</span></button>
+    <button class="newmenu-item" type="button" role="menuitem" data-new="group"><span class="mi"
+      aria-hidden="true">◎</span>新建群聊</button>
+    <button class="newmenu-item" type="button" role="menuitem" data-new="folder"><span class="mi"
+      aria-hidden="true">▣</span>新建分组</button>
+    <button class="newmenu-item" type="button" role="menuitem" data-new="repo"><span class="mi"
+      aria-hidden="true">▤</span>添加仓库</button>
+    <div class="newmenu-empty" id="newmenu-empty" hidden>没有匹配的条目</div>
   </div>
   <div class="crail-body">
     <!-- 左栏三段（规格 D1）：Bots（含分组，可折叠）/ 群聊 / 仓库。每段的 data-state 归**段**所有，
@@ -688,16 +976,41 @@ INDEX_HTML: Final = """<!doctype html>
     </div>
   </section>
   <section class="shell-view" id="view-bot">
-    <div class="view-head">
-      <span class="rkb-av" id="rkc-av" aria-hidden="true"><i class="e"></i><i class="e"></i></span>
-      <div>
-        <div class="nm" id="rkc-name"></div>
-        <div class="sub" id="rkc-sub"></div>
+    <!-- U01b · 右栏收起要**撑宽对话列**（D21/D29 的验收修正）：这里是原型的
+         `.rkb{grid-template-columns:minmax(0,1fr) 344px}`，收起时右列变 0px
+         （P:890：`.side-hidden` 下同一网格收到 `minmax(0,1fr) 0px`）。
+         对话本身属于 U02，本刀只搭壳；右栏的 tabs/内容也属于 U02，这里只给面板形状。 -->
+    <div class="rkb" id="bot-rkb">
+      <div class="rkb-chat">
+        <button class="crail-ibtn side-toggle chat-float on" id="side-toggle-bot" data-side="bot"
+                type="button" title="收起右侧栏" aria-label="收起右侧栏" aria-expanded="true"
+                aria-controls="bot-panel">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"
+            aria-hidden="true"><path
+            d="M1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0
+              0 1 0 14.25V1.75C0 .784.784 0 1.75 0ZM1.5 1.75v12.5c0
+              .138.112.25.25.25H9.5v-13H1.75a.25.25 0 0 0-.25.25Zm9.5-1.25v13h4.25a.25.25 0 0 0
+              .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg>
+        </button>
+        <div class="view-head">
+          <span class="rkb-av" id="rkc-av" aria-hidden="true"><i class="e"></i><i
+            class="e"></i></span>
+          <div>
+            <div class="nm" id="rkc-name"></div>
+            <div class="sub" id="rkc-sub"></div>
+          </div>
+          <span class="pill" id="rkc-perm"></span>
+        </div>
+        <div class="view-body">
+          <p class="view-empty-box" id="rkc-empty">这个 Bot 的对话页属于 U02（chat），
+            本刀只搭壳。</p>
+        </div>
       </div>
-      <span class="pill" id="rkc-perm"></span>
-    </div>
-    <div class="view-body">
-      <p class="view-empty-box" id="rkc-empty">这个 Bot 的对话页属于 U02（chat），本刀只搭壳。</p>
+      <aside class="rkb-panel" id="bot-panel" aria-label="右侧栏">
+        <div class="rkb-panel-h">右侧栏</div>
+        <p class="rkb-panel-note">工作区 / 提交 / 记忆 / 例程 / 应用 / 设置属于 U02，
+          本刀只搭壳。</p>
+      </aside>
     </div>
   </section>
   <section class="shell-view" id="view-group">
@@ -735,7 +1048,27 @@ INDEX_HTML: Final = """<!doctype html>
       <p class="view-empty-box" id="repo-chat-empty">
         这个仓库的 Bots 群聊属于 U02（chat），本刀只搭壳。</p>
     </div>
-    <div class="repo-page" id="pg-code"></div>
+    <!-- U01b · Code 页的骨架：右栏收起时同一套 `.side` 收窄成单列（原型 P:752–753）。
+         页面内容属于 U04，这里只有布局与一个诚实的空态 + 切换按钮。 -->
+    <div class="repo-page" id="pg-code">
+      <!-- 切换按钮在**侧栏外面**（原型 P:1347 把它放在分支栏里）：侧栏收起后按钮还得点得到，
+           否则"收起了就展不开"——真实浏览器验收第一版就抓到这一点。 -->
+      <div class="repo-bar">
+        <span class="repo-bar-note">Code 页内容属于 U04，本刀只搭布局与右栏行为。</span>
+        <button class="crail-ibtn side-toggle on" id="side-toggle-code" data-side="code"
+                type="button" title="收起右侧栏" aria-label="收起右侧栏" aria-expanded="true"
+                aria-controls="code-side">▥</button>
+      </div>
+      <div class="repo-layout">
+        <div class="content">
+          <p class="view-empty-box">这个仓库的 Code 页属于 U04，本刀只搭布局。</p>
+        </div>
+        <aside class="side" id="code-side" aria-label="仓库信息">
+          <div class="rkb-panel-h">About</div>
+          <p class="rkb-panel-note">仓库信息侧栏属于 U04，本刀只验「收起后内容变单列」。</p>
+        </aside>
+      </div>
+    </div>
     <div class="repo-page" id="pg-issues"></div>
     <div class="repo-page" id="pg-pulls"></div>
     <div class="repo-page" id="pg-actions"></div>
@@ -964,6 +1297,165 @@ INDEX_HTML: Final = """<!doctype html>
   </section>
 </main>
   </section>
+</div>
+<!-- =====================================================================
+     U01b · 四个居中创建弹窗（原型 P:1848–1945 的同一套语言：.modal > .modal-mask +
+     .modal-panel[.grp-panel|.nb-panel]，居中、20px 圆角、fadeIn/popIn）。
+     Q5：关闭时补 ~140ms 的 popOut 淡出（原型是瞬时移除）；Q6：每个弹窗都有 ✕。
+     表单字段 id 与原型逐字相同（#folder-name / #repo-name / #nb-name…；群聊名字输入是
+     `#grp-name-input`，因为 `#grp-name` 已被 U01a 的群聊视图头部占用），
+     内容一律 textContent —— 本页不把用户数据拼进 HTML（doc 11 §12）。
+     ===================================================================== -->
+<div class="modal" id="newbot-modal" hidden>
+  <div class="modal-mask" data-close-newbot></div>
+  <div class="modal-panel nb-panel" role="dialog" aria-modal="true" aria-labelledby="newbot-title">
+    <div class="modal-h" id="newbot-title">新建 Bot
+      <button class="modal-x" type="button" data-close-newbot title="关闭"
+              aria-label="关闭">✕</button>
+    </div>
+    <div class="nb-body">
+      <div class="nb-avwrap">
+        <span class="rkb-av nb-av sh1" id="nb-preview" aria-hidden="true"><i class="e"></i><i
+                class="e"></i></span>
+      </div>
+      <input class="nb-name" id="nb-name" type="text" maxlength="40" placeholder="给 Bot 命名"
+             aria-label="Bot 名称" autocomplete="off" spellcheck="false">
+      <div class="nb-shapes" id="nb-shapes" role="group" aria-label="头像形状">
+        <button class="nb-shape on" type="button" data-shape="sh1"
+                aria-label="形状 1"><span class="mini sh1"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh2"
+                aria-label="形状 2"><span class="mini sh2"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh3"
+                aria-label="形状 3"><span class="mini sh3"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh4"
+                aria-label="形状 4"><span class="mini sh4"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh5"
+                aria-label="形状 5"><span class="mini sh5"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh6"
+                aria-label="形状 6"><span class="mini sh6"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh7"
+                aria-label="形状 7"><span class="mini sh7"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh8"
+                aria-label="形状 8"><span class="mini sh8"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh9"
+                aria-label="形状 9"><span class="mini sh9"><i></i><i></i></span></button>
+        <button class="nb-shape" type="button" data-shape="sh10"
+                aria-label="形状 10"><span class="mini sh10"><i></i><i></i></span></button>
+      </div>
+      <div class="nb-colors" id="nb-colors" role="group" aria-label="头像颜色">
+        <button class="nb-color on" type="button" data-color="#3EC5A8" style="background:#3EC5A8"
+          aria-label="#3EC5A8"></button>
+        <button class="nb-color" type="button" data-color="#F5A03C" style="background:#F5A03C"
+          aria-label="#F5A03C"></button>
+        <button class="nb-color" type="button" data-color="#6A6BF5" style="background:#6A6BF5"
+          aria-label="#6A6BF5"></button>
+        <button class="nb-color" type="button" data-color="#9B5CF6" style="background:#9B5CF6"
+          aria-label="#9B5CF6"></button>
+        <button class="nb-color" type="button" data-color="#3B82F6" style="background:#3B82F6"
+          aria-label="#3B82F6"></button>
+        <button class="nb-color" type="button" data-color="#F2622A" style="background:#F2622A"
+          aria-label="#F2622A"></button>
+        <button class="nb-color" type="button" data-color="#D9508A" style="background:#D9508A"
+          aria-label="#D9508A"></button>
+        <button class="nb-color" type="button" data-color="#8E8E93" style="background:#8E8E93"
+          aria-label="#8E8E93"></button>
+      </div>
+      <div class="nb-perm"><span>权限</span>
+        <select class="nb-select" id="nb-perm" aria-label="权限">
+          <option value="L1">L1 · 改工作区</option>
+          <option value="L2" selected>L2 · 推分支</option>
+          <option value="L2+">L2+ · 开本仓库 PR</option>
+        </select>
+      </div>
+      <p class="modal-error" id="newbot-error" role="alert" hidden></p>
+    </div>
+    <div class="nb-foot">
+      <button class="rkb-pillbtn" type="button" data-close-newbot>取消</button>
+      <button class="rkb-pillbtn primary" id="nb-create" type="button">创建</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="group-modal" hidden>
+  <div class="modal-mask" data-close-group></div>
+  <div class="modal-panel grp-panel" role="dialog" aria-modal="true" aria-labelledby="group-title">
+    <div class="grp-mhead">新建群聊
+      <button class="grp-x" id="grp-close" type="button" title="关闭" aria-label="关闭">✕</button>
+    </div>
+    <div class="grp-mbody">
+      <div class="grp-l">名称</div>
+      <!-- 与群聊视图头部的 `#grp-name`（U01a 的验收读它）区分：弹窗里的名字输入是
+           `#grp-name-input`。原型里两者同名，本页只能有一个 id。 -->
+      <input class="grp-inp" id="grp-name-input" type="text" placeholder="给这个群聊命名"
+             maxlength="40" aria-label="群聊名称" autocomplete="off">
+      <div class="grp-row"><span class="grp-l">成员 <span id="grp-count">(0)</span></span>
+        <!-- Q6：原型里这个链接没有 handler；本刀实现「筛到已勾选的行」。 -->
+        <button class="grp-link" id="grp-show-selected" type="button"
+                aria-pressed="false">显示已选</button>
+      </div>
+      <input class="grp-inp" id="grp-filter" type="text" placeholder="筛选 Bot" maxlength="40"
+             aria-label="筛选 Bot" autocomplete="off" spellcheck="false">
+      <div class="grp-hint">选 2–10 个；可以整组选，也可以一个个选</div>
+      <div class="grp-members" id="grp-members"></div>
+      <p class="modal-error" id="group-error" role="alert" hidden></p>
+    </div>
+    <div class="grp-mfoot">
+      <button class="rkb-pillbtn" type="button" data-close-group>取消</button>
+      <button class="rkb-pillbtn primary" id="grp-create" type="button" disabled>创建群聊</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="folder-modal" hidden>
+  <div class="modal-mask" data-close-folder></div>
+  <div class="modal-panel grp-panel" role="dialog" aria-modal="true" aria-labelledby="folder-title">
+    <div class="grp-mhead">新建分组
+      <button class="grp-x" type="button" data-close-folder title="关闭"
+              aria-label="关闭">✕</button>
+    </div>
+    <div class="grp-mbody">
+      <div class="grp-l">名称</div>
+      <input class="grp-inp" id="folder-name" type="text" placeholder="给这个分组命名"
+             maxlength="30"
+             aria-label="分组名称" autocomplete="off">
+      <div class="grp-hint">分组是 Bot 的文件夹：在侧栏里分组显示，
+        建群聊或加仓库时可以整组选择。</div>
+      <p class="modal-error" id="folder-error" role="alert" hidden></p>
+    </div>
+    <div class="grp-mfoot">
+      <button class="rkb-pillbtn" type="button" data-close-folder>取消</button>
+      <button class="rkb-pillbtn primary" id="folder-create" type="button">创建分组</button>
+    </div>
+  </div>
+</div>
+<div class="modal" id="addrepo-modal" hidden>
+  <div class="modal-mask" data-close-repo></div>
+  <div class="modal-panel nb-panel" role="dialog" aria-modal="true" aria-labelledby="addrepo-title">
+    <div class="nb-h" id="addrepo-title">添加仓库
+      <button class="modal-x" type="button" data-close-repo title="关闭"
+              aria-label="关闭">✕</button>
+    </div>
+    <div class="nb-body">
+      <div class="grp-l">名称</div>
+      <input class="grp-inp" id="repo-name" type="text" placeholder="给这个仓库命名" maxlength="60"
+             aria-label="仓库名称" autocomplete="off">
+      <div class="grp-l">本地路径</div>
+      <input class="grp-inp" id="repo-path" type="text" placeholder="~/code/project"
+             aria-label="本地路径" autocomplete="off" spellcheck="false">
+      <div class="grp-l">上游（可选）</div>
+      <input class="grp-inp" id="repo-upstream" type="text" placeholder="owner/repo"
+             aria-label="上游" autocomplete="off" spellcheck="false">
+      <div class="grp-row" style="margin-top:4px"><span class="grp-l">参与的 Bot
+        <span id="repo-count">(0)</span></span></div>
+      <div class="grp-hint">按分组选，或一个个选；之后也可以改</div>
+      <div class="grp-members" id="repo-members"></div>
+      <div class="grp-hint">仓库 = 一个群聊 + 代码视图：Bot 在里面工作，
+        打开仓库视图可以看 Code / 提交 / 分支。</div>
+      <p class="modal-error" id="addrepo-error" role="alert" hidden></p>
+    </div>
+    <div class="nb-foot">
+      <button class="rkb-pillbtn" type="button" data-close-repo>取消</button>
+      <button class="rkb-pillbtn primary" id="repo-create" type="button">添加</button>
+    </div>
+  </div>
 </div>
 <script>
 (function () {
@@ -1322,6 +1814,8 @@ INDEX_HTML: Final = """<!doctype html>
     btn.type = "button";
     btn.className = "cbot";
     btn.dataset.railBotId = String(bot.botId || "");
+    btn.dataset.railBotFolderId = bot.folderId ? String(bot.folderId) : "";   // U01b：拖拽用
+    btn.draggable = true;                                                       // U01b-S01
     btn.appendChild(makeBotAvatar(bot, false));
     var mid = document.createElement("span");
     mid.className = "mid";
@@ -1336,7 +1830,8 @@ INDEX_HTML: Final = """<!doctype html>
     mid.appendChild(snip);
     btn.appendChild(mid);
     (function (botId) {
-      btn.addEventListener("click", function () { selectRail("bot", botId); });
+      // U01b-S11：刚拖完的那一下 click 不选中（拖拽不是选择手势）。
+      btn.addEventListener("click", function () { railRowClick("bot", botId); });
     }(String(bot.botId || "")));
     return btn;
   }
@@ -1375,6 +1870,7 @@ INDEX_HTML: Final = """<!doctype html>
     if (bots.length === 0) {
       var hint = document.createElement("div");
       hint.className = "grp-hint";
+      hint.dataset.railEmptyHint = "1";
       hint.textContent = "空分组";   // 原型 :2681 的空分组文案
       body.appendChild(hint);
     }
@@ -1384,6 +1880,15 @@ INDEX_HTML: Final = """<!doctype html>
     box.appendChild(header);
     box.appendChild(body);
     return box;
+  }
+
+  // 新建/移动之后名册可能先于视图更新：每次整份重建都顺手刷新当前打开的视图，
+  // 否则刚建的 Bot/群聊会显示成「已不在名册里」（真实浏览器验收抓到的第二版缺陷）。
+  function refreshOpenView() {
+    if (!selection) { return; }
+    if (selection.kind === "bot") { renderBotView(selection.id); }
+    else if (selection.kind === "group") { renderGroupView(selection.id); }
+    else { renderRepoView(null); }
   }
 
   function renderRailBots() {
@@ -1411,6 +1916,7 @@ INDEX_HTML: Final = """<!doctype html>
     }
     setRailState("bot", railBots.length === 0 ? "empty" : "ready");
     applyRailSelection();
+    refreshOpenView();
   }
 
   function renderRailGroups() {
@@ -1422,6 +1928,7 @@ INDEX_HTML: Final = """<!doctype html>
       btn.type = "button";
       btn.className = "cgroup";
       btn.dataset.railGroupId = String(group.groupId || "");
+      btn.draggable = true;                                                     // U01b-S01
       var gav = document.createElement("span");
       gav.className = "gav";
       var members = group.memberIds || [];
@@ -1442,12 +1949,13 @@ INDEX_HTML: Final = """<!doctype html>
       mid.appendChild(snip);
       btn.appendChild(mid);
       (function (groupId) {
-        btn.addEventListener("click", function () { selectRail("group", groupId); });
+        btn.addEventListener("click", function () { railRowClick("group", groupId); });
       }(String(group.groupId || "")));
       list.appendChild(btn);
     }
     setRailState("group", railGroups.length === 0 ? "empty" : "ready");
     applyRailSelection();
+    refreshOpenView();
   }
 
   function renderRailRepos() {
@@ -1460,6 +1968,7 @@ INDEX_HTML: Final = """<!doctype html>
       btn.type = "button";
       btn.className = "crepo";
       btn.dataset.railRepoId = repoId;
+      btn.draggable = true;                                                     // U01b-S01
       var owned = [];
       for (var b = 0; b < railBots.length; b++) {
         if (String(railBots[b].originRepoId || "") === repoId) { owned.push(railBots[b]); }
@@ -1490,7 +1999,7 @@ INDEX_HTML: Final = """<!doctype html>
       mid.appendChild(grp);
       btn.appendChild(mid);
       (function (id, name) {
-        btn.addEventListener("click", function () { selectRail("repo", id, name); });
+        btn.addEventListener("click", function () { railRowClick("repo", id, name); });
       }(repoId, String(repo.name || "")));
       list.appendChild(btn);
     }
@@ -1567,6 +2076,7 @@ INDEX_HTML: Final = """<!doctype html>
       selectRepo(selection.id, name || (repo ? String(repo.name || "") : ""));
     }
     applyRailSelection();
+    if (typeof applySideState === "function") { applySideState(); }
   }
 
   function applyRepoTab(tab) {
@@ -1577,6 +2087,8 @@ INDEX_HTML: Final = """<!doctype html>
       tabs[i].setAttribute("aria-selected", on ? "true" : "false");
     }
     viewRepo.dataset.tab = tab;
+    // U01b：右栏收起是**按界面**记的（Bot 对话 / Code 页各一份，原型 D21 的裁决）。
+    if (typeof applySideState === "function") { applySideState(); }
   }
 
   // 键盘：行是原生 <button>，Enter/Space 由平台给出；这里只加「方向键在左栏里走」。
@@ -1588,6 +2100,8 @@ INDEX_HTML: Final = """<!doctype html>
 
   railEl.addEventListener("keydown", function (ev) {
     if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") { return; }
+    // U01b-S12：Alt+↑/↓ 是**排序**手势（见 U01b 段），这里不动焦点，否则一次按键两件事。
+    if (ev.altKey) { return; }
     var items = railFocusables();
     var at = items.indexOf(document.activeElement);
     if (at < 0) { return; }
@@ -1603,6 +2117,1065 @@ INDEX_HTML: Final = """<!doctype html>
     while (target && !(target.dataset && target.dataset.tab)) { target = target.parentNode; }
     if (target && target.dataset && target.dataset.tab) { applyRepoTab(target.dataset.tab); }
   });
+
+  // =========================================================================
+  // U01b · shell part B（规格 docs/design/issues/U01b-shell-motion.md）
+  // -------------------------------------------------------------------------
+  // 五块：拖拽 + FLIP / `+` 菜单 / 四个居中弹窗 / 右栏收起 / toast。
+  // 三条纪律：
+  //   1. 每个写动作都走**真帧**（bot.create / folder.create / group.create +
+  //      group.members.add / repo.bind / bot.update），UI 只反映内核的应答。内核**没有**的
+  //      帧（同列排序、把 Bot 拖出分组、群聊/仓库排序）不做本地假持久化：还原 + 如实说明
+  //      （规格 §2 D3 / §7；PR 里登记为 D04 缺口）。
+  //   2. FLIP 逐值抄原型（P:2719–2741）：内联 transform，.18s cubic-bezier(.2,.8,.2,1)，
+  //      260ms 清场。**不要**改成 CSS 类，否则同一段动效会有两套实现。
+  //   3. 用户数据只进 textContent（不把用户数据拼进 HTML，doc 11 §12）。
+  // =========================================================================
+  var DRAG_ROW_SELECTOR = ".cbot, .cgroup, .crepo";
+  var FLIP_MS = 260;          // 原型：清理内联样式的时间
+  var FLIP_EASE = "transform .18s cubic-bezier(.2,.8,.2,1)";   // 原型 P:2733
+  var DRAG_CLASS = "dragging";
+  var dragItem = null;        // 正在拖的行（FLIP 集合与 drop 判定都用它）
+  var dragOrigin = null;      // {parent, next}：drop 被拒时原位还原的锚点
+  var suppressClickUntil = 0; // 拖完之后 300ms 内不认 click（U01b-S11）
+  var railBusy = false;       // 一次只发一个写帧（防连环拖撞车）
+  var railRevertTimer = null; // 不支持持久化的移动：稍后还原（让用户先看见动效）
+
+  function rowKind(row) {
+    if (!row || !row.classList) { return ""; }
+    if (row.classList.contains("cbot")) { return "bot"; }
+    if (row.classList.contains("cgroup")) { return "group"; }
+    if (row.classList.contains("crepo")) { return "repo"; }
+    return "";
+  }
+
+  function rowRenderKind(kind) {
+    if (kind === "bot") { renderRailBots(); }
+    else if (kind === "group") { renderRailGroups(); }
+    else if (kind === "repo") { renderRailRepos(); }
+  }
+
+  function clearRevertTimer() {
+    if (railRevertTimer) { clearTimeout(railRevertTimer); railRevertTimer = null; }
+  }
+
+  // 不支持持久化的移动：先让动效跑完，再把 DOM 还原成内核的真值（+ 一句人话）。
+  function scheduleRailRevert(kind, message) {
+    clearRevertTimer();
+    toast(message);
+    railRevertTimer = setTimeout(function () {
+      railRevertTimer = null;
+      rowRenderKind(kind);
+    }, 620);
+  }
+
+  // ---- FLIP（原型 P:2713–2741 的逐行移植） ----
+  function captureRowPositions() {
+    var map = [];
+    var rows = railEl.querySelectorAll(DRAG_ROW_SELECTOR);
+    for (var i = 0; i < rows.length; i++) {
+      map.push({ el: rows[i], rect: rows[i].getBoundingClientRect() });
+    }
+    return map;
+  }
+
+  function playRowFlip(before) {
+    var moved = [];
+    for (var i = 0; i < before.length; i++) {
+      var el = before[i].el;
+      if (!el.isConnected || el === dragItem) { continue; }
+      var now = el.getBoundingClientRect();
+      var dx = before[i].rect.left - now.left;
+      var dy = before[i].rect.top - now.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) { continue; }
+      el.style.transition = "none";
+      el.style.transform = "translate(" + dx + "px," + dy + "px)";
+      void el.offsetWidth;   // 先把「反位」提交，再把它动画掉
+      moved.push(el);
+    }
+    if (!moved.length) { return; }
+    requestAnimationFrame(function () {
+      for (var j = 0; j < moved.length; j++) {
+        moved[j].style.transition = FLIP_EASE;
+        moved[j].style.transform = "";
+      }
+    });
+    setTimeout(function () {
+      for (var k = 0; k < moved.length; k++) {
+        moved[k].style.transition = "";
+        moved[k].style.transform = "";
+      }
+    }, FLIP_MS);
+  }
+
+  // 插入点跟着指针：指针在行中线以上 → 插到它前面（原型 dragAfterElement，P:2704–2711）
+  function dragAfterElement(container, y, selector) {
+    var els = container.querySelectorAll(":scope > " + selector + ":not(.dragging)");
+    var closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+    for (var i = 0; i < els.length; i++) {
+      var box = els[i].getBoundingClientRect();
+      var offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) { closest = { offset: offset, element: els[i] }; }
+    }
+    return closest.element;
+  }
+
+  function clearDropHover() {
+    var hits = railEl.querySelectorAll(".drop-hover");
+    for (var i = 0; i < hits.length; i++) { hits[i].classList.remove("drop-hover"); }
+  }
+
+  // 分组计数跟着 DOM 走（原型 updateFolderCounts，P:2743–2749）：拖完立刻对，不靠重渲染。
+  function updateFolderCounts() {
+    var folders = railSections.bot.nodes.list.querySelectorAll(".bot-folder");
+    for (var i = 0; i < folders.length; i++) {
+      var body = folders[i].querySelector(".folder-body");
+      var cnt = folders[i].querySelector(".fcnt");
+      if (body && cnt) {
+        cnt.textContent = String(body.querySelectorAll(".cbot").length);
+      }
+      var hint = body ? body.querySelector("[data-rail-empty-hint]") : null;
+      var n = body ? body.querySelectorAll(".cbot").length : 0;
+      if (hint && n > 0) { body.removeChild(hint); }
+      else if (!hint && body && n === 0) {
+        var fresh = document.createElement("div");
+        fresh.className = "grp-hint";
+        fresh.dataset.railEmptyHint = "1";
+        fresh.textContent = "空分组";       // 原型 :2681
+        body.appendChild(fresh);
+      }
+    }
+  }
+
+  function markDropHover(container) {
+    clearDropHover();
+    container.classList.add("drop-hover");
+    var folder = container.closest ? container.closest(".bot-folder") : null;
+    if (folder) { folder.classList.add("drop-hover"); }
+  }
+
+  // 这个节点能不能当作这一类行的落点（跨类型一律拒绝，原型 P:2796–2805 的类型守门）
+  function resolveDropContainer(node, kind) {
+    while (node && node !== railEl) {
+      if (node.classList) {
+        if (kind === "bot" && node.classList.contains("folder-body")) { return node; }
+        if (kind === "bot" && node.classList.contains("bot-folder")) {
+          var inner = node.querySelector(".folder-body");
+          if (inner) { return inner; }
+        }
+        if (kind === "group" && node.classList.contains("crail-list")
+            && node.id === "rail-groups-list") { return node; }
+        if (kind === "repo" && node.classList.contains("crail-list")
+            && node.id === "rail-repos-list") { return node; }
+        if (kind === "bot" && node.id === "rail-bots-list") { return node; }
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function dragOver(container, selector, y) {
+    if (!dragItem) { return; }
+    var before = captureRowPositions();
+    if (!container.contains(dragItem)) { container.appendChild(dragItem); }
+    else {
+      var after = dragAfterElement(container, y, selector);
+      if (after === null) { container.appendChild(dragItem); }
+      else { container.insertBefore(dragItem, after); }
+    }
+    markDropHover(container);
+    playRowFlip(before);
+  }
+
+  // 打开一个分组（拖拽经过也要打开：原型 P:2788–2790；折叠状态仍落 localStorage）
+  function setFolderOpen(box, open) {
+    box.classList.toggle("closed", !open);
+    var header = box.querySelector(".folder-h");
+    if (header) { header.setAttribute("aria-expanded", open ? "true" : "false"); }
+    setRailFolderCollapsed(box.dataset.railFolderId, !open);
+  }
+
+  function folderIdOfContainer(container) {
+    var folder = container && container.closest ? container.closest(".bot-folder") : null;
+    return folder ? String(folder.dataset.railFolderId || "") : "";
+  }
+
+  // 落点定了之后的唯一收口：能持久化就发真帧，不能就如实还原。
+  function commitRowMove(row, container) {
+    var kind = rowKind(row);
+    if (kind !== "bot") {
+      scheduleRailRevert(kind, "群聊 / 仓库的顺序还没有内核帧，位置已复原");
+      return;
+    }
+    var targetFolderId = folderIdOfContainer(container);
+    var currentFolderId = String(row.dataset.railBotFolderId || "");
+    if (targetFolderId === currentFolderId) {
+      scheduleRailRevert("bot", "同一列表里的顺序还没有内核帧，位置已复原");
+      return;
+    }
+    if (!targetFolderId) {
+      scheduleRailRevert("bot", "把 Bot 移出分组还没有内核帧，位置已复原");
+      return;
+    }
+    if (railBusy) { rowRenderKind("bot"); toast("上一个操作还在等内核应答"); return; }
+    railBusy = true;
+    var botId = String(row.dataset.railBotId || "");
+    var id = request("bot.update", { botId: botId, folderId: targetFolderId }, function (err) {
+      railBusy = false;
+      if (err) {
+        rowRenderKind("bot");                       // 还原成内核的真值
+        toast(railErrorText("bot", err));
+        return;
+      }
+      // 只信内核：重读名册。等 FLIP 跑完（260ms）再重建，否则动画会被 DOM 重建截断。
+      setTimeout(function () { loadRailBots(); }, FLIP_MS + 60);
+      updateFolderCounts();
+      var folderName = folderNameOf(targetFolderId);
+      toast("已移到「" + (folderName || "分组") + "」");
+    });
+    if (id === null) {
+      railBusy = false;
+      rowRenderKind("bot");
+      toast("连接尚未就绪");
+    }
+  }
+
+  // ---- 拖拽事件（document + rail 两级，原型同构） ----
+  document.addEventListener("dragstart", function (ev) {
+    var row = ev.target && ev.target.closest ? ev.target.closest(DRAG_ROW_SELECTOR) : null;
+    if (!row || !railEl.contains(row)) { dragItem = null; return; }
+    if (railBusy) { ev.preventDefault(); dragItem = null; return; }
+    clearRevertTimer();
+    dragItem = row;
+    dragOrigin = { parent: row.parentNode, next: row.nextSibling };
+    row.classList.add(DRAG_CLASS);
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      try { ev.dataTransfer.setData("text/plain", "row"); } catch (e) { /* 某些环境只读 */ }
+    }
+  });
+
+  railEl.addEventListener("dragover", function (ev) {
+    if (!dragItem) { return; }
+    var kind = rowKind(dragItem);
+    var selector = "." + (kind === "bot" ? "cbot" : (kind === "group" ? "cgroup" : "crepo"));
+    var container = resolveDropContainer(ev.target, kind);
+    if (!container) { return; }
+    if (kind === "bot") {
+      var folder = container.closest ? container.closest(".bot-folder") : null;
+      if (folder && folder.classList.contains("closed")) { setFolderOpen(folder, true); }
+    }
+    ev.preventDefault();                            // 不 preventDefault = 这一格不接受 drop
+    if (ev.dataTransfer) { try { ev.dataTransfer.dropEffect = "move"; } catch (e) { /* 只读 */ } }
+    dragOver(container, selector, ev.clientY);
+  });
+
+  railEl.addEventListener("dragleave", function (ev) {
+    if (!dragItem) { return; }
+    var to = ev.relatedTarget;
+    if (to && railEl.contains(to)) { return; }       // 只是从一个落点换到另一个
+    clearDropHover();
+  });
+
+  railEl.addEventListener("drop", function (ev) {
+    if (!dragItem) { return; }
+    ev.preventDefault();
+    var row = dragItem;
+    var kind = rowKind(row);
+    var origin = dragOrigin;
+    var container = resolveDropContainer(ev.target, kind);
+    clearDropHover();
+    row.classList.remove(DRAG_CLASS);
+    dragItem = null;
+    dragOrigin = null;
+    suppressClickUntil = Date.now() + 300;
+    if (!container) { toast("这里不能放这一类行"); return; }
+    // 拖回原位（含"拖到自己身上"）不是一次操作：不动 DOM、不发帧、也不弹提示。
+    if (origin && row.parentNode === origin.parent && row.nextSibling === origin.next) { return; }
+    commitRowMove(row, container);
+  });
+
+  document.addEventListener("dragend", function () {
+    clearDropHover();
+    if (dragItem) { dragItem.classList.remove(DRAG_CLASS); }
+    dragItem = null;
+    dragOrigin = null;
+    suppressClickUntil = Date.now() + 300;
+    updateFolderCounts();
+  });
+
+  // ---- 键盘替代路径（U01b-S12，原型没有）：Alt+↑/↓ 列表内，Alt+Shift+↑/↓ 跨分组 ----
+  function botContainersInOrder() {
+    var out = [];
+    for (var i = 0; i < railFolders.length; i++) {
+      var folderId = String(railFolders[i].folderId || "");
+      var box = railSections.bot.nodes.list.querySelector(
+        '.bot-folder[data-rail-folder-id="' + folderId + '"]');
+      if (box) {
+        var body = box.querySelector(".folder-body");
+        if (body) { out.push({ container: body, folderId: folderId, box: box }); }
+      }
+    }
+    out.push({ container: railSections.bot.nodes.list, folderId: "", box: null });
+    return out;
+  }
+
+  function siblingsOf(row) {
+    var out = [];
+    var selector = "." + (rowKind(row) === "bot" ? "cbot" : rowKind(row));
+    var nodes = row.parentNode.children;
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].classList
+          && nodes[i].classList.contains(selector.slice(1))) { out.push(nodes[i]); }
+    }
+    return out;
+  }
+
+  function moveRowWithin(row, dir) {
+    var sibs = siblingsOf(row);
+    var at = sibs.indexOf(row);
+    var target = at + dir;
+    if (at < 0 || target < 0 || target >= sibs.length) {
+      toast(dir < 0 ? "已经在最上面" : "已经在最下面");
+      return;
+    }
+    var before = captureRowPositions();
+    if (dir < 0) { row.parentNode.insertBefore(row, sibs[target]); }
+    else { row.parentNode.insertBefore(row, sibs[target].nextSibling); }
+    playRowFlip(before);
+    commitRowMove(row, row.parentNode);
+  }
+
+  function moveRowAcrossFolder(row, dir) {
+    var list = botContainersInOrder();
+    var current = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].container.contains(row)) { current = i; break; }
+    }
+    var target = current + dir;
+    if (current < 0 || target < 0 || target >= list.length) {
+      toast(dir < 0 ? "已经是第一个分组" : "已经是最后一个分组");
+      return;
+    }
+    var box = list[target].box;
+    if (box && box.classList.contains("closed")) { setFolderOpen(box, true); }
+    var before = captureRowPositions();
+    if (dir < 0) { list[target].container.insertBefore(row, list[target].container.firstChild); }
+    else { list[target].container.appendChild(row); }
+    playRowFlip(before);
+    commitRowMove(row, list[target].container);
+  }
+
+  railEl.addEventListener("keydown", function (ev) {
+    if (!ev.altKey || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) { return; }
+    var row = document.activeElement;
+    if (!row || !row.matches || !row.matches(DRAG_ROW_SELECTOR)) { return; }
+    ev.preventDefault();
+    ev.stopPropagation();                           // 别让方向键顺手挪焦点
+    var dir = ev.key === "ArrowUp" ? -1 : 1;
+    if (rowKind(row) !== "bot") {
+      toast("群聊 / 仓库的顺序还没有内核帧");
+      return;
+    }
+    if (ev.shiftKey) { moveRowAcrossFolder(row, dir); }
+    else { moveRowWithin(row, dir); }
+  });
+
+  // 拖完的 click 不选行（U01b-S11）：行自己的 click 处理器统一走这里。
+  function railRowClick(kind, id) {
+    if (Date.now() < suppressClickUntil) { return; }
+    selectRail(kind, id);
+  }
+
+  // ---- toast（原型 P:949 / :2552–2557） ----
+  function toast(text) {
+    var el = document.createElement("div");
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    el.textContent = String(text);                  // 只进 textContent
+    document.body.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) { el.parentNode.removeChild(el); }
+    }, 2400);                                        // 2400ms 自动消失（逐值）
+    return el;
+  }
+
+  // ---- `+` 菜单（原型 P:2560–2578；Q4：搜索真的筛；Q12：导入是禁用 + M5） ----
+  var newMenuBtn = document.getElementById("new-menu");
+  var newMenu = document.getElementById("newmenu");
+  var newMenuSearch = document.getElementById("newmenu-search");
+  var newMenuEmpty = document.getElementById("newmenu-empty");
+  var menuIndex = -1;
+
+  function menuEntries() {
+    return Array.prototype.slice.call(newMenu.querySelectorAll(".newmenu-item"));
+  }
+
+  function visibleMenuEntries() {
+    return menuEntries().filter(function (item) { return !item.hidden; });
+  }
+
+  function highlightMenuEntry() {
+    var items = visibleMenuEntries();
+    for (var i = 0; i < menuEntries().length; i++) {
+      menuEntries()[i].classList.remove("on");
+      menuEntries()[i].setAttribute("aria-selected", "false");
+    }
+    if (menuIndex >= 0 && menuIndex < items.length) {
+      items[menuIndex].classList.add("on");
+      items[menuIndex].setAttribute("aria-selected", "true");
+    }
+  }
+
+  function filterNewMenu() {
+    var query = String(newMenuSearch.value || "").trim().toLowerCase();
+    var items = menuEntries();
+    var shown = 0;
+    for (var i = 0; i < items.length; i++) {
+      var text = String(items[i].textContent || "").toLowerCase();
+      var match = !query || text.indexOf(query) >= 0;
+      items[i].hidden = !match;
+      items[i].classList.remove("on");
+      if (match) { shown += 1; }
+    }
+    newMenuEmpty.hidden = shown !== 0;
+    menuIndex = -1;
+  }
+
+  function openNewMenu() {
+    newMenu.hidden = false;
+    newMenuBtn.setAttribute("aria-expanded", "true");
+    newMenuSearch.value = "";
+    filterNewMenu();
+    newMenuSearch.focus();
+  }
+
+  function closeNewMenu(restoreFocus) {
+    if (newMenu.hidden) { return; }
+    newMenu.hidden = true;
+    newMenuBtn.setAttribute("aria-expanded", "false");
+    menuIndex = -1;
+    if (restoreFocus) { newMenuBtn.focus(); }
+  }
+
+  if (newMenuBtn && newMenu) {
+    newMenuBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();                         // 别让 document 的 outside-click 立刻关掉它
+      if (newMenu.hidden) { openNewMenu(); } else { closeNewMenu(true); }
+    });
+    newMenuSearch.addEventListener("input", filterNewMenu);
+    newMenuSearch.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        var items = visibleMenuEntries();
+        if (!items.length) { return; }
+        menuIndex = ev.key === "ArrowDown"
+          ? (menuIndex + 1) % items.length
+          : (menuIndex <= 0 ? items.length - 1 : menuIndex - 1);
+        highlightMenuEntry();
+        return;
+      }
+      if (ev.key === "Enter") {
+        var list = visibleMenuEntries();
+        if (menuIndex >= 0 && list[menuIndex]) {
+          ev.preventDefault();
+          list[menuIndex].click();
+        }
+      }
+    });
+    newMenu.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); closeNewMenu(true); }
+    });
+    newMenu.addEventListener("click", function (ev) {
+      var item = ev.target && ev.target.closest ? ev.target.closest(".newmenu-item") : null;
+      if (!item || item.disabled) { return; }
+      var action = item.dataset.new;
+      closeNewMenu(false);
+      if (action === "bot") { openNewBotDialog(); }
+      else if (action === "group") { openGroupDialog(); }
+      else if (action === "folder") { openFolderDialog(); }
+      else if (action === "repo") { openRepoDialog(); }
+      // `import`（disabled）不会走到这里：Q12 的裁决是「禁用条目 + M5 标签」，不是占位 toast。
+    });
+    document.addEventListener("click", function (ev) {
+      if (newMenu.hidden) { return; }
+      if (newMenu.contains(ev.target) || ev.target.closest("#new-menu")) { return; }
+      closeNewMenu(false);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && !newMenu.hidden) { closeNewMenu(true); }
+    });
+  }
+
+  // ---- 居中弹窗的公共骨架（P:717–726 / P:991–992；Q5 补 140ms 退出动画） ----
+  var DIALOG_IDS = {
+    "data-close-newbot": "newbot-modal",
+    "data-close-group": "group-modal",
+    "data-close-folder": "folder-modal",
+    "data-close-repo": "addrepo-modal"
+  };
+  var dialogInvoker = {};
+  var DIALOG_EXIT_MS = 140;      // Q5：~140ms 淡出 + 缩小
+
+  function dialogById(id) { return document.getElementById(id); }
+
+  // U01b-S35：原型那条指向 id `side-toggle` 的规则是**死规则**（元素带的是 class），本页不抄；
+  // 本页的切换按钮 id 是 `side-toggle-bot` / `side-toggle-code`，样式全挂在 `.side-toggle` 上。
+  function openDialog(dlg, field) {
+    if (!dlg) { return; }
+    if (!dlg.classList.contains("closing") && !dlg.hidden) { return; }
+    dlg.classList.remove("closing");
+    dlg.hidden = false;
+    dialogInvoker[dlg.id] = document.activeElement;
+    // 原型：打开后 ~30ms 把焦点放进第一个输入框（P:2254 / :2484 / :2588 / :2664）
+    setTimeout(function () {
+      if (!dlg.hidden && !dlg.classList.contains("closing") && field) { field.focus(); }
+    }, 30);
+  }
+
+  function closeDialog(dlg, restoreFocus) {
+    if (!dlg || dlg.hidden || dlg.classList.contains("closing")) { return; }
+    var instant = false;
+    try {
+      instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (e) { instant = false; }
+    var finish = function () {
+      dlg.classList.remove("closing");
+      dlg.hidden = true;
+      var invoker = dialogInvoker[dlg.id];
+      delete dialogInvoker[dlg.id];
+      if (restoreFocus !== false && invoker && invoker.focus && document.contains(invoker)) {
+        invoker.focus();
+      }
+    };
+    if (instant) { finish(); return; }
+    dlg.classList.add("closing");
+    setTimeout(finish, DIALOG_EXIT_MS);
+  }
+
+  function openDialogElement() {
+    var ids = ["newbot-modal", "group-modal", "folder-modal", "addrepo-modal"];
+    for (var i = 0; i < ids.length; i++) {
+      var dlg = dialogById(ids[i]);
+      if (dlg && !dlg.hidden && !dlg.classList.contains("closing")) { return dlg; }
+    }
+    return null;
+  }
+
+  document.addEventListener("click", function (ev) {
+    var target = ev.target;
+    for (var attr in DIALOG_IDS) {
+      if (!Object.prototype.hasOwnProperty.call(DIALOG_IDS, attr)) { continue; }
+      var node = target && target.closest ? target.closest("[" + attr + "]") : null;
+      if (node) {
+        closeDialog(dialogById(DIALOG_IDS[attr]), true);
+        return;
+      }
+    }
+  });
+
+  // Escape 与 Tab 陷阱：只作用于最上面那个开着的弹窗。
+  document.addEventListener("keydown", function (ev) {
+    var dlg = openDialogElement();
+    if (!dlg) { return; }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeDialog(dlg, true);
+      return;
+    }
+    if (ev.key !== "Tab") { return; }
+    var nodes = dlg.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [href]');
+    if (!nodes.length) { return; }
+    var first = nodes[0];
+    var last = nodes[nodes.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    }
+  });
+
+  function dialogError(dlg, text) {
+    var node = dlg.querySelector(".modal-error");
+    if (!node) { return; }
+    node.textContent = String(text || "");
+    node.hidden = !text;
+  }
+
+  function dialogErrorText(code, fallback) {
+    return ERROR_TEXT[code] || fallback;
+  }
+
+  // ---- 新建 Bot（原型 P:2245–2272；字段与形状逐值） ----
+  var newbotModal = document.getElementById("newbot-modal");
+  var nbPreview = document.getElementById("nb-preview");
+  var nbName = document.getElementById("nb-name");
+  var nbShapesBox = document.getElementById("nb-shapes");
+  var nbPerm = document.getElementById("nb-perm");
+  var nbCreate = document.getElementById("nb-create");
+  var nbShape = "sh1";
+  var nbColor = "#3EC5A8";
+  var BOT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;   // 与 domain.models.BOT_NAME_RE 同一个规则
+
+  function renderNewBot() {
+    nbPreview.className = "rkb-av nb-av " + nbShape;
+    nbPreview.style.setProperty("--av", nbColor);
+    nbShapesBox.style.setProperty("--nb-color", nbColor);
+    var shapes = newbotModal.querySelectorAll(".nb-shape");
+    for (var i = 0; i < shapes.length; i++) {
+      shapes[i].classList.toggle("on", shapes[i].dataset.shape === nbShape);
+    }
+    var colors = newbotModal.querySelectorAll(".nb-color");
+    for (var j = 0; j < colors.length; j++) {
+      colors[j].classList.toggle("on", colors[j].dataset.color === nbColor);
+    }
+  }
+
+  function syncNewBotForm() {
+    // 内核的名字规则（BOT_NAME_RE）就是这条按钮的开关：不合规的名字发出去只会换回错误。
+    nbCreate.disabled = !BOT_NAME_RE.test(String(nbName.value || "").trim());
+  }
+
+  function openNewBotDialog() {
+    nbName.value = "";
+    nbShape = "sh1";
+    nbColor = "#3EC5A8";
+    renderNewBot();
+    dialogError(newbotModal, "");
+    syncNewBotForm();
+    openDialog(newbotModal, nbName);
+  }
+
+  if (newbotModal) {
+    newbotModal.addEventListener("click", function (ev) {
+      var shapeBtn = ev.target.closest(".nb-shape");
+      if (shapeBtn) { nbShape = shapeBtn.dataset.shape; renderNewBot(); return; }
+      var colorBtn = ev.target.closest(".nb-color");
+      if (colorBtn) { nbColor = colorBtn.dataset.color; renderNewBot(); }
+    });
+    nbName.addEventListener("input", syncNewBotForm);
+    nbCreate.addEventListener("click", function () {
+      var name = String(nbName.value || "").trim();
+      if (!BOT_NAME_RE.test(name)) { return; }
+      if (railBusy) { return; }
+      railBusy = true;
+      nbCreate.disabled = true;
+      dialogError(newbotModal, "");
+      var id = request("bot.create", {
+        name: name, permission: String(nbPerm.value || "L1"),
+        color: nbColor, avatarSeed: nbShape
+      }, function (err, data) {
+        railBusy = false;
+        if (err) {
+          syncNewBotForm();
+          dialogError(newbotModal, dialogErrorText(err, "创建 Bot 失败"));
+          return;
+        }
+        syncNewBotForm();
+        closeDialog(newbotModal, false);
+        loadRailBots();
+        var createdId = data && data.botId ? String(data.botId) : "";
+        if (createdId) { selectRail("bot", createdId); }
+        toast("已创建 Bot「" + name + "」");
+      });
+      if (id === null) {
+        railBusy = false;
+        syncNewBotForm();
+        dialogError(newbotModal, "连接尚未就绪");
+      }
+    });
+  }
+
+  // ---- 成员选择器（群聊 / 仓库两个弹窗共用；原型 P:2452–2476） ----
+  function buildMemberPicker(host) {
+    host.textContent = "";
+    var byFolder = {};
+    var unfiled = [];
+    for (var i = 0; i < railBots.length; i++) {
+      var bot = railBots[i];
+      var folderId = bot.folderId ? String(bot.folderId) : "";
+      if (folderId && folderNameOf(folderId)) {
+        if (!byFolder[folderId]) { byFolder[folderId] = []; }
+        byFolder[folderId].push(bot);
+      } else {
+        unfiled.push(bot);
+      }
+    }
+    var groups = [];
+    for (var f = 0; f < railFolders.length; f++) {
+      var folder = railFolders[f];
+      groups.push({
+        id: String(folder.folderId || ""),
+        name: String(folder.name || ""),
+        bots: byFolder[String(folder.folderId)] || []
+      });
+    }
+    if (unfiled.length) { groups.push({ id: "", name: "未分组", bots: unfiled }); }
+    for (var g = 0; g < groups.length; g++) {
+      var group = groups[g];
+      var frow = document.createElement("label");
+      frow.className = "grp-frow";
+      frow.dataset.folder = group.id;
+      var fcheck = document.createElement("input");
+      fcheck.type = "checkbox";
+      fcheck.dataset.folder = group.id;
+      var fname = document.createElement("span");
+      fname.textContent = group.name;
+      var fcnt = document.createElement("span");
+      fcnt.className = "cnt";
+      fcnt.textContent = String(group.bots.length);
+      frow.appendChild(fcheck);
+      frow.appendChild(fname);
+      frow.appendChild(fcnt);
+      host.appendChild(frow);
+      for (var b = 0; b < group.bots.length; b++) {
+        var bot = group.bots[b];
+        var mrow = document.createElement("label");
+        mrow.className = "grp-mrow";
+        mrow.dataset.folder = group.id;
+        mrow.dataset.botId = String(bot.botId || "");
+        mrow.appendChild(makeBotAvatar(bot, true));
+        var nm = document.createElement("span");
+        nm.className = "nm";
+        nm.textContent = String(bot.name || "（未命名）");
+        var check = document.createElement("input");
+        check.type = "checkbox";
+        check.value = String(bot.botId || "");
+        mrow.appendChild(nm);
+        mrow.appendChild(check);
+        host.appendChild(mrow);
+      }
+    }
+  }
+
+  function pickerChecked(host) {
+    var out = [];
+    var rows = host.querySelectorAll(".grp-mrow input[type=checkbox]");
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].checked) { out.push(rows[i].value); }
+    }
+    return out;
+  }
+
+  function syncFolderTriState(host) {
+    var frows = host.querySelectorAll(".grp-frow input[data-folder]");
+    for (var i = 0; i < frows.length; i++) {
+      var folderId = frows[i].dataset.folder;
+      var rows = host.querySelectorAll(
+        '.grp-mrow[data-folder="' + folderId + '"] input[type=checkbox]');
+      var checked = 0;
+      for (var j = 0; j < rows.length; j++) { if (rows[j].checked) { checked += 1; } }
+      frows[i].checked = rows.length > 0 && checked === rows.length;
+      frows[i].indeterminate = checked > 0 && checked < rows.length;
+    }
+  }
+
+  function wirePicker(host, onChange) {
+    host.addEventListener("change", function (ev) {
+      var target = ev.target;
+      if (!target || target.type !== "checkbox") { return; }
+      if (target.dataset.folder !== undefined && target.parentNode.classList.contains("grp-frow")) {
+        var folderId = target.dataset.folder;
+        var rows = host.querySelectorAll(
+          '.grp-mrow[data-folder="' + folderId + '"] input[type=checkbox]');
+        for (var i = 0; i < rows.length; i++) { rows[i].checked = target.checked; }
+      }
+      syncFolderTriState(host);
+      onChange();
+    });
+  }
+
+  // ---- 新建群聊（原型 P:2461–2505 / :2620–2653；Q6：✕ 与「显示已选」都实现） ----
+  var groupModal = document.getElementById("group-modal");
+  var grpName = document.getElementById("grp-name-input");
+  var grpFilter = document.getElementById("grp-filter");
+  var grpCount = document.getElementById("grp-count");
+  var grpMembers = document.getElementById("grp-members");
+  var grpCreate = document.getElementById("grp-create");
+  var grpShowSelected = document.getElementById("grp-show-selected");
+  var grpOnlySelected = false;
+
+  function applyGroupVisibility() {
+    var query = String(grpFilter.value || "").trim().toLowerCase();
+    var rows = grpMembers.querySelectorAll(".grp-mrow");
+    for (var i = 0; i < rows.length; i++) {
+      var name = String((rows[i].querySelector(".nm") || {}).textContent || "").toLowerCase();
+      var match = !query || name.indexOf(query) >= 0;
+      if (grpOnlySelected) {
+        var box = rows[i].querySelector("input[type=checkbox]");
+        match = match && !!box && box.checked;
+      }
+      rows[i].hidden = !match;
+    }
+    var frows = grpMembers.querySelectorAll(".grp-frow");
+    for (var j = 0; j < frows.length; j++) {
+      var folderId = frows[j].dataset.folder;
+      var inner = grpMembers.querySelectorAll('.grp-mrow[data-folder="' + folderId + '"]');
+      var anyShown = false;
+      for (var k = 0; k < inner.length; k++) { if (!inner[k].hidden) { anyShown = true; break; } }
+      frows[j].hidden = !anyShown;
+    }
+  }
+
+  function syncGroupForm() {
+    var members = pickerChecked(grpMembers);
+    grpCount.textContent = "(" + members.length + ")";
+    grpCreate.disabled = !(String(grpName.value || "").trim()
+      && members.length >= 2 && members.length <= 10);
+  }
+
+  function openGroupDialog() {
+    buildMemberPicker(grpMembers);
+    grpName.value = "";
+    grpFilter.value = "";
+    grpOnlySelected = false;
+    grpShowSelected.classList.remove("on");
+    grpShowSelected.setAttribute("aria-pressed", "false");
+    var boxes = grpMembers.querySelectorAll("input[type=checkbox]");
+    for (var i = 0; i < boxes.length; i++) { boxes[i].checked = false; }
+    syncFolderTriState(grpMembers);
+    applyGroupVisibility();
+    syncGroupForm();
+    dialogError(groupModal, "");
+    openDialog(groupModal, grpName);
+  }
+
+  if (groupModal) {
+    wirePicker(grpMembers, syncGroupForm);
+    grpName.addEventListener("input", syncGroupForm);
+    grpFilter.addEventListener("input", applyGroupVisibility);
+    grpShowSelected.addEventListener("click", function () {
+      grpOnlySelected = !grpOnlySelected;
+      grpShowSelected.classList.toggle("on", grpOnlySelected);
+      grpShowSelected.setAttribute("aria-pressed", grpOnlySelected ? "true" : "false");
+      applyGroupVisibility();
+    });
+    document.getElementById("grp-close").addEventListener("click", function () {
+      closeDialog(groupModal, true);
+    });
+    grpCreate.addEventListener("click", function () {
+      var name = String(grpName.value || "").trim();
+      var members = pickerChecked(grpMembers);
+      if (!name || members.length < 2 || members.length > 10) { return; }
+      if (railBusy) { return; }
+      railBusy = true;
+      grpCreate.disabled = true;
+      dialogError(groupModal, "");
+      var id = request("group.create", { name: name }, function (err, data) {
+        if (err) {
+          railBusy = false;
+          syncGroupForm();
+          dialogError(groupModal, dialogErrorText(err, "创建群聊失败"));
+          return;
+        }
+        var groupId = data && data.groupId ? String(data.groupId) : "";
+        if (!groupId) {
+          railBusy = false;
+          syncGroupForm();
+          dialogError(groupModal, "创建群聊失败");
+          return;
+        }
+        var addId = request("group.members.add", { groupId: groupId, botIds: members },
+          function (addErr) {
+            railBusy = false;
+            loadRailGroups();                 // 只信内核：群聊行从 group.list 重读
+            closeDialog(groupModal, false);
+            selectRail("group", groupId);
+            if (addErr) {
+              // 群聊真的建出来了，成员没加进去：说清楚，别假装成员已加。
+              toast("群聊已创建，但成员没加上：" + dialogErrorText(addErr, "群聊成员写入失败"));
+              return;
+            }
+            toast("已创建群聊「" + name + "」");
+          });
+        if (addId === null) {
+          railBusy = false;
+          loadRailGroups();
+          closeDialog(groupModal, false);
+          selectRail("group", groupId);
+          toast("群聊已创建，但成员没加上：连接尚未就绪");
+        }
+      });
+      if (id === null) {
+        railBusy = false;
+        syncGroupForm();
+        dialogError(groupModal, "连接尚未就绪");
+      }
+    });
+  }
+
+  // ---- 新建分组（原型 P:2674–2686；空名字是 no-op） ----
+  var folderModal = document.getElementById("folder-modal");
+  var folderName = document.getElementById("folder-name");
+  var folderCreate = document.getElementById("folder-create");
+
+  function nextFolderPosition() {
+    var pos = 0;
+    for (var i = 0; i < railFolders.length; i++) {
+      var value = Number(railFolders[i].position);
+      if (isFinite(value) && value >= pos) { pos = value + 10; }   // 追加在最后
+    }
+    return pos;
+  }
+
+  function openFolderDialog() {
+    folderName.value = "";
+    dialogError(folderModal, "");
+    openDialog(folderModal, folderName);
+  }
+
+  if (folderModal) {
+    folderCreate.addEventListener("click", function () {
+      var name = String(folderName.value || "").trim();
+      if (!name) { return; }                         // 原型：空名字 no-op
+      if (railBusy) { return; }
+      railBusy = true;
+      folderCreate.disabled = true;
+      dialogError(folderModal, "");
+      var id = request("folder.create", { name: name, position: nextFolderPosition() },
+        function (err) {
+          railBusy = false;
+          folderCreate.disabled = false;
+          if (err) {
+            dialogError(folderModal, dialogErrorText(err, "创建分组失败"));
+            return;
+          }
+          closeDialog(folderModal, false);
+          loadRailFolders();
+          loadRailBots();
+          toast("已创建分组「" + name + "」");
+        });
+      if (id === null) {
+        railBusy = false;
+        folderCreate.disabled = false;
+        dialogError(folderModal, "连接尚未就绪");
+      }
+    });
+  }
+
+  // ---- 添加仓库（原型 P:2593–2618） ----
+  var addrepoModal = document.getElementById("addrepo-modal");
+  var repoPathInput = document.getElementById("repo-path");
+  var repoUpstreamInput = document.getElementById("repo-upstream");
+  var repoMembers = document.getElementById("repo-members");
+  var repoCount = document.getElementById("repo-count");
+  var repoCreate = document.getElementById("repo-create");
+
+  function syncRepoMembers() {
+    repoCount.textContent = "(" + pickerChecked(repoMembers).length + ")";
+  }
+
+  function openRepoDialog() {
+    buildMemberPicker(repoMembers);
+    document.getElementById("repo-name").value = "";
+    repoPathInput.value = "";
+    repoUpstreamInput.value = "";
+    syncFolderTriState(repoMembers);
+    syncRepoMembers();
+    dialogError(addrepoModal, "");
+    openDialog(addrepoModal, repoPathInput);
+  }
+
+  if (addrepoModal) {
+    wirePicker(repoMembers, syncRepoMembers);
+    repoCreate.addEventListener("click", function () {
+      var path = String(repoPathInput.value || "").trim();
+      if (!path) { return; }
+      if (railBusy) { return; }
+      railBusy = true;
+      repoCreate.disabled = true;
+      dialogError(addrepoModal, "");
+      var upstream = String(repoUpstreamInput.value || "").trim();
+      var id = request("repo.bind", { path: path }, function (err, data) {
+        railBusy = false;
+        repoCreate.disabled = false;
+        if (err) {
+          dialogError(addrepoModal, dialogErrorText(err, "添加仓库失败"));
+          return;
+        }
+        closeDialog(addrepoModal, false);
+        loadRepos();
+        var name = data && data.name ? String(data.name) : path;
+        var repoId = data && data.repoId ? String(data.repoId) : "";
+        if (repoId) { selectRail("repo", repoId, name); }
+        toast("已添加仓库「" + name + "」");
+        if (upstream) {
+          // 诚实：`repo.bind` 没有上游参数（07 §4.14.1），这个字段现在无处可发。
+          toast("上游「" + upstream + "」没有内核帧，未发送");
+        }
+      });
+      if (id === null) {
+        railBusy = false;
+        repoCreate.disabled = false;
+        dialogError(addrepoModal, "连接尚未就绪");
+      }
+    });
+  }
+
+  // ---- 右栏收起 / 展开（原型 P:748–753 / :2346–2365） ----
+  var SIDE_STORAGE_KEY = "postel.side.hidden";       // 折叠状态是视图偏好（D5 的同一裁决）
+  var sideState = { bot: false, code: false };
+
+  function loadSideState() {
+    try {
+      var raw = window.localStorage.getItem(SIDE_STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object") {
+        sideState.bot = parsed.bot === true;
+        sideState.code = parsed.code === true;
+      }
+    } catch (e) { /* 存储不可用：本次会话按内存里的状态走 */ }
+    // 原型的演示钩子：?side=hidden（P:2363）
+    try {
+      if (new URLSearchParams(window.location.search).get("side") === "hidden") {
+        sideState.bot = true;
+        sideState.code = true;
+      }
+    } catch (e2) { /* location 异常时忽略 */ }
+  }
+
+  function persistSideState() {
+    try {
+      window.localStorage.setItem(SIDE_STORAGE_KEY, JSON.stringify(sideState));
+    } catch (e) { /* 存储不可用：不抛给用户 */ }
+  }
+
+  function currentSideSurface() {
+    if (mainPane.dataset.view === "repo" && viewRepo.dataset.tab === "code") { return "code"; }
+    return "bot";
+  }
+
+  function syncSideToggles() {
+    var toggles = document.querySelectorAll(".side-toggle");
+    for (var i = 0; i < toggles.length; i++) {
+      var surface = toggles[i].dataset.side || "bot";
+      var hidden = sideState[surface] === true;
+      toggles[i].classList.toggle("on", !hidden);
+      toggles[i].title = hidden ? "展开右侧栏" : "收起右侧栏";
+      toggles[i].setAttribute("aria-label", hidden ? "展开右侧栏" : "收起右侧栏");
+      toggles[i].setAttribute("aria-expanded", hidden ? "false" : "true");
+    }
+  }
+
+  function applySideState() {
+    var hidden = sideState[currentSideSurface()] === true;
+    document.body.classList.toggle("side-hidden", hidden);
+    syncSideToggles();
+  }
+
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest(".side-toggle") : null;
+    if (!btn) { return; }
+    var surface = btn.dataset.side || "bot";
+    sideState[surface] = !sideState[surface];
+    persistSideState();
+    applySideState();                                // 连点：最后一次动作说了算
+  });
+
+  loadSideState();
+  applySideState();
+
 
   // 每段的加载器：token 拦旧回包，成功后整份重建（行不累加）。
   function loadRailBots() {

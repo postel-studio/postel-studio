@@ -57,7 +57,7 @@
 ```
 浏览器 → uvicorn → app.index()                        api/app.py:58
                       └─ gateway.TicketRegistry.issue()   api/gateway.py:52
-                      └─ render_index(ticket=..., ws_path=...)  web/assets.py:3329
+                      └─ render_index(ticket=..., ws_path=...)  web/assets.py:4850
                    ← HTML（含 <meta name="postel-handshake">）
 ```
 
@@ -106,7 +106,7 @@ gateway.handler
    → fail() → setState("disconnected","已断开")
              → 显示「重连」按钮
              → #content 加 .stale（灰化 + "数据已过期" 角标）
-   → 用户点按钮 → reconnect()                                  assets.py:3256
+   → 用户点按钮 → reconnect()                                  assets.py:4777
        → freshTicket():
            fetch("/api/where") → 若 port != location.port → throw PORT_CHANGED
            fetch("/")         → 抠 meta ticket
@@ -116,7 +116,7 @@ gateway.handler
 ### 2.5 `repo.bind` 的完整路径（S3）
 
 ```
-浏览器 左栏「绑定」按钮 → request("repo.bind", {path})           assets.py:3090
+浏览器 左栏「绑定」按钮 → request("repo.bind", {path})           assets.py:4611
    │
    ▼
 gateway.dispatch → providers.repo_bind = RepositoryService.bind   repository.py:143
@@ -131,7 +131,7 @@ gateway.dispatch → providers.repo_bind = RepositoryService.bind   repository.p
    ├─ domain.origin_hash(origin)          归一化 URL 的哈希；只识别"同一远端"（S3.5 D2）
    └─ RepoStore.upsert(repo)             同路径不产生第二行；**不改写已有 repo_id**（验收 4 / D1）
    ▼
-浏览器  重读 repo.list → renderRepos() → 左栏一行「名称 / 默认分支」  assets.py:1730
+浏览器  重读 repo.list → renderRepos() → 左栏一行「名称 / 默认分支」  assets.py:3251
 ```
 
 **这条路径上有三处"看起来对"**：git 的 discover（T25）、`ON CONFLICT` 的次级唯一键（T26）、
@@ -162,7 +162,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `LISTEN_BACKLOG` | 2048 | `server.py:59` | |
 | `HEARTBEAT_INTERVAL_MS` | 1000 | `assets.py:49` | 心跳间隔 |
 | `RECONNECT_DELAY_MS` | 500 | `assets.py:50` | 点重连后取票的延迟 |
-| `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:973`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
+| `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:1465`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
 | `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:36-37` | 05 §4.1 |
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:38` | D5：git 卡住不能拖住网关 |
 | `SCHEMA_VERSION` | 10 | `storage/db.py:84` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删 `bots.charter_rev`，v8 = D01 会话/运行时十二张表 + `tasks.thread_id`，v9 = D02 `repos` 八列 + 仓库/工作区/工作流/提交/评审六表 + `candidates → submissions`，**v10 = D03 `bots` 重建（全局身份 + 墓碑）+ `remote_accounts` / `remote_comment_refs`（函数式迁移：事务外关外键重建有十二张子表的 `bots`，子表行数守卫 + `foreign_key_check` 证明历史没丢）** |
@@ -249,7 +249,7 @@ S3 也没有退出收场（连接不显式 close，靠进程退出回收；WAL �
 8. `src/postel_studio/gitops/repo.py` — 197 行，**先读模块 docstring 的三条硬约束**
 9. `src/postel_studio/storage/db.py` — 261 行，schema v2 + upsert
 10. `src/postel_studio/api/repository.py` — 196 行，S3 的业务编排
-11. `src/postel_studio/web/assets.py` — 3360 行，页面 + 内联 JS（JS 从 `<script>` 开始看）
+11. `src/postel_studio/web/assets.py` — 4934 行，页面 + 内联 JS（JS 从 `<script>` 开始看）
 12. `tests/test_bind.py` — 一条真实的端到端：真实 git + 真实 SQLite + 真实 WebSocket
 13. `tests/test_gateway_inprocess.py` — 看一个「真端口真连接」的测试怎么写
 14. `tests/test_reverse_checks.py` — 反向验证（注入缺陷 → 已存在测试必须红），**先读文件头**

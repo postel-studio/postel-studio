@@ -86,7 +86,7 @@
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 95 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 3360 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；**U01a：聊天优先壳的左栏三段 + 分组折叠 + 选择模型**，M3 面板移入 `#workbench`） |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 4933 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；**U01a：聊天优先壳的左栏三段 + 分组折叠 + 选择模型**，M3 面板移入 `#workbench`） |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 533 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1124 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收） |

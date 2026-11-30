@@ -29,6 +29,7 @@
 | `assets.py` 的 `HEARTBEAT_INTERVAL_MS` / `RECONNECT_DELAY_MS` | `test_frontend_disconnect_budget_constants` | **「≤3 秒变红」承诺破灭** |
 | `assets.py` 的占位符 | `REQUIRED_PARAMS` + `render_index` + `app.index()` | 页面渲染出 `%%XXX%%` 原文 或 断言失败 |
 | `assets.py` 的 `setState()` | 三态 DOM、`stale` toggle、按钮显示 | 状态机出现第二个出口 → 只加不删 |
+| `assets.py` 的 U01b 面（拖拽落点 / `bot.update` / 四个弹窗 / 右栏 `side-hidden` / toast） | `tools/acceptance/u01b_shell.mjs`（真鼠标拖拽 + 实测宽度）、`tests/test_u01b_shell.py`、`tests/test_reverse_checks.py` 的 U01b #1/#2、`docs/design/22-ui-parity-checklist.md` §6 的 37 行 | 拖拽退化成只改 DOM（刷新回旧分组）；右栏收起不再撑宽对话列（D21/D29 的验收修正）；弹窗失去居中/退出动画；`导入智能体` 退回占位 toast（D29 禁止） |
 | `__init__.py` 的子命令 | `test_smoke.py`、`README.md` 用法段 | 用户文档与 CLI 不符 |
 | 版本号 | `pyproject.toml:version` **和** `__init__.py:__version__` | 发版时两处不一致 |
 | 新增依赖 | `pyproject.toml` + `uv.lock` + **CI 的 `uv sync --frozen`** | CI 装不上 |

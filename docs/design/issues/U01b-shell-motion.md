@@ -196,8 +196,9 @@ after **2400ms**. Several toasts in a row are allowed; each carries its own time
 
 Every row is a gate item in [`22-ui-parity-checklist.md`](../22-ui-parity-checklist.md) §6. `dom:` /
 `run:` / `css:` / `shot:` refer to the artefact named in the row; this slice's artefacts are
-`tools/acceptance/u01b_shell.mjs` (browser, real Chrome + real kernel), `tests/test_u01b_shell.py`
-(text contract + real frames) and `docs/design/shots/u01b/*.png`.
+`tools/acceptance/u01b_shell.mjs` (browser, real Chrome + real kernel; each `CHECK` line carries the
+row id, so `dom:u01b_shell.mjs#U01b-S31` = the CHECK labelled `S31`), `tests/test_u01b_shell.py`
+(text contract + real frames) and `docs/design/shots/u01b/*.png` (U01b-S15's shot).
 
 | Checklist row | Acceptance (what the artefact proves) | Proof artefact |
 |---|---|---|
@@ -300,7 +301,20 @@ Chrome/puppeteer/`uv sync` are unavailable — then it prints `SKIP` and exits `
 Both are text-contract tests: the *behaviour* claim is proven in the browser (`u01b_shell.mjs`), the
 injection proves the test cannot go green once the claim is removed.
 
-## 7. Missing frames / open questions (reported, not faked)
+## 7. Deviations from the prototype (deliberate, each with a reason)
+
+| # | Prototype | Shipped | Why |
+|---|---|---|---|
+| D-a | toast centres with `transform:translateX(-50%)` **and** `animation: slideUp … both` (`P:949`, `P:994`) | `.toast` uses `toastIn` keyframes that carry `-50%` in every frame | `both` keeps the keyframe's `transform:none`, which cancels the centring shift the moment the animation ends — the prototype's toast is half a width off-centre. Same duration/easing/look; measured centre ±1px (06 T63). |
+| D-b | group dialog's name input is `#grp-name`, the same id as the group-chat header (`P:1848` vs the view header) | dialog input is `#grp-name-input`; the header keeps `#grp-name` | one document cannot have two elements with one id — `getElementById` returns the first, so the dialog field would never take focus (06 T65). |
+| D-c | `.side-toggle` (`P:1092`) sits inside the chat column; on the Code page a second toggle sits in the branch bar (`P:1347`) | Bot-surface toggle inside `.rkb-chat`; Code-surface toggle in `#pg-code .repo-bar`, **outside** `.side` | the Code toggle must stay clickable after the sidebar collapses, otherwise "collapsed" becomes a trap; the prototype's own placement (branch bar) is outside its sidebar too. |
+| D-d | rows carry `cursor:grab` only | `.dragging` adds `cursor:grabbing` | U01b-S08's ruled addition. |
+| D-e | no keyboard reorder | `Alt+↑/↓`, `Alt+Shift+↑/↓` | U01b-S12 (spec-derived: drag must not be the only path). |
+| D-f | closing a dialog removes it instantly | `.closing` plays `popOut .14s` before `hidden` | Q5 ruling; `prefers-reduced-motion` skips the wait. |
+| D-g | no `--input` token (referenced, never defined) | defined in both themes (`#f5f5f538` / `#1c1c1c3d`) | Q18 / U01a-T05. |
+| D-h | menu rows still look clickable when filtered to nothing | `没有匹配的条目` row (`.newmenu-empty[hidden]`) | Q4's filtering needs an honest "no result" state, not an empty white box. |
+
+## 8. Missing frames / open questions (reported, not faked)
 
 1. **Per-row ordering.** `folder` has `position` (`folder.create(position)`) but no update path;
    `bot` has no position field at all. Consequence: reordering *within* a list is a view-level
