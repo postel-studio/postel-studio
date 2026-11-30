@@ -96,8 +96,10 @@ rebase invalidates again.
 > Normalisation (applied to every line, in this order): ANSI colour, pytest's `(0:05:00)` clock,
 > `\d+\.\d+s` / `\d+ms` → `<t>`, `pid=N` → `pid=<pid>`, ULIDs → `<id>`, long hex → `<hash>`,
 > ISO timestamps → `<ts>`, `0x…` → `<addr>`, ephemeral ports → `<port>`, `/tmp/…` → `<tmp>`,
-> `/home/…` → `<path>`, `Total coverage: N%` → `<pct>`, and the docs gate's per-run counters
-> (`（md 文件 134 / …）`). Selection: a passing command keeps only lines matching a verdict
+> `/home/…` → `<path>`, `Total coverage: N%` → `<pct>`, `N deselected` → dropped (it is a
+> function of the *suite* size, not of this slice — keeping it would re-create exactly the churn
+> this slice removes), and the docs gate's per-run counters (`（md 文件 134 / …）`).
+> Selection: a passing command keeps only lines matching a verdict
 > vocabulary (`N passed|failed|skipped|deselected`, `FAILED|ERROR|SKIPPED`, `E   …`, `✅/❌`,
 > `CHECK`, `M1 OK`, `质量门禁`), capped at 12. A **failing** command additionally keeps the last 20
 > non-verdict lines — that tail is the evidence a reader needs, and it is normalised like the rest.
@@ -139,6 +141,8 @@ What it actually does (read, not assumed — `tests/test_reverse_checks.py`):
 So the harness is xdist-safe **under `loadfile`** (all of its cases stay on one worker; the module
 fixture is then created once, exactly as in a serial run). Evidence:
 
+Measured on the slice's base (`1dd16d83d`), before the C07 tests themselves existed:
+
 | run | result | wall |
 |---|---|---|
 | `pytest --cov --cov-report=term-missing` (serial, the old gate) | 2411 passed, 1 skipped, cov 88.98% | 300.49 s |
@@ -148,6 +152,11 @@ fixture is then created once, exactly as in a serial run). Evidence:
 | `pytest tests/test_reverse_checks.py -q --no-cov` alone, serial | 173 passed | 96.15 s |
 | `pytest tests/test_reverse_checks.py --no-cov -n 4 --dist loadfile` | 173 passed | 96.5 s |
 | `pytest --cov … -n auto --dist load` (**rejected**) | 2411 passed | 49.04 s |
+
+Re-measured after rebasing onto `48471f377` (the tree that ships, now including C07's own 11 tests):
+serial **316.0 s** (2482 passed, 1 skipped, cov 89.02%) vs `all` with the parallel gate **105.6 s**
+for the same suite (`check.sh all` end to end: 107.9 s). The ratio is the same (3.0x) — the added
+tests are cheap, they do not move the conclusion.
 
 Coverage did not move in a way that matters: `TOTAL … 736` branches vs `735` on the serial run, a
 one-branch difference inside `src/postel_studio/storage/paths.py` (`236->244`), i.e. a line that is
@@ -201,7 +210,8 @@ Plus the same proof against the real registries (not the synthetic ones), see §
 run. On a cold cache mypy dominates (it type-checks 229 files); measured cold, `fast` is still under
 10 s. The claim this slice makes is "seconds, not minutes" — not "1 s on a cold CI runner".
 
-`all` after the split: **103.7 s** wall (5:06 → 1:44), of which 102.4 s is the test gate.
+`all` after the split: **107.9 s** wall on the shipping tree (5:06 → 1:48), of which 105.6 s is the
+test gate. On the slice's base tree it was 103.7 s (5:06 → 1:44); the difference is C07's own tests.
 
 ## 6. Acceptance → test map
 
@@ -228,9 +238,9 @@ $ for s in c01 c03 d05 c07; do
     uv run python scripts/evidence.py $s > /tmp/a.txt; uv run python scripts/evidence.py $s > /tmp/b.txt
     diff -q /tmp/a.txt /tmp/b.txt && echo "$s identical"
   done
-c01 identical      # digest sha256:2f634c2fd518b306 · commands 2 · failed 0
-c03 identical      # digest sha256:80bbb53d843e203b · commands 2 · failed 0
-d05 identical      # digest sha256:5ea40ef43b385686 · commands 2 · failed 0
+c01 identical      # digest sha256:0e3303ad3c308551 · commands 2 · failed 0
+c03 identical      # digest sha256:cfb3e9e024fb3a35 · commands 2 · failed 0
+d05 identical      # digest sha256:65abd44e9bcf9595 · commands 2 · failed 0
 c07 identical      # digest sha256:8bd57dbaa9ddad37 · commands 2 · failed 0
 ```
 
@@ -240,10 +250,10 @@ c07 identical      # digest sha256:8bd57dbaa9ddad37 · commands 2 · failed 0
 $ printf '\ndef test_c07_seeded_probe():\n    assert True\n' >> tests/test_backup_restore.py
 $ uv run python scripts/evidence.py d05     # 67 passed -> 68 passed in the digest
       68 passed in <t>
-digest sha256:bc2afaa504c1a2cf · commands 2 · failed 0      # was 5ea40ef43b385686
+digest sha256:2179e38d80c751fb · commands 2 · failed 0      # was 65abd44e9bcf9595
 $ cp /tmp/d05-backup.py tests/test_backup_restore.py       # revert (git diff --stat empty)
 $ uv run python scripts/evidence.py d05
-digest sha256:5ea40ef43b385686 · commands 2 · failed 0      # back to the original uid
+digest sha256:65abd44e9bcf9595 · commands 2 · failed 0      # back to the original uid
 ```
 
 The `--selftest` in §4 proves the same three properties synthetically, so the tool's own contract is

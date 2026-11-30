@@ -96,7 +96,8 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `repo_service.py` + `storage/repo_bindings.py` + `domain/repos.py` | ✅ 完整 | V01 新增；仓库 bind/list/unbind + 经 PRP 适配器读代码（类型化错误；D04 才接帧、U04 才做页面） |
 | `web/assets.py` | ⚠️ 部分 | JS 状态机有注释索引；**DOM 行为无自动化测试**，见 06 §前端（S3 的左栏同样只靠文本断言 + 人工浏览器） |
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例；例外是 G07 的 `tests/conformance/`（一个可复用 runner + profile 描述符，属测试层工具而非某个用例，见 [remote.md](03-modules/remote.md)） |
-| `scripts/check.sh` | ✅ 简短 | 门禁入口，规则见 [05 §门禁](05-change-impact.md#门禁) |
+| `scripts/check.sh` | ✅ 简短 | 门禁入口（`fast` / `all` / 单项 / `build`），规则见 [05 §门禁](05-change-impact.md#门禁) |
+| `scripts/evidence.py` + `scripts/evidence/*.toml` | ✅ 简短 | 切片证据的可复跑入口（C07）：跑声明好的命令、打印归一化摘要 + digest；改它必须重跑 `--selftest`，见 [05 §证据](05-change-impact.md#证据scriptsevidencepyc07) |
 | `scripts/gate-codemap.sh` + `scripts/hooks/pre-commit` | ✅ 简短 | 本目录的**强制执行者**；改它必须同时跑 `tests/test_gate_codemap.py` |
 | D04 协议核心 | ✅ 完整 | bots/folders/groups/threads/runs/repos/remote/settings 的帧方法 + 事件 topic + caps + 两个新码；`worktree.get/reset`、workstream/submission/review 是 D04b（**故意未注册**） |
 | **尚未存在**：订阅流式输出、设置表 | ⛔ 无 | SQLite / git 已在 S3 出现；ACP 在 A01 被删除（`run_spec`/`runner` 取代）；**任务调度在 R08 已落地**；**新模块必须同时新增本目录对应条目** |

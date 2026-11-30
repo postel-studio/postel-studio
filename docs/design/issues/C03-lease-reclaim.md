@@ -148,14 +148,14 @@ Consequences:
 
 | # | Acceptance criterion | Test |
 |---|---|---|
-| 1 | A kernel that owns the state root releases every active lease at boot, settles the task to `interrupted`, and records one `lease.reclaimed` audit row | `tests/test_lease_reclaim.py::test_boot_reclaims_the_lease_a_killed_kernel_left_behind` |
+| 1 | A kernel that owns the state root releases every active lease at boot, settles the task to `interrupted`, and records one `lease.reclaimed` audit row | `tests/test_lease_reclaim.py::test_boot_reclaims_the_lease_a_killed_kernel_left_behind` — `evidence.py c03` cmd 1 |
 | 2 | A process that does **not** own the state root reclaims nothing — a live lease survives another orchestrator being constructed (D1a) | `tests/test_lease_reclaim.py::test_a_live_lease_is_not_reclaimed_by_a_process_that_does_not_own_the_root` (reverse-injection target) |
 | 3 | Booting twice reclaims once: the second boot finds nothing, and neither the lease rows nor `audit_log` grow a duplicate (D1c) | `tests/test_lease_reclaim.py::test_booting_twice_reclaims_once` |
 | 4 | End to end on a real kernel: SIGKILL with a held lease → boot → the old task is `interrupted` → `task.dispatch` for the **same** Bot reaches a terminal state instead of hanging, and its worktree is on disk and unmodified (D1b) | `tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds` (§6 red-before) |
 | 5 | A pre-flight failure is visible: the task ends `failed` + a registered code, `task.updated` says so, and the Bot is dispatchable again (D2) | `tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible` |
 | 6 | A lease conflict is surfaced as `failed` + `BUSY`, never as a silent `queued` | `tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot` |
-| 7 | The reverse-injection harness can turn criterion 2 and criterion 5 red by restoring the old behaviour | `tests/test_reverse_checks.py` C03 entries |
-| 8 | No regression anywhere else | `bash scripts/check.sh all` (§6) |
+| 7 | The reverse-injection harness can turn criterion 2 and criterion 5 red by restoring the old behaviour | `tests/test_reverse_checks.py` C03 entries — `evidence.py c03` cmd 2 |
+| 8 | No regression anywhere else | `bash scripts/check.sh all` (not pasted; C07 D8) |
 
 Boundary matrix (states this slice touches, not the happy path):
 
@@ -231,15 +231,28 @@ E        'prompt': '再派一次', 'baseRef': None, 'createdAt': 1796022969.5523
 FAILED tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds
 ```
 
-**Green after the fix** (same tests, no `PYTHONPATH`):
+**Green after the fix** (same tests, no `PYTHONPATH`) — re-runnable, no pasted counts
+(C07 D8: 通过的计数不粘，贴命令；同一棵树连跑两次摘要逐字节相同，真变了才变):
+
+```bash
+uv run python scripts/evidence.py c03
+```
 
 ```text
-$ uv run pytest tests/test_lease_reclaim.py tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot -v
-tests/test_lease_reclaim.py ........                                     [ 80%]
-tests/test_dispatch.py ..                                                [100%]
+evidence · c03 — stale worktree leases are reclaimed at boot; queued failures are visible
+spec: docs/design/issues/C03-lease-reclaim.md
+registry: scripts/evidence/c03.toml
 
-============================== 10 passed in 1.05s ==============================
+[1/2] slice-tests — PASS
+      10 passed in <t>
+[2/2] reverse-injection — PASS
+      12 passed in <t>
+
+digest sha256:cfb3e9e024fb3a35 · commands 2 · failed 0
 ```
+
+`slice-tests` 是上面那条 pytest 命令（`tests/test_lease_reclaim.py` + 两条派活用例）；
+`reverse-injection` 是下面的 C03 注入。任一条失败 `evidence.py` 退出码非零。
 
 **Reverse injection (09 §2.1)** — restore the old behaviour and the named test must go red:
 
@@ -263,37 +276,9 @@ E       assert ('failed' == 'failed' and 'INTERNAL' == 'BUSY')
 12 passed, 152 deselected in 4.04s
 ```
 
-**Full gate** (`bash scripts/check.sh all`):
-
-```text
-=== lint ===
-All checks passed!
-✅ lint
-=== format ===
-357 files already formatted
-✅ format
-=== types ===
-Success: no issues found in 217 source files
-✅ types
-=== test ===
-Required test coverage of 60.0% reached. Total coverage: 89.00%
-2282 passed, 1 skipped in 280.30s (0:04:40)
-✅ test
-=== docs ===
-✅ 文档门禁通过（md 文件 126 / 内联行号 131 / 内联行号跳过 1 / 模块符号行 1411 / 模块符号跳过 243 / 符号行 18 / 行数表 92 / 链接 795 / 页面 id 1）
-✅ docs
-=== layers ===
-✅ 层依赖门禁通过（104 个模块，104 条登记）
-✅ layers
-=== codemap ===
-✅ 代码与代码地图同时改动
-✅ codemap
-=== secrets ===
-未发现凭据
-✅ secrets
-
-质量门禁全部通过
-```
+**Full gate**: `bash scripts/check.sh all` must print `质量门禁全部通过`. Counts, coverage and
+timings are deliberately **not** pasted here (C07 D8) — they move on every rebase, and re-pasting
+them is what produced the "refresh the evidence" commits.
 
 ## 7. Not done / not verified
 
