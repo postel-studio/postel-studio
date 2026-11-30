@@ -97,8 +97,13 @@ def main() -> int:
         memory = state_root / "bots" / builder.bot_id.lower()
         memory.mkdir(parents=True, exist_ok=True)
         (memory / "README.md").write_text("旧一行\n", encoding="utf-8")
+        # 一个明显超过单次工具输出上限的文件：验收用它证明「工具结果被截断时行上有标记」
+        # （U02-S22；上限由 R04 的 registry 决定，这里只负责造素材）。
+        (memory / "big.txt").write_text(
+            "".join(f"line {i:04d} {'.' * 40}\n" for i in range(4000)), encoding="utf-8"
+        )
         _git(memory, "init", "-q", "--initial-branch=main")
-        _git(memory, "add", "README.md")
+        _git(memory, "add", "README.md", "big.txt")
         _git(
             memory,
             "-c",

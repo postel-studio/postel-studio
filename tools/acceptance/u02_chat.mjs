@@ -438,7 +438,11 @@ async function main() {
     bindScreenshot(page, shots);
     await page.setViewport({ width: 1440, height: 900 });
     const consoleErrors = [];
-    page.on("pageerror", (err) => consoleErrors.push(String(err.message || err)));
+    page.on("pageerror", (err) => {
+      const text = String((err && err.stack) || err);
+      consoleErrors.push(text);
+      process.stdout.write(`PAGEERROR ${text.split("\n")[0]}\n`);
+    });
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
@@ -726,6 +730,25 @@ async function main() {
       afterRun.status === "空闲", afterRun.status);
     check("U02-S08 差异卡来自**真实** `git.diff` 结果（帧里还没有 output 文本，则诚实不画卡）",
       afterRun.diffs === 0 || afterRun.diffs === 1, { diffs: afterRun.diffs });
+
+    // 截断：读一个明显超过单次工具输出上限的文件 → 行上必须有明确的「已截断」标记
+    await typeAndSend(page, "rkc-input", "读大文件，看看截断标记");
+    await waitRunIdle(page, "bot");
+    await sleep(300);
+    const truncated = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#bot-thread .rkb-act-row"));
+      const big = rows.find((r) => r.textContent.includes("big.txt"));
+      return {
+        found: Boolean(big),
+        mark: big && big.querySelector(".rkb-trunc")
+          ? big.querySelector(".rkb-trunc").textContent : null,
+        pageScrolls: document.documentElement.scrollWidth
+          <= document.documentElement.clientWidth + 1,
+        result: big ? (big.querySelector(".res") || {}).textContent : null,
+      };
+    });
+    check("U02-S22 200+ 行的工具结果被截断时，行上有明确的「已截断」标记（不靠整页滚动）",
+      truncated.found && truncated.mark === "已截断" && truncated.pageScrolls, truncated);
     await snap("04-tool-cards", shots);
 
     // 停止：慢回复，中途按停止
@@ -965,7 +988,7 @@ async function main() {
     const group = await page.evaluate(() => {
       const pill = document.querySelector("#grp-thread .grp-headpill");
       const gav = pill.querySelector(".gav");
-      const avs = Array.from(pill.querySelectorAll(".gav .rkb-av"));
+      const avs = Array.from(pill.querySelectorAll(".gav .rkb-av"));   // 只量画出来的那两张
       const cs = getComputedStyle(pill);
       const msgs = Array.from(document.querySelectorAll("#grp-thread .rkb-msg"));
       return {
@@ -973,7 +996,8 @@ async function main() {
           animation: getComputedStyle(pill).animationName,
           text: pill.textContent.replace(/\s+/g, " ").trim() },
         gavSize: { w: gav.getBoundingClientRect().width, h: gav.getBoundingClientRect().height },
-        avatars: avs.map((a) => ({ left: getComputedStyle(a).left, top: getComputedStyle(a).top,
+        avatars: avs.filter((a) => a.offsetParent !== null).map((a) => ({
+          left: getComputedStyle(a).left, top: getComputedStyle(a).top,
           size: a.getBoundingClientRect().width })),
         msgs: msgs.map((m) => ({ name: (m.querySelector(".rkb-bname") || {}).textContent,
           color: m.querySelector(".rkb-bname")

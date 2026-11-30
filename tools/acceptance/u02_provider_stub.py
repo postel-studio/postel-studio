@@ -35,6 +35,7 @@ SLOW_ANSWER: Final = (
 ERROR_AFTER: Final = ("前半句会先到，", "然后这次运行会失败。")
 TOOL_ARGUMENTS: Final = {"path": "notes/u02.md", "content": "# U02\n验收写下的文件。\n"}
 DIFF_PATH: Final = {"path": "README.md"}
+BIG_PATH: Final = {"path": "big.txt", "max_bytes": 65536}
 
 
 def _piece(text: str, size: int = 6) -> list[str]:
@@ -149,6 +150,10 @@ class Handler(BaseHTTPRequestHandler):
         results = _tool_results(body) if isinstance(body, dict) else []
         wrote = _called(body, "fs.write") if isinstance(body, dict) else False
         diffed = _called(body, "git.diff") if isinstance(body, dict) else False
+        read_big = _called(body, "fs.read") if isinstance(body, dict) else False
+        if read_big:
+            chunks = _stream_text("读完了，内容太长，工具结果被截断了。")
+            self.send_big = True
         if wrote and not diffed:
             # 第二次模型轮次：工具执行完了，再看一眼真实工作区差异（`git.diff` 是只读工具，
             # R05 的 low-risk 默认放行，所以这一次不会再弹审批）
@@ -168,6 +173,10 @@ class Handler(BaseHTTPRequestHandler):
                 b'data: {"error": {"type": "server_error", "message": "stub failure"}}\n\n'
             )
             chunks.append(b"data: [DONE]\n\n")
+        elif "截断" in text:
+            chunks = _stream_tool_call(
+                name="fs.read", call_id="call_u02_big", arguments_payload=BIG_PATH
+            )
         elif "差异" in text:
             chunks = _stream_text("先看看工作区里改了什么。")
         elif "慢" in text:

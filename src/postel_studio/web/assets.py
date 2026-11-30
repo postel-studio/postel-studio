@@ -933,6 +933,12 @@ INDEX_HTML: Final = """<!doctype html>
   .rkb-thread, .grp-thread, .rkb-composer, .repo-chat, .rkb-bubble,
   .rkb-text, .rkb-bubble code, .rkb-text code, .rkb-act, .rkb-diff, .rkb-approval,
   .rkb-pill, .rkb-input, .grp-shell, .grp-info, .rkb-jump { box-sizing: border-box; }
+  /* 原型有全局 `*{box-sizing:border-box}`（P:44），本页没有（U01a 的既有规则按 content-box
+     写死了宽度语义）。U02 新增的三块面（群聊 / 仓库 Bots / 右栏）单独对齐到 border-box，
+     否则 `width:22px` 的头像量出来是 26px（22 + 2×2 边框），与原型差一圈。 */
+  .grp-shell, .grp-shell *, .repo-chat, .repo-chat *, .rkb-panel, .rkb-panel * {
+    box-sizing: border-box;
+  }
   /* ---- 对话列 ---- */
   #view-bot .rkb { flex: 1; min-height: 0; overflow: hidden; }
   .rkb-thread { flex: 1; min-height: 0; overflow: auto; padding: 20px 26px 8px;
@@ -1135,7 +1141,7 @@ INDEX_HTML: Final = """<!doctype html>
     border-radius: 999px; border: 1px solid var(--rk-border); background: none;
     color: var(--rk-muted-fg); font: inherit; font-size: 11.5px; cursor: pointer; }
   .rkb-more:hover { color: var(--rk-fg); }
-  .rkb-trunc { margin-left: auto; font-size: 11px; color: var(--rk-warning); }
+  .rkb-trunc { margin-left: 8px; font-size: 11px; color: var(--rk-warning); flex: none; }
   .rkb-day + .rkb-day { display: none; }
   /* 屏幕阅读器可见、视觉隐藏：U01a 的分组/权限两段文字仍在 DOM 里（壳断言用它），
      但原型那颗胶囊只放头像 + 名字 + 状态（P:941–945）。 */
@@ -3181,32 +3187,49 @@ INDEX_HTML: Final = """<!doctype html>
     if (topic === "agent.tool.done" || topic === "agent.tool.updated") {
       var entry = surface.entries["tool:" + callId];
       if (!entry) { return; }
-      var r = entry.body.querySelector('[data-call-id="' + cssEscape(callId) + '"]');
+      var r = null;
+      for (var ri = 0; ri < entry.body.children.length; ri++) {
+        if (entry.body.children[ri].dataset.callId === callId) {
+          r = entry.body.children[ri];
+          break;
+        }
+      }
       if (!r) { return; }
       var result = r.querySelector(".res");
       var state = String(data.state || "ok");
       result.textContent = TOOL_STATE_TEXT[state] || state;
       result.classList.toggle("run", state === "running");
       result.classList.toggle("err", state === "error" || state === "denied");
+      // 工具输出被内核截断时，行上挂一个明确的标记（U02-S22：不靠"整页自由滚动"表达截断）
+      if (topic === "agent.tool.done" && data.result
+          && typeof data.result === "object" && data.result.truncated === true) {
+        var mark = document.createElement("span");
+        mark.className = "rkb-trunc";
+        mark.textContent = "已截断";
+        r.appendChild(mark);
+      }
       if (topic === "agent.tool.done" && name === "git.diff") { renderDiffCard(surface, data); }
     }
     scrollToBottomIfPinned(surface, false);
   }
 
-  function cssEscape(value) {
-    return String(value).replace(/[^a-zA-Z0-9_-]/g, function (ch) {
-      return "\\\\" + ch;
-    });
+  // 按 `dataset` 找元素：`runId` / `approvalId` 里带 `/`（R05 的 "run/call" 形状），拼进
+  // CSS 选择器就得转义；直接扫一遍子节点更稳，也不会因为转义写错而静默返回 null。
+  function findByData(host, key, value, selector) {
+    var nodes = host.querySelectorAll(selector);
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].dataset && nodes[i].dataset[key] === value) { return nodes[i]; }
+    }
+    return null;
   }
 
   function toolCardForRun(surface, runId) {
-    var card = surface.thread.querySelector('.rkb-act[data-run="' + cssEscape(runId) + '"]');
-    if (card) {
-      return { root: card, body: card.querySelector(".rkb-act-b"),
-        count: card.querySelector(".sp") };
+    var existing = findByData(surface.thread, "run", String(runId || ""), ".rkb-act");
+    if (existing) {
+      return { root: existing, body: existing.querySelector(".rkb-act-b"),
+        count: existing.querySelector(".sp") };
     }
-      return { root: card, body: card.querySelector(".rkb-act-b"),
-        count: card.querySelector(".sp") };
+    var root = document.createElement("div");
     root.className = "rkb-act";
     root.dataset.run = String(runId || "");
     var head = document.createElement("div");
@@ -3235,7 +3258,7 @@ INDEX_HTML: Final = """<!doctype html>
     var result = data && data.result && typeof data.result === "object" ? data.result : null;
     if (!patch && result && typeof result.content === "string") { patch = result.content; }
     if (!patch) { return; }
-    var card = surface.thread.querySelector('.rkb-diff[data-run="' + cssEscape(data.runId) + '"]');
+    var card = findByData(surface.thread, "run", String(data.runId || ""), ".rkb-diff");
     if (card) { return; }
     var wrap = document.createElement("div");
     wrap.className = "rkb-diff";
@@ -3289,8 +3312,7 @@ INDEX_HTML: Final = """<!doctype html>
   function renderApproval(surface, data) {
     var id = String(data.approvalId || "");
     if (!id) { return; }
-    var card = surface.thread.querySelector('.rkb-approval[data-approval="'
-      + cssEscape(id) + '"]');
+    var card = findByData(surface.thread, "approval", id, ".rkb-approval");
     if (card) { return; }
     var wrap = document.createElement("div");
     wrap.className = "rkb-approval";
@@ -3348,8 +3370,7 @@ INDEX_HTML: Final = """<!doctype html>
 
   function settleApproval(surface, data) {
     var id = String(data.approvalId || "");
-    var card = surface.thread.querySelector('.rkb-approval[data-approval="'
-      + cssEscape(id) + '"]');
+    var card = findByData(surface.thread, "approval", id, ".rkb-approval");
     if (!card) { return; }
     card.classList.add("settled");
     var tag = card.querySelector(".rkb-tag");
@@ -3738,12 +3759,11 @@ INDEX_HTML: Final = """<!doctype html>
   function renderGroupPill(group, members, name) {
     var gav = document.getElementById("grp-gav");
     gav.textContent = "";
+    gav.dataset.members = String(members.length);
     for (var i = 0; i < Math.min(2, members.length); i++) {
       gav.appendChild(
         makeBotAvatar(botById(String(members[i])) || { botId: String(members[i]) }, true));
     }
-      gav.appendChild(
-        makeBotAvatar(botById(String(members[i])) || { botId: String(members[i]) }, true));
     document.getElementById("gi-name").textContent = name;
     var names = [];
     for (var k = 0; k < members.length; k++) {
