@@ -15,7 +15,7 @@
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
-| 渲染页面 | web/assets.py:2593 `render_index()` |
+| 渲染页面 | web/assets.py:3329 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
@@ -44,16 +44,16 @@
 |---|---|
 | 用户路径 | 右上角状态灯：已连接 / 已断开 / 重连中 |
 | DOM | `web/assets.py` 里 `id="status"`、`id="status-text"` |
-| 状态切换 | `web/assets.py:936` `setState()` |
+| 状态切换 | `web/assets.py:1662` `setState()` |
 | 由谁守住 | `test_gateway.py::test_page_declares_status_lamp_and_three_states`（**文本断言**） |
 
 ### C5 · 断连 ≤3 秒可见 + 灰化 + 重连按钮
 
 | 项 | 位置 |
 |---|---|
-| 心跳判活 | `web/assets.py:2455` `startHeartbeat()` |
-| 唯一向下出口 | `web/assets.py:2391` `fail()` |
-| 灰化规则 | `web/assets.py:130-131` `#content.stale` / `::after` |
+| 心跳判活 | `web/assets.py:3191` `startHeartbeat()` |
+| 唯一向下出口 | `web/assets.py:3127` `fail()` |
+| 灰化规则 | `web/assets.py:131-133` `#content.stale` / `::after` |
 | 按钮显示 | `setState()` 里 `button.style.display = ...` |
 | 由谁守住 | `test_gateway.py::test_server_cleans_up_connection_after_client_disconnect`（**后端侧**）、`::test_page_has_stale_rule_and_toggles_it_on_disconnect`（**文本**） |
 | ⚠️ 真实 DOM 行为 | **无自动化测试**，靠人工浏览器验证 |
@@ -62,10 +62,10 @@
 
 | 项 | 位置 |
 |---|---|
-| 重连入口 | `web/assets.py:2520` `reconnect()` |
-| 取新票 | `web/assets.py:2466` `freshTicket()` |
-| 端口校验 | `web/assets.py:2477` `PORT_CHANGED` |
-| 建连 | `web/assets.py:2492` `connect()` |
+| 重连入口 | `web/assets.py:3256` `reconnect()` |
+| 取新票 | `web/assets.py:3202` `freshTicket()` |
+| 端口校验 | `web/assets.py:3213` `PORT_CHANGED` |
+| 建连 | `web/assets.py:3228` `connect()` |
 | 由谁守住 | `test_gateway.py::test_reconnect_after_disconnect_works_without_restart`（网关侧）、`::test_frontend_reports_port_change_and_does_not_guess`（文本） |
 | ⚠️ 边界 | **端口变了无法自动恢复**（D7），页面会明确告知 |
 
@@ -110,7 +110,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 左栏输入框粘绝对路径 → 点「绑定」→ 左栏出现「名称 / 默认分支」 |
-| 前端入口 | `web/assets.py:2354` `submitBind()`（真 `<form>`，回车也可） |
+| 前端入口 | `web/assets.py:3090` `submitBind()`（真 `<form>`，回车也可） |
 | 方法表 | `api/gateway.py:158` `dispatch()` 的 `repo.bind` 分支 |
 | 业务编排 | api/repository.py:205 `RepositoryService.bind()` |
 | 路径校验 | 相对 → `BAD_CWD`；`resolve()`（`api/repository.py` 的 `bind`） |
@@ -128,7 +128,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 页面加载 / 重连成功后自动拉一次 |
-| 前端 | `web/assets.py:1087` `loadRepos()` → `:1001` `renderRepos()` |
+| 前端 | `web/assets.py:1820` `loadRepos()` → `:1730` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
 | 读库 | `storage/db.py:1533` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
@@ -139,8 +139,8 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 内核不在 / 断连时，左栏仓库区显示「已断开：内核没有连着，仓库列表未知」，**不显示**空态 |
-| 状态源 | `web/assets.py:949` `setRepoState()` → `#repos[data-state]` |
-| 显隐规则 | `web/assets.py:80-507` 的 CSS（**不是** JS 逐个开关，见 06 T8/T27） |
+| 状态源 | `web/assets.py:1675` `setRepoState()` → `#repos[data-state]` |
+| 显隐规则 | `web/assets.py` 里 `#repos[data-state=…]` / `.rail-sec[data-state=…]` 的 CSS（**不是** JS 逐个开关，见 06 T8/T27） |
 | 由谁守住 | `tools/acceptance/s3_bind.mjs` 的 `CHECK D1 …` 四行（CDP 断网 → 读 DOM → 恢复 → 点重连，见 06 T27） |
 
 ### C14 · 点仓库 → 看到分支列表（`repo.branches`）—— S4
@@ -148,7 +148,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 点左栏仓库行（鼠标，或聚焦后 `Enter`/`Space`）→ 主区分支面板列出该仓库的**本地**分支：当前分支带「当前」徽章、每个 8 位 sha、有 upstream 才显示 |
-| 前端入口 | `web/assets.py:2330` `selectRepo()` → `:1181` `loadBranches()` → `:1137` `renderBranches()`；断连/切换的收口是 `:1111` `resetBranches()` |
+| 前端入口 | `web/assets.py:3066` `selectRepo()` → `:1914` `loadBranches()` → `:1870` `renderBranches()`；断连/切换的收口是 `:1844` `resetBranches()` |
 | DOM 契约 | `#branches[data-state]`（idle/loading/ready/error）+ `#branches-title` / `#branch-list` / `#branch-empty` / `#branches-error`（D6） |
 | 方法表 | `api/gateway.py:162` `dispatch()` 的 `repo.branches` 分支 |
 | 业务编排 | api/repository.py:269 `RepositoryService.branches()`；`repoId` → 允许根走 `:250` `_require_repo()`（与 `get()` / `diff()` 共用） |
@@ -228,7 +228,7 @@
 | | |
 |---|---|
 | 用户路径 | 主区顶部点「检测 Agent」→ 显示 `通道：native`、`Agent：Postel native runtime <版本>`、`protocolVersion：native/1`、实测耗时、以及能力 flag；没配模型凭据时显示可重试的错误（`ADAPTER_UNAVAILABLE`）。**不再有 30 秒握手等待**：A01 删掉了 ACP 子进程 |
-| 前端入口 | `web/assets.py:530` 的 `#agent` 卡片：`detectAgent()`（:1864）/ `renderAgent()`（:1827）/ `resetAgent()`（:1817）/ `agentErrorText()`（:1807）——A01 不改页面（帧名/字段名保持） |
+| 前端入口 | `web/assets.py` 的 `#agent` 卡片：`detectAgent()`（:2600）/ `renderAgent()`（:2563）/ `resetAgent()`（:2553）/ `agentErrorText()`（:2543）——A01 不改页面（帧名/字段名保持） |
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
 | 方法表 | `api/gateway.py:237` `agent.list` / `api/gateway.py:239` `agent.capabilities`（**帧名未变**） |
 | 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
@@ -239,6 +239,19 @@
 | 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP 模块） |
 | ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs` 仍会跑（A01 不改页面），但页面文案「握手（最多 30 秒）」已不准确——记录为 U lane 的收尾项（A01 spec §7） |
 | 未做 | 不建会话、不发 prompt；`bot.agentKind` 仍不可写；检测结果不落库（D12） |
+
+### C20 · 聊天优先壳的左栏三段（`bot.list` / `folder.list` / `group.list` / `repo.list`）—— U01a
+
+| 项 | 位置 |
+|---|---|
+| 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
+| 前端 | `web/assets.py:1653` `loadRail()` → `:1291` `setRailState()` → `:1389` `renderRailBots()` / `:1416` `renderRailGroups()` / `:1453` `renderRailRepos()` |
+| 选择 | `web/assets.py:1550` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:3066` `selectRepo()`（M3 面板跟同一个仓库） |
+| 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:1240` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
+| 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1305` `resetRail()` |
+| 方法表 | `api/gateway.py:215` `repo.list` / `:221` `bot.list` / `:265` `folder.list` / `:273` `group.list` |
+| 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
+| 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14）
 

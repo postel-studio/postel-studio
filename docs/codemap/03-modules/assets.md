@@ -1,6 +1,6 @@
 # 03 · assets — `src/postel_studio/web/assets.py`
 
-> 层 L4 · 2624 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
+> 层 L4 · 3360 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
 > ⚠️ **本模块是 Code Map 里覆盖最薄的一块**：JS 的 DOM 行为没有自动化测试。见 §测试。
 
 ## 职责
@@ -25,6 +25,23 @@ S18 起每个面板都有**明确的空态**（候选/审计/上下文是新增�
 旁边给出原因；整页颜色收进 `:root` 变量，浅色/暗色两套 token 由 `prefers-color-scheme`
 切换（对比度由 `tools/acceptance/s18_states.mjs` 实测）。
 
+U01a 起页面是**聊天优先壳**（D29 原型 = 验收基线）：`<body class="shell">` 是
+`grid-template-columns: var(--rail) 1fr`，左栏 `<aside class="rail crail" id="rail">` 三段
+（Bots 含分组 / 群聊 / 仓库），主区 `<div id="main-pane" data-view>` 四个视图（empty / bot /
+group / repo，repo 的第一个 tab 是 **Bots**）。三段的数据来自 D04 的 `bot.list`（无 repoId →
+全局名册）/ `folder.list` / `group.list` / `repo.list`，每段一套 `data-state`
+（loading / ready / empty / error / disconnected）；分组折叠是 `.bot-folder.closed` 的类开关，
+过渡值逐字抄原型（max-height .22s cubic-bezier(.2,.8,.2,1) + opacity .18s），折叠集合存
+`localStorage` 的 `postel.rail.folders`（顺序仍由服务端 `folder.position` 决定）。
+
+**M3 的 12 个面板没有被删**：它们原样留在 `<section id="workbench">` 里（一个标了「内核工作台」
+的过渡区），S3–S18 的浏览器脚本按这些 id 点，删掉就是一次功能回归。U02–U07 把它们吸收进
+上面的视图，U09 收尾删除。规格 §2 D9 写明了这个裁决与代价。
+
+三段的行都是**原生 `<button>`**（原型 :867 也是 button）：Enter/Space 由平台给，方向键在
+`.folder-h` / `.cbot` / `.cgroup` / `.crepo` 之间按文档顺序移动、两端夹住。焦点环用原型的
+`--link` 推导（原型是点击稿没有焦点样式），只在 `:focus-visible` 出现。
+
 ## 符号表
 
 | 符号 | 行 | 做什么 |
@@ -34,8 +51,8 @@ S18 起每个面板都有**明确的空态**（候选/审计/上下文是新增�
 | `REQUIRED_PARAMS` | 53 | 全部占位符元组（10 个；S18 加 `%%UNKNOWN_CODE_TEXT%%`） |
 | `ERROR_TEXT_FALLBACK` | 69 | **绑定表单专用**的兜底（「绑定失败」）；全局码表已搬到 `api/errors.py`（S18 D1） |
 | `INDEX_HTML` | 71 | 页面本体（CSS 变量 + 八个面板 + 内联 JS） |
-| `error_text_json(error_text)` | 2584 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
-| `render_index(...)` | 2593 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
+| `error_text_json(error_text)` | 3320 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
+| `render_index(...)` | 3329 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
 
 页面内的 DOM / JS（S3 左栏仓库区）：
 
@@ -174,7 +191,7 @@ function fail() {            // 唯一的「向下」出口：三态里只有已
 `setState()` 里统一 `content.classList.toggle("stale", state !== "connected")` ——
 **一个出口，不会只加不删**。
 
-### 重连流程（`assets.py:2520`）
+### 重连流程（`assets.py:3256`）
 
 ```
 点按钮 → setState("reconnecting","重连中") → 等 RECONNECT_DELAY_MS
@@ -327,6 +344,31 @@ DOM 契约（**id / `data-state` 值 / 类名都是契约，浏览器验收按�
   会把焦点丢回 `body`，绑在 `<form>` 上的 keydown 就再也收不到——真实浏览器验收当场抓到。
 - **四个选项就是全部**：`L3`/`L4` 不出现，**也不灰着放**（灰掉会让人以为"以后能开"）。
   `test_page_permission_select_lists_exactly_four_levels` 静态守着两个下拉。
+
+U01a · 聊天优先壳（左栏三段 + 选择模型 + 主区壳）：
+
+| 元素/函数 | 行 | 做什么 |
+|---|---|---|
+| `:root { --rail: 300px; --tr: … }` / `body.shell` | 510-520 | 300px 轨道 + `1fr` 主区；`--tr` 与原型逐字一致 |
+| `<aside class="rail crail" id="rail">` | 649 | 左栏容器（品牌块 + `.crail-body`） |
+| `#sec-bots` / `#sec-groups` / `#sec-repos` | 660 / 667 / 674 | 三段；**`data-state` 归段所有**，显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8） |
+| `#rail-bots-list` / `#rail-groups-list` / `#rail-repos-list` | 662 / 669 / 676 | 行容器（只装行，不带状态语义） |
+| `#rail-*-state` / `-empty` / `-error` | 663-678 | 每段的「正在加载 / 没有数据 / 读失败」；三段各有自己的兜底文案 |
+| `#main-pane[data-view]` + `#view-*` | 683-746 | 主区四视图；JS 只写 `data-view` |
+| `#repo-tabs` + `#pg-*` | 724-745 | 仓库视图的 8 个 tab（**Bots 第一且默认**，D14/D20） |
+| `<section id="workbench">` | 748 | M3 的 12 个面板原样搬进来的过渡区（规格 D9） |
+| `RAIL_STORAGE_KEY` | 1188 | `postel.rail.folders`：折叠集合的唯一键 |
+| `railCollapsedIds()` / `isRailFolderCollapsed()` / `setRailFolderCollapsed()` | 1219 / 1231 / 1240 | 读一次、写每次；`localStorage` 不可用降级为全展开 |
+| `botColor()` / `makeBotAvatar()` | 1252 / 1261 | Bot 身份色（服务端有 `color` 就用，否则按 id 稳定派生） |
+| `setRailState(kind, state, text)` | 1291 | 段状态的**唯一写入口**（只写属性与文案） |
+| `resetRail()` | 1305 | 断连收口：三段清空 + 「已断开：…未知」 |
+| `makeFolder()` / `renderRailBots()` | 1344 / 1389 | `.bot-folder` 结构、折叠类开关、空分组提示；未分组 Bot 直接排在列表里 |
+| `renderRailGroups()` / `renderRailRepos()` | 1416 / 1453 | 群聊（成员数）/ 仓库（Bot 数 + 默认分支，没 Bot 用 `.rt` 字母瓦片） |
+| `applyRailSelection()` | 1502 | `.sel` / `aria-current` 的唯一打/清点（列表重建后恢复） |
+| `selectRail(kind, id, name)` | 1550 | 选中的唯一入口：切 `data-view`；仓库行额外调 `selectRepo()`（一次选择两个界面） |
+| `applyRepoTab(tab)` | 1572 | 仓库视图的 tab 切换（写 `data-tab` + `.on`） |
+| `loadRailBots/Folders/Groups/Repos()` / `loadRail()` | 1608-1657 | 四个 list 帧；每段一个 token 丢过期回包 |
+| `renderRepos()` 里的 `railRepos = …` | 1789 | 一次 `repo.list`，两处渲染（M3 `#repo-list` + 左栏仓库段） |
 
 ## 修改须知
 

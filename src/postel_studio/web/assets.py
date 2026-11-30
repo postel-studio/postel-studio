@@ -95,6 +95,7 @@ INDEX_HTML: Final = """<!doctype html>
       --field: #f6f8fa; --field-alt: #eef1f4; --link: #0969da; --ok: #1a7f37;
       --warn: #9a6700; --danger: #cf222e; --danger-text: #a40e26;
       --shadow: rgb(31 35 40 / 16%);
+      --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
     }
   }
 
@@ -504,9 +505,247 @@ INDEX_HTML: Final = """<!doctype html>
   #context[data-state="error"] #context-empty { display: none; }
   #status-hint { margin: -6px 0 16px; font-size: 13px; color: var(--warn); }
   #task-permission-note { margin: 6px 0 0; font-size: 13px; color: var(--warn); }
+  /* =====================================================================
+     U01a · chat-first shell, rail half (D29 prototype baseline).
+     数值抄自 docs/design/prototype/postel-studio-proto-v3.html：
+       :14   --tr:200ms cubic-bezier(.25,.46,.45,.94)
+       :856  :root{--rail:300px}
+       :862  .crail-body / :866 .crail-list / :867-.880 行与头像
+       :961-.968 文件夹与折叠（max-height + opacity 过渡）
+       :1008 prefers-reduced-motion 全局关掉动画
+     颜色只用上面那两套 token（:root / prefers-color-scheme 覆盖），这里不写死任何主题色。
+     壳里的显隐一律由 `data-state` / `data-view` / `data-tab` 决定，JS 只写属性（T8）。
+     ===================================================================== */
+  /* 选中/悬停底色：原型用 `--sel` / `--row-hover` 两个 token；这里是它们的取值，
+     **不**另开一段浅色媒体查询——整页只能有一处浅色覆盖块（`@media` 里那个）。 */
+  :root { --rail: 300px; --tr: 200ms cubic-bezier(.25,.46,.45,.94);
+    --sel: rgb(88 166 255 / 14%); --row-hover: rgb(139 149 167 / 8%); }
+  body.shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+    grid-template-rows: 100vh; overflow: hidden; place-items: stretch;
+    min-height: 100vh; font-size: 14px; }
+  /* ---- 左栏 ---- */
+  .rail { min-width: 0; min-height: 0; display: flex; flex-direction: column;
+    background: var(--bg); border-right: 1px solid var(--line); }
+  .crail-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 8px 10px; }
+  .rail-brand { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px;
+    min-height: 56px; flex: none; }
+  .rail-brand .logo { width: 30px; height: 30px; border-radius: 10px; background: var(--text);
+    color: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: 13px;
+    flex: none; }
+  .rail-brand .bn { font-size: 13.5px; font-weight: 600; line-height: 18px; }
+  .rail-brand .bs { font-size: 10.5px; line-height: 14px; color: var(--muted); }
+  .crail-sec { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .05em;
+    color: var(--muted); padding: 10px 8px 4px; text-transform: uppercase; }
+  .crail-list { display: flex; flex-direction: column; gap: 2px; }
+  .cbot, .cgroup, .crepo, .folder-h { display: flex; align-items: center; gap: 10px;
+    padding: 8px; border-radius: 12px; width: 100%; text-align: left; font: inherit;
+    font-size: 13.5px; color: var(--text); background: none; border: none; cursor: pointer; }
+  .cbot:hover, .cgroup:hover, .crepo:hover, .folder-h:hover { background: var(--row-hover); }
+  .cbot.sel, .cgroup.sel, .crepo.sel { background: var(--sel); }
+  .cbot .mid, .cgroup .mid, .crepo .mid { min-width: 0; flex: 1; display: block; }
+  .cbot .nm, .cgroup .nm, .crepo .nm { display: block; font-size: 13.5px; line-height: 19px;
+    font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cbot .snip, .cgroup .snip, .crepo .grp { display: block; font-size: 11.5px; line-height: 16px;
+    color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crepo .rt { width: 32px; height: 32px; border-radius: 10px; background: var(--panel);
+    color: var(--muted); display: grid; place-items: center; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--line); flex: none; }
+  .cgroup .gav, .crepo .gav { position: relative; width: 40px; height: 32px; flex: none; }
+  .cgroup .gav .rkb-av, .crepo .gav .rkb-av { position: absolute; width: 24px; height: 24px;
+    border: 2px solid var(--bg); border-radius: 8px; gap: 3px; }
+  .cgroup .gav .rkb-av:first-child, .crepo .gav .rkb-av:first-child { left: 0; top: 0; }
+  .cgroup .gav .rkb-av:last-child, .crepo .gav .rkb-av:last-child { left: 14px; top: 8px; }
+  /* blob 头像：Bot 身份色 + 两只眼睛（原型 :522-.525） */
+  .rkb-av { width: 32px; height: 32px; flex: none; display: flex; align-items: center;
+    justify-content: center; gap: 5px; border-radius: 54% 46% 48% 52% / 50% 56% 44% 50%;
+    background: var(--av, #6A6BF5); }
+  .rkb-av .e { width: 3.5px; height: 5.5px; border-radius: 999px;
+    background: var(--rk-eye, #101014); }
+  .rkb-av.sm { width: 26px; height: 26px; gap: 4px; }
+  .rkb-av.sm .e { width: 3px; height: 4.5px; }
+  /* 文件夹：结构 + 折叠动画与原型逐值相同（:961-.968） */
+  .bot-folder { display: flex; flex-direction: column; }
+  .folder-h { padding: 6px 8px; font-size: 11.5px; font-weight: 500; gap: 6px;
+    color: var(--muted); border-radius: 8px; }
+  .folder-h .caret { font-size: 10px; transition: transform var(--tr); }
+  .bot-folder.closed .caret { transform: rotate(-90deg); }
+  .folder-h .fcnt { margin-left: auto; font-size: 10.5px; color: var(--muted); }
+  .folder-body { max-height: 900px; overflow: hidden; opacity: 1;
+    transition: max-height .22s cubic-bezier(.2,.8,.2,1), opacity .18s ease; }
+  .bot-folder.closed .folder-body { max-height: 0; opacity: .55; }
+  .folder-body .cbot { min-height: 0; }
+  .rail-sec[data-state="loading"] .rail-list,
+  .rail-sec[data-state="empty"] .rail-list,
+  .rail-sec[data-state="error"] .rail-list,
+  .rail-sec[data-state="disconnected"] .rail-list,
+  .rail-sec[data-state="ready"] .rail-state,
+  .rail-sec[data-state="ready"] .rail-empty,
+  .rail-sec[data-state="ready"] .rail-error,
+  .rail-sec[data-state="loading"] .rail-empty,
+  .rail-sec[data-state="loading"] .rail-error,
+  .rail-sec[data-state="empty"] .rail-state,
+  .rail-sec[data-state="empty"] .rail-error,
+  .rail-sec[data-state="error"] .rail-state,
+  .rail-sec[data-state="error"] .rail-empty,
+  .rail-sec[data-state="disconnected"] .rail-state,
+  .rail-sec[data-state="disconnected"] .rail-empty,
+  .rail-sec[data-state="disconnected"] .rail-error { display: none; }
+  .rail-state, .rail-empty, .rail-error { margin: 4px 8px; font-size: 12px; line-height: 17px;
+    color: var(--muted); }
+  .rail-error { color: var(--danger-text); }
+  .folder-body .grp-hint { padding: 2px 10px 8px; font-size: 11px; color: var(--muted); }
+  /* 焦点环：原型是点击稿没有焦点样式，这里用原型自己的 --link 推导（规格 D7） */
+  .rail :is(button, [tabindex]):focus-visible { outline: 2px solid var(--link);
+    outline-offset: 2px; border-radius: 10px; }
+  /* ---- 主区（壳） ---- */
+  .main { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .shell-view { display: none; }
+  #main-pane[data-view="none"] #view-empty,
+  #main-pane[data-view="bot"] #view-bot,
+  #main-pane[data-view="group"] #view-group,
+  #main-pane[data-view="repo"] #view-repo { display: flex; flex-direction: column; }
+  #view-empty, #view-bot, #view-group, #view-repo { flex: 1; min-height: 0; overflow: auto; }
+  .view-empty-box { margin: auto; padding: 40px 24px; text-align: center; color: var(--muted);
+    font-size: 13px; line-height: 1.7; max-width: 420px; }
+  .view-empty-box .big { font-size: 15px; color: var(--text); margin-bottom: 4px; }
+  .view-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+    border-bottom: 1px solid var(--line); flex: none; }
+  .view-head .nm { font-size: 15px; font-weight: 600; line-height: 22px; }
+  .view-head .sub { font-size: 12px; line-height: 16px; color: var(--muted); }
+  .view-head .pill { margin-left: auto; font-size: 11.5px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .view-body { flex: 1; min-height: 0; overflow: auto; padding: 24px;
+    display: flex; flex-direction: column; }
+  .repo-tabs { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--line);
+    overflow-x: auto; flex: none; }
+  .repo-tab { padding: 0 10px; height: 44px; font: inherit; font-size: 13px;
+    color: var(--muted); background: none; border: none; border-bottom: 2px solid transparent;
+    white-space: nowrap; cursor: pointer; }
+  .repo-tab:hover { color: var(--text); }
+  .repo-tab.on { color: var(--text); font-weight: 500; border-bottom-color: var(--text); }
+  .repo-tab:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  .repo-page { display: none; padding: 24px; flex: 1; min-height: 0; overflow: auto; }
+  #view-repo[data-tab="bots"] #pg-bots,
+  #view-repo[data-tab="code"] #pg-code,
+  #view-repo[data-tab="issues"] #pg-issues,
+  #view-repo[data-tab="pulls"] #pg-pulls,
+  #view-repo[data-tab="actions"] #pg-actions,
+  #view-repo[data-tab="projects"] #pg-projects,
+  #view-repo[data-tab="security"] #pg-security,
+  #view-repo[data-tab="insights"] #pg-insights { display: block; }
+  /* 原型 :1008 的全局关动画：折叠/过渡在 reduced-motion 下逐条关掉（D4 的最后一行）。 */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+  /* ---- 内核工作台（S3–S18 的 12 个面板；由 U02–U07 吸收，见规格 D9） ---- */
+  #workbench { flex: none; max-height: 38vh; min-height: 0; overflow: auto;
+    border-top: 1px solid var(--line); background: var(--bg); }
+  #workbench > main { padding: 18px 22px 24px; border: none; border-radius: 0;
+    background: transparent; box-shadow: none; }
 </style>
 </head>
-<body>
+<body class="shell">
+<aside class="rail crail" id="rail" aria-label="Bots、群聊与仓库">
+  <div class="rail-brand">
+    <span class="logo" aria-hidden="true">P</span>
+    <span class="brand-txt">
+      <span class="bn">Postel Studio</span>
+      <span class="bs">本地 Agent 工作台</span>
+    </span>
+  </div>
+  <div class="crail-body">
+    <!-- 左栏三段（规格 D1）：Bots（含分组，可折叠）/ 群聊 / 仓库。每段的 data-state 归**段**所有，
+         行容器只是容器——显隐由上面的 CSS 决定，JS 只写 data-state（T8）。 -->
+    <section class="rail-sec" id="sec-bots" data-state="loading" aria-live="polite">
+      <div class="crail-sec">Bots</div>
+      <div class="crail-list" id="rail-bots-list"></div>
+      <p class="rail-state" id="rail-bots-state">正在加载…</p>
+      <p class="rail-empty" id="rail-bots-empty">还没有 Bot。</p>
+      <p class="rail-error" id="rail-bots-error" role="alert"></p>
+    </section>
+    <section class="rail-sec" id="sec-groups" data-state="loading" aria-live="polite">
+      <div class="crail-sec">群聊</div>
+      <div class="crail-list" id="rail-groups-list"></div>
+      <p class="rail-state" id="rail-groups-state">正在加载…</p>
+      <p class="rail-empty" id="rail-groups-empty">还没有群聊。</p>
+      <p class="rail-error" id="rail-groups-error" role="alert"></p>
+    </section>
+    <section class="rail-sec" id="sec-repos" data-state="loading" aria-live="polite">
+      <div class="crail-sec">仓库</div>
+      <div class="crail-list" id="rail-repos-list"></div>
+      <p class="rail-state" id="rail-repos-state">正在加载…</p>
+      <p class="rail-empty" id="rail-repos-empty">还没有绑定仓库。</p>
+      <p class="rail-error" id="rail-repos-error" role="alert"></p>
+    </section>
+  </div>
+</aside>
+<div class="main" id="main-pane" data-view="none">
+  <section class="shell-view" id="view-empty">
+    <div class="view-empty-box">
+      <div class="big">从左侧选一个 Bot、群聊或仓库</div>
+      选中之后这里显示它的对话；仓库会打开以 Bots 为第一个 tab 的仓库视图。
+    </div>
+  </section>
+  <section class="shell-view" id="view-bot">
+    <div class="view-head">
+      <span class="rkb-av" id="rkc-av" aria-hidden="true"><i class="e"></i><i class="e"></i></span>
+      <div>
+        <div class="nm" id="rkc-name"></div>
+        <div class="sub" id="rkc-sub"></div>
+      </div>
+      <span class="pill" id="rkc-perm"></span>
+    </div>
+    <div class="view-body">
+      <p class="view-empty-box" id="rkc-empty">这个 Bot 的对话页属于 U02（chat），本刀只搭壳。</p>
+    </div>
+  </section>
+  <section class="shell-view" id="view-group">
+    <div class="view-head">
+      <span class="rkb-av sm" aria-hidden="true"><i class="e"></i><i class="e"></i></span>
+      <div>
+        <div class="nm" id="grp-name"></div>
+        <div class="sub" id="grp-sub"></div>
+      </div>
+    </div>
+    <div class="view-body">
+      <p class="view-empty-box" id="grp-empty">这个群聊的对话页属于 U02（chat），本刀只搭壳。</p>
+    </div>
+  </section>
+  <section class="shell-view" id="view-repo" data-tab="bots">
+    <div class="view-head">
+      <span class="rt" id="rp-tile" aria-hidden="true">R</span>
+      <div>
+        <div class="nm" id="rp-title"></div>
+        <div class="sub" id="rp-meta"></div>
+      </div>
+    </div>
+    <!-- 一级 tab：名字与顺序按 03-ui-spec §7，**Bots 是第一个且默认**（D14/D20）。 -->
+    <nav class="repo-tabs" id="repo-tabs" aria-label="仓库视图">
+      <button class="repo-tab on" type="button" data-tab="bots">Bots</button>
+      <button class="repo-tab" type="button" data-tab="code">Code</button>
+      <button class="repo-tab" type="button" data-tab="issues">Issues</button>
+      <button class="repo-tab" type="button" data-tab="pulls">Pull requests</button>
+      <button class="repo-tab" type="button" data-tab="actions">Actions</button>
+      <button class="repo-tab" type="button" data-tab="projects">Projects</button>
+      <button class="repo-tab" type="button" data-tab="security">Security and quality</button>
+      <button class="repo-tab" type="button" data-tab="insights">Insights</button>
+    </nav>
+    <div class="repo-page" id="pg-bots">
+      <p class="view-empty-box" id="repo-chat-empty">
+        这个仓库的 Bots 群聊属于 U02（chat），本刀只搭壳。</p>
+    </div>
+    <div class="repo-page" id="pg-code"></div>
+    <div class="repo-page" id="pg-issues"></div>
+    <div class="repo-page" id="pg-pulls"></div>
+    <div class="repo-page" id="pg-actions"></div>
+    <div class="repo-page" id="pg-projects"></div>
+    <div class="repo-page" id="pg-security"></div>
+    <div class="repo-page" id="pg-insights"></div>
+  </section>
+  <!-- 内核工作台（规格 D9）：S3–S18 的既有面板原样留在这里，一个字都没改。它们是 M3 的验收面
+       （tools/acceptance/s3…s18 按这些 id 点），由 U02–U07 吸收进上面的视图，U09 收尾删掉。 -->
+  <section id="workbench" aria-label="内核工作台">
 <main>
   <header>
     <h1>内核存活</h1>
@@ -724,6 +963,8 @@ INDEX_HTML: Final = """<!doctype html>
     <p id="note-repos">同一路径重复绑定不会产生第二行；粘贴子目录会绑定到仓库根。</p>
   </section>
 </main>
+  </section>
+</div>
 <script>
 (function () {
   "use strict";
@@ -931,6 +1172,491 @@ INDEX_HTML: Final = """<!doctype html>
     interrupted: "被打断（内核重启过，确认后可重跑）"
   };
 
+  // -------------------------------------------------------------------------
+  // U01a · chat-first shell：左栏三段 + 选择模型（规格 docs/design/issues/U01a-shell-rail.md）。
+  //
+  // 四条纪律（改之前先读规格）：
+  //   1. **数据只走 WS 帧**：bot.list（无 repoId = 全局名册）/ folder.list /
+  //      group.list / repo.list。本段不读 git、不开 HTTP、不编造行。
+  //   2. **显隐只由属性决定**：段上 data-state、主区 data-view、仓库视图 data-tab；JS 不碰
+  //      style.display（T8）。空态只在真的拿到空数组时出现；断连永远是「已断开：…未知」。
+  //   3. **折叠是类开关**：.bot-folder.closed 由 CSS 过渡（220ms / cubic-bezier(.2,.8,.2,1)），
+  //      不在 JS 里写 max-height，否则动画就成了两套实现。
+  //   4. **折叠状态是视图偏好**：顺序由服务端（folder.position）决定，折叠集合存在本地键
+  //      postel.rail.folders 里；localStorage 不可用时降级为「全展开」，绝不抛出去。
+  // -------------------------------------------------------------------------
+  var RAIL_STORAGE_KEY = "postel.rail.folders";   // 规格 D5
+  var railEl = document.getElementById("rail");
+  var mainPane = document.getElementById("main-pane");
+  var viewRepo = document.getElementById("view-repo");
+  // 段 → 节点与自己的兜底。三种兜底**都不是**绑定表单那句「绑定失败」（规格 D6）。
+  function railNodes(prefix) {
+    return {
+      list: document.getElementById("rail-" + prefix + "-list"),
+      state: document.getElementById("rail-" + prefix + "-state"),
+      empty: document.getElementById("rail-" + prefix + "-empty"),
+      error: document.getElementById("rail-" + prefix + "-error")
+    };
+  }
+  var railSections = {
+    bot: { root: document.getElementById("sec-bots"),
+      nodes: railNodes("bots"), fallback: "读取 Bot 列表失败", name: "Bot 列表" },
+    group: { root: document.getElementById("sec-groups"),
+      nodes: railNodes("groups"), fallback: "读取群聊列表失败", name: "群聊列表" },
+    repo: { root: document.getElementById("sec-repos"),
+      nodes: railNodes("repos"), fallback: "读取仓库列表失败", name: "仓库列表" }
+  };
+  var railTokens = { bot: 0, group: 0, repo: 0 };   // 每段各一个：旧回包不许覆盖新结果
+  var selection = null;            // {kind: "bot"|"group"|"repo", id: string} 或 null（规格 D3）
+  var railBots = [];               // 最近一次全局名册（分组与仓库头像都从这里取）
+  var railGroups = [];
+  var railRepos = [];
+  var railFolders = [];
+  var railCollapsed = null;        // 懒加载一次；读失败就是 []（规格 D5）
+  var BOT_COLORS = ["#6A6BF5", "#3EC5A8", "#F5A03C", "#3B82F6", "#9B5CF6", "#F2622A"];
+
+  // 折叠集合只读一次；localStorage 可能被禁用/私有模式，所以每次访问都包 try（规格 D5）。
+  function railCollapsedIds() {
+    if (railCollapsed !== null) { return railCollapsed; }
+    railCollapsed = [];
+    try {
+      var raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        for (var i = 0; i < parsed.length; i++) {
+          if (typeof parsed[i] === "string" && parsed[i]) { railCollapsed.push(parsed[i]); }
+        }
+      }
+    } catch (e) { railCollapsed = []; }
+    return railCollapsed;
+  }
+
+  function isRailFolderCollapsed(folderId) {
+    var ids = railCollapsedIds();
+    for (var i = 0; i < ids.length; i++) { if (ids[i] === folderId) { return true; } }
+    return false;
+  }
+
+  function setRailFolderCollapsed(folderId, collapsed) {
+    var ids = railCollapsedIds();
+    var next = [];
+    for (var i = 0; i < ids.length; i++) { if (ids[i] !== folderId) { next.push(ids[i]); } }
+    if (collapsed) { next.push(folderId); }
+    railCollapsed = next;
+    try {
+      window.localStorage.setItem(RAIL_STORAGE_KEY, JSON.stringify(next));
+    } catch (e) { /* 存储不可用：本次会话仍按内存里的集合折叠，不静默改行为 */ }
+  }
+
+  // 头像色：服务端给了就用；没给按 botId 稳定派生（同一个 Bot 刷新后还是同一个颜色）。
+  function botColor(bot) {
+    var given = bot && bot.color ? String(bot.color) : "";
+    if (/^#[0-9a-fA-F]{3,8}$/.test(given)) { return given; }
+    var id = String((bot && bot.botId) || "");
+    var sum = 0;
+    for (var i = 0; i < id.length; i++) { sum = (sum * 31 + id.charCodeAt(i)) % 100003; }
+    return BOT_COLORS[sum % BOT_COLORS.length];
+  }
+
+  function makeBotAvatar(bot, small) {
+    var av = document.createElement("span");
+    av.className = small ? "rkb-av sm" : "rkb-av";
+    av.style.setProperty("--av", botColor(bot));
+    var eye1 = document.createElement("i");
+    eye1.className = "e";
+    var eye2 = document.createElement("i");
+    eye2.className = "e";
+    av.appendChild(eye1);
+    av.appendChild(eye2);
+    return av;
+  }
+
+  function folderNameOf(folderId) {
+    for (var i = 0; i < railFolders.length; i++) {
+      if (String(railFolders[i].folderId) === folderId) {
+        return String(railFolders[i].name || "");
+      }
+    }
+    return "";
+  }
+
+  function botById(botId) {
+    for (var i = 0; i < railBots.length; i++) {
+      if (String(railBots[i].botId) === botId) { return railBots[i]; }
+    }
+    return null;
+  }
+
+  // 段状态的唯一写入口（规格 D6）：写 data-state 与文案，显隐交给 CSS。
+  function setRailState(kind, state, text) {
+    var section = railSections[kind];
+    if (!section) { return; }
+    section.root.dataset.state = state;
+    if (state === "empty") {
+      if (text) { section.nodes.empty.textContent = text; }
+    } else if (state === "error") {
+      section.nodes.error.textContent = text || section.fallback;
+    } else if (text) {
+      section.nodes.state.textContent = text;
+    }
+  }
+
+  // 断连 / 重置：清空行并回 disconnected（规格 D6）。不清 selection —— 重连后按 id 重放。
+  function resetRail() {
+    var kinds = ["bot", "group", "repo"];
+    for (var i = 0; i < kinds.length; i++) {
+      var section = railSections[kinds[i]];
+      railTokens[kinds[i]] += 1;          // 在途回包作废
+      section.nodes.list.textContent = "";      // 不留旧行装新鲜
+      setRailState(kinds[i], "disconnected", "已断开：" + section.name + "未知");
+    }
+  }
+
+  function railErrorText(kind, code) {
+    return ERROR_TEXT[code] || railSections[kind].fallback;   // 表外码不显示「绑定失败」
+  }
+
+  // ---- 行渲染：原型 .cbot / .cgroup / .crepo / .bot-folder（规格 D1） ----
+  function makeRailBotRow(bot, folderName) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cbot";
+    btn.dataset.botId = String(bot.botId || "");
+    btn.appendChild(makeBotAvatar(bot, false));
+    var mid = document.createElement("span");
+    mid.className = "mid";
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = String(bot.name || "（未命名）");
+    var snip = document.createElement("span");
+    snip.className = "snip";
+    snip.textContent = "权限 " + String(bot.permission || "—")
+      + (folderName ? " · " + folderName : "");
+    mid.appendChild(nm);
+    mid.appendChild(snip);
+    btn.appendChild(mid);
+    (function (botId) {
+      btn.addEventListener("click", function () { selectRail("bot", botId); });
+    }(String(bot.botId || "")));
+    return btn;
+  }
+
+  function makeFolder(folder, bots) {
+    var box = document.createElement("div");
+    box.className = "bot-folder";
+    box.dataset.folderId = String(folder.folderId || "");
+    var header = document.createElement("button");
+    header.type = "button";
+    header.className = "folder-h";
+    var collapsed = isRailFolderCollapsed(box.dataset.folderId);
+    if (collapsed) { box.classList.add("closed"); }
+    header.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    var caret = document.createElement("span");
+    caret.className = "caret";
+    caret.textContent = "▾";
+    var fn = document.createElement("span");
+    fn.className = "fn";
+    fn.textContent = String(folder.name || "（未命名分组）");
+    var fcnt = document.createElement("span");
+    fcnt.className = "fcnt";
+    fcnt.textContent = String(bots.length);
+    header.appendChild(caret);
+    header.appendChild(fn);
+    header.appendChild(fcnt);
+    header.addEventListener("click", function () {
+      // 折叠只切类：过渡由 CSS 完成（规格 D4）；状态落 localStorage（规格 D5）。
+      var nowClosed = !box.classList.contains("closed");
+      box.classList.toggle("closed", nowClosed);
+      header.setAttribute("aria-expanded", nowClosed ? "false" : "true");
+      setRailFolderCollapsed(box.dataset.folderId, nowClosed);
+    });
+    var body = document.createElement("div");
+    body.className = "folder-body";
+    if (bots.length === 0) {
+      var hint = document.createElement("div");
+      hint.className = "grp-hint";
+      hint.textContent = "空分组";   // 原型 :2681 的空分组文案
+      body.appendChild(hint);
+    }
+    for (var i = 0; i < bots.length; i++) {
+      body.appendChild(makeRailBotRow(bots[i], String(folder.name || "")));
+    }
+    box.appendChild(header);
+    box.appendChild(body);
+    return box;
+  }
+
+  function renderRailBots() {
+    var list = railSections.bot.nodes.list;
+    list.textContent = "";
+    var byFolder = {};
+    var unfiled = [];
+    for (var i = 0; i < railBots.length; i++) {
+      var bot = railBots[i];
+      var folderId = bot.folderId ? String(bot.folderId) : "";
+      // B7：folderId 指向不存在的分组 → 当未分组显示，绝不从列表里消失。
+      if (folderId && folderNameOf(folderId)) {
+        if (!byFolder[folderId]) { byFolder[folderId] = []; }
+        byFolder[folderId].push(bot);
+      } else {
+        unfiled.push(bot);
+      }
+    }
+    for (var f = 0; f < railFolders.length; f++) {
+      var folder = railFolders[f];
+      list.appendChild(makeFolder(folder, byFolder[String(folder.folderId)] || []));
+    }
+    for (var u = 0; u < unfiled.length; u++) {
+      list.appendChild(makeRailBotRow(unfiled[u], ""));
+    }
+    setRailState("bot", railBots.length === 0 ? "empty" : "ready");
+    applyRailSelection();
+  }
+
+  function renderRailGroups() {
+    var list = railSections.group.nodes.list;
+    list.textContent = "";
+    for (var i = 0; i < railGroups.length; i++) {
+      var group = railGroups[i];
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cgroup";
+      btn.dataset.groupId = String(group.groupId || "");
+      var gav = document.createElement("span");
+      gav.className = "gav";
+      var members = group.memberIds || [];
+      for (var m = 0; m < Math.min(2, members.length); m++) {
+        var member = botById(String(members[m])) || { botId: String(members[m]) };
+        gav.appendChild(makeBotAvatar(member, true));
+      }
+      btn.appendChild(gav);
+      var mid = document.createElement("span");
+      mid.className = "mid";
+      var nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = String(group.name || "（未命名群聊）");
+      var snip = document.createElement("span");
+      snip.className = "snip";
+      snip.textContent = members.length + " 个成员";
+      mid.appendChild(nm);
+      mid.appendChild(snip);
+      btn.appendChild(mid);
+      (function (groupId) {
+        btn.addEventListener("click", function () { selectRail("group", groupId); });
+      }(String(group.groupId || "")));
+      list.appendChild(btn);
+    }
+    setRailState("group", railGroups.length === 0 ? "empty" : "ready");
+    applyRailSelection();
+  }
+
+  function renderRailRepos() {
+    var list = railSections.repo.nodes.list;
+    list.textContent = "";
+    for (var i = 0; i < railRepos.length; i++) {
+      var repo = railRepos[i];
+      var repoId = String(repo.repoId || "");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "crepo";
+      btn.dataset.repoId = repoId;
+      var owned = [];
+      for (var b = 0; b < railBots.length; b++) {
+        if (String(railBots[b].originRepoId || "") === repoId) { owned.push(railBots[b]); }
+      }
+      if (owned.length > 0) {
+        var gav = document.createElement("span");
+        gav.className = "gav";
+        for (var k = 0; k < Math.min(2, owned.length); k++) {
+          gav.appendChild(makeBotAvatar(owned[k], true));
+        }
+        btn.appendChild(gav);
+      } else {
+        var tile = document.createElement("span");
+        tile.className = "rt";   // 原型 :871：没有 Bot 的仓库用字母瓦片，不编造头像
+        tile.textContent = String(repo.name || "?").slice(0, 1).toUpperCase();
+        btn.appendChild(tile);
+      }
+      var mid = document.createElement("span");
+      mid.className = "mid";
+      var nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = String(repo.name || "（未命名仓库）");
+      var grp = document.createElement("span");
+      grp.className = "grp";
+      grp.textContent = (owned.length > 0 ? owned.length + " 个 Bot · " : "") +
+        String(repo.defaultBranch || "（未知分支）");
+      mid.appendChild(nm);
+      mid.appendChild(grp);
+      btn.appendChild(mid);
+      (function (id, name) {
+        btn.addEventListener("click", function () { selectRail("repo", id, name); });
+      }(repoId, String(repo.name || "")));
+      list.appendChild(btn);
+    }
+    setRailState("repo", railRepos.length === 0 ? "empty" : "ready");
+    applyRailSelection();
+  }
+
+  // 选中标记的唯一打/清点：列表整体重建后必须恢复（同 applyRepoSelection 的纪律）。
+  function applyRailSelection() {
+    var rows = railEl.querySelectorAll(".cbot, .cgroup, .crepo");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var kind = row.classList.contains("cbot") ? "bot"
+        : (row.classList.contains("cgroup") ? "group" : "repo");
+      var id = kind === "bot" ? row.dataset.botId
+        : (kind === "group" ? row.dataset.groupId : row.dataset.repoId);
+      var on = selection !== null && selection.kind === kind && selection.id === id;
+      row.classList.toggle("sel", on);
+      if (on) { row.setAttribute("aria-current", "true"); }
+      else { row.removeAttribute("aria-current"); }
+    }
+  }
+
+  function renderBotView(botId) {
+    var bot = botById(botId);
+    var folderName = bot && bot.folderId ? folderNameOf(String(bot.folderId)) : "";
+    document.getElementById("rkc-name").textContent = bot
+      ? String(bot.name || "") : "（这个 Bot 已不在名册里）";
+    document.getElementById("rkc-sub").textContent = bot
+      ? ("Bot" + (folderName ? " · " + folderName : " · 未分组")) : "名册里找不到它";
+    document.getElementById("rkc-perm").textContent = bot ? String(bot.permission || "") : "";
+    document.getElementById("rkc-av").style
+      .setProperty("--av", bot ? botColor(bot) : BOT_COLORS[0]);
+  }
+
+  function renderGroupView(groupId) {
+    var group = null;
+    for (var i = 0; i < railGroups.length; i++) {
+      if (String(railGroups[i].groupId) === groupId) { group = railGroups[i]; break; }
+    }
+    var members = group && group.memberIds ? group.memberIds : [];
+    document.getElementById("grp-name").textContent = group
+      ? String(group.name || "") : "（这个群聊已不存在）";
+    document.getElementById("grp-sub").textContent = members.length + " 个成员";
+  }
+
+  function renderRepoView(repo) {
+    document.getElementById("rp-title").textContent = repo
+      ? String(repo.name || "") : "（仓库已解绑）";
+    document.getElementById("rp-meta").textContent = repo
+      ? "仓库 · " + String(repo.defaultBranch || "（未知分支）") : "";
+    document.getElementById("rp-tile").textContent = repo
+      ? String(repo.name || "?").slice(0, 1).toUpperCase() : "R";
+  }
+
+  // 选中的唯一入口（click 与 Enter/Space 走同一条路，规格 D3）。
+  function selectRail(kind, id, name) {
+    selection = { kind: kind, id: String(id || "") };
+    if (kind === "bot") {
+      renderBotView(selection.id);
+      mainPane.dataset.view = "bot";
+    } else if (kind === "group") {
+      renderGroupView(selection.id);
+      mainPane.dataset.view = "group";
+    } else {
+      var repo = null;
+      for (var i = 0; i < railRepos.length; i++) {
+        if (String(railRepos[i].repoId) === selection.id) { repo = railRepos[i]; break; }
+      }
+      renderRepoView(repo);
+      applyRepoTab("bots");   // 规格 D2：仓库视图每次从 Bots 开始（默认 tab）
+      mainPane.dataset.view = "repo";
+      // 一次选择，两个界面：M3 工作台的面板跟着同一个仓库走（规格 D3）。
+      selectRepo(selection.id, name || (repo ? String(repo.name || "") : ""));
+    }
+    applyRailSelection();
+  }
+
+  function applyRepoTab(tab) {
+    var tabs = document.querySelectorAll("#repo-tabs .repo-tab");
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].dataset.tab === tab;
+      tabs[i].classList.toggle("on", on);
+      tabs[i].setAttribute("aria-selected", on ? "true" : "false");
+    }
+    viewRepo.dataset.tab = tab;
+  }
+
+  // 键盘：行是原生 <button>，Enter/Space 由平台给出；这里只加「方向键在左栏里走」。
+  // 顺序 = 文档顺序（分组头 → 它的行 → 下一分组 → 群聊 → 仓库），到两端夹住不环绕（规格 D8）。
+  function railFocusables() {
+    return Array.prototype.slice.call(
+      railEl.querySelectorAll(".folder-h, .cbot, .cgroup, .crepo"));
+  }
+
+  railEl.addEventListener("keydown", function (ev) {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") { return; }
+    var items = railFocusables();
+    var at = items.indexOf(document.activeElement);
+    if (at < 0) { return; }
+    var next = ev.key === "ArrowDown" ? Math.min(items.length - 1, at + 1)
+      : Math.max(0, at - 1);
+    if (next === at) { return; }
+    ev.preventDefault();
+    items[next].focus();
+  });
+
+  document.getElementById("repo-tabs").addEventListener("click", function (ev) {
+    var target = ev.target;
+    while (target && !(target.dataset && target.dataset.tab)) { target = target.parentNode; }
+    if (target && target.dataset && target.dataset.tab) { applyRepoTab(target.dataset.tab); }
+  });
+
+  // 每段的加载器：token 拦旧回包，成功后整份重建（行不累加）。
+  function loadRailBots() {
+    var token = ++railTokens.bot;
+    setRailState("bot", "loading", "正在读取 Bot…");
+    request("bot.list", {}, function (err, data) {
+      if (token !== railTokens.bot) { return; }
+      if (err) { setRailState("bot", "error", railErrorText("bot", err)); return; }
+      railBots = Array.isArray(data) ? data : [];
+      renderRailBots();
+    });
+  }
+
+  function loadRailFolders() {
+    request("folder.list", {}, function (err, data) {
+      railFolders = err ? [] : (Array.isArray(data) ? data : []);
+      // 分组先到还是名册先到都行：只要 Bots 段已经渲染过一次，就按新分组重排。
+      if (railSections.bot.root.dataset.state === "ready"
+          || railSections.bot.root.dataset.state === "empty") {
+        renderRailBots();
+      }
+    });
+  }
+
+  function loadRailGroups() {
+    var token = ++railTokens.group;
+    setRailState("group", "loading", "正在读取群聊…");
+    request("group.list", {}, function (err, data) {
+      if (token !== railTokens.group) { return; }
+      if (err) { setRailState("group", "error", railErrorText("group", err)); return; }
+      railGroups = Array.isArray(data) ? data : [];
+      renderRailGroups();
+    });
+  }
+
+  function loadRailRepos() {
+    var token = ++railTokens.repo;
+    setRailState("repo", "loading", "正在读取仓库…");
+    request("repo.list", {}, function (err, data) {
+      if (token !== railTokens.repo) { return; }
+      if (err) { setRailState("repo", "error", railErrorText("repo", err)); return; }
+      railRepos = Array.isArray(data) ? data : [];
+      renderRailRepos();
+    });
+  }
+
+  // 四份数据一起重取（连上 / 重连）。folders 与名册谁先到都能正确分组。
+  function loadRail() {
+    loadRailFolders();
+    loadRailBots();
+    loadRailGroups();
+    loadRailRepos();
+  }
+
   // S18 D6：`hint` 是「为什么断了 / 下一步做什么」。连上或重连中必须清掉，
   // 否则上一次的「内核不可达」会留在屏幕上给一次成功的连接陪跑。
   function setState(state, text, hint) {
@@ -956,8 +1682,11 @@ INDEX_HTML: Final = """<!doctype html>
       // 连接恢复：差异面板若还停在 idle（断连时已被清空），把「已断开」文案换回提示。
       // **不**自动重发 diff（D9：diff 是查询历史动作，重放会覆盖用户正在看的对比）。
       if (diffEl.dataset.state === "idle") { diffState.textContent = DIFF_HINT; }
-      loadRepos(); return;
+      loadRepos();
+      loadRail();   // U01a：连上/重连 → 左栏三段一起重取（规格 D6）
+      return;
     }
+    resetRail();    // U01a：断连 → 三段清空并回「已断开：…未知」，绝不显示空列表
     repoEmpty.hidden = true;
     reposError.hidden = true;
     bindInput.disabled = true;
@@ -1055,6 +1784,10 @@ INDEX_HTML: Final = """<!doctype html>
     }
     // 只有「真的拿到了一个（可能为空的）列表」时才能说「还没有仓库」
     repoEmpty.hidden = list.length !== 0;
+    // U01a：一次 repo.list，两处渲染（规格 D9）。放在 `stillListed` 的早退之前——没选仓库时
+    // 这一段也会 return，早退之后再赋值就等于"左栏仓库段永远停在绑定前"。
+    railRepos = Array.isArray(list) ? list : [];
+    if (railSections.repo.root.dataset.state !== "loading") { renderRailRepos(); }
     // 列表是整体重建的：**必须恢复选中标记**，否则每次 repo.list 都会把选中样式冲掉（D6）。
     var stillListed = false;
     for (var j = 0; j < list.length; j++) {
@@ -1587,6 +2320,8 @@ INDEX_HTML: Final = """<!doctype html>
       }
       closeBotCreate();
       loadBots();
+      loadRailBots();   // U01a：新建的 Bot 也属于全局名册，左栏一段同步刷新
+      loadRailRepos();  // 新 Bot 的 originRepoId 会改变仓库行的头像
     });
   }
 
@@ -1667,6 +2402,7 @@ INDEX_HTML: Final = """<!doctype html>
       charterPermission.value = botPermissions[botId];
       updateTaskPermissionNote();
       loadBots();   // 左栏徽标由 bot.list 渲染：一处事实源，两处一起更新
+      loadRailBots();   // U01a：名册同步（权限文案在左栏行的 .snip 里）
     });
   }
 

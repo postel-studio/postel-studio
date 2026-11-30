@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:889` 的 `setRepoState()`）。
+（`assets.py:1675` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1219,6 +1219,22 @@ Mention("Reviewer")`，序列化出来是 `请Reviewer<postel-m-…>`，解析�
 **别再踩**：设计"可见快照 + 隐形 id"这类编码时，先写解析器的边界规则，再让序列化器**拒绝**自己
 解析不回来的输入；"用转义（HTML entity / 零宽字符）修一修"会改远端正文，直接违反 G04 的逐字节
 契约。
+
+### T60 ⚠️ 左栏的 `data-state` 要挂在**段**上，不是挂在那份列表上（U01a 实测）
+
+第一版把 `data-state` 写在 `#bots-list` 上（同 `#repo-list` 的旧形状）。两条立刻出问题：
+
+1. **"断连要清空行"与"段要显示状态"抢同一个元素**：清空 `#bots-list` 的行之后，`data-state`
+   还在它身上，CSS 只能靠 `[data-state] .rail-list` 这种自指选择器表达，规则越写越绕；
+2. 真实浏览器验收当场抓到第二层：`renderRepos()` 在「没选仓库」时**提前 return**，而左栏
+   仓库段的赋值写在了 return 之后 —— 绑定成功后左栏仓库段一直停在「正在读取仓库…」。
+   这正是 T8 的同一类：**状态与数据放在同一条代码路径上，早退就把其中一半漏掉**。
+
+**正解**：`<section class="rail-sec" data-state>` 拥有状态，`#rail-*-list` 只是行容器；
+CSS 用 `.rail-sec[data-state=…] .rail-list { display:none }`；`repo.list` 的响应在
+`renderRepos()` 的**早退之前**就喂给左栏（一次请求，两处渲染）。
+
+**别再踩**：给"某个区域"加状态机时，先问「谁拥有状态」——拥有状态的元素不该同时是数据的容器。
 
 ## 已知未决问题
 
