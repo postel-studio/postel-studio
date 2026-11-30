@@ -259,7 +259,7 @@ bash scripts/check.sh all
 uv run pytest tests/test_rail_shell.py -q
 
 # 3. Reverse injections: breaking persistence / "disconnected ≠ empty" must turn the guard red
-REVERSE_SHOW_RED=1 uv run pytest tests/test_reverse_checks.py -q -k "rail"
+REVERSE_SHOW_RED=1 uv run pytest tests/test_reverse_checks.py -q -k "U01a" -s
 
 # 4. Real browser: real Chrome + real kernel + real DOM (+ screenshots into docs/design/shots/u01a)
 node tools/acceptance/u01a_shell.mjs
@@ -274,8 +274,27 @@ uv run python scripts/check-spec-first.py --base origin/main
 ```
 
 Expected: (1) `质量门禁全部通过`; (2) all tests pass; (3) 2 injected defects → 2 red; (4)
-`✅ U01a … 全部通过` with N/N CHECKs and no `CHECK ✗`; (5) no `FAILED s…` line; (6)
-`✅ 09 §1.1 spec-first OK`.
+`✅ U01a … 全部通过` with N/N CHECKs and no `CHECK ✗`; (5) only the **pre-existing** front-end
+failures listed below, none introduced here; (6) `✅ 09 §1.1 spec-first OK`.
+
+### 5.1 Shipped-script status on this slice (read before blaming U01a)
+
+`tools/acceptance/u01a_shell.mjs` is the only front-end script **this slice** owns; the other
+thirteen predate it and are re-run because the page moved (09 §3.2). On the rebased tree
+(`origin/main` = `c130086`):
+
+| script | U01a branch | untouched `origin/main` | why |
+|---|---|---|---|
+| s3_bind, s4_branches, s5_diff, s7_worktree, s8_create_bot, s15_recovery, s17_context, s18_states | ✅ pass | ✅ pass | — |
+| s6_bots | ❌ | ❌ | the script's second `createBot` needs the **same name in a second repo**, but Bot names are globally unique since v10 |
+| s10_dispatch, s11_candidate, s12_inbox, s13_review | ❌ | ❌ | these drive a **real model turn**; they were written against the ACP adapter that A01 deleted, so they time out before the UI states they assert |
+
+**These five are pre-existing, not regressions from U01a.** They were verified red on a pristine
+`origin/main` worktree (`git worktree add /tmp/mainwt origin/main && uv sync && node
+tools/acceptance/s6_bots.mjs` …), fail at the same step with the same timeout, and **U09 owns
+re-pointing s10–s13 at the native runtime** (and reworking s6's duplicate-name premise). A reader
+who only sees "five red" on this PR must not attribute them to the rail work: the rail did not
+touch those code paths, and the same five are red without this branch at all.
 
 ## 6. Reverse injections (09 §2.1)
 
