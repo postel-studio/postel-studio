@@ -484,8 +484,66 @@ uv run python scripts/gate-layers.py
 ```
 
 ```text
-(filled at delivery; see the PR body for the raw tails)
+$ python3 scripts/check-spec-first.py --base origin/main
+base: 6b22ea96c9a8c1cda02bc76196be61702f17c8e2  head: 133e106da40987a0314453e5e7e3f517a0d8da54
+first commit: 133e106da4 docs(v04): submission, review rounds and review policy spec
+spec files in first commit: ['docs/design/issues/V04-submission-review.md']
+✅ 09 §1.1 spec-first OK
+rc=0
+
+$ uv run pytest tests/test_submissions.py -q --no-cov
+57 passed in 2.51s
+
+$ uv run pytest tests/test_reverse_checks.py -q -k "V04"
+2 passed, 157 deselected in 1.42s
+
+$ uv run pytest tests/test_reverse_checks.py --collect-only -q | tail -1
+159 tests collected in 0.03s
+
+$ uv run python scripts/gate-layers.py
+✅ 层依赖门禁通过（104 个模块，104 条登记）
+
+$ bash scripts/check.sh all
+2241 passed, 1 skipped in 275.69s (0:04:35)
+Required test coverage of 60.0% reached. Total coverage: 88.93%
+✅ 文档门禁通过（md 文件 124 / 内联行号 129 / 内联行号跳过 1 / 模块符号行 1383 / 模块符号跳过 239 / 符号行 18 / 行数表 92 / 链接 788 / 页面 id 1）
+✅ 层依赖门禁通过（104 个模块，104 条登记）
+✅ 代码与代码地图同时改动
+✅ secrets
+质量门禁全部通过
 ```
+
+### 12.1 One real submit → round 1 → changes → round 2 → accept trace
+
+Run directly against a temp repository and the real state DB (`POSTEL_HOME` in a temp dir), not
+through the test suite — same code paths, printed as a transcript (the script is reproduced in the
+PR body):
+
+```text
+1 submit   : id=sub_01M8NJDCQE8D2PTD135YGFTCPW
+  base=d6045589 head=fe1054c7 round=1 state=open stat=2/3/0
+  commits base..head = 1 (two WIP commits f60acc0b, 3ad888bb squashed)
+2 policy   : configured=auto effective=auto auto_allowed=False blockers=['NO_REVIEW_DECISION']
+  gates    : { worker_permission=True, protected_paths=True, review_decision=False, main_unchanged=True }
+3 review   : round=1 decision=changes_requested submission=changes_requested
+4 round 2  : round=2 state=in_review head=25ecdebd (wip e3884d03)
+  delta    : round1=852b156c -> round2=686dec99 files=1 patch_has_tests=True patch_has_feature=False
+5 accept   : round=2 decision=accepted submission=accepted auto_allowed=True blockers=[]
+6 second decision on a closed round: WORKTREE_CONFLICT
+7 events   : ['submission.created', 'submission.updated', 'review.comment_added', 'review.decided', 'review.round_started', 'review.decided']
+  state root in events: False
+```
+
+- step 1: two WIP commits become **one** commit whose parent is the recorded base (`rev-list --count`
+  = 1), and round 1 is open immediately;
+- step 2: the policy verdict is the four gates **plus** the blocker list — `NO_REVIEW_DECISION` is the
+  only closed gate, and it says so before anybody clicks anything;
+- step 4: round 2's delta is `round1.head → round2.head` — the new test file, **not** the feature file
+  that was already reviewed (two-dot, spec D7);
+- step 5: after the accept all four gates pass and `auto_allowed` flips to `True` — the same record
+  V05 will consume;
+- step 6: a second decision on the closed round is `WORKTREE_CONFLICT`, not a silent second decision;
+- step 7: the four registered event names are emitted, and no payload carries the state root.
 
 ### 12.1 One real submit → round 1 → changes → round 2 → accept trace
 
@@ -494,10 +552,10 @@ transcript of the same flow against a temp repository (the transcript is pasted 
 
 ## 13. DoD checklist (09)
 
-- [ ] spec is the branch's first commit (§1.1) — guard run pasted in §12
-- [ ] acceptance → test mapping (§5) — every acceptance row names a test
-- [ ] boundary matrix (§4) — enumerated from the data model, not the happy path
-- [ ] 2 reverse injections (§8) — each verified to turn its named test red on an assertion
-- [ ] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
-- [ ] codemap updated (module page + README tree + row-count table + layers + pitfalls)
-- [ ] no new 07 §1.3 code (D5/§4 B46); no `api/`/`web/`/`runtime/`/`remote/` change (§2)
+- [x] spec is the branch's first commit (§1.1) — guard run pasted in §12
+- [x] acceptance → test mapping (§5) — every acceptance row names a test (57 tests, none dangling)
+- [x] boundary matrix (§4) — enumerated from the data model + DB invariants, not the happy path
+- [x] 2 reverse injections (§8) — `V04 #1` (composite) and `V04 #2` verified red on assertions
+- [x] `bash scripts/check.sh all` green — raw tail pasted in §12 / PR body
+- [x] codemap updated (module page + README tree + row-count table + layers + change-impact + 3 pitfalls)
+- [x] no new 07 §1.3 code (D5/§4 B46); no `api/`/`web/`/`runtime/`/`remote/` change (§2)
