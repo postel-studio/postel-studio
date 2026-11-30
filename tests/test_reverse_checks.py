@@ -1516,6 +1516,57 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_round_cap_rejects_after_ten_rounds", file="test_submissions"),
         "V04 #2：轮次上限被拆（第 11 轮照开，doc 19 §3 的「十轮后 rejected」失守）",
     ),
+    # ---- V05：集成的三条硬约束（受保护路径 / 回滚 / CAS；09 §2.1）----
+    # 一条证明「受保护路径在集成时被拦」只由**纯 gate**决定：D04b 不重复判定，V04 的策略求值
+    # 也不在这条路径上——把那个分支短路，受保护路径就会随 ff-only 一起进 main。
+    (
+        "postel_studio/domain/integration.py",
+        """    if not matched:
+        return IntegrationGate("protected_paths", True, ""), None""",
+        """    if True:  # V05 注入：受保护路径的 gate 被拆（受保护路径照样集成进 main）
+        return IntegrationGate("protected_paths", True, ""), None""",
+        _target_test("test_protected_path_refuses_with_the_matched_paths", file="test_integration"),
+        "V05 #1：受保护路径不再拦住集成（doc 19 §4/§5、U05-S17 失守）",
+    ),
+    # 一条证明「写坏了要退回去」不是靠运气：拆掉 unwind，main 就停在提交的 head 上——
+    # 半更新（提交没 merged、main 却动了）正是 doc 19 §5 要求绝不允许的状态。
+    (
+        "postel_studio/integration_service.py",
+        """        self._unwind(root, branch, main_before, record.head_sha)
+        verdict = self._with_blocker(
+            verdict,
+            IntegrationBlocker(
+                "CHECKOUT_DIRTY",
+                "the local checkout refused the update and was left untouched",
+            ),
+        )""",
+        """        # V05 注入：回滚被拆（main 停在提交的 head 上，状态却没 merged）
+        verdict = self._with_blocker(
+            verdict,
+            IntegrationBlocker(
+                "CHECKOUT_DIRTY",
+                "the local checkout refused the update and was left untouched",
+            ),
+        )""",
+        _target_test("test_checkout_dirtied_after_the_dry_run_is_unwound", file="test_integration"),
+        "V05 #2：写后失败不再回滚（main 只更新一半，doc 19 §5 失守）",
+    ),
+    # 一条证明 CAS 的 expected-old 是并发安全本身：去掉它，输家会把赢家的提交覆盖掉。
+    (
+        "postel_studio/gitops/branch_advance.py",
+        """    result = _run(
+        ["update-ref", f"refs/heads/{checked_branch}", new, old],
+        root=root,
+    )""",
+        """    result = _run(
+        ["update-ref", f"refs/heads/{checked_branch}", new],  # V05 注入：去掉 CAS 的旧值
+        root=root,
+    )""",
+        _target_test(
+            "test_concurrent_integration_loses_the_compare_and_swap", file="test_integration"
+        ),
+        "V05 #3：update-ref 不再带旧值（并发集成会覆盖赢家）",
+    ),
     # ---- U01a：左栏的两条硬约束（折叠持久化 / 断连≠空；09 §2.1）----
     (
         "postel_studio/web/assets.py",

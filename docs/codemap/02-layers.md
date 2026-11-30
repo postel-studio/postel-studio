@@ -202,6 +202,16 @@ schema 仍 v10）与 `submission_service.py`（L3：提交即 squash、`start_re
 同款，只依赖**下层**的纯 domain，没有 V02 那条 peer 例外。与 D04a 的 `ReviewStore` 的分工：它
 仍是 D04 `review.start/decide` 的轮次写边界，V04 的流程写（关轮次 + 动提交同事务）另起文件，
 两边共用 `domain/state.py` 的同一组闭集判定（`tests/test_submissions.py` 有等价性测试）。
+**V05 加了四个文件、第二条 git 写边**：`domain/integration.py`（集成 gate 词汇：八条 gate 的值类型、
+封闭的 blocker 码、`IntegrationRecord`、store Protocol；**L0 纯模块**，复用 V04 的受保护路径匹配器与
+三个共享 blocker 码，不自造第二套）、`gitops/branch_advance.py`（**第二个**登记的 git 写面：CAS
+`update-ref` + `read-tree -u -m` 让检出跟上；没有 `--force`、没有 merge、没有 push）、
+`storage/integration_store.py`（三行审计 + 「提交 merged / workstream merged」的**一个**事务；不改
+`storage/db.py`，schema 仍 v10）与 `integration_service.py`（L3：八条 gate → CAS → 回滚 → 一次性状态
+迁移 → V02 释放工作区）。两条边与 V04 的差别：`integration_service` 的 git **写**边指向
+`gitops/branch_advance.py`（而不是 `worktrees.py`——一个文件只管一条生命周期），并且它**不**改
+`submission_service.py` 一个字节（V04 的契约原样保留）；`storage/integration_store.py` 与 V03/V04 的
+store 同款，只依赖**下层**的纯 domain。
 **R06 加了五个文件、一条新的跨层边**：`runtime/{store,transcript,compaction,session}.py` 是
 L0 纯模块（`_RUNTIME_PURE_FORBIDDEN`：不 import sqlite3/pathlib/os/网络/上层，只认 `RunStore`
 Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIME_STORE_FORBIDDEN`：放行
@@ -357,6 +367,11 @@ graph TD
 | `submission_service → domain/submissions + storage 层 + gitops`（V04） | L3 只向下：状态机/上限/受保护路径/策略求值在纯 domain，行经注入的 `SubmissionStateStore`，git 读经 `gitops/repo.py`、**写只经 `gitops/worktrees.squash_branch`**；**不 import api/web**（D04b 才接帧） | 否 |
 | `storage/submission_store → domain/submissions + domain/state`（V04） | 下行边：store 实现 L0 纯 Protocol 并复用 D04a 的两个评审闭集判定（不自造第二份词汇） | 否 |
 | `submission_service ⇒ SubmissionStateStore / WorkstreamFactsSource / WorktreeFactsSource / RepoFactsSource / RepoPolicySource / ReviewerSource`（V04，注入） | store、V03 的工作流读面、V02 的 worktree 读面、V01 的 repo/policy 读面与维护者名册全部由构造注入；service 不 import 任何 store 模块，也不自己猜 reviewer | — |
+| `integration_service → domain/integration + storage 层 + gitops`（V05） | L3 只向下：八条 gate 在纯 domain，行经注入的 `IntegrationStateStore`，git 读经 `gitops/repo.py`、**写只经 `gitops/branch_advance.py`**（CAS + read-tree），V02 的 `release` 经注入的 seam（不 import provider 实现）；**不 import api/web** | 否 |
+| `storage/integration_store → domain/integration`（V05） | 下行边：store 实现 L0 纯 Protocol 并返回 `IntegrationRecord`，没有 V02 那条 peer 例外 | 否 |
+| `integration_service ⇒ IntegrationStateStore / SubmissionFactsSource / WorkstreamFactsSource / RepoFactsSource / RepoPolicySource / WorktreeReleaseSource`（V05，注入） | 六个读/写面全部由构造注入：service 不 import 任何 store 模块，不自己猜 protected paths，也不自己实现 release | — |
+| `integration_service → submission_service` | **不存在**：V05 组合 store 而不调用 V04 的服务（V04 的 `merged` 仍只有这里能到达） | — |
+| `gitops/branch_advance ← integration_service`（V05） | 唯一的调用方；它不认识 domain/storage（`LAYERS` 里对这三层禁止），只认 `git_env`/异常族 | 否 |
 | `storage/run_store → db + paths`（R06） | 复用 `open_state_db` 的连接/迁移（**不加 schema**）+ 状态根下的 transcript 目录 | 否 |
 | `storage/run_store → runtime/{store,events,contract,transcript}`（R06） | seam 的冻结值对象、事件编解码与 JSONL 编解码；runtime **不**反向 import storage | 否 |
 | `runtime/{store,transcript,compaction,session} → runtime 纯模块`（R06） | 只依赖契约/事件/loop 常量与彼此；IO 全部走注入的 `RunStore` | 否 |
@@ -496,6 +511,10 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `domain/repos.py`（V01，L0） | `api` / `web` / `gitops` / `storage` / `remote`——与 `models.py` 同款纯词汇 |
 | `storage/repo_bindings.py`（V01，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` |
 | `gitops/worktree_provider.py`（V02，L0） | `api` / `web` / `storage` / `domain` / `remote` + 整条网络栈（`socket`/`ssl`/`urllib`/`http`/`httpx`/`requests`/`aiohttp`）——无网络是门禁可查的边，不是口号 |
+| `gitops/branch_advance.py`（V05，L0） | `api` / `web` / `storage` / `domain` / `remote` + 网络栈（`socket`/`ssl`/`urllib`/`http`/`httpx`/`requests`/`aiohttp`）——它只跑四条本地 git 命令，转发网络不是它的能力 |
+| `domain/integration.py`（V05，L0） | `api` / `web` / `storage` / `remote` + `subprocess` / `sqlite3`（纯 gate 求值；`gitops` 只允许值模块，因为它要 import V04 的匹配器而非 git） |
+| `storage/integration_store.py`（V05，L0） | `api` / `web` / `gitops` / `remote` + `subprocess` / `socket`（SQLite + 纯 domain） |
+| `integration_service.py`（V05，L3） | `api` / `web` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + 框架 / `subprocess` / `sqlite3` / `socket`（与 `submission_service.py` 同一款） |
 | `storage/worktree_store.py`（V02，L0） | `api` / `web` / `gitops.repo` / `gitops.worktrees` / `remote` / `agent` / `runtime` / `orchestrator` + `subprocess` / `socket`——只允许 provider 的**值类型/Protocol**（见上） |
 | `storage/run_store.py`（R06，L0，唯一 IO 实现） | `api` / `web` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` / `remote` / `memory` / `security` + 框架 + `subprocess` + **整条网络栈**；**允许** `sqlite3`/`pathlib`/`os` 与纯 `runtime` 类型 |
 | `runtime/{store,transcript,compaction,session}.py`（R06，L0 纯） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + 框架 + `subprocess`/`sqlite3` + 网络栈 + `openai_chat`（与 R01–R03 共用 `_RUNTIME_PURE_FORBIDDEN`） |

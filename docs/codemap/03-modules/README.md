@@ -84,11 +84,15 @@
 | L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 520 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**）；C03：启动期回收陈旧租约（锁在手才做） |
 | L0 | [submissions](submissions.md) | `src/postel_studio/storage/submission_store.py` | 995 | V04：`submissions` + 评审流程写边界（一轮一次决策与提交状态同事务、十轮上限、审计台账；不改 `storage/db.py`） |
+| L0 | [integration](integration.md) | `src/postel_studio/domain/integration.py` | 447 | V05：集成 gate 词汇（八条 gate 的值类型、封闭 blocker 码、`IntegrationRecord`、store Protocol），复用 V04 的受保护路径匹配器（**无 IO**） |
+| L0 | [integration](integration.md) | `src/postel_studio/gitops/branch_advance.py` | 207 | V05：**第二个** git 写面——CAS `update-ref` 前进默认分支 + `read-tree` 让检出跟上（无 `--force` / 无 merge / 无 push） |
+| L0 | [integration](integration.md) | `src/postel_studio/storage/integration_store.py` | 303 | V05：三行集成审计 + 「提交 merged / workstream merged」的**一个**事务（不改 `storage/db.py`，schema 仍 v10） |
 | L3 | [submissions](submissions.md) | `src/postel_studio/submission_service.py` | 1035 | V04：提交即 squash、轮次/上限/评论/决策、评审策略四条 gate、提交 diff 与每轮增量（**不碰 api/web**，D04b 才接帧） |
+| L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
 | L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 581 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
-| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 95 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
+| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 100 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 4933 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；**U01a：聊天优先壳的左栏三段 + 分组折叠 + 选择模型**，M3 面板移入 `#workbench`） |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 533 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |

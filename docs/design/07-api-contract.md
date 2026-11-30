@@ -50,6 +50,7 @@
 | `SCOPE_VIOLATION` | 409 | 会话越界（切分支/越界写） | 人工评估后 |
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
 | `RUN_BUSY` | 429 | 该 Bot 已有活跃 run（会话回答中）；D04 新增，与 `BUSY` 分开是因为 UI 文案不同 | 稍后 |
+| `INTEGRATION_BLOCKED` | 409 | 集成被 gate 拒绝（V05 新增）：提交不是 `accepted` / `main` 已动 / 不能 ff / 受保护路径 / 作者即评审。**可行动的原因在 `blockers`**（`MAIN_MOVED` / `NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / …），它们是策略数据不是错误码 | rebase + 新轮次 / 人工评审后可 |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 
