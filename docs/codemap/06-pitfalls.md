@@ -1812,3 +1812,37 @@ grep**（A03）。少任何一半，「删干净了」都只是感觉。
 
 **正解**：弹窗里的那份叫 `#grp-name-input`（并在注释里写明为什么改名），视图头部保留 `#grp-name`
 （U01a 的验收脚本按它读）。**照抄原型 markup 时先 grep 一遍 id 是否已存在。**
+
+### T73 ⚠️ 同一个 `+`，在 fetch 侧是必需、在 push 侧是 force（V06 实测）
+
+**现象**：`git fetch <url> +refs/heads/b:refs/remotes/origin/b` 里那个 `+` 是「允许跟踪 ref 跟进
+远端改写」，没有它，远端 rebase 过的分支 fetch 会报 `[rejected] (non-fast-forward)`；而
+`git push <url> +refs/heads/b:refs/heads/b` 里的 `+` 是 **refspec 级 force**，会覆盖别人的提交。
+
+**为什么容易踩**：两处语法完全一样，代码里又是相邻的两个 builder。V06 第一版把 `+` 写在
+`fetch_refspecs` 里、又让 `push_argv` 复用同一个「加前缀」的小函数——`test_push_never_builds_a_force_command`
+当场红。
+
+**正解（V06）**：`fetch_refspecs` 自己拼 `+`（并注释说明它不是 force-push），`push_argv` **不带**
+任何前缀，`assert_push_is_safe` 在运行前把任何以 `+` 开头的 argv 项当 force 拒掉。
+`test_push_module_has_no_force_token` 用 AST 检查**可执行字符串常量**，`+` 只允许出现在
+`fetch_refspecs`、`push_argv`、`assert_push_is_safe`、`parse_push_report`（读 git 的 `+` 旗标）里。
+
+**别**为了"复用"把两个 builder 合并成一个带参数的函数：force 与 follow 是两个语义，合并那天
+就只剩一个布尔量在决定「这次推送会不会覆盖别人的历史」。
+
+### T74 ⚠️ 子进程环境的 `GIT_CONFIG_VALUE_n` 对**同一个用户**是可读的（V06 安全边界，别夸大）
+
+**现象**：把 `Authorization: Basic …` 放进 `GIT_CONFIG_VALUE_0` 交给 `git` 子进程，token 不出现在
+argv（`ps -o args` / `/proc/<pid>/cmdline` 看不到），这是相对 `-c http.…extraHeader=…` 的真实改进。
+但 **`/proc/<pid>/environ` 同一用户可读**——子进程存活期间，本机同账号的进程能读到那个值。
+
+**为什么必须写明**：说成"token 不可见"是**错的**，而错的威胁模型比没有威胁模型更危险（下一个
+人会据此省掉别的防线）。
+
+**事实（V06 的立场）**：这挡的是**进程列表 / 日志 / 崩溃报告 / shell history / 提交进仓库的
+`.git/config`**，不是本机同账号的取证能力——同账号能读进程内存、能读 vault keyfile，安全边界本来
+就不在那里。真正的边界是：① token 只来自 G02 的 vault（唯一一条路，`sync_service` 的层登记连
+`postel_studio.remote.*` 都禁了）；② 环境只允许加 `GIT_CONFIG_COUNT/KEY_n/VALUE_n`（设不了
+`GIT_DIR`/`GIT_ASKPASS`/`http.proxy`），值必须单行；③ 每条网络命令带 `-c credential.helper=`，
+本地 helper 不能替我们认证；④ 远端 URL 出结果前过 `security/redact.redact`。

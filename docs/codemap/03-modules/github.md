@@ -173,23 +173,24 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 95 | vault 里的固定条目名（D4） | service、测试 |
-| `VAULT_DIR` / `GITHUB_DIR` | 99 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
-| `TOKEN_REFRESH_SKEW_SECONDS` | 103 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
-| `OAuthFlow` | 108 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
-| `DeviceFlowHandle` | 170 | 进行中的 device flow：`user_code` / `verification_uri` / `wait()` | 后续 WS/UI |
-| `GitHubService` | 201 | 状态/连接/断开/12 读/2 写 + 401 刷新重放 + 边界脱敏 | 后续 WS/UI 切片（D04/V01） |
-| `status()` | 240 | 三态；vault/账户文件损坏 → `needs_reauth` + detail，不假装已连接 | UI 设置页 |
-| `capabilities()` | 267 | 有效能力集合（G04 D6）：UI 可以据此隐藏不能做的动作 | UI 设置页/仓库页 |
-| `connect_with_pat(token)` | 276 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
-| `begin_oauth(...)` / `begin_device_flow(...)` | 308/342 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
-| `disconnect()` | 369 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
-| `refresh_if_needed()` | 383 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
-| `post_comment(number, body, marker_envelope)` | 528 | 评论写入口：走 `_call`，与读一样「401 刷新一次 + 重放一次」 | 后续 WS/UI（U03） |
-| `create_pull_request(params)` | 534 | PR 写入口：同上；422/409 → `conflict` | 后续 WS/UI（V06） |
-| `adapter()` | 541 | 构造 `GitHubAdapter`（refresh-aware token provider + 注入的 retry/sleep） | 读/写操作 |
-| `_call(op, action)` | 557 | 读与写共用的 401 刷新 + 一次重放；第二次 401 → `needs_reauth` | 全部 14 个 PRP 操作 |
-| `open_github_service(...)` | 614 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
+| `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 97 | vault 里的固定条目名（D4） | service、测试 |
+| `VAULT_DIR` / `GITHUB_DIR` | 101 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
+| `TOKEN_REFRESH_SKEW_SECONDS` | 105 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
+| `GitCredential` | 111 | **V06**：一次请求用的 token 的 git 子进程环境（`GIT_CONFIG_*` 三元组）+ `source`；`repr` 不打印值 | `sync_service` 经 `GitHubCredentials` |
+| `GitCredential` | 111 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
+| `OAuthFlow` | 128 | 进行中的 device flow：`user_code` / `verification_uri` / `wait()` | 后续 WS/UI |
+| `DeviceFlowHandle` | 190 | 状态/连接/断开/12 读/2 写 + 401 刷新重放 + 边界脱敏 | 后续 WS/UI 切片（D04/V01） |
+| `GitHubService` | 221 | 三态；vault/账户文件损坏 → `needs_reauth` + detail，不假装已连接 | UI 设置页 |
+| `status()` | 260 | 有效能力集合（G04 D6）：UI 可以据此隐藏不能做的动作 | UI 设置页/仓库页 |
+| `capabilities()` | 287 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
+| `connect_with_pat(token)` | 296 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
+| `begin_oauth(...)` / `begin_device_flow(...)` | 330/364 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
+| `disconnect()` | 389 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
+| `refresh_if_needed()` | 403 | 评论写入口：走 `_call`，与读一样「401 刷新一次 + 重放一次」 | 后续 WS/UI（U03） |
+| `git_credential(config_key)` | 466 | PR 写入口：同上；422/409 → `conflict` | 后续 WS/UI（V06） |
+| `post_comment(number, body, marker_envelope)` | 582 | 构造 `GitHubAdapter`（refresh-aware token provider + 注入的 retry/sleep） | 读/写操作 |
+| `create_pull_request(params)` | 588 | 读与写共用的 401 刷新 + 一次重放；第二次 401 → `needs_reauth` | 全部 14 个 PRP 操作 |
+| `adapter()` | 595 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
 
 ## 关键决策与理由
 

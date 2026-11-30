@@ -53,6 +53,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ workstreams.md     └ workstream_service.py + storage/workstream_store.py + domain/workstreams.py（V03 分支分配/派活/abandon/main_moved）
    │     ├─ submissions.md     └ submission_service.py + storage/submission_store.py + domain/submissions.py（V04 提交 squash/评审轮次/策略 gate/diff）
    │     ├─ integration.md     └ integration_service.py + storage/integration_store.py + domain/integration.py + gitops/branch_advance.py（V05 ff-only 集成：八条 gate、CAS 前进 main、失败回滚、释放工作区）
+   │     ├─ sync.md            └ sync_service.py + gitops/sync.py + domain/sync.py + remote/github/git_credentials.py（V06 远端同步：fetch/push、分叉/远端已删/凭证状态、永不 force）
    │     ├─ protocol.md      └ api/protocol_*.py + api/runs.py + api/repo_rpc.py + api/remote_rpc.py（D04 RPC 核心：方法/事件/caps/错误码）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
@@ -91,6 +92,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包）；G07 的跨适配器 conformance 在 `tests/conformance/`（测试层，无源文件/层边） |
 | `security/` | ✅ 完整 | G02 新增（M3 车道 B）；AES-256-GCM vault（keyring/机器绑定 keyfile、fail-closed）+ 唯一凭据脱敏；token 永不出边界 |
 | `api/repository.py` | ✅ 完整 | S3 新增；两个方法 |
+| `sync_service.py` + `gitops/sync.py` + `domain/sync.py` + `remote/github/git_credentials.py` | ✅ 完整 | V06 新增；远端同步（fetch/push）：远端结果是**数据**（11 个状态），网络 git 只在 `gitops/sync.py`（字面 argv、无 force 旗标、凭证只进子进程环境），永不推默认分支；D04b 才接帧、U05/U06 才做按钮 |
 | `repo_service.py` + `storage/repo_bindings.py` + `domain/repos.py` | ✅ 完整 | V01 新增；仓库 bind/list/unbind + 经 PRP 适配器读代码（类型化错误；D04 才接帧、U04 才做页面） |
 | `web/assets.py` | ⚠️ 部分 | JS 状态机有注释索引；**DOM 行为无自动化测试**，见 06 §前端（S3 的左栏同样只靠文本断言 + 人工浏览器） |
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例；例外是 G07 的 `tests/conformance/`（一个可复用 runner + profile 描述符，属测试层工具而非某个用例，见 [remote.md](03-modules/remote.md)） |

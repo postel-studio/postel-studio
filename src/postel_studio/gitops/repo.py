@@ -495,6 +495,37 @@ def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool | None:
     return None
 
 
+def divergence(root: Path, left: str, right: str) -> tuple[int, int] | None:
+    """`git rev-list --left-right --count <left>...<right>` — V06's two "how far" numbers.
+
+    | return | meaning |
+    |---|---|
+    | `(n, m)` | `n` commits reachable from `left` only, `m` from `right` only |
+    | | `(0, 0)` means the two refs point at the same commit |
+    | `None` | git could not answer (missing object, corrupt repo) |
+
+    Why this shape: a bare "not a fast-forward" forces the UI to render "conflict" for two very
+    different situations — "you are 2 ahead, they are 3 ahead" (a rebase will fix it) and "these
+    histories share nothing". The two counts are also what makes the *fact* of divergence
+    assertable in a test (`(2, 3)`), instead of asserting on a message.
+
+    Unrelated histories are **not** an error: git answers with two non-zero counts, and that is the
+    honest answer (`merge-base` would fail, but `--left-right --count` does not need a base).
+    Parsing is two decimal fields on one line — no localized prose, no branch names (both arguments
+    must already be object ids, like :func:`is_ancestor`).
+    """
+    result = run_git(["rev-list", "--left-right", "--count", f"{left}...{right}"], root=root)
+    if result.returncode != 0:
+        return None
+    fields = result.stdout.split()
+    if len(fields) != 2:  # format changed / unexpected output: do not guess (same rule as S4 D4)
+        return None
+    try:
+        return int(fields[0]), int(fields[1])
+    except ValueError:  # pragma: no cover - the two fields are digits on every git we support
+        return None
+
+
 def _diff_range(base: str, head: str, *, three_dot: bool) -> str:
     """`a...b` (S5's default: common ancestor → head) or `a..b` (an explicit pair)."""
     return f"{base}...{head}" if three_dot else f"{base}..{head}"
@@ -651,6 +682,7 @@ __all__ = [
     "diff_patch",
     "diff_paths",
     "diff_stat",
+    "divergence",
     "git_env",
     "git_executable",
     "is_ancestor",
