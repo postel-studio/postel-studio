@@ -104,12 +104,12 @@ cannot trust. Ordering is one statement move and removes the reachable entry to 
 
 | # | Acceptance criterion | Test |
 |---|---|---|
-| 1 | While the DB cannot be migrated (external write lock), the kernel does **not** publish `server.json`; after the lock is released it migrates, becomes ready, and the DB is at `SCHEMA_VERSION` with all tables | `tests/test_server_boot.py::test_readiness_marker_waits_for_schema_migration` (deterministic; red before the fix) |
-| 2 | `create_app()` (and therefore migration) is called before `write_server_info()`, and `state.db` is already `SCHEMA_VERSION` when the marker is written | `tests/test_server_boot.py::test_readiness_marker_is_published_after_create_app` (red before the fix; reverse-injected) |
-| 3 | The reverse-injection harness can turn criterion 2 red by restoring the old order | `tests/test_reverse_checks.py` C01 entry → `test_readiness_marker_is_published_after_create_app` |
+| 1 | While the DB cannot be migrated (external write lock), the kernel does **not** publish `server.json`; after the lock is released it migrates, becomes ready, and the DB is at `SCHEMA_VERSION` with all tables | `tests/test_server_boot.py::test_readiness_marker_waits_for_schema_migration` (deterministic; red before the fix) — run by `evidence.py c01` cmd 1 |
+| 2 | `create_app()` (and therefore migration) is called before `write_server_info()`, and `state.db` is already `SCHEMA_VERSION` when the marker is written | `tests/test_server_boot.py::test_readiness_marker_is_published_after_create_app` (red before the fix; reverse-injected) — run by `evidence.py c01` cmd 1 |
+| 3 | The reverse-injection harness can turn criterion 2 red by restoring the old order | `tests/test_reverse_checks.py` C01 entry → `test_readiness_marker_is_published_after_create_app` — `evidence.py c01` cmd 2 |
 | 4 | The regression that exposed the flake keeps passing under repetition | `tests/test_recovery.py::test_real_kernel_restart_interrupts_half_done_task` (unchanged; 20/20, §6) |
-| 5 | No lifecycle regression (signals, cleanup, boot, fixed-port restart) | `tests/test_server_boot.py` in full (21 passed) |
-| 6 | Nothing else regressed | `bash scripts/check.sh all` (full suite, §6) |
+| 5 | No lifecycle regression (signals, cleanup, boot, fixed-port restart) | `tests/test_server_boot.py` in full — `evidence.py c01` cmd 1 |
+| 6 | Nothing else regressed | `bash scripts/check.sh all` (full suite; not pasted, C07 D8) |
 
 Boundary matrix (states this slice touches, not just the happy path):
 
@@ -139,16 +139,28 @@ E       AssertionError: 就绪标记必须是 `create_app()`（内含 schema 迁
 2 failed in 0.65s
 ```
 
-**Green after moving `create_app()` before `write_server_info()`:**
+**Green after moving `create_app()` before `write_server_info()`** — re-runnable, no pasted counts
+(C07: 见 [`C07`](C07-gate-and-evidence.md) D8；同一棵树上连跑两次摘要逐字节相同，真变了才变):
+
+```bash
+uv run python scripts/evidence.py c01
+```
 
 ```text
-$ uv run pytest tests/test_server_boot.py::test_readiness_marker_waits_for_schema_migration \
-    tests/test_server_boot.py::test_readiness_marker_is_published_after_create_app -q
-2 passed in 1.15s
+evidence · c01 — readiness marker is published after the schema migration
+spec: docs/design/issues/C01-kernel-readiness-order.md
+registry: scripts/evidence/c01.toml
 
-$ uv run pytest tests/test_server_boot.py -q
-21 passed in 6.23s
+[1/2] slice-tests — PASS
+      21 passed in <t>
+[2/2] reverse-injection — PASS
+      1 passed in <t>
+
+digest sha256:0e3303ad3c308551 · commands 2 · failed 0
 ```
+
+`slice-tests` 是 `tests/test_server_boot.py` 整个文件（21 条，含验收 1/2/5 与生命周期回归）；
+`reverse-injection` 是下面的 C01 注入。两条都必须 PASS，任一条失败 `evidence.py` 退出码非零。
 
 **The previously flaky regression, 20 consecutive runs (unchanged test; re-run on the rebased tip):**
 
@@ -174,34 +186,10 @@ tests/test_server_boot.py:453: AssertionError
 1 passed in 0.40s
 ```
 
-**Full gates** (final run, on the rebased branch tip):
-
-```text
-$ bash scripts/check.sh all
-=== lint ===
-✅ lint
-=== format ===
-✅ format
-=== types ===
-✅ types
-=== test ===
-Required test coverage of 60.0% reached. Total coverage: 90.81%
-1815 passed, 1 skipped in 273.63s (0:04:33)
-✅ test
-=== docs ===
-✅ 文档门禁通过（md 文件 99 / 内联行号 95 / 模块符号行 998 / 模块符号跳过 162 / 符号行 15 / 行数表 69 / 链接 540 / 页面 id 1）
-✅ docs
-=== layers ===
-✅ 层依赖门禁通过（80 个模块，80 条登记）
-✅ layers
-=== codemap ===
-✅ 代码与代码地图同时改动
-✅ codemap
-=== secrets ===
-未发现凭据
-✅ secrets
-质量门禁全部通过
-```
+**Full gates**: `bash scripts/check.sh all` must print `质量门禁全部通过`. The counts, coverage
+percentage and timings are deliberately **not** pasted here (C07 D8) — they move on every rebase and
+carrying them in this file produced "refresh the evidence" commits with no product change. Re-run it;
+the digest above is the part that is stable enough to cite.
 
 ## 7. Not done / not verified
 

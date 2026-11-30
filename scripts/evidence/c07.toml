@@ -1,0 +1,13 @@
+slice = "C07"
+title = "fast/full gate split, parallel tests, and re-runnable evidence"
+spec = "docs/design/issues/C07-gate-and-evidence.md"
+
+# 自证：工具自己的四条契约（两次跑摘要相同 / 计时漂不移 / 真变了才移 / 失败即非零）
+[[command]]
+id = "selftest"
+argv = ["uv", "run", "python", "scripts/evidence.py", "--selftest"]
+
+# 门禁：fast 跑七个非 pytest 门（含 lint/format/types/docs/layers/codemap/secrets），秒级
+[[command]]
+id = "fast-gates"
+argv = ["bash", "scripts/check.sh", "fast"]

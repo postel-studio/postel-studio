@@ -178,14 +178,20 @@
 
 ## 门禁
 
-唯一入口：`bash scripts/check.sh`（本地与 CI 同一份，不允许分叉）
+唯一入口：`bash scripts/check.sh`（本地与 CI 同一份，不允许分叉）。C07 起有两个组合目标：
+
+- `bash scripts/check.sh fast` — 下表的 lint / format / types / docs / layers / codemap / secrets，
+  **不跑 pytest**（实测 1.04 s 暖缓存）。迭代时用它。
+- `bash scripts/check.sh all` — `fast` + `test`（实测 103.7 s，其中 102 s 是测试门）。收尾前跑一次。
+
+CI 跑的就是这两个目标（`.github/workflows/ci.yml` 不再内联抄命令）；`build` 仍单独跑、不在 `all` 里。
 
 | 门禁 | 工具 | 失败即阻断 | 覆盖什么 |
 |---|---|---|---|
 | lint | `ruff check .` | 是 | E/W/F/I/N/UP/B/SIM/PTH/RUF |
 | format | `ruff format --check .` | 是 | |
 | types | `mypy`（strict，`src`+`tests`） | 是 | |
-| test | `pytest --cov` | 是 | 覆盖率下限 **60%**（S2 时实际 76%） |
+| test | `pytest --cov -n auto --dist loadfile` | 是 | 覆盖率下限 **60%**（S2 时实际 76%）；**`loadfile` 是有意的**，它保证同一文件的用例同 worker——改成 `load` 会打散顺序依赖，见 [09 §3.1](../design/09-slice-dod.md) 与 CONTRIBUTING |
 | docs | `scripts/gate-docs.py` | 是 | 相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性（S4.5）；行内 `file.py:NNN` 落点 + 表格符号↔行 + 模块页符号表（#35） |
 | layers | `scripts/gate-layers.py` | 是 | 只许向下 import；**新模块必须登记层**（S4.5，结掉 U5） |
 | codemap | `scripts/gate-codemap.sh` | 是 | `src/`+`tests/` 变了，`docs/codemap/` 也必须变 |
@@ -196,6 +202,14 @@
 **不在 `all` 里**（慢），CI 与发版跑，本地发版前手动跑。
 
 `pre-commit` 钩子只跑快的几项（lint / format / docs / layers / codemap / secrets）。**完整门禁必须手动跑。**
+
+### 证据：`scripts/evidence.py`（C07）
+
+切片「自报通过」不再贴数字，而是贴命令：`uv run python scripts/evidence.py <slice>` 跑
+`scripts/evidence/<slice>.toml` 里声明的命令，打印归一化摘要 + `digest sha256:…`。摘要剔掉计时 /
+临时路径 / 端口 / pid / 覆盖率百分比，**同一个树连跑两次逐字节相同**；任一条命令失败退出码非零。
+改它必须重跑 `uv run python scripts/evidence.py --selftest`（4 条自检，0.13 s，离线），并跑
+`tests/test_gate_codemap.py`（它把 `check.sh` 的每个目标实调一遍）。
 
 钩子本身受版本管理：`scripts/hooks/pre-commit` + `scripts/install-hooks.sh`
 （`.git/hooks` 不进 git，换机器/重新 clone 后要重装一次）。

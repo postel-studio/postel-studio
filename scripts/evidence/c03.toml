@@ -1,0 +1,19 @@
+slice = "C03"
+title = "stale worktree leases are reclaimed at boot; queued failures are visible"
+spec = "docs/design/issues/C03-lease-reclaim.md"
+
+# 正向：租约回收（含真内核 SIGKILL 那条）+ 两条派活用例
+[[command]]
+id = "slice-tests"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_lease_reclaim.py",
+  "tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible",
+  "tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot",
+  "--no-cov",
+]
+
+# 反向：三条注入各自把一条约束注回去（锁判定 / queued→failed 边 / BUSY 翻译）
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "C03", "--no-cov"]

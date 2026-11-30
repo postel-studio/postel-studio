@@ -13,17 +13,33 @@ Full policy and migration phases: [`docs/LANGUAGE.md`](docs/LANGUAGE.md).
 本地与 CI 跑同一份脚本，**不允许分叉**：
 
 ```bash
-bash scripts/check.sh          # 全部
+bash scripts/check.sh fast     # 快门禁：lint | format | types | docs | layers | codemap | secrets（秒级，无 pytest）
+bash scripts/check.sh test     # 只有 pytest（并行 -n auto --dist loadfile）
+bash scripts/check.sh all      # = fast + test（缺省目标，收尾前跑一次）
 bash scripts/check.sh lint     # 单项：lint | format | types | test | docs | layers | codemap | secrets
 bash scripts/check.sh build    # 打包冒烟（不在 all 里：慢，且需要 dist/）
 ```
+
+**怎么用**：迭代时跑 `fast`（**实测 1.04 s**，暖缓存；冷缓存也在 10 s 内），它覆盖了 ruff / mypy /
+文档 / 层 / 代码地图 / 凭据这些「每一刀都在犯」的错，唯独不跑 pytest；**收尾前在最终的树上跑一次
+`all`**（实测 **107.9 s**，其中 105.6 s 是测试门）。这一刀之前 `all` 是 **5:06**——因为 99.8% 的墙钟
+时间花在单进程跑 2400+ 个用例上（基础树上 300.49 s；把并行参数拿掉重测是 316.0 s）。
+
+**CI 跑什么**：`bash scripts/check.sh fast` + `bash scripts/check.sh test`（外加打包冒烟）。
+CI 不再内联抄一份命令——抄一份就会和本地分叉（C07 之前 CI 少了本地的并行参数，一直比本地慢 3 倍）。
+失败时看日志里的 `❌ <gate>` 那一行定位，而不是 CI UI 的 step 名。
+
+**为什么测试门是 `--dist loadfile` 而不是 `load`**：`loadfile` 保证**同一个文件**的用例落在同一个
+worker 上，模块级夹具、同文件内的顺序依赖、`tests/test_reverse_checks.py` 的源码副本 harness 因此
+保持串行语义；`load` 会按用例切分，更快（实测 49 s vs 102 s）但会打散同文件顺序——一个偶发红的
+顺序依赖套件比一个慢的套件糟得多。**不要把 `loadfile` 改成 `load`。**
 
 | 门禁 | 工具 | 失败即阻断 |
 |---|---|---|
 | lint | `ruff check` | 是 |
 | format | `ruff format --check` | 是 |
 | types | `mypy --strict` | 是 |
-| test | `pytest --cov`，覆盖率下限 60% | 是 |
+| test | `pytest --cov -n auto --dist loadfile`，覆盖率下限 60% | 是 |
 | docs | `scripts/gate-docs.py`：相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性 / 行内 `file.py:NNN` 落点 / 表格与模块页的符号↔行 | 是 |
 | layers | `scripts/gate-layers.py`：只许向下 `import`，新模块必须在 LAYERS 里登记 | 是 |
 | codemap | `scripts/gate-codemap.sh`：动了 `src/`、`tests/` 就必须动 `docs/codemap/` | 是 |
@@ -32,6 +48,36 @@ bash scripts/check.sh build    # 打包冒烟（不在 all 里：慢，且需要
 
 - `pre-commit` 钩子只跑快的几项（lint / format / docs / layers / codemap / secrets），完整门禁留给 CI。
 - 配置全部在 `pyproject.toml`，CI 用 `uv sync --frozen` 保证依赖可复现。
+
+## 证据：不贴数字，贴命令
+
+**这一条从 C07 起是约定**：规格与 PR 体里的门禁数字**不许粘**。粘一次，下一次 rebase 就过期，
+然后产生一个"刷新证据"的提交——它不改变任何产品行为，只让历史变长（C02–C05 各有 1–2 个）。
+
+```bash
+uv run python scripts/evidence.py c01     # 跑该切片声明的证据命令，打印紧凑摘要
+uv run python scripts/evidence.py --list  # 有哪些切片登记了证据
+```
+
+输出是**可引用的**：一个切片在 `scripts/evidence/<slice>.toml` 里声明自己的命令（一次一文件，
+不动别人的），`evidence.py` 跑完只保留判定行（`N passed` / `FAILED` / `✅` / `CHECK`）并归一化
+掉计时、临时路径、端口、pid、覆盖率百分比，最后给一个 `digest sha256:…`。
+**同一个树连跑两次摘要逐字节相同**（`--selftest` 与真实 registry 都验过）；真的有东西变了摘要才变
+（改一条断言 → 计数变 → 摘要变）。任何一条声明的命令失败，`evidence.py` 退出码非零。
+
+所以规格里写：
+
+```text
+$ uv run python scripts/evidence.py c01
+digest sha256:2f634c2fd518b306 · commands 2 · failed 0
+```
+
+**例外**：`red-before` / 注入失败的原始输出**仍然要贴**（09 §3.4）——那是"被修掉的那个失败"，
+没有修复就没法再生成，性质与门禁摘要不同。贴的是失败本身，不是通过的计数。
+
+离线可用：`evidence.py` 把 `uv run python|pytest …` 换成当前解释器，并钉住 `UV_OFFLINE=1` /
+`NO_COLOR` / `COLUMNS` / `PYTHONHASHSEED`，所以它在干净 checkout、worktree、无网络、无模型凭据的
+环境里都能跑（Agent 就是在那里跑它）。
 
 ## 覆盖率
 

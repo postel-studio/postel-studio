@@ -344,7 +344,7 @@ fixture is built by replaying the shipped migration code, like `tests/test_schem
 | AC11 | `tests/test_backup_restore.py::test_a_failed_migration_at_any_version_leaves_a_restorable_snapshot` |
 | AC12 | `tests/test_schema_v10.py::test_newer_schema_is_refused_by_doctor_and_left_untouched` (extended: kernel refusal) and `tests/test_backup_restore.py::test_a_newer_schema_is_refused_by_backup_restore_and_the_kernel` |
 | AC13 | `tests/test_backup_restore.py::test_backup_reports_retention_and_never_deletes_a_snapshot` |
-| AC14 | `bash scripts/check.sh all`; `tests/test_reverse_checks.py` injections `D05 #1..#3`; `uv run python scripts/check-spec-first.py` |
+| AC14 | `bash scripts/check.sh all`; `tests/test_reverse_checks.py` injections `D05 #1..#3` (both re-runnable via `uv run python scripts/evidence.py d05`); `uv run python scripts/check-spec-first.py` |
 
 ## 10. Reverse injections (09 §2.1)
 
@@ -359,19 +359,32 @@ Each injection must fail with an **assertion** (or `DID NOT RAISE`), never on a
 
 ## 11. Executable evidence
 
-09 §3.4: every tail below is pasted from the command that produced it, never from memory. The
-state root used for the CLI blocks was a real one (`docs/codemap/03-modules/storage-backup.md`
-explains why each of these is the interesting one).
+09 §3.4 (C07 D8): **通过的计数不贴，贴命令**；注入失败的原始输出仍然贴（那是被修掉的那个失败，
+没有回退就没法再生成）。The state root used for the CLI blocks was a real one
+(`docs/codemap/03-modules/storage-backup.md` explains why each of these is the interesting one).
 
 ### 11.1 The slice's own tests (real SQLite files and real directories)
 
 ```bash
-$ uv run pytest tests/test_backup_restore.py
-27 passed in 0.34s
-
-$ uv run pytest tests/test_schema_v10.py tests/test_schema_v8.py tests/test_schema_v9.py
-40 passed in 0.34s
+$ uv run python scripts/evidence.py d05
 ```
+
+```text
+evidence · d05 — backup / restore round-trips state and refuses what it cannot verify
+spec: docs/design/issues/D05-backup-restore.md
+registry: scripts/evidence/d05.toml
+
+[1/2] slice-tests — PASS
+      67 passed in <t>
+[2/2] reverse-injection — PASS
+      3 passed in <t>
+
+digest sha256:65abd44e9bcf9595 · commands 2 · failed 0
+```
+
+`slice-tests` = `tests/test_backup_restore.py` + `test_schema_v10.py` + `test_schema_v8.py` +
+`test_schema_v9.py` (AC1–AC13 live there); `reverse-injection` = the three D05 locks in §11.7.
+Any failing command makes `evidence.py` exit non-zero.
 
 ### 11.2 backup → wipe → restore → the kernel works
 
@@ -497,35 +510,17 @@ sha after:  30e6a213fe78fae1 files: ['logs', 'state.db']
 
 ### 11.7 The reverse locks (09 §2.1)
 
-```bash
-$ uv run pytest tests/test_reverse_checks.py -k "D05"
-3 passed
-```
-
-Each injected defect turns its named test red for an assertion reason: the checksum comparison
-removed (`D05 #1`), the v9 snapshot written under a different name (`D05 #2`), the kernel-running
-check removed (`D05 #3`).
+Part of `python scripts/evidence.py d05` (`reverse-injection`, §11.1). Each injected defect turns
+its named test red for an assertion reason: the checksum comparison removed (`D05 #1`), the v9
+snapshot written under a different name (`D05 #2`), the kernel-running check removed (`D05 #3`).
 
 ### 11.8 Quality gates
 
-```bash
-$ bash scripts/check.sh all
-=== lint ===     ✅ lint
-=== format ===   ✅ format
-=== types ===    ✅ types
-=== test ===
-Required test coverage of 60.0% reached. Total coverage: 89.15%
-2091 passed, 5 skipped in 224.11s (0:03:44)
-=== docs ===     ✅ 文档门禁通过（md 文件 117 / 内联行号 127 / 内联行号跳过 1 / 模块符号行 1274 / 模块符号跳过 212 / 符号行 18 / 行数表 88 / 链接 700 / 页面 id 1）
-=== layers ===   ✅ 层依赖门禁通过（98 个模块，98 条登记）
-=== codemap ===  ✅ 代码与代码地图同时改动
-=== secrets ===  ✅ secrets
-质量门禁全部通过
-```
-
-`src/postel_studio/storage/backup.py` itself is at **89%** statement / branch coverage; the
-uncovered lines are the crash-window branches (`pragma: no cover` neighbours) and the CLI render
-paths exercised by hand in §11.
+Run `bash scripts/check.sh all` (C07: `fast` + `test`); it must end with `质量门禁全部通过`. The
+counts / coverage percentage / timings are deliberately not pasted (C07 D8) — re-run it. The
+uncovered lines in `src/postel_studio/storage/backup.py` are the crash-window branches
+(`pragma: no cover` neighbours) and the CLI render paths exercised by hand in §11, which is why
+that file sits below the project average; the project floor (60%) is what the gate enforces.
 
 ## 12. DoD checklist (09)
 
