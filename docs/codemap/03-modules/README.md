@@ -6,7 +6,7 @@
 
 | 层 | 模块页 | 源文件 | 行数 | 一句话 |
 |---|---|---|---|---|
-| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 65 | CLI 入口，解析 `serve` / `doctor` / `version` |
+| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 140 | CLI 入口，解析 `serve` / `doctor` / `version` / `backup` / `restore` |
 | L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 475 | 状态根、锁、原子写、权限、Bot 记忆空间（S6/D04a id 派生）、工作区目录（S7）、日志目录（S19） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 477 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
 | L0 | [state](state.md) | `src/postel_studio/domain/state.py` | 370 | D04a：全局 Bot id / marker body / 写词汇表（review + permission）/ provider 读时映射（**无 IO**） |
@@ -66,7 +66,8 @@
 | L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 655 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏） |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 730 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
-| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2960 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
+| L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1011 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
+| L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 2997 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
 | L0 | [sessions](sessions.md) | `src/postel_studio/storage/run_store.py` | 1016 | R06：运行时持久化的唯一 IO 实现（`state.db` 索引：事务内分配 `seq` + 确定 id 幂等；JSONL 追加/撕裂修复/与索引对账） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |

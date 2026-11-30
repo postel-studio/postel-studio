@@ -438,6 +438,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # ---- L0：最底层，不许碰任何上层 ----
     "storage/paths.py": ("postel_studio.api", "postel_studio.web", "postel_studio.gitops"),
     "storage/db.py": ("postel_studio.api", "postel_studio.web", "postel_studio.gitops"),
+    # D05：状态根的备份/校验/恢复。L0 的文件层：只碰标准库（sqlite3 / hashlib / pathlib）与
+    # `storage.db` 的 SCHEMA_VERSION、`storage.paths` 的权限常量、`security.redact` 的纯函数。
+    # 它**不许**认识 api/web/gitops/remote/runtime/agent——备份命令不能顺带把内核或网络拉进来。
+    "storage/backup.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.runtime",
+        "postel_studio.agent",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "postel_studio.memory",
+        "subprocess",
+        "socket",
+    ),
     # V01：`repos` 的 v9 远端/评审列 + 安全删行。与 db.py 同为 L0：只碰 SQLite 与纯 domain，
     # 不许认识 PRP（remote）、git 子进程或任何上层。
     "storage/repo_bindings.py": (

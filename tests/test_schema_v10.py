@@ -15,6 +15,11 @@ is only proven when every one of them survives). `user_version` is stamped to 9 
 Why constraints are asserted with `pytest.raises(sqlite3.IntegrityError)` on `conn.execute`
 without committing: a refused write leaves the statement failed and the transaction clean, so the
 next assertion starts from the same known rows (same technique as the v8/v9 tests).
+
+**D05 extension.** AC15's test (a newer schema is refused) now also proves the *kernel* side: since
+D05, `open_state_db` raises `SchemaTooNewError` instead of opening a future database read-write.
+`doctor`'s read-only diagnosis and the kernel's refusal are two different jobs and both are
+asserted on the same byte-identical file.
 """
 
 from __future__ import annotations
@@ -1361,5 +1366,14 @@ def test_newer_schema_is_refused_by_doctor_and_left_untouched(
         check.detail
     )
     # Read-only promise: the kernel (and doctor) must not touch a newer database.
+    assert _user_version(path) == newer
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+
+    # D05 closes the other half: `doctor` only *diagnoses*, so the kernel itself must refuse to
+    # open a future schema (an old build used to open it read-write and write into it silently).
+    with pytest.raises(state_db.SchemaTooNewError) as refused:
+        state_db.open_state_db(path)
+    assert refused.value.code == "SCHEMA_TOO_NEW"
+    assert refused.value.found == newer and refused.value.supported == state_db.SCHEMA_VERSION
     assert _user_version(path) == newer
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest

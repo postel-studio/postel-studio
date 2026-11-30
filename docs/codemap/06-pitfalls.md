@@ -1555,6 +1555,42 @@ C02 采用第 3 种（D1：缓存只担保 body，不担保「没有下一页」
 求证。Gitee/GitCode 适配器同样受这条约束，见
 [21-prp-adapter-seam Q6](../design/21-prp-adapter-seam.md)。
 
+## 备份与恢复（D05 首次出现）
+
+### T65 ❌ 用 `mode=ro` 做「只读校验」仍会在库旁边留下 `-wal`/`-shm`
+
+`postel-studio restore --check` 的承诺是「只读、一个字节都不写」，于是第一版用
+`sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)` 打开备份里的库。实测：**WAL 模式的库用
+URI 只读模式打开时，SQLite 仍会建 `state.db-wal` 与 `state.db-shm`**。
+
+后果不是「多了两个文件」这么简单：
+
+- 备份目录因此不再等于 manifest 描述的集合（`restore` 的逐文件 checksum 校验对**新增**文件是
+  盲的，它只核 manifest 里列出的那些）；
+- `--check` 会修改"只读"状态根（目录里凭空出现两个文件），这与承诺、与测试的
+  `_assert_nothing_written` 直接矛盾。
+
+**修法**：`backup._open_quiet()` 用**普通打开 + `PRAGMA query_only=ON`**——一个写不进去的会话，
+实测不产生旁路文件（`doctor` 用 `mode=ro` 是另一回事：S19 D2 允许它读，且它不承诺目录不变）。
+
+**别再踩**：「只读打开」在 SQLite 里不是一种模式而是一组行为；`mode=ro` 只保证「不写主文件」，
+不保证「不建旁路文件」。凡是宣称"一个字节都不写"的路径，测试要按**目录快照**断言，不是按主文件
+sha256 断言。
+
+### T66 ❌ 备份把 `token_ref` 原样抄进 manifest：一个数据错误就变成一次凭据泄漏
+
+`remote_accounts.token_ref` 按设计是 vault 的**条目名**（`github.access_token`）。但数据库是用户
+可写的数据，一次迁移 bug / 手工 SQL 就可能把一个真 token 写进这一列。第一版 manifest 直接把
+`token_ref` 的值写进 `vault_refs: [...]`——备份是用户会拷到 U 盘、发给同事的东西，于是"备份工具"
+成了泄漏通道。
+
+**修法**（两道判据都要）：`backup._safe_reference()` 先过 vault 的条目名形状，再过
+`security.redact.contains_secret()`。只看形状会放过 `ghp_<36位>`——经典 PAT 的正文恰好满足
+`[a-z0-9._-]`。任一不过就写 `<invalid reference>`，**绝不回显原值**。
+
+**别再踩**：「这列是引用、不是密钥」是设计意图，不是数据保证。任何把 DB 值复制进**新文件**
+（备份、导出、日志、诊断报告）的路径，都要先问一句「如果这一列被写错了，会泄漏什么」。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**
