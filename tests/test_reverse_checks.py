@@ -1757,6 +1757,18 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C05 #2：同上，但目标换成 adapter 错误详情——证明出口真的经过这个 helper",
     ),
+    # ---- C08：帧 message 的**两道**脱敏（09 §2.1）----
+    # 把 `message_safe` 的最后一步（URL 规则）摘掉：帧 message 里的查询参数凭据立刻重新出现。
+    # 这一条钉的是「这一道真的被调用」，而不是「`redact_url` 本身对不对」——后者由 C05 #1 守。
+    (
+        "postel_studio/api/errors.py",
+        "    text = redact_url(text)",
+        "    text = text  # C08 注入：帧 message 的 URL pass 被摘掉",
+        _target_test(
+            "test_frame_error_message_hides_a_secret_query_parameter", file="test_url_redaction"
+        ),
+        "C08 #1：message_safe 摘掉 URL pass（帧 message 里的 access_token= 值重新裸奔）",
+    ),
 )
 
 

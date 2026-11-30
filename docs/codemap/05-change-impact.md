@@ -40,12 +40,14 @@
 | 版本号 | `pyproject.toml:version` **和** `__init__.py:__version__` | 发版时两处不一致 |
 | 新增依赖 | `pyproject.toml` + `uv.lock` + **CI 的 `uv sync --frozen`** | CI 装不上 |
 | `runtime/{store,transcript,compaction,session}.py` / `storage/run_store.py`（R06） | [R06 规格](../design/issues/R06-sessions.md) 的 D1–D14、`tests/test_runtime_run_store.py` / `test_runtime_sessions.py` / `test_runtime_transcript.py` / `test_runtime_compaction.py`、`tests/test_runtime_purity.py`、`scripts/gate-layers.py` 的 `_RUNTIME_STORE_FORBIDDEN` | 把 IO 漏进纯模块 / 给 v8 表加列 / JSONL 行格式漂移 → 「重载 == 存储」与「重启续跑」静默失真 |
+| `api/errors.message_safe` 的两道脱敏（C08） | 06 T86、[errors 模块页](03-modules/errors.md) 的「两道脱敏不是可以互换的」、`tests/test_url_redaction.py` 的三条 C08 用例、反向注入 `C08 #1`、`security.redact.redact_url` 的契约（C05 全表） | 把 `redact_url` 那一步删掉 → 帧 message 里的 `access_token=…` 值重新裸奔（**今天就会**，不是假设）；反过来只跑 `redact_url` 而删掉路径规则 → 帧里开始出现 `/home/<user>/…` 与堆栈（05 §4.2 红线）；在 `frames.encode_error` 之外另做一份 → 两个出口再次漂移 |
+| `remote/github/transport.py` 的 `TransportError` 翻译（C08 D4） | 它自己的 docstring 承诺、`tests/test_url_redaction.py::test_transport_malformed_url_never_echoes_the_userinfo`、`tests/test_github_transport.py`、adapter 的 `except TransportError` 重试/映射、[github 模块页](03-modules/github.md) | `urllib.request.Request(...)` 移回 `try` 外 → 畸形 URL 以裸 `ValueError` 逃出（调用方只捕 `TransportError`）；不回捕 `http.client.HTTPException` → `InvalidURL` 直接逃出，而它的消息带着 authority（userinfo 就在那里） |
 | `security/redact.py` 的 `redact_url` / `strip_url_userinfo`（C05） | 06 T83、05 安全红线 5b/12、`tests/test_url_redaction.py` 全表、反向注入 C05 #1/#2、`remote/github/git_credentials.http_scope`（它也走这条规则）、`logging.redact`（最后一步） | 任何一个出口退回 `redact` → userinfo 密码重新出现在日志/帧/错误/manifest（C05 之前五个出口实测泄漏）；把实现复制第二份 → 两份迟早漂移，`test_the_userinfo_strip_is_implemented_exactly_once` 会红；在**落库**处擦 → 绑定变有损且 `RepoService.update()` 把它写回 |
 | `checkpoint` 的新旧判定（`_is_newer`） | `tests/test_runtime_sessions.py::test_restart_resumes_from_the_last_checkpoint`、`tests/test_runtime_run_store.py` 的 checkpoint 材料化用例、06 T62 | 用墙钟比较会让重启后的锚点倒退，续跑把新消息全排除 |
 | `docs/design/22-ui-parity-checklist.md` 的行表 / §1 汇总 / §2.1 清单 / §2.3 动效表 / §3 死代码表 | `tools/acceptance/u00_coverage.mjs`（八项覆盖率检查 + `--selftest`）、[U00b 规格](../design/issues/U00b-checklist-coverage.md) §5 | 清单漂成「不能失败的门禁」：行数/状态与 §1 对不上、新原型 surface 没有行、新动效声明没人认领、`P:` 引用漂到空行、死代码没裁决——这些都不会让 ruff/pytest 变红，只会让 D29 的验收说假话 |
 | `scripts/gate-codemap.sh` 的判定范围 | 它自己的 `tests/test_gate_codemap.py`、CONTRIBUTING 门禁表 | 门禁悄悄放行（见 06 §门禁） |
 | `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/模块页符号表/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行 / 别的符号上，代码地图变成假地图（#35） |
-| `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/U/Q`，大小写不敏感）与**计划修正后缀**（`D04a` 的 `[0-9]+[a-z]?`） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀/后缀的分支「规格明明在第一个 commit」却被判违规（R01、D04a 各实测一次）；或放宽时把「第一个 commit 不是规格」一起放行（后缀用例专门守着这一半） |
+| `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/A/U/Q` + wave-2 的 chore `C`，大小写不敏感）与**计划修正后缀**（`D04a` 的 `[0-9]+[a-z]?`） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀/后缀的分支「规格明明在第一个 commit」却被判违规（R01、D04a 各实测一次；chore 的 `C` 更糟：C01–C05 **每个** chore 分支都中）；或放宽时把「第一个 commit 不是规格」一起放行（每条前缀都配了「规格后补仍必须红」的用例） |
 | `gitops/repo.py:run_git()` | `GIT_TERMINAL_PROMPT=0` / 超时 / `shell=False`、`test_bind.py::test_bind_uses_git_in_a_way_that_cannot_prompt` | **05 §3.3 违规 / 网关被 git 挂住** |
 | `remote/local.py` 的子命令白名单 / 子进程环境 / ref-path 校验 | G06 D5/D6/D13；`tests/test_local_adapter.py`（白名单精确相等、PATH shim 审计、环境不变量）+ `tests/test_bind.py::test_git_subprocess_shell_is_disabled`（已把该文件纳入 AST 断言）+ 反向注入 G06 #1~#5 | **离线适配器能碰网络 / 写仓库**，或 `main~1` / `./README.md` 这类入参静默变成数据；`GIT_TERMINAL_PROMPT` 漂掉会让内核在 git 上挂住 |
 | `gitops/repo.py` 的 `root` 参数 | 变成可选 = 放弃 D4 的允许根 | 子进程会跑在 cwd 上 |
@@ -161,7 +163,7 @@
 | 2 | 新子进程调用是否**列表形式、无 shell**？ | 05 §3.3；禁止 `shell=True` |
 | 3 | 新日志是否可能打印凭据/敏感绝对路径？ | 05 §4.1；ticket 的教训见 06 §安全 |
 | 4 | 新增权限判定是否在执行**之前**？ | 05 §2.1；哨兵文件测试（S16） |
-| 5 | 凭据是否可能进入帧 / UI / 错误消息 / 提交历史？ | 05 §4.1 |
+| 5 | 凭据是否可能进入帧 / UI / 错误消息 / 提交历史？ | 05 §4.1；帧 `message` 走 `api/errors.message_safe` 的**两道**（路径 + URL，C08 D2 / 06 T86） |
 | 5b | 这条新出口上会经过**URL** 吗（远端 URL / base URL / 引用了请求 URL 的错误体 / 载荷里的 `originUrl`）？若是，走 `security.redact.redact_url`，**不是** `redact`；userinfo 整体丢掉、不打码；擦在**出口**，不在落库处（否则绑定变有损）。日志走 `logging.redact`（它已含共享的 userinfo 规则） | C05 D1–D6 + 06 T83；`tests/test_url_redaction.py`（六个出口逐个塞 `https://alice:s3cret@…`）、反向注入 C05 #1/#2 |
 | 6 | 是否新增了**不需要认证**的 HTTP 路由？ | 本地无认证是**有意的**（05 §1.3），但确认不回显敏感值 |
 | 7 | 是否把绑定面从 `127.0.0.1` 放开？ | **禁止**，05 §1.1 |
@@ -195,7 +197,7 @@ CI 跑的就是这两个目标（`.github/workflows/ci.yml` 不再内联抄命�
 | docs | `scripts/gate-docs.py` | 是 | 相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性（S4.5）；行内 `file.py:NNN` 落点 + 表格符号↔行 + 模块页符号表（#35） |
 | layers | `scripts/gate-layers.py` | 是 | 只许向下 import；**新模块必须登记层**（S4.5，结掉 U5） |
 | codemap | `scripts/gate-codemap.sh` | 是 | `src/`+`tests/` 变了，`docs/codemap/` 也必须变 |
-| spec-first（人工，**不进** `check.sh`） | `scripts/check-spec-first.py` | 否（推分支前手动跑，见 09 §1.1） | 分支第一个 commit 必须是规格：`docs(<slice>): …` 且落 `docs/design/issues/<SLICE>-*.md`；slice 前缀为 `S` 与 wave-1 的 `R/G/D/V/A/U/Q`，大小写不敏感 |
+| spec-first（人工，**不进** `check.sh`） | `scripts/check-spec-first.py` | 否（推分支前手动跑，见 09 §1.1） | 分支第一个 commit 必须是规格：`docs(<slice>): …` 且落 `docs/design/issues/<SLICE>-*.md`；slice 前缀为 `S`、wave-1 的 `R/G/D/V/A/U/Q` 与 chore 的 `C`（C08），大小写不敏感 |
 | secrets | 正则 + 与 `.env` 逐值比对 | 是 | |
 
 另有 `bash scripts/check.sh build`（`uv build` + 装进干净虚拟环境跑 `postel-studio version`）：

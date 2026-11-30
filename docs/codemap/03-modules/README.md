@@ -59,7 +59,7 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/trust.py` | 62 | G05：注入式信任边界——只有 `remote_comment_refs.trusted=1` 的评论采信 marker |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/render.py` | 162 | G05：active/deleted/unresolved 三态渲染模型（不含用户文案） |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 118 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 207 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1019 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
@@ -97,7 +97,7 @@
 | L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 581 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
-| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 100 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
+| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 128 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 7796 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**） |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 545 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |

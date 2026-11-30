@@ -9,12 +9,28 @@
    `UNKNOWN_CODE_TEXT`，绝不把服务端原文贴到页面上。
 2. `message` 只给日志与调试，但它会进 devtools、用户贴的截图。`frames.encode_error` 在
    编码前统一过 `message_safe`：绝对路径、堆栈、凭据片段都不许出内核。
+
+**`message_safe` 有两道脱敏，顺序固定，缺一不可**（C08 D2）：
+
+1. **路径/堆栈/自有凭据形态**：绝对路径、`File "…"`、`Traceback` 尾巴，以及本模块自己的
+   `token=` / `Bearer` / `ghp_` 形态。这一道**不能删**——`security.redact` 明确要求日志行
+   保留路径，而帧会被贴进截图，两者相反。
+2. **URL 规则**：最后一步交给 `security.redact.redact_url`（形状 + userinfo）。这一道也
+   **不能删**：URL 里带着的 `access_token=…` 这类查询参数不属于本模块的凭据形态（`token`
+   前面有单词边界，而 `_` 是单词字符，`access_token=` 永远匹配不上），而 userinfo 过去只是
+   "被绝对路径规则顺手吃掉"——那是**意外**，不是契约（C05 §7 已记）。
+
+把两道合成一道是错的：换成只跑 `redact_url` 会把绝对路径留在帧里；只留第一道则
+`https://alice:s3cret@host/x` 的消失依赖路径规则不被收窄，且查询参数直接裸奔。见
+`docs/codemap/06-pitfalls.md` T86。
 """
 
 from __future__ import annotations
 
 import re
 from typing import Final
+
+from postel_studio.security.redact import redact_url
 
 # 07 §1.3 的**全部**帧错误码（本刀补登记 `FRAME_TOO_LARGE`，见 07 的同 PR 修订）。
 # 键就是契约：测试枚举 07 表与源码里的码字面量，两处都必须被这里覆盖。
@@ -76,8 +92,17 @@ _TRACEBACK_MARK: Final = "Traceback (most recent call last)"
 def message_safe(text: str) -> str:
     """把一条 `message` 擦到可以进帧的程度（幂等：擦过的串再擦一遍不变）。
 
-    只做四件事，都宁可多擦一点：堆栈尾巴、绝对路径、凭据取值。**不做** HTML 转义——
-    那是渲染层的事，帧是 JSON。
+    五步，顺序有意义，都宁可多擦一点：
+
+    1. 堆栈尾巴（`Traceback` 之后整段不要）；
+    2. `File "…"` 帧；
+    3. `~/` → 盘符 → POSIX 绝对路径（顺序见 `_HOME_PATH` 上方的注释）；
+    4. 本模块的凭据形态（`ghp_…` / `Bearer …` / `token=…`）；
+    5. **`redact_url`**：URL 的 userinfo 整体丢掉、查询参数里的凭据换成 `***`（C08 D2）。
+
+    第 3 步与第 5 步**不能互相替代**：第 3 步给用户看帧（路径不该出现在别人屏幕上），第 5 步
+    是 URL 语法（`security.redact` 是纯文本脱敏器，它不该、也不会擦路径）。**不做** HTML
+    转义——那是渲染层的事，帧是 JSON。
     """
     if not isinstance(text, str):  # 防御：调用方若传了非串，别让编码层崩
         return ""
@@ -92,6 +117,9 @@ def message_safe(text: str) -> str:
             text = pattern.sub(lambda m: f"{m.group(1)}=<凭据>", text)
         else:
             text = pattern.sub(REDACTED_SECRET, text)
+    # 最后一步：URL 规则。放在路径之后（C08 D2）——路径先擦掉，剩下的 URL 才不会被
+    # "把 `//` 当成路径开头"的意外掩盖；两道都留下，各自守自己的那一类。
+    text = redact_url(text)
     return " ".join(text.split())
 
 

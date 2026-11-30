@@ -28,6 +28,7 @@ from typing import Any
 import pytest
 
 from postel_studio import logging as log_sink
+from postel_studio.api import frames
 from postel_studio.api.errors import message_safe
 from postel_studio.api.repository import RepositoryService
 from postel_studio.diagnostics import OK, check_agent
@@ -38,7 +39,7 @@ from postel_studio.domain.sync import STATE_MESSAGES
 from postel_studio.gitops import sync as git_sync
 from postel_studio.remote.errors import RemoteError
 from postel_studio.remote.github.adapter import GitHubReadAdapter
-from postel_studio.remote.github.transport import UrllibTransport
+from postel_studio.remote.github.transport import TransportError, UrllibTransport
 from postel_studio.repo_service import RepoService
 from postel_studio.runner import ENV_API_KEY, ENV_BASE_URL
 from postel_studio.security.redact import redact, redact_url, strip_url_userinfo
@@ -549,3 +550,272 @@ def test_kernel_log_line_never_carries_the_userinfo(tmp_path: Path) -> None:
     assert "https://github.com/o/r.git" in written
     _clean(written)
     assert log_sink.REDACTED not in written  # no masking either: the userinfo is simply gone
+
+
+# ---------------------------------------------------------------------------
+# C08 — the frame message is a *third* surface with two passes, and the remaining
+# "safe by construction" surfaces get an assert plus the reason (C08 D2 / D5)
+# ---------------------------------------------------------------------------
+
+
+def test_frame_error_message_hides_a_secret_query_parameter() -> None:
+    """Red before C08: `message_safe`'s own shapes never matched `access_token=` (word boundary).
+
+    The value is what leaks; the key must survive, because a reader needs to know *which* field
+    was refused. `security.redact` already owns this rule — C08 routes the frame message through
+    it instead of growing a second copy here.
+    """
+    raw = "the token endpoint rejected access_token=abc123&refresh_token=xyz789 (GitHub 400)"
+    safe = message_safe(raw)
+    assert "abc123" not in safe and "xyz789" not in safe
+    assert "access_token=***" in safe and "refresh_token=***" in safe
+    # the useful part of the sentence survives
+    assert "the token endpoint rejected" in safe and "(GitHub 400)" in safe
+
+
+def test_frame_error_from_a_git_style_message_never_carries_the_userinfo() -> None:
+    """The shape git itself prints when a remote is unreachable, seeded with a real password."""
+    raw = f"fatal: unable to access '{SEEDED}': Could not resolve host: github.com"
+    frame = json.loads(frames.encode_error("c1", frames.INTERNAL, raw))
+    message = frame["error"]["message"]
+    _clean(message)
+    assert "unable to access" in message  # the diagnosis survives
+
+
+def test_message_safe_keeps_the_path_pass_and_the_url_pass_in_that_order() -> None:
+    """C08 D2: two passes, and neither replaces the other.
+
+    The path pass must stay (a frame shown in a screenshot must not carry the local absolute path;
+    a log line must, which is why `security.redact` cannot own this). The URL pass must stay (the
+    userinfo is dropped by URL grammar, not by the accident that `https://…` contains `//`; and
+    secret-bearing query parameters are not this module's shape). Measured both halves:
+    """
+    # 1. the path pass is load-bearing: prose with an absolute path but no URL is still cleaned
+    assert message_safe("cannot read /home/alice/secret/repo") == "cannot read <路径>"
+    # 2. the URL pass is load-bearing: a query credential that contains no path at all
+    assert message_safe("rejected access_token=abc123") == "rejected access_token=***"
+    # 3. and the order: the URL grammar sees the string *after* the path pass, so a URL that the
+    #    path pass has already eaten is left alone instead of being re-mangled
+    assert message_safe(f"fetch {SEEDED} failed") == "fetch https:/<路径> failed"
+    # 4. a bare `user:password@host` sentence is NOT a URL and must survive (C05 D1)
+    assert message_safe("alice:s3cret@host") == "alice:s3cret@host"
+
+
+def test_transport_malformed_url_never_echoes_the_userinfo() -> None:
+    """C08 D4: every pre-response failure is a TransportError whose message is a class name.
+
+    Before C08 `http.client.InvalidURL` escaped (it is an `HTTPException`, not an `OSError`) and
+    quoted the authority — i.e. the password. A bad IPv6 URL escaped as a bare `ValueError`
+    because `urllib.request.Request(...)` was constructed outside the `try`.
+    """
+    transport = UrllibTransport(timeout=5.0)
+    for url in (
+        "https://alice:s3cret@host/x",  # InvalidURL: nonnumeric port
+        "https://alice:s3cret@[bad/x",  # ValueError from Request()
+        "https://alice:s3cret@ho st/x",  # InvalidURL, space in the authority
+    ):
+        with pytest.raises(TransportError) as excinfo:
+            transport.request("GET", url, timeout=0.05)
+        message = str(excinfo.value)
+        _clean(message)
+        assert "@" not in message and "host" not in message  # no fragment of the URL at all
+        assert excinfo.value.timed_out is False
+
+
+# The surfaces below are "safe by construction": the URL never reaches them, or the producer writes
+# a fixed key set. The assert is what keeps them that way — and the comment is what lets the next
+# reader tell "safe by construction" apart from "nobody looked".
+
+
+def test_sync_events_carry_no_url_at_all(
+    sync_env: tuple[SyncService, str, Path, EventLog], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`SyncService._emit` payloads carry ids / branch / sha / state — never a URL (doc 19 §7)."""
+    service, repo_id, _repo, events = sync_env
+    monkeypatch.setattr(git_sync, "remote_refs", lambda *a, **k: None)
+    service.fetch(repo_id)
+    assert events, "the fixture must actually emit events, otherwise this asserts nothing"
+    for name, payload in events:
+        assert "://" not in f"{name} {payload!r}", f"{name} carries a URL: {payload!r}"
+        _clean(f"{name} {payload!r}")
+
+
+def test_audit_rows_carry_no_url(tmp_path: Path, state_home: Path) -> None:
+    """`audit.jsonl` rows are written from a **fixed** key set (runner.RunAudit), so no URL field
+    can appear without someone editing that dict — which is what this key-set assert catches."""
+    import asyncio
+
+    from postel_studio.runner import RunAudit
+    from postel_studio.runtime.tools.types import AuditEntry
+    from postel_studio.storage import paths as state_paths
+
+    state_home.mkdir(parents=True, exist_ok=True)
+    audit = RunAudit(bot_id="bot_01JABCDEFGHJKMNPQRSTVWXYZ0", permission="L1")
+    entry = AuditEntry(
+        kind="git",
+        tool="git.status",
+        call_id="c1",
+        args_hash="ab" * 8,
+        state="ok",
+        result_bytes=3,
+        truncated=False,
+        duration_ms=1,
+    )
+    asyncio.run(audit.record(entry))
+    asyncio.run(audit.record_denial(tool="exec.run", call_id="c2"))
+    rows = state_paths.read_audit()
+    assert len(rows) == 2
+    allowed = {
+        "action",
+        "argsHash",
+        "at",
+        "botId",
+        "callId",
+        "durationMs",
+        "effect",
+        "permission",
+        "resource",
+        "resultBytes",
+        "source",
+        "tool",
+    }
+    for row in rows:
+        assert set(row) <= allowed, f"an audit row grew a field: {sorted(row)}"
+        assert "://" not in json.dumps(row)
+        _clean(json.dumps(row))
+
+
+def test_doctor_log_line_carries_no_base_url_userinfo(
+    tmp_path: Path, state_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not just the rendered line (C05 covered that): the **`doctor.log` line** too.
+
+    The rendered line comes from `Check.detail`; the log line is the one `doctor` writes to
+    `logs/doctor.log`, and it is written through `logging.open_log` (the shared formatter). Both
+    are egresses, so both are asserted — the C05 test only covered the first.
+    """
+    from postel_studio.diagnostics import run as run_doctor
+
+    monkeypatch.setenv(ENV_API_KEY, "configured-for-this-test")
+    monkeypatch.setenv(ENV_BASE_URL, "https://alice:s3cret@api.example.invalid/v1")
+    state_home.mkdir(parents=True, exist_ok=True)
+    stream = tmp_path / "rendered.txt"
+    with stream.open("w", encoding="utf-8") as handle:
+        run_doctor(stream=handle)
+    log_file = state_home / "logs" / "doctor.log"
+    assert log_file.is_file(), "doctor must have written its one summary line"
+    _clean(stream.read_text(encoding="utf-8"))
+    _clean(log_file.read_text(encoding="utf-8"))
+
+
+def test_protocol_payloads_carry_no_url() -> None:
+    """`api/protocol_payload` payloads carry ids and model text — no URL *value* at all.
+
+    The repo payload builders live elsewhere (`domain/protocol.repo_payload` / `api/repository`);
+    the protocol payloads here are thread/message/run/session rows. `run_payload`'s `origin` is the
+    run's *origin kind* (`bot` / `user` — a row's provenance), not a URL; asserting the **field
+    list** plus "no field can hold a URL" is what makes "no URL" a property rather than a
+    coincidence: a new field that smuggles one fails here before it reaches a frame.
+    """
+    from postel_studio.api import protocol_payload as payloads
+    from postel_studio.api.protocol_store import (
+        FolderRow,
+        GroupRow,
+        MessageRow,
+        RunRow,
+        SessionRow,
+        ThreadRow,
+        UsageRow,
+    )
+
+    provenance = {"origin"}  # a row's provenance enum, not a location
+    for fields in (
+        payloads.THREAD_FIELDS,
+        payloads.MESSAGE_FIELDS,
+        payloads.RUN_FIELDS,
+        payloads.SESSION_FIELDS,
+        payloads.FOLDER_FIELDS,
+        payloads.GROUP_FIELDS,
+    ):
+        for name in fields:
+            lowered = name.lower()
+            assert name in provenance or (
+                "url" not in lowered and "uri" not in lowered and "remote" not in lowered
+            ), name
+
+    # And the values, through the real builders: a URL pasted into a text field would still be a
+    # leak, so each payload is serialised and checked for the URL grammar.
+    payloads_out = [
+        payloads.folder_payload(FolderRow("f1", "inbox", 0, 1.0)),
+        payloads.group_payload(GroupRow("g1", "team", ("b1",), 1.0, 2.0)),
+        payloads.thread_payload(
+            ThreadRow("t1", "bot", "b1", None, None, "hello", 1.0, 2.0, None, 0)
+        ),
+        payloads.message_payload(MessageRow("m1", "t1", 1, "user", "user", None, "hi", None, 1.0)),
+        payloads.run_payload(
+            RunRow("r1", "t1", "b1", "done", "user", "openai_chat", "gpt", None, 1.0, 1.0, 2.0),
+            UsageRow(1, 2, 0, 0),
+        ),
+        payloads.session_payload(SessionRow("s1", "t1", "b1", "done", None, None, 1.0, 2.0)),
+    ]
+    for payload in payloads_out:
+        text = json.dumps(payload)
+        assert "://" not in text, payload
+        _clean(text)
+
+
+def test_repo_rpc_payload_origin_url_has_no_userinfo(tmp_path: Path, state_home: Path) -> None:
+    """The D04 `repo.*` egress (`api/repo_rpc` → `protocol.repo_payload`), not just its unit.
+
+    `test_repo_payload_origin_url_has_no_userinfo` proves the builder; this proves the handler the
+    frame layer actually calls, because a builder that is right but never wired is still a leak.
+    """
+    from postel_studio.api.repo_rpc import RepoRpc
+    from postel_studio.api.repository import RepositoryService
+    from postel_studio.repo_service import RepoService
+
+    state_home.mkdir(parents=True, exist_ok=True)
+    db_file = state_home / "state.db"
+    repos = state_db.RepoStore(db_file)
+    bindings = RepoBindingStore(db_file)
+    try:
+        repos.upsert(
+            Repo(
+                repo_id="c08c08c08c08",
+                path=str(tmp_path),
+                origin_url=SEEDED,
+                default_branch="main",
+                added_at=1.0,
+            )
+        )
+        stored = repos.get("c08c08c08c08")
+        assert stored is not None
+        bindings.bind(stored, binding=RepoBinding(remote_kind=RemoteKind.LOCAL))
+        rpc = RepoRpc(RepoService(bindings), RepositoryService(repos))
+        payload = rpc.get({"repoId": "c08c08c08c08"})
+        assert payload["originUrl"] == "https://github.com/o/r.git"
+        _clean(json.dumps(payload))
+    finally:
+        repos.close()
+        bindings.close()
+
+
+def test_repo_frame_error_detail_carries_no_userinfo(tmp_path: Path, state_home: Path) -> None:
+    """A `repo.*` frame failure: the message is static text, never the origin (C08 D5).
+
+    Safe by construction: `repo_service`'s `_fail()` builds from a static `_MESSAGES` table and
+    only ever appends a `detail` of blocked-table names. This assert is what notices when someone
+    appends the origin "to make the error more helpful".
+    """
+    from postel_studio.repo_service import RepoService, RepoServiceError
+
+    state_home.mkdir(parents=True, exist_ok=True)
+    db_file = state_home / "state.db"
+    bindings = RepoBindingStore(db_file)
+    try:
+        with pytest.raises(RepoServiceError) as excinfo:
+            RepoService(bindings).get("000000000000")
+        _clean(excinfo.value.message)
+        assert "://" not in excinfo.value.message
+    finally:
+        bindings.close()

@@ -20,6 +20,7 @@ Two non-negotiables:
 from __future__ import annotations
 
 import contextlib
+import http.client
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -56,6 +57,15 @@ class TransportError(Exception):
     ``timed_out`` is the only distinction the adapter needs: both cases map to ``network`` and both
     are retried once for idempotent reads (D9). The message is deliberately free of URLs, headers
     and bodies so a caller can log it without a redaction pass (it still runs through one).
+
+    **Every** pre-response failure is this class (C08 D4). A malformed URL is the case that used to
+    escape: ``urllib.request.Request(...)`` raised ``ValueError`` outside the ``try`` and
+    ``http.client.InvalidURL`` is an ``HTTPException`` (not ``URLError``/``OSError``), so both left
+    the transport as stdlib exceptions — and ``InvalidURL``'s message quotes the authority, i.e. a
+    ``user:password@`` userinfo if the caller's URL carried one:
+
+    >>> UrllibTransport().request("GET", "https://alice:s3cret@host/x")   # doctest: +SKIP
+    ... http.client.InvalidURL: nonnumeric port: 's3cret@host'
     """
 
     def __init__(self, message: str, *, timed_out: bool = False) -> None:
@@ -148,10 +158,12 @@ class UrllibTransport:
         timeout: float | None = None,
     ) -> HttpResponse:
         merged = {"User-Agent": self._user_agent, **dict(headers or {})}
-        request = urllib.request.Request(
-            _append_params(url, params), data=body, headers=merged, method=method
-        )
         try:
+            # `Request(...)` validates the URL, so it belongs inside the `try` (C08 D4): a bad
+            # IPv6 URL raises a bare `ValueError` here, before any socket exists.
+            request = urllib.request.Request(
+                _append_params(url, params), data=body, headers=merged, method=method
+            )
             with urllib.request.urlopen(request, timeout=timeout or self._timeout) as response:
                 return HttpResponse(
                     status=int(response.status),
@@ -174,8 +186,10 @@ class UrllibTransport:
             raise TransportError(
                 f"the connection failed ({type(reason).__name__})", timed_out=timed_out
             ) from error
-        except (ValueError, OSError) as error:
-            # Bad URL / TLS failure / reset. No URL in the message: it can carry query parameters.
+        except (ValueError, OSError, http.client.HTTPException) as error:
+            # Bad URL / TLS failure / reset. No URL in the message: it can carry query parameters,
+            # and `http.client.InvalidURL`'s own text quotes the authority (i.e. the userinfo).
+            # `HTTPException` first, `ValueError` still covers the `Request(...)` rejection above.
             raise TransportError(
                 f"the request could not be completed ({type(error).__name__})"
             ) from error
