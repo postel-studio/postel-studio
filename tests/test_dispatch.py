@@ -194,13 +194,23 @@ class ClaimRacingTaskStore(TaskStore):
     这正是线上那一格的形状：`cancel` 读到 `queued` → worker `queued→running` →
     `cancel` 的 `transition(cancelled)` 落在 `running` 行上。`TaskStore` 是状态机的唯一写
     入口，测试里换成它的子类就是**测试侧**的接缝，生产代码不需要第二个入口。
+
+    C04b：`entered_transition` 是**无条件**的——只要 cancel 真的走到迁移就置位，不看行是什么
+    状态，所以它不会被「worker 抢先认领」这条竞态饿死（线上的 flake 正是老代码里那个条件
+    分支 `current.state == "queued"` 没命中，见 docs/design/issues/C04b-barrier-order.md §2）。
+    取消到底看见了什么，记进 `states_seen` 供用例**断言**，而不是靠一个可能根本不触发的
+    副作用事件去猜。
     """
 
     def __init__(self) -> None:
         super().__init__()
-        self.armed = threading.Event()  # cancel 已读到 queued、正要迁移
+        self.entered_transition = threading.Event()  # cancel 已进入迁移（无条件下置位）
         self.claim_done: threading.Event | None = None  # 由用例指向 GatedCandidateMaker.claimed
-        self._released = False
+        self.states_seen: list[str | None] = []  # cancel 每次读到的行状态（按顺序）
+
+    @property
+    def _cancel_in_progress(self) -> bool:
+        return threading.current_thread().name == "cancel-c04"
 
     def transition(
         self,
@@ -210,12 +220,15 @@ class ClaimRacingTaskStore(TaskStore):
         error_code: str | None = None,
         candidate_id: str | None = None,
     ) -> Task | None:
-        current = self.get(task_id)
-        if to_state == "cancelled" and current is not None and current.state == "queued":
-            self.armed.set()
-            assert self.claim_done is not None, "用例没把 claim_done 接上"
-            assert self.claim_done.wait(timeout=30), "worker 30 秒内没认领"
-            self._released = True
+        if to_state == "cancelled" and self._cancel_in_progress:
+            current = self.get(task_id)
+            # 先记账、后置事件：用例被唤醒时 `states_seen` 已经是完整的（C04b：见证不能比事实晚）
+            self.states_seen.append(None if current is None else current.state)
+            self.entered_transition.set()
+            if current is not None and current.state == "queued":
+                # 只有 cancel 的**首次**读看到 queued，才需要把 worker 放进来认领
+                assert self.claim_done is not None, "用例没把 claim_done 接上"
+                assert self.claim_done.wait(timeout=30), "worker 30 秒内没认领"
         return super().transition(
             task_id, to_state, error_code=error_code, candidate_id=candidate_id
         )
@@ -637,18 +650,29 @@ def test_cancel_losing_the_claim_still_stops_the_worker(
     prompt 跑完（旧代码实测：取消应答之后工作区里多出文件）。
 
     修法只看行自己的证据：`started_at` 只在 `queued→running` 写，非空即"迁移前已被认领"。
+
+    **C04b：三条闸门，各管一件事，谁都不靠运气。**
+    ①`FakeAcquirer.gate` 把 worker 按在**认领之前**（`entered` 证明它到了那里）——于是
+    「cancel 读到 `queued`」是被安排的，不是被赌中的；②`ClaimRacingTaskStore.entered_transition`
+    是**无条件**见证（cancel 只要进了迁移就置位，不看行是什么状态），并把它读到的状态记进
+    `states_seen` 供断言；③`GatedCandidateMaker.claimed` 是**认领之后**的见证（`snapshot_base`
+    在 `queued→running` 之后），证明这一格真的发生了。
+    老写法只等了 `armed`——那个事件是「竞态恰好倒向我这边」才会置位的**条件**副作用，worker 一旦
+    抢先认领它就永远不会亮：线上 1/6 次失败就是这么来的（C04b §2）。
     """
     _repo_id, bot_id = bind()
     _repos, bots, _tasks, leases = stores
     racing = ClaimRacingTaskStore()
     candidates = GatedCandidateMaker()
     racing.claim_done = candidates.claimed
+    worker_gate = threading.Event()
+    acquirer = FakeAcquirer(tmp_path / "worktrees", gate=worker_gate)
     sessions: list[FakeSession] = []
     orch = Orchestrator(
         bots,
         racing,
         leases,
-        FakeAcquirer(tmp_path / "worktrees"),
+        acquirer,
         candidates,
         EventHub(),
         session_factory=make_factory(sessions),  # type: ignore[arg-type]
@@ -656,6 +680,7 @@ def test_cancel_losing_the_claim_still_stops_the_worker(
     try:
         data = _dispatch_ok(orch, bot_id)
         task_id = str(data["taskId"])
+        assert acquirer.entered.wait(timeout=30), "worker 没进到取工作区"
         payload: dict[str, object] = {}
 
         def do_cancel() -> None:
@@ -663,10 +688,16 @@ def test_cancel_losing_the_claim_still_stops_the_worker(
 
         cancel_thread = threading.Thread(target=do_cancel, name="cancel-c04")
         cancel_thread.start()
-        assert racing.armed.wait(timeout=30), "cancel 没走到迁移（前提没成立）"
-        # 现在 cancel 停在「读到 queued」与「迁移」之间，让 worker 认领并停在建会话之前
+        # ① 无条件见证：cancel 一定进得了迁移（worker 被闸门按在认领之前，抢不走 queued）
+        assert racing.entered_transition.wait(timeout=30), "cancel 没走到迁移（前提没成立）"
+        assert racing.states_seen == ["queued"], (
+            f"cancel 必须读到 queued（读到 {racing.states_seen} 说明 worker 抢先认领了，"
+            "那是 test_cancel_after_a_claim_takes_the_running_path 那一格）"
+        )
+        # ② 让 worker 认领并停在建会话之前：这一步之后行是 running，而 cancel 还卡在迁移里
+        worker_gate.set()
         assert candidates.claimed.wait(timeout=30), "worker 没认领"
-        # 让 cancel 一路跑完（迁移 → 投递）再放行 worker：这样「会话还没建好」是**确定**的，
+        # ③ 让 cancel 一路跑完（迁移 → 投递）再放行 worker：这样「会话还没建好」是**确定**的，
         # 取消只能经 `_cancel_requested` 这一格送达。若先放行 worker，它会先抢 `_sessions_lock`
         # 注册会话，cancel 于是改走 session.cancel()——那是另一条投递路径，反向注入 C04 #2
         # 就抓不住它了（CI 实测：先放行时注入 #2 仍是绿的）。
@@ -683,6 +714,8 @@ def test_cancel_losing_the_claim_still_stops_the_worker(
         assert candidates.snapshot_calls == 1, "worker 是在认领之后被停下的（不是靠没认领逃过去）"
         assert leases.active_for_task(task_id) is None, "终态之后租约必须释放"
     finally:
+        worker_gate.set()
+        candidates.resume.set()
         racing.close()
 
 

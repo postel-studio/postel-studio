@@ -200,7 +200,7 @@ $ uv run pytest tests/test_reverse_checks.py -k C04
 
 ## 6. Codemap
 
-`06-pitfalls.md` gains **T87**: "a conditional side-effect inside the racer is not a barrier — hold
+`06-pitfalls.md` gains **T90** (T87–T89 were taken by D04b while this branch was in flight): "a conditional side-effect inside the racer is not a barrier — hold
 the party whose position you claim, and assert the later gate". This supersedes the last bullet of
 T79, which said the right thing about *ordering* but left the witness conditional.
 
