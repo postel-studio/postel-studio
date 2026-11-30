@@ -442,6 +442,7 @@ graph TD
 | `remote/github/git_credentials → security.redact.strip_url_userinfo`（C05） | `http_scope` 的 userinfo 丢弃是共享规则，不是第二份 | 否 |
 | `logging → security.redact.strip_url_userinfo`（C05） | 日志行的 URL userinfo 走共享实现；**不**换整个 `redact`（40-hex 会误伤 sha） | 否 |
 | `diagnostics / domain/protocol / api/repository → security.redact.redact_url`（C05） | 三个出口：doctor 的 base URL、两个 repo 载荷的 `originUrl` | 否 |
+| `api/errors → security.redact.redact_url`（C08） | 帧 `message` 的最后一道：userinfo 丢掉 + 查询参数凭据；**不**替换该模块的路径/堆栈规则（两道各守一类，见 [errors](03-modules/errors.md) 与 06 T86） | 否 |
 | `remote/github/adapter → remote.{adapter,errors,pagination,types}`（G02） | PRP 类型、错误、cursor 契约 | 否 |
 | `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
 | `remote/github/oauth → remote/github.{transport,errors}`（G02） | OAuth HTTP 走同一个 transport / 同一个状态映射 | 否 |
@@ -508,7 +509,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `run_spec.py`（A01，L1 纯接缝） | `api` / `web` / `storage` / `gitops` / `orchestrator` / `candidates` / `diagnostics` + 框架 / 子进程 / `sqlite3` / 网络栈（与 runtime 纯文件共用 `_RUNTIME_PURE_FORBIDDEN`） |
 | `runner.py`（A01，L2 组合根） | `api` / `web` / `orchestrator` / `candidates` / `diagnostics` + 框架——被 `api/app.py` 装配，反向即环；**允许** `runtime`（含 `openai_chat`/`tools`）、`domain.state`、`storage.paths` |
 | `api/frames.py`（L1，纯数据变换） | 上面全部 + `fastapi` / `starlette` / `uvicorn` / `websockets` / `subprocess` / `sqlite3` |
-| `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表 |
+| `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表；**允许**向下 import `security.redact.redact_url`（C08：帧 message 的 URL 规则） |
 | `logging.py`（S19，L0） | 任何包内模块（含 `diagnostics`）：它不知道状态根在哪，目录由调用方传 |
 | `runtime/*.py`（R01–R03/R05，L0 纯契约/接缝/loop/审批） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + `fastapi` / `starlette` / `uvicorn` / `subprocess` / `sqlite3`（9 个纯文件共用 `_RUNTIME_PURE_FORBIDDEN`，其中还禁 `socket/ssl/http/urllib/...` 与 `openai_chat`；`runtime/openai_chat.py` 单独登记为唯一允许网络的例外；`runtime/approvals.py` 也在纯文件里——解析器/store 都注入） |
 | `runtime/tools/*.py`（R04，L0，第二个显式 IO 边界；`workspace.py` 另提供 R05 的 `approval_path_resolver` 接线助手） | 上层（`api`/`web`/`storage`/`gitops`/`agent`/`orchestrator`/`candidates`/`diagnostics`/`memory`/`remote`/`security`）+ 框架 + `sqlite3` + **整条网络栈**（`socket`/`ssl`/`http`/`urllib`/`httpx`/`requests`/`aiohttp`/`websockets`）+ `openai_chat`；**允许** `pathlib`/`os`/`subprocess`/`tempfile`（`schema.py` 例外：用 `_RUNTIME_TOOLS_PURE_FORBIDDEN`，连 `pathlib`/`os`/`subprocess`/`tempfile` 都不许碰） |

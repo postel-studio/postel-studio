@@ -4,6 +4,11 @@ Wave 1 起切片前缀不再只有 `S`：R01（runtime）实测被旧正则判�
 `R/G/D/V/U/Q` 前缀与大小写不敏感都钉成用例——守卫放宽后**仍要**在「第一个 commit 不是规格」
 时失败，否则等于把锁拆了。
 
+Wave 2 的 chore 切片（`C01`–`C08`）又踩了第三次同一形状：`docs(c05): …` +
+`docs/design/issues/C05-*.md` 两个正则都不认，于是**每个 chore 分支**都被判违规（C01、C02、
+C03、C04 各自在规格里记了一笔，C05 与 C07 又各记一次）。`C` 因此并进前缀集，并配一对用例：
+真的第一个 commit 就落规格 → 过；`chore(c05):` 先、规格后补 → 仍然必须红。
+
 用**合成仓库**测，不依赖本仓库的历史：CI 里 shallow clone / merge commit 的形态
 不可控，而守卫本身的判定必须可复现（06-pitfalls T23 的同一条纪律）。
 """
@@ -143,6 +148,60 @@ def test_wave1_guard_still_fails_when_the_first_commit_is_not_the_spec(tmp_path:
 def test_wave1_subject_without_a_spec_file_still_fails(tmp_path: Path) -> None:
     """标题写成 docs(r01) 但第一个 commit 没落规格文件，同样不算（口径与 S 切片一致）。"""
     repo, base = _make_repo(tmp_path, "docs(r01): contract", "README.md")
+    result = _run_guard(repo, base)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "spec files in first commit: none" in result.stdout
+
+
+# Wave 2 的 chore 前缀（`C`）。路径用仓库里的真实命名，subjects 用提交信息里的真实写法：
+# `docs(c05): spec …` 是 main 上真实存在的那个 commit（bffb0c2b1）的标题。
+CHORE_SLICES = (
+    ("c01", "docs/design/issues/C01-kernel-readiness-order.md"),
+    ("c05", "docs/design/issues/C05-url-redaction.md"),
+    ("c08", "docs/design/issues/C08-redaction-and-guard-hygiene.md"),
+)
+
+
+@pytest.mark.parametrize(
+    ("prefix", "spec_path"), CHORE_SLICES, ids=[slice_name for slice_name, _ in CHORE_SLICES]
+)
+def test_guard_passes_for_a_chore_slice(tmp_path: Path, prefix: str, spec_path: str) -> None:
+    """C01–C05 实测的回归：`docs(c05):` + `C05-*.md` 是规格，不能被判成违规。"""
+    repo, base = _make_repo(tmp_path, f"docs({prefix}): spec for the chore", spec_path)
+    result = _run_guard(repo, base)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "spec-first OK" in result.stdout
+
+
+def test_guard_passes_for_a_chore_slice_with_a_plan_amendment_suffix(tmp_path: Path) -> None:
+    """chore 切片同样可能被计划修正拆开（`C05a`），口径与 `D04a` 一致。"""
+    repo, base = _make_repo(
+        tmp_path,
+        "docs(c05a): split the redaction chore",
+        "docs/design/issues/C05a-url-redaction-split.md",
+    )
+    result = _run_guard(repo, base)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "spec-first OK" in result.stdout
+
+
+def test_chore_guard_still_fails_when_the_first_commit_is_not_the_spec(tmp_path: Path) -> None:
+    """放宽前缀不等于放宽判定：第一个 commit 是 `chore(c05):`、规格后补，仍然必须红。"""
+    repo, base = _make_repo(tmp_path, "chore(c05): scaffold the slice", "pyproject.toml")
+    spec = repo / "docs/design/issues/C05-url-redaction.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# later spec\n", encoding="utf-8")
+    _git(repo, "add", "docs/design/issues/C05-url-redaction.md")
+    _git(repo, "commit", "-q", "-m", "docs(c05): spec, late")
+    result = _run_guard(repo, base)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "09 §1.1" in result.stdout
+    assert "chore(c05): scaffold the slice" in result.stdout
+
+
+def test_chore_subject_without_a_spec_file_still_fails(tmp_path: Path) -> None:
+    """标题写成 docs(c05) 但第一个 commit 没落规格文件，同样不算（与 S / wave-1 一致）。"""
+    repo, base = _make_repo(tmp_path, "docs(c05): contract", "README.md")
     result = _run_guard(repo, base)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "spec files in first commit: none" in result.stdout

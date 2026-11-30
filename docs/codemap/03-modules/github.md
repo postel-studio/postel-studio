@@ -13,7 +13,8 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 文件大小：
 
 - `transport.py`：**唯一**碰 `urllib`/`socket` 的模块。4xx/5xx 是 `HttpResponse`（不是异常），
-  只有「没有应答」才是 `TransportError`。
+  只有「没有应答」才是 `TransportError`——「没有应答」包括 URL 不合法（C08 D4：`InvalidURL`
+  是 `HTTPException` 不是 `OSError`，它自己的消息会引用 authority，所以必须被翻译成类名）。
 - `errors.py`：GitHub HTTP 状态 → 7 类 `RemoteErrorKind` 的**唯一**映射（adapter 与 OAuth 共用），
   含 `retry_after` 推导与边界脱敏。
 - `adapter.py`：`RemoteAdapter` 的**读**实现（12 个操作，`GitHubReadAdapter`，诚实能力 `{read}`），
@@ -53,7 +54,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | File | Lines | Content |
 |---|---|---|
 | `__init__.py` | 179 | 公开面 re-exports（transport / errors / adapter / retry / oauth / account / service） |
-| `transport.py` | 193 | `HttpResponse`、`Transport` Protocol、`UrllibTransport`、`build_url` |
+| `transport.py` | 207 | `HttpResponse`、`Transport` Protocol、`UrllibTransport`、`build_url` |
 | `errors.py` | 143 | 状态 → 7 类错误、`retry_after`、错误体脱敏 |
 | `adapter.py` | 1019 | `GitHubReadAdapter`（12 读 + 分页/ETag）+ `GitHubAdapter`（2 写 + 幂等/重试） |
 | `retry.py` | 109 | `RetryPolicy`：有界次数、`Retry-After`、加性抖动、指数退避（纯算术） |
@@ -65,13 +66,13 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `DEFAULT_TIMEOUT_SECONDS` | 31 | 单请求 15s；超时 = `network` | `UrllibTransport`、`service` |
-| `DEFAULT_API_VERSION` | 37 | `X-GitHub-Api-Version` 固定值 | adapter、OAuth 的 `GET /user` |
-| `HttpResponse` | 41 | status / headers / body；4xx/5xx 也走这里 | `errors.raise_for_response`、adapter |
-| `TransportError` | 53 | 没有产生 HTTP 应答（超时/连接失败）；`timed_out` 是唯一区分 | adapter 的重试、OAuth、写面重试决策 |
-| `build_url(base, path, params)` | 77 | 纯字符串：拼 base + percent-encode path + query；让 adapter 不必 import `urllib` | adapter、`service` 的测试 |
-| `Transport` | 92 | 注入 seam（`request(method, url, *, params, headers, body, timeout)`） | adapter、OAuth、测试 |
-| `UrllibTransport` | 120 | 生产实现：stdlib `urllib`，重定向交给 urllib，错误消息不含 URL | `open_github_service` |
+| `DEFAULT_TIMEOUT_SECONDS` | 32 | 单请求 15s；超时 = `network` | `UrllibTransport`、`service` |
+| `DEFAULT_API_VERSION` | 38 | `X-GitHub-Api-Version` 固定值 | adapter、OAuth 的 `GET /user` |
+| `HttpResponse` | 42 | status / headers / body；4xx/5xx 也走这里 | `errors.raise_for_response`、adapter |
+| `TransportError` | 54 | **一切**没拿到应答的情形（超时/连接失败/URL 不合法，C08 D4）；`timed_out` 是唯一区分 | adapter 的重试、OAuth、写面重试决策 |
+| `build_url(base, path, params)` | 87 | 纯字符串：拼 base + percent-encode path + query；让 adapter 不必 import `urllib` | adapter、`service` 的测试 |
+| `Transport` | 102 | 注入 seam（`request(method, url, *, params, headers, body, timeout)`） | adapter、OAuth、测试 |
+| `UrllibTransport` | 130 | 生产实现：stdlib `urllib`，重定向交给 urllib；**所有**应答前失败都变成 `TransportError`，消息里只有异常类名（不含 URL / userinfo，C08 D4） | `open_github_service` |
 
 ## 符号表（`remote/github/errors.py`）
 
@@ -202,6 +203,8 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 2. **4xx/5xx 是响应，不是异常**（D9）。`urllib` 的 `HTTPError` 本身是 response；transport 把它
    展开成 `HttpResponse`，adapter 才能按状态分 401/403-rights/403-limit/404/409/422/429/5xx。
    真正的「没有应答」才抛 `TransportError`（`network`），只对幂等 GET 重试一次。
+   C08 D4：`urllib.request.Request(...)` 的构造也在 `try` 里，`HTTPException` 与 `ValueError`
+   一起被翻译——否则畸形 URL 会以 stdlib 异常逃出去，且 `InvalidURL` 的原文带着 userinfo。
 3. **adapter 不碰 vault**（D1/D5）。它从 `token_provider` 拿 token，因此无法持久化任何东西；刷新
    与 401 重放属于 `service._call`。这也让 adapter 的测试不需要临时状态根。
 4. **401 刷新一次 + 重放一次**（17 §6）。第二次仍失败/没有 refresh token → 擦 token +
@@ -264,7 +267,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 测试文件 | 守住什么 |
 |---|---|
-| `tests/test_github_transport.py` | 真实 loopback：200/404 是响应、超时/不可达是 `TransportError`、`build_url` 编码、query 传递 |
+| `tests/test_github_transport.py` | 真实 loopback：200/404 是响应、超时/不可达/畸形 URL 都是 `TransportError`、`build_url` 编码、query 传递 |
 | `tests/test_github_adapter.py` | 12 个读操作各一条、分页/游标绑定、ETag 304、**C02 缓存不变量**（304 不得藏住追加的评论；未变化时只重验最后一页）、原始 body 逐字节、状态→7 类错误（11 种状态）、一次重试、capability 诚实、token 不出现在 URL/错误、无网络 import |
 | `tests/test_github_write.py` | G04 写面：body 逐字节/无 `@`、marker 幂等（含丢应答、围栏误伤、**C02 开新页的线程**）、能力门先于任何请求、429 有界 + 抖动、丢应答的 PR 不重试、422→conflict、token 不进错误/URL、`RetryPolicy` 算术 |
 | `tests/test_github_oauth.py` | PKCE 正确/错误、loopback 状态机（正确/错 state/重放/缺 code/provider error/超时/非回调路径）、device 全状态、refresh、`GET /user` 校验 |

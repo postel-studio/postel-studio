@@ -10,9 +10,13 @@ pushing a slice branch:
 
 Exit 0 = first commit is `docs(<slice>): …` and touches `docs/design/issues/<SLICE>-*.md`.
 Slices: the legacy `S<N>` plus wave-1's `R` (runtime), `G` (remote), `D` (data/protocol),
-`V` (repo domain), `A` (ACP removal), `U` (UI) and `Q` (quality); matching is case-insensitive.
+`V` (repo domain), `A` (ACP removal), `U` (UI), `Q` (quality) and wave-2's `C` (chore); matching
+is case-insensitive.
 Plan-amendment splits keep a lowercase letter suffix (`D04a`), so a slice id is `[0-9]+[a-z]?`;
 without that, the D04a branch's first commit — which *is* the spec — was reported as a violation.
+Chore slices (`C01`–`C08`) hit the same shape a third time: their spec commits read
+`docs(c05): …` and land `docs/design/issues/C05-*.md`, which neither pattern recognised, so every
+chore branch reported a violation for the one thing it had actually done right.
 Exit 1 = violation (prints the offending commit); exit 2 = git/ref problem.
 """
 
@@ -24,11 +28,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Slice prefixes: the legacy S slices plus wave-1's R/G/D/V/U/Q (doc 15 §7).
+# Slice prefixes: the legacy S slices, wave-1's R/G/D/V/A/U/Q (doc 15 §7) and wave-2's C (chore).
 # Case-insensitive on purpose: repo files are named `R01-runtime-contracts.md` while the
 # commit subject stays lowercase (`docs(r01): …`), and reviewers write either.
-SPEC_SUBJECT = re.compile(r"^docs\([srgdvuaq]\d+[a-z]?\):", re.IGNORECASE)
-SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUAQ]\d+[a-z]?-.+\.md$", re.IGNORECASE)
+SPEC_SUBJECT = re.compile(r"^docs\([srgdvuaqc]\d+[a-z]?\):", re.IGNORECASE)
+SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUAQC]\d+[a-z]?-.+\.md$", re.IGNORECASE)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -71,7 +75,8 @@ def main() -> int:
         print("✅ 09 §1.1 spec-first OK")
         return 0
     print(
-        "❌ 09 §1.1: the first commit must be `docs(<slice>): …` (S or wave-1 R/G/D/V/A/U/Q) "
+        "❌ 09 §1.1: the first commit must be `docs(<slice>): …` "
+        "(S, wave-1 R/G/D/V/A/U/Q or chore C) "
         "and land the slice spec in docs/design/issues/ "
         "(09 §2.4: fix by an additive commit, never by rebasing)"
     )
