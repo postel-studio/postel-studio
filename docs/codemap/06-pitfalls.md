@@ -1929,3 +1929,9 @@ running 分支共用同一个投递点：会话存在就 `session.cancel()`，�
   "queued 取消"在真实机器上根本不能靠 dispatch 之后立刻 cancel 复现。修法不是重跑，而是用
   已有的两个接缝（`WorktreeAcquirer` / `CandidateMaker`）把 worker 按在确定的格子上——
   顺带就暴露了上面那个真 bug。
+- **闸门要一次只放一个人，否则"确定"只在你的机器上成立。** 第一版回归测试把 worker 的闸门
+  与 cancel 线程**同时**放行，然后断言"取消经 `_cancel_requested` 送达"。这在本地是绿的、
+  在 CI 上却让反向注入 #2 变绿：worker 若先抢到 `_sessions_lock` 注册了会话，cancel 就改走
+  `session.cancel()` 这条**另一条**投递路径，注入 #2 打不到它。闸门的纪律是「**先让被测者
+  走完，再放行另一方**」：`cancel_thread.join()` 之后才 `resume.set()`，"会话还没建好"才是
+  确定的格子。用 interleaving 做断言时，**两个线程各自被谁按着**要写清楚，不能靠调度运气。

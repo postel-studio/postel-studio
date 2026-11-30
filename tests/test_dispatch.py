@@ -666,9 +666,13 @@ def test_cancel_losing_the_claim_still_stops_the_worker(
         assert racing.armed.wait(timeout=30), "cancel 没走到迁移（前提没成立）"
         # 现在 cancel 停在「读到 queued」与「迁移」之间，让 worker 认领并停在建会话之前
         assert candidates.claimed.wait(timeout=30), "worker 没认领"
-        candidates.resume.set()
+        # 让 cancel 一路跑完（迁移 → 投递）再放行 worker：这样「会话还没建好」是**确定**的，
+        # 取消只能经 `_cancel_requested` 这一格送达。若先放行 worker，它会先抢 `_sessions_lock`
+        # 注册会话，cancel 于是改走 session.cancel()——那是另一条投递路径，反向注入 C04 #2
+        # 就抓不住它了（CI 实测：先放行时注入 #2 仍是绿的）。
         cancel_thread.join(timeout=30)
         assert not cancel_thread.is_alive(), "cancel 没有返回"
+        candidates.resume.set()
 
         assert payload["state"] == "cancelled", payload
         assert orch.wait_idle(timeout=30), "worker 必须退出"

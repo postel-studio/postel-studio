@@ -254,6 +254,16 @@ Required test coverage of 60.0% reached. Total coverage: 88.94%
 Both are single-file text injections into a copy of `src/` (the existing mechanism), and their
 target is a test that fails on an **assertion**, not on an import/name error.
 
+**A barrier-ordering correction (found by CI, not locally).** The first version of
+`test_cancel_losing_the_claim_still_stops_the_worker` released the worker's gate and then joined the
+cancel thread. That makes "the session was not built yet" a race: if the worker grabs
+`_sessions_lock` first it registers the session, `cancel` then finds it and calls
+`session.cancel()` directly — a *different* delivery path, which injection #2 does not touch, so
+that injection stayed green on CI while it was green-for-the-wrong-reason. The test now joins the
+cancel thread **first** (transition + delivery complete) and only then releases the worker, so the
+`_cancel_requested` window is the only path and both injections fail on an assertion. The general
+lesson is 06-pitfalls T79's last bullet: a barrier test must say which thread is held by whom.
+
 ## 8. Codemap
 
 `06-pitfalls.md` gains **T79** (T75–T78 are U02's, taken while this branch was in flight): "a transition that is atomic about
