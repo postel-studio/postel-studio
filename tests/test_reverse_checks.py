@@ -1737,7 +1737,6 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
         "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
     ),
-
     # ---- C05：URL userinfo 的唯一剥离实现（09 §2.1）----
     # 把 `redact_url` 退回"只跑形状脱敏"，等价于「这个仓库里没有 URL 规则」——正是 C05 之前
     # 的形态。两个目标测试都必须红：一条证明 helper 的契约，一条证明**调用方真的经过它**
