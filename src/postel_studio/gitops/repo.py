@@ -474,8 +474,69 @@ def _run_git_capped(
     return text, 0 if truncated else code
 
 
-def diff_stat(root: Path, base: str, head: str) -> DiffStat | None:
+def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool | None:
+    """`git merge-base --is-ancestor` — **exit code only**, never parsed output (locale-proof).
+
+    | return | meaning |
+    |---|---|
+    | `True` (rc 0) | `ancestor` is contained by `descendant` |
+    | `False` (rc 1) | it is not (a rewritten branch, a rebase that dropped it, …) |
+    | `None` (rc ≥ 2) | git could not answer (missing object, shallow/grafted history, bad repo) |
+
+    Both arguments must already be object ids: this is the read side of "is the recorded base still
+    contained by this branch / by main", used by V03's freshness, V04's submission preconditions and
+    V05's ff-only check. Callers treat `None` as "cannot prove it", never as `True`.
+    """
+    result = run_git(["merge-base", "--is-ancestor", ancestor, descendant], root=root)
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    return None
+
+
+def _diff_range(base: str, head: str, *, three_dot: bool) -> str:
+    """`a...b` (S5's default: common ancestor → head) or `a..b` (an explicit pair)."""
+    return f"{base}...{head}" if three_dot else f"{base}..{head}"
+
+
+def diff_paths(root: Path, base: str, head: str, *, three_dot: bool = True) -> list[str] | None:
+    """The changed paths of `base...head` (S5's flags; V04's protected-path gate reads this).
+
+    Same command family as :func:`diff_stat` / :func:`diff_patch` — `--numstat` minus the counters
+    is not the same thing, because a **pure rename** is one delete + one add under `--no-renames`,
+    and the protected-path gate must see both names. `-z` (NUL separated) is what makes paths
+    with tabs, quotes or newlines come back verbatim (T36); `core.quotePath=false` keeps non-ASCII
+    literal.
+
+    | return | meaning |
+    |---|---|
+    | `[]` | no difference (a success) |
+    | `None` | git refused (no common ancestor, bad object) |
+    | raises `GitUnavailableError` / `GitTimeoutError` | git missing / hung |
+    """
+    result = run_git(
+        [
+            *_DIFF_CONFIG,
+            "diff",
+            "--name-only",
+            "-z",
+            *STAT_FLAGS,
+            _diff_range(base, head, three_dot=three_dot),
+        ],
+        root=root,
+        decode_errors="replace",
+    )
+    if result.returncode != 0:
+        return None
+    return [record for record in result.stdout.split("\x00") if record]
+
+
+def diff_stat(root: Path, base: str, head: str, *, three_dot: bool = True) -> DiffStat | None:
     """`base...head` 的统计（S5 D5）：**三点**语义——共同祖先 → head（D1）。
+
+    `three_dot=False` 时是显式的 `base..head`：V04 的每轮增量需要「两个已知 head 之间」的差异，
+    而两点语义会在两侧各自有历史时把**别人那边**的改动算进来（spec D7）。
 
     | 返回 | 含义 |
     |---|---|
@@ -496,7 +557,14 @@ def diff_stat(root: Path, base: str, head: str) -> DiffStat | None:
     非 UTF-8 文件名是常态，为此让整条 diff 失败是错的（D3.3；统计是**内容**不是身份）。
     """
     result = run_git(
-        [*_DIFF_CONFIG, "diff", "--numstat", "-z", *STAT_FLAGS, f"{base}...{head}"],
+        [
+            *_DIFF_CONFIG,
+            "diff",
+            "--numstat",
+            "-z",
+            *STAT_FLAGS,
+            _diff_range(base, head, three_dot=three_dot),
+        ],
         root=root,
         decode_errors="replace",
     )
@@ -515,7 +583,14 @@ def diff_stat(root: Path, base: str, head: str) -> DiffStat | None:
     return DiffStat(files_changed=files, insertions=insertions, deletions=deletions)
 
 
-def diff_patch(root: Path, base: str, head: str, *, max_bytes: int = DIFF_MAX_BYTES) -> str | None:
+def diff_patch(
+    root: Path,
+    base: str,
+    head: str,
+    *,
+    max_bytes: int = DIFF_MAX_BYTES,
+    three_dot: bool = True,
+) -> str | None:
     """`base...head` 的完整 patch 文本（S5 D1/D4）：**三点**语义，flag 全部钉死。
 
     | 返回 | 含义 |
@@ -529,6 +604,8 @@ def diff_patch(root: Path, base: str, head: str, *, max_bytes: int = DIFF_MAX_BY
     为它回 500 是错的。实测：strict 解码在 `\xff` 处抛 `UnicodeDecodeError`，
     replace 得到 `-�� latin1 bad` / `+�� latin1 bad2`，可正常显示。
 
+    `three_dot=False` 时是显式的 `base..head`（V04 的每轮增量，见 :func:`diff_stat`）。
+
     返回**原样** stdout（不 strip）：空差异就是 `""`，截断判断（D6）按字符数在边界层做，
     L0 不替调用方决定**字符**上限。
 
@@ -538,7 +615,12 @@ def diff_patch(root: Path, base: str, head: str, *, max_bytes: int = DIFF_MAX_BY
     客户端看到的仍是「截断的 patch + truncated 标记」，内核不再有内存尖峰。
     """
     text, code = _run_git_capped(
-        [*_DIFF_CONFIG, "diff", *DIFF_FLAGS, f"{base}...{head}"],
+        [
+            *_DIFF_CONFIG,
+            "diff",
+            *DIFF_FLAGS,
+            _diff_range(base, head, three_dot=three_dot),
+        ],
         root=root,
         decode_errors="replace",
         max_bytes=max_bytes,
@@ -567,9 +649,11 @@ __all__ = [
     "bare_root",
     "default_branch",
     "diff_patch",
+    "diff_paths",
     "diff_stat",
     "git_env",
     "git_executable",
+    "is_ancestor",
     "is_repo",
     "is_usable_repo",
     "is_worktree_root",

@@ -30,6 +30,7 @@ codemap 都按这条索引。写面只有这一处，读面只有那一处，审
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -244,6 +245,53 @@ def create_branch(root: Path, branch: str, start_sha: str) -> None:
     _run(["branch", branch, start_sha], root=root)
 
 
+#: Object id shape (SHA-1 40 / SHA-256 64, lowercase). `gitops/repo.py` has the same regex for the
+#: read side; the write side re-checks the value it is about to put into a ref.
+_OBJECT_ID: Final = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+#: A ref segment whitelist for the squash path: the branch is kernel-derived
+#: (`domain/workstreams.workstream_branch`), and this is the last assertion before it reaches git.
+_BRANCH_SAFE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,255}$")
+
+
+def squash_branch(root: Path, branch: str, *, base_sha: str, head_sha: str, message: str) -> str:
+    """Collapse `base_sha..head_sha` into **one** commit on `base_sha` and point `branch` at it.
+
+    V04's submission head (doc 19 §3/§1: "WIP commits are local-only … squashed before the next
+    submission"). Three literal-argv commands, no `reset`, no `--force`:
+
+    1. `rev-parse <head>^{tree}` — the tree to keep (the branch tip's content, byte for byte; the
+       WIP commit *messages* are what disappears, never a file);
+    2. `commit-tree <tree> -p <base> -m <message>` — a fresh commit whose parent is the submission
+       base, so `rev-list --count base..head == 1`;
+    3. `update-ref refs/heads/<branch> <new> <head>` — **compare-and-swap**: it refuses if the
+       branch moved between the read and the write (another run committed while we were squashing),
+       which is why the old value is passed. A linked worktree checked out on that branch follows
+       the ref, so its `HEAD` is the squashed commit and its index stays clean (measured, see the
+       V04 spec).
+
+    `message` is kernel-generated (`submission <id>`): no user prose goes into a commit message here
+    (the same discipline as :func:`commit_all`). The kernel identity is pinned so a developer's
+    `commit.gpgsign` / user config cannot change the result (T34).
+
+    Raises `GitRefusedError` when git refuses any step (branch moved under us, missing object);
+    the caller maps that onto `WORKTREE_CONFLICT` without parsing git's localized text.
+    """
+    if _BRANCH_SAFE.fullmatch(branch) is None:
+        raise GitRefusedError("branch name is not safely shaped for the squash path")
+    if _OBJECT_ID.fullmatch(base_sha) is None or _OBJECT_ID.fullmatch(head_sha) is None:
+        raise GitRefusedError("base/head must be object ids, not ref names")
+    tree = _run(["rev-parse", f"{head_sha}^{{tree}}"], root=root).strip()
+    if _OBJECT_ID.fullmatch(tree) is None:
+        raise GitRefusedError("rev-parse did not answer with a tree id")
+    squashed = _run(
+        [*_COMMIT_IDENTITY, "commit-tree", tree, "-p", base_sha, "-m", message], root=root
+    ).strip()
+    if _OBJECT_ID.fullmatch(squashed) is None:
+        raise GitRefusedError("commit-tree did not answer with a commit id")
+    _run(["update-ref", f"refs/heads/{branch}", squashed, head_sha], root=root)
+    return squashed
+
+
 GIT_WRITE_ERRORS: Final[tuple[type[Exception], ...]] = (
     GitUnavailableError,
     GitTimeoutError,
@@ -266,4 +314,5 @@ __all__ = [
     "list_worktrees",
     "prune_worktrees",
     "remove_worktree",
+    "squash_branch",
 ]

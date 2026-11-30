@@ -539,26 +539,21 @@ class WorkstreamService:
         return ancestor is True
 
     def _is_ancestor(self, root: Path, ancestor: str, descendant: str) -> bool | None:
-        """`git merge-base --is-ancestor` — exit code only, never parsed output (locale-proof).
+        """`git merge-base --is-ancestor`, translated into this service's error vocabulary.
 
-        ``True`` = ancestor (rc 0), ``False`` = not an ancestor (rc 1), ``None`` = git could not
-        answer (rc ≥ 2: missing object, grafted/shallow history, broken repo).
+        ``True`` = ancestor, ``False`` = not an ancestor, ``None`` = git could not answer (missing
+        object, grafted/shallow history, broken repo). The probe itself is
+        :func:`postel_studio.gitops.repo.is_ancestor` — **one** implementation shared with V04/V05
+        (the exit-code contract lives there; this wrapper only maps the exceptions).
         """
         try:
-            result = gitops.run_git(
-                ["merge-base", "--is-ancestor", ancestor, descendant], root=root
-            )
+            return gitops.is_ancestor(root, ancestor, descendant)
         except gitops.GitUnavailableError as exc:
             raise WorkstreamServiceError(ADAPTER_UNAVAILABLE, MSG_GIT_UNAVAILABLE) from exc
         except gitops.GitTimeoutError as exc:
             raise WorkstreamServiceError(INTERNAL, MSG_GIT_TIMEOUT) from exc
         except gitops.GitOutputUndecodableError as exc:  # pragma: no cover - no output expected
             raise WorkstreamServiceError(NOT_SUPPORTED, MSG_GIT_REFUSED) from exc
-        if result.returncode == 0:
-            return True
-        if result.returncode == 1:
-            return False
-        return None
 
     def _emit(self, event: str, payload: Mapping[str, object]) -> None:
         """Emit one doc-19 §7 event to the injected sink (ids/branch/sha only — never a path)."""

@@ -1500,6 +1500,22 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_abandon_keeps_the_branch_and_the_commits", file="test_workstreams"),
         "V03 #2：abandon 删掉分支（提交变成不可达，doc 19 §2 的「abandoned 保留分支」失守）",
     ),
+    # ---- V04：submissions 的两条新硬约束（09 §2.1）----
+    # 一条证明「一个 workstream 只有一个活跃 submission」是 **store 预检查 + D02 部分唯一索引**
+    # 两道锁共同守的（只拆任一道都还有另一道拦：实测下来单拆 store 预检查时 DB 索引照样红在同一条
+    # 测试上，所以它是**组合注入**，见 COMPOSITE_INJECTIONS）；一条证明轮次上限只存在于 store 里
+    # ——SQLite 没有 round_no 上限，拆掉这个检查提交就会无限循环（spec D4/§8）。
+    (
+        "postel_studio/storage/submission_store.py",
+        """                highest = self._highest_round_no(submission_id)
+                next_no = highest + 1
+                if next_no > ROUND_CAP and not allow_over_cap:""",
+        """                highest = self._highest_round_no(submission_id)
+                next_no = highest + 1
+                if False:  # V04 注入：轮次上限被拆（提交可以无限循环下去）""",
+        _target_test("test_round_cap_rejects_after_ten_rounds", file="test_submissions"),
+        "V04 #2：轮次上限被拆（第 11 轮照开，doc 19 §3 的「十轮后 rejected」失守）",
+    ),
     # ---- U01a：左栏的两条硬约束（折叠持久化 / 断连≠空；09 §2.1）----
     (
         "postel_studio/web/assets.py",
@@ -1545,6 +1561,27 @@ _UPSERT_COVERS_ID: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
+
+# V04 #1：`submissions` 的「一个 workstream 只有一条活跃提交」由**两道锁**守：store 的
+# `BEGIN IMMEDIATE` 预检查与 D02 的 `submissions_active_per_workstream` 部分唯一索引。只拆预检查
+# 时 SQLite 仍然拒绝（测试红在 IntegrityError 上，那不算证明了 store 的职责）；只拆索引时 store
+# 仍然先答 BUSY。两处一起拆，才复现「同一个 workstream 出现两条活跃提交」——与 S10 #2 同口径。
+_V04_ONE_ACTIVE_UNLOCKED: tuple[tuple[str, str, str], ...] = (
+    (
+        "postel_studio/storage/submission_store.py",
+        """                if self._has_active(workstream_id):
+                    raise SubmissionStateError(BUSY, _MSG_ACTIVE_EXISTS)""",
+        "                if False:  # V04 注入：活跃提交预检查被拆\n"
+        "                    raise SubmissionStateError(BUSY, _MSG_ACTIVE_EXISTS)",
+    ),
+    (
+        "postel_studio/storage/db.py",
+        '    "CREATE UNIQUE INDEX submissions_active_per_workstream ON submissions'
+        ' (workstream_id)"\n'
+        "    \" WHERE state IN ('open', 'in_review', 'changes_requested')\",",
+        "    # V04 注入：部分唯一索引被拆（一个 workstream 可以有多条活跃提交）",
+    ),
+)
 
 # U9(a)：调用方把 `repo_id()` 换回「有 origin 用 URL 哈希」。import + 调用点两段必须一起注入。
 _OLD_ID_ALGORITHM: tuple[tuple[str, str, str], ...] = (
@@ -1679,6 +1716,12 @@ COMPOSITE_INJECTIONS: tuple[tuple[tuple[tuple[str, str, str], ...], str, str], .
         ),
         _target_test("test_interrupted_cannot_become_succeeded", file="test_recovery"),
         "S15 #2（组合）：终态守卫拆掉 + interrupted→succeeded 放行 → 中断任务被伪装成成功",
+    ),
+    # ---- V04 #1：一个 workstream 一条活跃提交的两道锁（store 预检查 + D02 部分唯一索引）----
+    (
+        _V04_ONE_ACTIVE_UNLOCKED,
+        _target_test("test_store_refuses_a_second_active_submission", file="test_submissions"),
+        "V04 #1（组合）：预检查 + 部分唯一索引一起拆 → 同一个 workstream 出现两条活跃提交",
     ),
     # ---- S17 #5（组合）：符号链接守卫 + 越根 containment 一起拆，才回放审查的泄漏 ----
     (
