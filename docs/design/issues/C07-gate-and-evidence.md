@@ -310,9 +310,12 @@ costs, and it is the trade CONTRIBUTING already claims to make.
   the guarantee is structural, not because I caught it lying. Anyone who wants `load` must first
   show a mechanism that keeps intra-file ordering — a marker that excludes every stateful file, at
   minimum.
-- **Not verified — CI wall clock.** The 2-worker measurement (150.6 s) is local emulation of a
-  2-core box, not the real `ubuntu-latest` run. The first real CI run on this branch is the evidence;
-  it is quoted in the PR body, not here.
+- **Verified on real CI (PR #94, run `46411477767`, head `dd2f170`).** `ubuntu-latest`, 2 cores:
+  `Fast gates` step **8 s**, `Tests with coverage` step **151 s**, whole job **2:49** (169 s). So the
+  local 2-worker emulation (150.6 s) was within a second of the real 2-core test step — the parallelism
+  survives on CI hardware, which was the open question. The ratio against the old CI (single-process
+  on the same 2 cores) is ~2x rather than 3x, because there are fewer cores to fan out over; the
+  numbers are in the PR body.
 - **Not verified — `mypy`/`ruff` cold-cache timings on CI.** §5 states the local numbers only.
 - **Not done — migrating the other ~12 specs that paste gate tails.** Three are migrated as proof
   (C01/C03/D05). The rest are mechanical: add `scripts/evidence/<slice>.toml`, replace §6/§11's
