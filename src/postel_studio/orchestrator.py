@@ -290,23 +290,42 @@ class Orchestrator:
     def cancel(self, params: dict[str, object]) -> dict[str, object]:
         """`task.cancel`（07 §2.2）。queued 直接迁移；running 发会话取消，迁移交给 worker
         （实测：prompt 应答在 ~0.3s 内带 `stopReason: "cancelled"` 回来）。终态 → `INVALID_PARAMS`。
+
+        C04：`transition` 的原子性只覆盖**写**，不覆盖「调用方读到的那一格」。读到 `queued`
+        不等于迁移时还是 `queued`——worker 可能在这两步之间认领了行。此时
+        `transition("cancelled")` 会走合法边 `running → cancelled` **成功**，行变终态，而
+        worker 已经过了自己的那次认领，没人告诉它停下：它会建会话、把整个 prompt 跑完
+        （实测：取消应答 `cancelled` 之后工作区里多出文件）。所以 queued 分支在迁移成功后
+        还要看行自己的证据：`started_at` 只在 `queued → running` 写（`TaskStore.transition`），
+        它非空 = 迁移前 worker 已认领 = 必须把取消投给会话（`_request_session_cancel`）。
         """
         task = self._require_task(params)
         if task.state == "queued":
             updated = self._tasks.transition(task.task_id, "cancelled")
             if updated is not None:
+                if updated.started_at is not None:  # C04：迁移前已被认领，取消要投给 worker
+                    self._request_session_cancel(task.task_id)
                 self._publish(updated)
                 return self._payload(updated)
             return self._payload(self._require_task(params))  # 输了竞态：行已是终态，如实回它
         if task.state == "running":
-            with self._sessions_lock:
-                session = self._sessions.get(task.task_id)
-                if session is None:  # 会话还没建好（正取工作区）：留记号，worker 建好立刻取消
-                    self._cancel_requested.add(task.task_id)
-            if session is not None:
-                session.cancel()
+            self._request_session_cancel(task.task_id)
             return self._payload(task)
         raise self._fail(INVALID_PARAMS, MSG_TASK_FINISHED)
+
+    def _request_session_cancel(self, task_id: str) -> None:
+        """把取消投给会话；会话还没建好就留记号，worker 建好立刻取消（D10 的窗口）。
+
+        整个「取会话 / 留记号」在 `_sessions_lock` 里，worker 的「登记会话 + 读记号」也在同
+        一把锁里，于是两者必有一前一后：先留记号则 worker 读到它，先登记会话则这里直接取消。
+        **不存在**两边都以为对方会做的窗口——这是 C04 把 queued 分支也走这条路径的前提。
+        """
+        with self._sessions_lock:
+            session = self._sessions.get(task_id)
+            if session is None:  # 会话还没建好（正取工作区）：留记号，worker 建好立刻取消
+                self._cancel_requested.add(task_id)
+        if session is not None:
+            session.cancel()
 
     # -- 工作线程 --------------------------------------------------------------
     def _run(self, task: Task, repo_id: str) -> None:
