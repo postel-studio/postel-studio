@@ -68,27 +68,29 @@
 | `BotStore.set_permission(bot_id, permission)` | 1750 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
 | `BotStore.tombstone(bot_id, *, at=None)` | 1775 | **D03**：软删除（只写 `deleted_at`，幂等，第一次时间戳胜出）；行与历史保留，名册排除、名字不释放 | D04 的 `bot.delete`（本刀只做 schema 语义） |
 | `_row_to_bot(row)` | 1982 | `sqlite3.Row` → `Bot`（类型收敛只在这一处）：`origin_repo_id`→`repo_id`、`provider`→`agent_kind` | 内部 |
-| `TaskStore` | 2012 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
-| `TaskStore.insert(task)` | 2035 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
-| `TaskStore.get(task_id)` | 2057 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
-| `TaskStore.active_for_bot(bot_id)` | 2065 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
-| `TaskStore.latest_for_bot(bot_id)` | 2075 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
-| `TaskStore.transition(task_id, state, error_code=None)` | 2088 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
-| `TaskStore.mark_interrupted()` | 2132 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
-| `LeaseStore` | 2149 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` | `orchestrator._run` |
-| `LeaseStore.insert(lease)` | 2172 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._run` |
-| `LeaseStore.active_for_task(task_id)` | 2187 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
-| `LeaseStore.release(task_id)` | 2197 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
-| `_row_to_task(row)` / `_row_to_lease(row)` | 1986/2012 | `sqlite3.Row` → `Task` / `WorktreeLease`（类型收敛只在这一处） | 内部 |
-| `_CANDIDATE_COLUMNS` / `_candidate_join_columns()` | 2029/2035 | 候选的列清单 + join 版（同 `_COLUMNS` 的理由：只写一份） | `CandidateStore` |
-| `CandidateStore` | 2261 | `candidates` 表的读写门面（S11，带锁） | `api/app.py`、`orchestrator` |
-| `CandidateStore.insert(candidate)` | 2286 | 插入候选；重复 `candidate_id` / `task_id` / `branch` 抛 `IntegrityError` | `orchestrator._run` |
-| `CandidateStore.get(candidate_id)` | 2309 | 按主键取，没有给 `None` | `candidate.get` |
-| `CandidateStore.for_task(task_id)` | 2317 | 一个任务的候选（`task_id UNIQUE`） | `candidate.get` |
-| `CandidateStore.list_for_repo(repo_id, …)` | 2324 | 某仓库的候选，`tasks → bots` join 出 `repo_id`；`ORDER BY created_at DESC` | `candidate.list` |
-| `CandidateStore.transition(candidate_id, target, …)` | 2356 | **S13 D3**：原子迁移 `review_state`（`UPDATE … WHERE review_state=<from>`），竞态输家回 `None` | `review.*` |
-| `CandidateStore.discard(candidate_id)` | 2386 | 只补偿删**本 worker 刚插入**的行（不做通用删除 API） | `orchestrator._run` |
-| `_row_to_candidate(row)` | 2398 | `sqlite3.Row` → `Candidate`（类型收敛只在这一处） | 内部 |
+| `TaskStore` | 2016 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
+| `TaskStore.insert(task)` | 2039 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
+| `TaskStore.get(task_id)` | 2061 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
+| `TaskStore.active_for_bot(bot_id)` | 2069 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
+| `TaskStore.latest_for_bot(bot_id)` | 2079 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
+| `TaskStore.transition(task_id, state, error_code=None)` | 2092 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
+| `TaskStore.mark_interrupted()` | 2136 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
+| `LEASE_RECLAIMED_ACTION` / `LEASE_RECLAIMED_REASON` | 2012/2013 | **C03**：启动期回收的审计动作名 `lease.reclaimed` 与持久化原因（静态串，绝不带异常文案） | `LeaseStore.release_orphans`、`orchestrator` |
+| `LeaseStore` | 2153 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` / `release_orphans` | `orchestrator._run`、`Orchestrator.__init__` |
+| `LeaseStore.insert(lease)` | 2176 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._insert_lease` |
+| `LeaseStore.active_for_task(task_id)` | 2191 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
+| `LeaseStore.release(task_id)` | 2201 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
+| `LeaseStore.release_orphans()` | 2211 | **C03 D1**：启动期释放**全部**活跃租约并逐条写 `lease.reclaimed` 审计行；幂等（第二次零行零审计）。**它不知道谁是孤儿**——"我拥有内核锁"由调用方证明，判据在 `storage.paths.owns_state_root()` | `Orchestrator.__init__`（锁在手时） |
+| `_row_to_task(row)` / `_row_to_lease(row)` | 2282/2308 | `sqlite3.Row` → `Task` / `WorktreeLease`（类型收敛只在这一处） | 内部 |
+| `_CANDIDATE_COLUMNS` / `_candidate_join_columns()` | 2325/2331 | 候选的列清单 + join 版（同 `_COLUMNS` 的理由：只写一份） | `CandidateStore` |
+| `CandidateStore` | 2335 | `candidates` 表的读写门面（S11，带锁） | `api/app.py`、`orchestrator` |
+| `CandidateStore.insert(candidate)` | 2360 | 插入候选；重复 `candidate_id` / `task_id` / `branch` 抛 `IntegrityError` | `orchestrator._run` |
+| `CandidateStore.get(candidate_id)` | 2383 | 按主键取，没有给 `None` | `candidate.get` |
+| `CandidateStore.for_task(task_id)` | 2391 | 一个任务的候选（`task_id UNIQUE`） | `candidate.get` |
+| `CandidateStore.list_for_repo(repo_id, …)` | 2398 | 某仓库的候选，`tasks → bots` join 出 `repo_id`；`ORDER BY created_at DESC` | `candidate.list` |
+| `CandidateStore.transition(candidate_id, target, …)` | 2430 | **S13 D3**：原子迁移 `review_state`（`UPDATE … WHERE review_state=<from>`），竞态输家回 `None` | `review.*` |
+| `CandidateStore.discard(candidate_id)` | 2460 | 只补偿删**本 worker 刚插入**的行（不做通用删除 API） | `orchestrator._run` |
+| `_row_to_candidate(row)` | 2472 | `sqlite3.Row` → `Candidate`（类型收敛只在这一处） | 内部 |
 | `_V9_TABLES` | 530 | v9 六张表名（**唯一清单**：可重入判断、外键校验、`foreign_key_check` 全从它派生） | `_v9_postcondition_met`、`_migrate_to_v9` |
 | `_V9_INDICES` | 539 | v9 的十个索引名（同上，只写一份；含两条部分唯一索引与候选一对一） | 同上 |
 | `_V9_REPOS_COLUMNS` | 556 | `repos` 在 v9 补的八列（doc 18 §2.1；后置条件的一部分） | `_v9_postcondition_met`、`_migrate_to_v9` |
@@ -131,18 +133,18 @@
 | `_row_to_identity(row)` | 1957 | `sqlite3.Row` → `BotIdentity`（v10 12 列的类型收敛） | 内部 |
 | `LEGACY_GITHUB_PLATFORM` / `GITHUB_ACCESS_TOKEN_REF` / `LEGACY_ACCOUNT_*` | 2436/2438/2443 | **D04a D5**：`github` / vault 条目名 `github.access_token` / 迁移结果闭集字面量 | `RemoteAccountStore`、D04/G02 后续切片 |
 | `LegacyAccountError` / `LegacyAccountMigration` | 2450/2459 | 坏文件 fail-closed（不写库、不重置）/ 一次迁移的结果（`absent`/`disconnected`/`created`/`updated`/`unchanged`） | 启动迁移调用方 |
-| `RemoteAccount` | 2469 | `remote_accounts` 一行（**不含秘密**，`token_ref` 是 vault 条目名） | D04 的 `remote.account.list` |
+| `RemoteAccount` | 2543 | `remote_accounts` 一行（**不含秘密**，`token_ref` 是 vault 条目名） | D04 的 `remote.account.list` |
 | `_legacy_account_id(platform, login)` / `_validate_legacy_account(payload)` / `_read_legacy_account_file(path)` | 2490/2501/2544 | 确定性账户 id（幂等）/ 与 G02 `from_payload` 同规则的严格解析 / 信封读取（`None` = 显式未连接） | `migrate_legacy_github_account` |
-| `RemoteAccountStore` | 2558 | `remote_accounts` 读写门面 + 启动迁移（自开连接、一把锁） | D04、G02 后续切片 |
-| `RemoteAccountStore.migrate_legacy_github_account(account_file)` | 2605 | **D04a AC8/AC9**：G02 token-free JSON → 一行镜像（幂等；token 字节不经过；文件不动；坏文件 `LegacyAccountError` 且一行不写） | D04 的启动装配（本刀不改 `api/`/`remote/`） |
-| `_row_to_remote_account(row)` | 2693 | `sqlite3.Row` → `RemoteAccount`（`scopes` JSON → tuple） | 内部 |
+| `RemoteAccountStore` | 2632 | `remote_accounts` 读写门面 + 启动迁移（自开连接、一把锁） | D04、G02 后续切片 |
+| `RemoteAccountStore.migrate_legacy_github_account(account_file)` | 2679 | **D04a AC8/AC9**：G02 token-free JSON → 一行镜像（幂等；token 字节不经过；文件不动；坏文件 `LegacyAccountError` 且一行不写） | D04 的启动装配（本刀不改 `api/`/`remote/`） |
+| `_row_to_remote_account(row)` | 2767 | `sqlite3.Row` → `RemoteAccount`（`scopes` JSON → tuple） | 内部 |
 | `DECISION_ID_PREFIX` / `_ROUND_COLUMNS` / `_REVIEW_DECISION_COLUMNS` | 2734/2736/2739 | 决策 id 前缀 `dec_` + 两张表的列清单（只写一份） | `ReviewStore` |
-| `ReviewStore` | 2777 | **D04a D6**：`review_rounds`/`review_decisions` 的最小写边界（写时校验两个闭集） | D04 的 `review.start/decide`、V04 |
+| `ReviewStore` | 2851 | **D04a D6**：`review_rounds`/`review_decisions` 的最小写边界（写时校验两个闭集） | D04 的 `review.start/decide`、V04 |
 | `ReviewStore.get_round(round_id)` / `list_rounds(submission_id)` | 2798/2805 | 读一轮 / 一条提交的全部轮次（按 `round_no`） | V04、U05 |
-| `ReviewStore.open_round(round_id, submission_id, *, round_no=1, …)` | 2815 | 开 `state='open'` 轮次：`round_no>=1`、id/`(submission, round_no)` 重复 → `ALREADY_EXISTS`、提交不存在 → `INVALID_PARAMS` | D04 的 `review.start` |
-| `ReviewStore.decide(round_id, decision, *, decided_by, …)` | 2873 | **同事务**写 `review_decisions` + 把轮次置 `decided`（带 `decision`/`finished_at`）；非法 decision / 已决策 / 非 open → `INVALID_PARAMS` | D04 的 `review.decide`、V04 |
-| `ReviewStore.abandon_round(round_id, *, at=None)` | 2928 | `open → abandoned`（提交放弃/合并而轮次未决策）；已放弃幂等，已决策 → `INVALID_PARAMS` | V04 |
-| `ReviewStore.list_decisions(round_id)` | 2953 | 一轮的决策行（0 或 1 条） | V04、U05 |
+| `ReviewStore.open_round(round_id, submission_id, *, round_no=1, …)` | 2889 | 开 `state='open'` 轮次：`round_no>=1`、id/`(submission, round_no)` 重复 → `ALREADY_EXISTS`、提交不存在 → `INVALID_PARAMS` | D04 的 `review.start` |
+| `ReviewStore.decide(round_id, decision, *, decided_by, …)` | 2947 | **同事务**写 `review_decisions` + 把轮次置 `decided`（带 `decision`/`finished_at`）；非法 decision / 已决策 / 非 open → `INVALID_PARAMS` | D04 的 `review.decide`、V04 |
+| `ReviewStore.abandon_round(round_id, *, at=None)` | 3002 | `open → abandoned`（提交放弃/合并而轮次未决策）；已放弃幂等，已决策 → `INVALID_PARAMS` | V04 |
+| `ReviewStore.list_decisions(round_id)` | 3027 | 一轮的决策行（0 或 1 条） | V04、U05 |
 | `_row_to_review_round(row)` / `_row_to_review_decision(row)` | 2964/2987 | 两张评审表的类型收敛 | 内部 |
 
 ## 关键决策与理由
@@ -340,7 +342,7 @@ def _migrate_to_v9(conn):
   留给 D04 定协议词汇表（与 D01 D3 同一原则）。
 - **`candidates → submissions` 的坑（实测）**：doc 18 §2.3 写的映射键是
   `proposed|pending|approved|rejected|merged`，而 M3 真实写入的是
-  `local_only|pushed|pr_open|approved|rejected`（`domain/models.py:387`）。只按文档映射会让
+  `local_only|pushed|pr_open|approved|rejected`（`domain/models.py:390`）。只按文档映射会让
   每个真实候选没有状态 → 取**并集**，两者都没有的值落 `abandoned` 并记进报告 `unmapped`
   （原始值仍在没被改动的 `candidates` 行里）。`submission_id = 'legacy:<candidate_id>'`，
   与将来的 ULID 分命名空间；一对一由 `submissions_legacy_candidate` 部分唯一索引钉住。

@@ -16,6 +16,9 @@
 | `TicketRegistry` 的 TTL 或语义 | `05-security §1.1.1`、`test_ticket_is_single_use` | 安全声明与实现不符 |
 | `gateway_path()` 的派生方式 | `test_ws_path_survives_restart_and_differs_per_state_root` | 旧页面跨重启失效（D7 的初衷） |
 | `create_app()` 的签名 | `api/server.py:_run` 的调用、`test_gateway_inprocess.py` | 启动即崩 |
+| `Orchestrator.__init__` 的启动期记账（C03：`release_orphans()` → `mark_interrupted()`） | `tests/test_lease_reclaim.py` 全部、`tests/test_recovery.py` 的重启用例、`storage.paths.owns_state_root()` 的判据（只有**拥有内核锁**的进程才许回收）、[C03 规格](../design/issues/C03-lease-reclaim.md) D1、06 T70 | 顺序换过来 → 库里同时出现「活跃租约 + 终态任务」，下一次派活撞 `leases_active_per_bot`，任务永远 `queued`；去掉锁判定 → 回收掉**另一个活内核**正在用的租约（两个 worker 抢同一个工作区） |
+| `TASK_TRANSITIONS`（`domain/models.py`） | `docs/design/06-data-model.md` §3.1 的表、`07-api-contract.md` §4.3 的生命周期图、`TaskStore.transition` 的调用方（`_finish` 把 `None` 当「输了竞态」）、`tests/test_dispatch.py` / `tests/test_recovery.py` 的状态用例 | 少一条边 → 该失败的任务静默停在原状态（C03 §1 的第二半：`queued → failed` 少这一条边，任务永远「排队中」）；多一条边 → 06/07 的文档立刻撒谎（T64） |
+| `_insert_lease` 的错误翻译 | `tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot` | `IntegrityError` 漏成 `INTERNAL` → 用户拿到「内核处理失败，请查看终端」，而真相只是「等它结束」（`BUSY`） |
 | `app.py` 的 `health()` 字段 | `07-api-contract §2.1`、`test_health_roundtrip_matches_http_health` | HTTP 与 WS 两处答案不一致 |
 | `app.py` 的 `API_VERSION` | `07-api-contract §5`（破坏性才改） | 客户端版本门 |
 | `server.py` 启动顺序 ①~⑦ | `test_server_boot.py` 全部 21 个（含 C01 的两条就绪顺序用例）；`S1` issue 的竞态故事；C01 规格 | **残留文件、收场被跳过**；或就绪标记早于 `state.db` 迁移 → 下一任内核读到半套 schema（C01 / T60） |

@@ -32,21 +32,22 @@ Bot 的记忆空间（`bots/<repo_id>/<name>/`）与 charter 模板。
 | `_lock_payload()` | 221 | 锁内容 JSON | 内部 |
 | `acquire_lock(path, force=)` | 229 | O_EXCL 抢锁 / 覆盖陈旧锁 | `server.serve()` |
 | `release_lock(path)` | 252 | **只删自己的**锁 | `server.serve()` |
+| `owns_state_root()` | 258 | **C03 D1**：本进程是不是这个状态根的唯一内核（锁里的 pid == `os.getpid()`）。没有锁 / 锁是别人的 / 坏锁一律 `False`；pid 存活探测在 SIGKILL 之后会被 pid 复用骗过，锁不会 | `Orchestrator.__init__`（启动期租约回收的**唯一**判据） |
 | `BOTS_DIR` / `CHARTER_FILE` / `MEMORY_DIR` / `SESSIONS_DIR` | 265/266/267/268 | `bots` / `charter.md` / `memory` / `sessions` 四个文件名的事实源 | 内部、`api/bots.py` |
-| `CHARTER_TEMPLATE` | 271 | D4 的空白骨架（`# {name}` + 四节标题，**不含任何职责**） | `ensure_memory_space`、测试 |
-| `bots_root()` | 283 | `<状态根>/bots`（不创建） | `bot_memory_dir`、测试 |
-| `bot_memory_dir(repo_id, name)` | 288 | 拼记忆目录；**白名单 + resolve 越界断言**（D3） | `api/bots.py` |
-| `ensure_memory_space(repo_id, name)` | 302 | 缺什么建什么（0700）+ 缺 charter 才写模板（0600，幂等） | `api/bots.py` |
-| `read_charter(repo_id, name)` | 321 | 读 charter 正文（缺失抛 `FileNotFoundError`） | `api/bots.py` |
+| `CHARTER_TEMPLATE` | 285 | D4 的空白骨架（`# {name}` + 四节标题，**不含任何职责**） | `ensure_memory_space`、测试 |
+| `bots_root()` | 297 | `<状态根>/bots`（不创建） | `bot_memory_dir`、测试 |
+| `bot_memory_dir(repo_id, name)` | 302 | 拼记忆目录；**白名单 + resolve 越界断言**（D3） | `api/bots.py` |
+| `ensure_memory_space(repo_id, name)` | 316 | 缺什么建什么（0700）+ 缺 charter 才写模板（0600，幂等） | `api/bots.py` |
+| `read_charter(repo_id, name)` | 335 | 读 charter 正文（缺失抛 `FileNotFoundError`） | `api/bots.py` |
 | `WORKTREES_DIR` / `_REPO_ID_RE` | 333/335 | `"worktrees"` + `repo_id` 的形状（12 位小写 hex，S7 D2） | `worktree_dir` |
-| `worktrees_root()` | 339 | `<状态根>/worktrees`（不创建）：所有工作区目录的唯一父级 | `worktree_dir`、`api/worktrees.py` |
-| `worktree_dir(repo_id, name)` | 344 | 拼工作区目录；**白名单 + repo_id 形状 + resolve 越界断言**（S7 D2） | `api/worktrees.py` |
-| `ensure_worktree_parent(repo_id, name)` | 360 | 只建**父级**（0700）并返回目标路径；叶子交给 `git worktree add` | `api/worktrees.py` |
-| `_PATH_TOKEN_RE` | 386 | D04a：目录 token 的允许形状 `^[a-z0-9][a-z0-9_-]{0,63}$`（纵深防御） | `bot_memory_dir_for_id`、`worktree_dir_for_bot` |
-| `bot_memory_dir_for_id(bot_id)` | 389 | D04a：**只由 `bot_id` 派生**记忆目录——global→`bots/<bot_<ulid>>`、legacy→`bots/<repo>/<name>`（M3 布局原样）、坏形状→`bots/legacy-<sha256[:24]>`；resolve 越界断言 | `BotStore.create`、D04 |
-| `ensure_memory_space_for_id(bot_id, name)` | 416 | D04a：id 版本的 `ensure_memory_space`（0700、幂等、已有 charter 不覆盖）；`name` 只进模板标题，**不进路径** | `BotStore.create` |
-| `remove_memory_space_for_id(bot_id)` | 440 | D04a：只删**空**目录树（回滚用；有用户内容就留下孤儿也不吞数据） | `BotStore.create` 的失败路径 |
-| `worktree_dir_for_bot(repo_id, bot_id)` | 460 | D04a：`<状态根>/worktrees/<repo_id>/<bot token>`；legacy id 的 token 是 name，所以与 S7 的 `worktree_dir` 得到同一路径（不搬家） | V02、D04 |
+| `worktrees_root()` | 353 | `<状态根>/worktrees`（不创建）：所有工作区目录的唯一父级 | `worktree_dir`、`api/worktrees.py` |
+| `worktree_dir(repo_id, name)` | 358 | 拼工作区目录；**白名单 + repo_id 形状 + resolve 越界断言**（S7 D2） | `api/worktrees.py` |
+| `ensure_worktree_parent(repo_id, name)` | 374 | 只建**父级**（0700）并返回目标路径；叶子交给 `git worktree add` | `api/worktrees.py` |
+| `_PATH_TOKEN_RE` | 400 | D04a：目录 token 的允许形状 `^[a-z0-9][a-z0-9_-]{0,63}$`（纵深防御） | `bot_memory_dir_for_id`、`worktree_dir_for_bot` |
+| `bot_memory_dir_for_id(bot_id)` | 403 | D04a：**只由 `bot_id` 派生**记忆目录——global→`bots/<bot_<ulid>>`、legacy→`bots/<repo>/<name>`（M3 布局原样）、坏形状→`bots/legacy-<sha256[:24]>`；resolve 越界断言 | `BotStore.create`、D04 |
+| `ensure_memory_space_for_id(bot_id, name)` | 430 | D04a：id 版本的 `ensure_memory_space`（0700、幂等、已有 charter 不覆盖）；`name` 只进模板标题，**不进路径** | `BotStore.create` |
+| `remove_memory_space_for_id(bot_id)` | 454 | D04a：只删**空**目录树（回滚用；有用户内容就留下孤儿也不吞数据） | `BotStore.create` 的失败路径 |
+| `worktree_dir_for_bot(repo_id, bot_id)` | 474 | D04a：`<状态根>/worktrees/<repo_id>/<bot token>`；legacy id 的 token 是 name，所以与 S7 的 `worktree_dir` 得到同一路径（不搬家） | V02、D04 |
 
 ## 关键决策与理由
 

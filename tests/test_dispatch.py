@@ -583,3 +583,101 @@ def test_subscribe_replaces_and_validates_topics() -> None:
     assert gateway._topics_of({"topics": []}) is None
     assert gateway._topics_of({"topics": "task.updated"}) is None
     assert gateway._topics_of({}) is None
+
+
+# ---------------------------------------------------------------------------
+# C03：worker 在 `queued→running` 之前失败时，任务必须留痕（不许永远 queued）
+# ---------------------------------------------------------------------------
+
+
+class _RefusingAcquirer:
+    """取工作区就被拒（真实现里是 `WORKTREE_CONFLICT`：目录被占 / 有未提交改动）。"""
+
+    def __init__(self, code: str = "WORKTREE_CONFLICT") -> None:
+        self.code = code
+        self.calls: list[dict[str, object]] = []
+
+    def acquire(self, params: dict[str, object]) -> dict[str, object]:
+        self.calls.append(dict(params))
+        raise frames.FrameError(self.code, "工作区目录被占用，或里面有未提交的改动")
+
+
+def test_worktree_failure_before_the_worker_starts_is_visible(
+    orchestrator: Callable[..., Orchestrator],
+    bind: Callable[..., tuple[str, str]],
+    stores,
+) -> None:
+    """C03 验收 5（D2）：取工作区失败 → `failed` + `WORKTREE_CONFLICT`，不是永远 `queued`。
+
+    红-before 的形态：`queued → failed` 不在迁移表里，`_finish` 回读未变的 `queued` 行并把它
+    当成"结束"，页面于是永远显示"排队中"，而且这个 Bot 此后每次派活都是 `BUSY`。
+    """
+    _repo_id, bot_id = bind()
+    _repos, _bots, tasks, _leases = stores
+    acquirer = _RefusingAcquirer()
+    orch = orchestrator(acquirer=acquirer)
+
+    data = _dispatch_ok(orch, bot_id)
+    assert orch.wait_idle(timeout=30), "worker 必须退出（不是卡在别的路径上）"
+    final = tasks.get(str(data["taskId"]))
+    assert final is not None
+
+    assert acquirer.calls, "前置：工作区确实被尝试过（失败发生在取工作区的窗口里）"
+    assert final.state == "failed", f"任务必须如实终结，实际 {final.state}"
+    assert final.error_code == "WORKTREE_CONFLICT", final.error_code
+    assert final.ended_at is not None
+    # 关键的一半：这个 Bot 重新可派活（不是被一条永远活跃的 queued 行锁死）
+    assert tasks.active_for_bot(bot_id) is None
+
+
+def test_lease_conflict_is_visible_and_does_not_wedge_the_bot(
+    orchestrator: Callable[..., Orchestrator],
+    bind: Callable[..., tuple[str, str]],
+    stores,
+) -> None:
+    """C03 验收 6：租约插入撞活跃索引 → `failed` + `BUSY`，而不是静默 queued。
+
+    构造方式就是事故现场本身：库里已经有一条**别人的**活跃租约（另一任内核没回收的那条），
+    而这次的编排器没有回收资格（进程内直连、没抢到锁）。
+    """
+    from postel_studio.domain.models import WorktreeLease, ulid
+
+    _repo_id, bot_id = bind()
+    _repos, _bots, tasks, leases = stores
+    stale = Task(
+        task_id=ulid(),
+        bot_id=bot_id,
+        trigger="manual",
+        trigger_key=None,
+        prompt="上一任内核留下的",
+        base_ref=None,
+        state="interrupted",
+        candidate_id=None,
+        error_code=None,
+        created_at=time.time() - 60,
+        started_at=None,
+        ended_at=None,
+    )
+    tasks.insert(stale)
+    leases.insert(
+        WorktreeLease(
+            lease_id=ulid(),
+            bot_id=bot_id,
+            task_id=stale.task_id,
+            path="/tmp/postel-wt-stale",
+            created_at=time.time() - 60,
+            released_at=None,
+        )
+    )
+
+    orch = orchestrator()
+    data = _dispatch_ok(orch, bot_id)
+    assert orch.wait_idle(timeout=30), "worker 必须退出（不是卡在别的路径上）"
+    final = tasks.get(str(data["taskId"]))
+    assert final is not None
+
+    assert final.state == "failed" and final.error_code == "BUSY", (
+        final.state,
+        final.error_code,
+    )
+    assert tasks.active_for_bot(bot_id) is None, "不许留下一条永远活跃的 queued 行"

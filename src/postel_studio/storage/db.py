@@ -2007,6 +2007,10 @@ _TASK_COLUMNS: Final = (
 )
 # `worktree_leases` 同上。
 _LEASE_COLUMNS: Final = "lease_id, bot_id, task_id, path, created_at, released_at"
+#: C03 D1c：启动期回收的审计动作名（`audit_log.action`）与持久化原因。
+#: 静态字符串，绝不带异常文案——审计行是给人看的面板数据，不是堆栈。
+LEASE_RECLAIMED_ACTION: Final = "lease.reclaimed"
+LEASE_RECLAIMED_REASON: Final = "kernel restart: the worker that held the lease is gone"
 
 
 class TaskStore:
@@ -2203,6 +2207,76 @@ class LeaseStore:
                 (time.time(), task_id),
             )
         return updated.rowcount > 0
+
+    def release_orphans(self) -> list[WorktreeLease]:
+        """启动期回收：释放**全部**活跃租约，返回被释放的行（C03 D1）。
+
+        **本方法不知道谁是孤儿。** 它只回答一件事：调用者已经证明自己拥有这个状态根
+        （`storage.paths.owns_state_root()` 为真，即 `kernel.lock` 里写着本进程的 pid），
+        因此库里每一条 `released_at IS NULL` 的行都属于一个**已经消失的**内核——worker 线程
+        随进程一起没了，`_run` 的 `finally` 没有机会跑。判据放在调用方而不是这里，是因为
+        "我是不是唯一的内核"只有锁能回答，而锁是 `storage.paths` 的 IO，不该漏进 store。
+
+        三条纪律（D1b/D1c）：
+
+        - **与普通 `release` 完全同构**：只写 `released_at`，不删行（06 §2.5 的审计轨迹）、
+          不碰工作区目录、不跑 git、不 reset 脏改动（19 §1 / D10：用户文件一个都不动）；
+        - **幂等**：第二次启动时没有活跃行，一条 UPDATE 命中零行，一次审计也不写；
+        - **有账**：每条回收写一行 `audit_log`（`lease.reclaimed`，id 是
+          `lease.reclaimed:<lease_id>`，`INSERT OR IGNORE`），与迁移/R08 的重启记账同一形状——
+          时间戳不是幂等键，id 才是。
+        """
+        with self._lock, self._conn:
+            rows = self._conn.execute(
+                f"SELECT {_LEASE_COLUMNS} FROM worktree_leases"
+                " WHERE released_at IS NULL ORDER BY created_at, lease_id"
+            ).fetchall()
+            if not rows:
+                return []
+            now = time.time()
+            released: list[WorktreeLease] = []
+            for row in rows:
+                lease = _row_to_lease(row)
+                updated = self._conn.execute(
+                    "UPDATE worktree_leases SET released_at = ?"
+                    " WHERE lease_id = ? AND released_at IS NULL",
+                    (now, lease.lease_id),
+                )
+                if updated.rowcount != 1:  # pragma: no cover - 锁内的竞态在单内核里不可达
+                    continue
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO audit_log"
+                    " (audit_id, actor, action, subject, payload_json, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        f"{LEASE_RECLAIMED_ACTION}:{lease.lease_id}",
+                        "kernel",
+                        LEASE_RECLAIMED_ACTION,
+                        lease.lease_id,
+                        json.dumps(
+                            {
+                                "botId": lease.bot_id,
+                                "taskId": lease.task_id,
+                                "path": lease.path,
+                                "reason": LEASE_RECLAIMED_REASON,
+                            },
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
+                        now,
+                    ),
+                )
+                released.append(
+                    WorktreeLease(
+                        lease_id=lease.lease_id,
+                        bot_id=lease.bot_id,
+                        task_id=lease.task_id,
+                        path=lease.path,
+                        created_at=lease.created_at,
+                        released_at=now,
+                    )
+                )
+        return released
 
 
 def _row_to_task(row: sqlite3.Row) -> Task:

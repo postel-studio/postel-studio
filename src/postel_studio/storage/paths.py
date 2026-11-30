@@ -255,6 +255,20 @@ def release_lock(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
+def owns_state_root() -> bool:
+    """**本进程**现在是这个状态根的唯一内核吗（C03）。
+
+    判据只有一条：锁文件里的 pid 就是本进程。`serve()` 抢到锁之后才 `create_app()`，所以
+    "拥有锁"等价于"上一任内核的进程已经不在了，它是唯一能写这份 state.db 的人"——这是启动期
+    唯一**可判定**的孤儿判据（`worktree_leases` 没有 pid 列，v10 已冻结；而 pid 存活探测在
+    SIGKILL 之后会被 pid 复用骗过，锁不会）。
+
+    没有锁 / 锁是别人的 / 锁坏了都回 `False`：进程内嵌的场景（测试、`create_app()` 直连）
+    没有资格把别人的活跃租约当孤儿回收，**什么都不做**才是安全的。
+    """
+    return read_lock_pid(lock_file()) == os.getpid()
+
+
 # ---------------------------------------------------------------------------
 # Bot 的记忆空间（S6 D3）：<状态根>/bots/<repo_id>/<name>/{charter.md, memory/, sessions/}
 #

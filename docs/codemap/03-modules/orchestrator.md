@@ -12,16 +12,18 @@
 
 | 符号 | 行 | 职责 |
 |---|---|---|
-| `EventHub` | 85 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
-| `Orchestrator` | 145 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时 `mark_interrupted()`（D7：重启记账） |
-| `dispatch` | 182 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
-| `wait_idle(timeout)` | 225 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
-| `status` | 239 | 按 id 取任务载荷 |
-| `latest` | 244 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
-| `audit_list` | 254 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
-| `cancel` | 261 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS` |
-| `_run` | 283 | 一任务一线程：取工作区 → 建租约 → `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → **A01：`RunSpec` → 注入工厂 → `AgentSession.prompt()`** → 终态映射 → finally（回收会话、释放租约、摘除线程登记） |
-| `_run_spec` | 360 | **A01**：任务 + `Bot` 的 M3 权限 + `BotStore.get_global` 的 v10 存储 provider/model/审批模式 → `run_spec.RunSpec`（历史值只读转交） |
+| `EventHub` | 90 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
+| `Orchestrator` | 150 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时两件重启记账：**C03** 先 `release_orphans()`（仅在 `owns_state_root()` 时），再 `mark_interrupted()`（D7） |
+| `reclaimed_leases`（property） | 206 | **C03**：这次启动回收了哪些租约（只读可观测；明细在 `audit_log` 的 `lease.reclaimed`） |
+| `dispatch` | 211 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
+| `wait_idle(timeout)` | 254 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
+| `status` | 268 | 按 id 取任务载荷 |
+| `latest` | 273 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
+| `audit_list` | 283 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
+| `cancel` | 290 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS` |
+| `_run` | 312 | 一任务一线程：取工作区 → 建租约（`_insert_lease`）→ `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → **A01：`RunSpec` → 注入工厂 → `AgentSession.prompt()`** → 终态映射 → finally（回收会话、释放租约、摘除线程登记）。**C03**：`except Exception` 先 `logger.warning`（只打类型）再终态化 |
+| `_insert_lease(task, path)` | 385 | **C03 D2**：登记租约；撞 `leases_active_per_bot` → `BUSY`（07 §1.3 已登记），不把 `IntegrityError` 漏成 `INTERNAL` |
+| `_run_spec` | 407 | **A01**：任务 + `Bot` 的 M3 权限 + `BotStore.get_global` 的 v10 存储 provider/model/审批模式 → `run_spec.RunSpec`（历史值只读转交） |
 
 ### A01：会话接缝从 ACP 换成原生 runtime
 
@@ -31,6 +33,21 @@ provider/model、权限、审批模式）→ 调注入的 `SessionFactory` → `
 `RunOutcome`（`end_turn`/`cancelled`/`error` 的闭集）→ 迁移终态。工具调用的审计不再由编排器
 拼历史的 ACP update，而是 runtime 的 `AuditSink`（`runner.RunAudit`）在工具执行/被拒时写
 `source=runtime` 的行（A01 D7）。`audit.list` 仍读同一份 `audit.jsonl`。
+
+### C03：启动期的租约回收（`owns_state_root()` 是唯一判据）
+
+`worktree_leases` 没有 pid 列且 v10 已冻结，`kill(pid, 0)` 在 SIGKILL 之后又会被 **pid 复用**
+骗过。所以"这条租约是不是孤儿"不在行内判定，而是在**启动期**判定，判据只有内核锁：
+`serve()` 抢到锁之后才 `create_app()`，于是"锁里的 pid 是我"等价于"上一任内核已经不在了，
+我是唯一能写这份 `state.db` 的人"。`Orchestrator.__init__` 因此先 `release_orphans()`（只在
+`owns_state_root()` 为真时）、再 `mark_interrupted()`——**顺序不能换**，否则中间态的库会同时
+有"活跃租约 + 终态任务"，而那条活跃租约正是下一刀 `dispatch` 撞 `leases_active_per_bot` 的原因。
+
+回收与普通 `release` 完全同构：只写 `released_at`，不删行、不碰工作区、不 reset 脏改动
+（19 §1 / D10），每条写一行 `lease.reclaimed` 审计（id = `lease.reclaimed:<lease_id>`，
+`INSERT OR IGNORE` 就是幂等键）。同一次改动补上的第二条是 `queued → failed`：worker 在开跑
+之前失败（取工作区被拒、租约冲突）时，任务必须如实变 `failed` + 稳定码，否则它会永远停在
+"排队中"、这个 Bot 之后每次派活都 `BUSY`（[C03](../../design/issues/C03-lease-reclaim.md)）。
 
 ## 两条容易改坏的红线
 
