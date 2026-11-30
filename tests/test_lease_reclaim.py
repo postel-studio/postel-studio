@@ -190,8 +190,11 @@ def test_boot_reclaims_the_lease_a_killed_kernel_left_behind(stores, own_lock: P
 
     orch = _boot(bots, tasks, leases)
 
-    assert [lease.task_id for lease in orch.reclaimed_leases] == [task.task_id]
+    # 先断言**行为**（租约真的被释放了），再断言可观测面：反过来时，红-before 会红在
+    # `AttributeError: no attribute 'reclaimed_leases'` 上——那证明的是"没有这个属性"，
+    # 不是"陈旧的租约把下一次派活卡死"。
     assert leases.active_for_task(task.task_id) is None, "活跃租约必须被释放"
+    assert [lease.task_id for lease in orch.reclaimed_leases] == [task.task_id]
     after = tasks.get(task.task_id)
     assert after is not None and after.state == "interrupted"
     # D1b：只写 released_at——行还在（06 §2.5 的审计轨迹），路径没被动过

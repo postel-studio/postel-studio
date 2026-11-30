@@ -184,4 +184,128 @@ Boundary matrix (states this slice touches, not the happy path):
 
 ## 6. Evidence (commands actually run; outputs pasted from the terminal)
 
-_(filled by the evidence commit: red-before, green-after, reverse injection, full gate.)_
+> Base: `origin/main` = `6b22ea96c` (A02's acceptance rewrite had landed). Branch tip when the
+> numbers below were taken: the `fix(kernel): …` commit on top of this spec.
+
+**Red before the fix.** The tests are the *new* ones; only `src/` is rolled back to the spec commit
+(`git archive a30c1ccbf src`), so every failure is the product's, not a missing test:
+
+```text
+$ PYTHONPATH=/tmp/c03-prefix/src uv run pytest \
+    tests/test_lease_reclaim.py::test_boot_reclaims_the_lease_a_killed_kernel_left_behind \
+    tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible \
+    tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot -q
+>       assert leases.active_for_task(task.task_id) is None, "活跃租约必须被释放"
+E       AssertionError: 活跃租约必须被释放
+>       assert final.state == "failed", f"任务必须如实终结，实际 {final.state}"
+E       AssertionError: 任务必须如实终结，实际 queued
+E       assert 'queued' == 'failed'
+>       assert final.state == "failed" and final.error_code == "BUSY", (
+E       AssertionError: ('queued', None)
+E       assert ('queued' == 'failed'
+FAILED tests/test_lease_reclaim.py::test_boot_reclaims_the_lease_a_killed_kernel_left_behind
+FAILED tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible
+FAILED tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot
+```
+
+The end-to-end one is the §1 reproduction, so it fails the way the user experiences it — no
+assertion on an internal accessor, just a task that never leaves `queued`:
+
+```text
+$ PYTHONPATH=/tmp/c03-prefix/src uv run pytest \
+    tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds -q
+>       raise RuntimeError(f"任务 {task_id} 在 {timeout}s 内没有终态：{task}")
+E       RuntimeError: 任务 01M8NKY5PC02TSNYRFRB2Z4MRD 在 60.0s 内没有终态：
+E       {'taskId': '01M8NKY5PC02TSNYRFRB2Z4MRD', 'botId': 'd853ef3d332a/builder', 'state': 'queued',
+E        'prompt': '再派一次', 'baseRef': None, 'createdAt': 1796021884.6207066}
+FAILED tests/test_lease_reclaim.py::test_real_kernel_sigkill_then_redispatch_succeeds
+```
+
+**Green after the fix** (same tests, no `PYTHONPATH`):
+
+```text
+$ uv run pytest tests/test_lease_reclaim.py tests/test_dispatch.py::test_worktree_failure_before_the_worker_starts_is_visible tests/test_dispatch.py::test_lease_conflict_is_visible_and_does_not_wedge_the_bot -v
+tests/test_lease_reclaim.py ........                                     [ 80%]
+tests/test_dispatch.py ..                                                [100%]
+
+============================== 10 passed in 1.37s ==============================
+```
+
+**Reverse injection (09 §2.1)** — restore the old behaviour and the named test must go red:
+
+```text
+$ REVERSE_SHOW_RED=1 uv run pytest tests/test_reverse_checks.py -k C03 -s
+--- injected: C03 #1：启动期回收不再看内核锁 → 别人的活跃租约被当成孤儿回收 ---
+>       assert orch.reclaimed_leases == []
+E       AssertionError: assert [WorktreeLeas...22443.275011)] == []
+E       Left contains one more item: WorktreeLease(lease_id='01M8NMF78AAXREW2QQQJX82XVA', …
+WARNING  postel_studio.orchestrator:orchestrator.py:199 启动期回收了 1 条上一任内核遗留的活跃租约…
+1 failed in 0.11s
+--- injected: C03 #2：拆掉 queued→failed 边 → 前置失败的任务永远 queued ---
+>       assert final.state == "failed", f"任务必须如实终结，实际 {final.state}"
+E       AssertionError: 任务必须如实终结，实际 queued
+1 failed in 0.09s
+--- injected: C03 #3：租约冲突不再翻成 BUSY → 用户拿到 INTERNAL（去报障而不是去等）---
+E       AssertionError: ('failed', 'INTERNAL')
+E       assert ('failed' == 'failed' and 'INTERNAL' == 'BUSY')
+1 failed in 0.11s
+
+12 passed, 148 deselected in 4.16s
+```
+
+**Full gate** (`bash scripts/check.sh all`):
+
+```text
+=== lint ===
+All checks passed!
+✅ lint
+=== format ===
+348 files already formatted
+✅ format
+=== types ===
+Success: no issues found in 212 source files
+✅ types
+=== test ===
+TOTAL                                           14747   1255   3778    647    89%
+Required test coverage of 60.0% reached. Total coverage: 89.20%
+2195 passed, 1 skipped in 274.09s (0:04:34)
+✅ test
+=== docs ===
+✅ 文档门禁通过（md 文件 123 / 内联行号 130 / 内联行号跳过 1 / 模块符号行 1335 / 模块符号跳过 221 / 符号行 18 / 行数表 89 / 链接 779 / 页面 id 1）
+✅ docs
+=== layers ===
+✅ 层依赖门禁通过（101 个模块，101 条登记）
+✅ layers
+=== codemap ===
+✅ 代码与代码地图同时改动
+✅ codemap
+=== secrets ===
+未发现凭据
+✅ secrets
+
+质量门禁全部通过
+```
+
+## 7. Not done / not verified
+
+- **Not done — `scripts/check-spec-first.py` slice prefixes.** Its whitelist is `S` + wave-1
+  `R/G/D/V/U/A/Q`; it does not know the chore prefix `C`, so it reports a violation for this
+  branch's `docs(c03):` first commit even though the spec *is* the first commit (same limitation
+  C01 and C02 recorded). The guard is a read-before-push command, not part of `check.sh all` or CI;
+  widening a gate is not in this slice's write scope. Run it with `--base origin/main~2` to see the
+  same verdict C01/C02 saw.
+- **Not done — the v9 `worktrees` table's own lease column.** V02's `storage/worktree_store.py`
+  keeps `leased_bot_id` on the worktree row; the orchestrator path (`task.dispatch`) does not use
+  that store, and reclaiming it would need a second, different "is this orphaned" decision. Left
+  alone deliberately: one reclaim path, one invariant.
+- **Not done — `--force` reclaims too.** A forced takeover owns the lock, so it reclaims the
+  previous kernel's leases. That is what `--force` already promises ("旧进程会写不出状态"), but it
+  is worth stating: `--force` now also silently releases leases held by a kernel that is still
+  alive. Accepting that is the point of `--force`; a test pins the lock-gate, not the user's intent.
+- **Not verified — a second kernel started with `--force` against a *live* one.** The unit tests
+  cover "no lock / foreign lock ⇒ no reclaim" and the real-kernel test covers "own lock ⇒ reclaim";
+  the forced-takeover-while-live path is exercised only through `test_acquire_lock_overwrites_when_forced`
+  (the lock itself), not end to end.
+- **Not verified — Windows.** `owns_state_root()` reads the lock payload and compares pgids, which
+  is portable, but `pid_alive`/`os.kill` and the whole SIGKILL story are POSIX-shaped; the repo has
+  never claimed Windows support for the kernel child processes.
