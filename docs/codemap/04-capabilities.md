@@ -200,7 +200,7 @@
 | DOM 契约 | `#workspace[data-state]` + `#workspace-form` / `#workspace-base` / `#workspace-acquire` / `#workspace-bot` / `#workspace-path` / `#workspace-branch` / `#workspace-release` / `#workspace-empty` / `#workspace-error`（S7 D9） |
 | 方法表 | `api/gateway.py:231` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
 | 业务编排 | `api/worktrees.py:77` `WorktreeService`：复用/修复/创建状态机（D7）、Bot 归属校验、错误码（D6）——**不落库**（D4） |
-| 写面（L0） | `gitops/worktrees.py:140` `add_worktree` / `:167` `remove_worktree` / `:176` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5 |
+| 写面（L0） | `gitops/worktrees.py:141` `add_worktree` / `:168` `remove_worktree` / `:177` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5；V04 在同一允许清单上加 `:256` `squash_branch`（`commit-tree` + CAS `update-ref`，提交压成一个 commit） |
 | 路径 | `storage/paths.py:344` `worktree_dir()` / `:360` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
 | 错误码 | `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_BASE_REF`（既有）+ **`WORKTREE_CONFLICT`（S7 新增）** / `ADAPTER_UNAVAILABLE` / `INTERNAL` / `NOT_SUPPORTED`（07 §1.3） |
 | 安全 | 工作区只在状态根下（绝不在用户仓库工作目录里）；**不 `--force`**、不删分支、不 reset；脏工作区回收被拒且文件原样保留（D5） |
@@ -391,6 +391,7 @@
 | S9 | 检测 Agent | `agent/`（ACP 握手） | **A01 改写**：`agent/` 已删除，`agent.list`/`agent.capabilities` 由原生 runtime 回答（C19） |
 | V02 | **服务层已完成，RPC 未接**：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）——`worktree.*` 帧由 D04b 暴露，页面由 U06/U09 做 | `gitops/worktree_provider.py`、`storage/worktree_store.py`（新 `worktrees` 行写边界） | 新增 [worktree-provider](03-modules/worktree-provider.md) 模块页；**唯一允许 `reset --hard` 的地方**（confirm 门控 + WIP 先落盘 + 审计） |
 | V03 | **服务层已完成，RPC 未接**：一个 Bot 在一个仓库里拿到**一条**分支（`bot/<bot-slug>/<ulid>`，从记录的默认分支 head 切出），`abandon` 之后分支/提交都还在，主分支动没动以数据形式上报——`workstream.*` 帧由 D04b 暴露，Inbox 由 U06 做 | `domain/workstreams.py`、`storage/workstream_store.py`（新 `workstreams` 行写边界）、`workstream_service.py`；与 V02 的接线只经 `acquire_request()` 与 `leased_for_bot` | 新增 [workstreams](03-modules/workstreams.md) 模块页；**一条活跃 workstream 的规则只能靠 store 的 `BEGIN IMMEDIATE`**（v10 没有对应索引，spec D6/Q2）；`main_moved` 是**数据**，不 rebase |
+| V04 | **服务层已完成，RPC 未接**：Bot 的 workstream 交给人评审——WIP 被压成**一个**提交（父提交是记录的 base）、第 1 轮立刻可评；`changes_requested` 之后的新提交开第 N+1 轮，十轮封顶（`rejected` + `ROUNDS_EXCEEDED`，可带审计覆盖）；评审策略以数据回答「为什么不能自动接受」（四条 gate + blocker 码）——`submission.*` / `review.*` 帧由 D04b 暴露，页面由 U05 做，集成由 V05 做 | `domain/submissions.py`、`storage/submission_store.py`（四张表的流程写边界）、`submission_service.py`；git 写只经 `gitops/worktrees.squash_branch`（`commit-tree` + CAS `update-ref`） | 新增 [submissions](03-modules/submissions.md) 模块页；**十轮上限只存在于 store**（v10 没有 round_no 约束）且活跃提交有**两道锁**（store 预检查 + D02 部分唯一索引）；每轮 head 记在 `audit_log`（v10 没有那一列）；每轮增量用两点 `prev..head` |
 | S10 | 派活跑起来 | 任务状态机、流式输出 | `dispatch()` 会明显变长 |
 | S11 | 收件箱出现候选 | diff → candidate | |
 | S12 | 收件箱列表 | 前端大幅扩张 | `assets.py` 会超 400 行 → **考虑拆文件** |

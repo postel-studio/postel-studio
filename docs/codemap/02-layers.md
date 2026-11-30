@@ -191,6 +191,17 @@ Protocol 并返回它的 `WorktreeRecord`，所以只放行 `postel_studio.gitop
 `domain/`**，所以 `storage/workstream_store.py` 只依赖**下层**，`LAYERS` 里给它的是「禁 gitops /
 storage 上层 / 子进程」，**没有** V02 那条 `storage → gitops` 的 peer 例外；service 对 git 只有
 **只读**边（`gitops/repo.py` 的 `resolve_commit` / `run_git`），写面仍只在 V02。
+**V04 加了三个文件、一条新的 L3 → git 写边**：`domain/submissions.py`（提交/轮次词汇：七状态
+状态机、`ROUND_CAP`、评论闭集、受保护路径匹配、评审策略的四个 gate 与 blocker 码；**L0 纯模块**）、
+`storage/submission_store.py`（`submissions` + 评审流程的写边界：一次决策同时关轮次与动提交、
+轮次编号在写事务里算、十轮上限、轮次 head 与上限覆盖写进 `audit_log`；**不改 `storage/db.py`**，
+schema 仍 v10）与 `submission_service.py`（L3：提交即 squash、`start_review`/`comment`/`decide`/
+`resubmit`/`abandon`、策略与 diff）。两条边与 V03 的差别：`submission_service` **有**一条到
+`gitops/worktrees.py` 的**写**边（`squash_branch` 的 `commit-tree` + CAS `update-ref`——提交要
+把 WIP 压成一个提交，而这是唯一声明的 git 写面）；`storage/submission_store.py` 与 V03 的 store
+同款，只依赖**下层**的纯 domain，没有 V02 那条 peer 例外。与 D04a 的 `ReviewStore` 的分工：它
+仍是 D04 `review.start/decide` 的轮次写边界，V04 的流程写（关轮次 + 动提交同事务）另起文件，
+两边共用 `domain/state.py` 的同一组闭集判定（`tests/test_submissions.py` 有等价性测试）。
 **R06 加了五个文件、一条新的跨层边**：`runtime/{store,transcript,compaction,session}.py` 是
 L0 纯模块（`_RUNTIME_PURE_FORBIDDEN`：不 import sqlite3/pathlib/os/网络/上层，只认 `RunStore`
 Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIME_STORE_FORBIDDEN`：放行
@@ -343,6 +354,9 @@ graph TD
 | `storage/workstream_store → domain/workstreams`（V03） | 下行边（不是 peer）：store 实现的是 L0 纯 Protocol，返回 `WorkstreamRecord`。V02 那条 `storage → gitops` 例外因此**没有**在 V03 重演 | 否 |
 | `workstream_service ⇒ WorkstreamStateStore / RepoFactsSource / WorktreeLeaseSource`（V03，注入） | store、repo 读面与 V02 的租约查询全部由构造注入：service 既不 import `storage/worktree_store.py`，也不复制 V02 的租约规则 | — |
 | `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
+| `submission_service → domain/submissions + storage 层 + gitops`（V04） | L3 只向下：状态机/上限/受保护路径/策略求值在纯 domain，行经注入的 `SubmissionStateStore`，git 读经 `gitops/repo.py`、**写只经 `gitops/worktrees.squash_branch`**；**不 import api/web**（D04b 才接帧） | 否 |
+| `storage/submission_store → domain/submissions + domain/state`（V04） | 下行边：store 实现 L0 纯 Protocol 并复用 D04a 的两个评审闭集判定（不自造第二份词汇） | 否 |
+| `submission_service ⇒ SubmissionStateStore / WorkstreamFactsSource / WorktreeFactsSource / RepoFactsSource / RepoPolicySource / ReviewerSource`（V04，注入） | store、V03 的工作流读面、V02 的 worktree 读面、V01 的 repo/policy 读面与维护者名册全部由构造注入；service 不 import 任何 store 模块，也不自己猜 reviewer | — |
 | `storage/run_store → db + paths`（R06） | 复用 `open_state_db` 的连接/迁移（**不加 schema**）+ 状态根下的 transcript 目录 | 否 |
 | `storage/run_store → runtime/{store,events,contract,transcript}`（R06） | seam 的冻结值对象、事件编解码与 JSONL 编解码；runtime **不**反向 import storage | 否 |
 | `runtime/{store,transcript,compaction,session} → runtime 纯模块`（R06） | 只依赖契约/事件/loop 常量与彼此；IO 全部走注入的 `RunStore` | 否 |

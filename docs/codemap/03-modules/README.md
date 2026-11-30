@@ -9,9 +9,10 @@
 | L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 140 | CLI 入口，解析 `serve` / `doctor` / `version` / `backup` / `restore` |
 | L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 475 | 状态根、锁、原子写、权限、Bot 记忆空间（S6/D04a id 派生）、工作区目录（S7）、日志目录（S19） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 477 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
+| L0 | [submissions](submissions.md) | `src/postel_studio/domain/submissions.py` | 794 | V04：提交/评审轮次词汇（状态机、轮次上限）、评论闭集、受保护路径匹配、评审策略求值（**无 IO**） |
 | L0 | [state](state.md) | `src/postel_studio/domain/state.py` | 370 | D04a：全局 Bot id / marker body / 写词汇表（review + permission）/ provider 读时映射（**无 IO**） |
-| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 581 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff） |
-| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 269 | git **写**操作（S7）：`worktree add` / `remove` / `prune`——写面只有这一处 |
+| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 665 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff + V04 的 `diff_paths`/`is_ancestor`） |
+| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 318 | git **写**操作（S7）：`worktree add` / `remove` / `prune` + V04 `squash_branch`（`commit-tree` + CAS `update-ref`）——写面只有这一处 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1056 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 311 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed）——⚠️ **A01 起无调用方**（原生真值表在 `runner.policy_for`） |
@@ -82,7 +83,9 @@
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
 | L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 473 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**） |
-| L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 586 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
+| L0 | [submissions](submissions.md) | `src/postel_studio/storage/submission_store.py` | 995 | V04：`submissions` + 评审流程写边界（一轮一次决策与提交状态同事务、十轮上限、审计台账；不改 `storage/db.py`） |
+| L3 | [submissions](submissions.md) | `src/postel_studio/submission_service.py` | 1035 | V04：提交即 squash、轮次/上限/评论/决策、评审策略四条 gate、提交 diff 与每轮增量（**不碰 api/web**，D04b 才接帧） |
+| L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 581 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 95 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |

@@ -501,6 +501,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # V04：submissions / review_rounds / review_comments / review_decisions 的**流程**写边界
+    # （自有文件，不动 db.py；D04a 的 `ReviewStore` 只签轮次，一次决策同时关轮次又要动 submission
+    # ——那是同一个事务，所以流程写在这里）。与 workstream_store 同为 L0：SQLite + 纯 domain，
+    # 没有 V02 那样的 peer 例外（Protocol 在 `domain/submissions.py`）。
+    "storage/submission_store.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
+    ),
     # R06：运行时持久化的唯一 IO 实现（v8 的 sessions/messages/events/runs/usage 表 + JSONL
     # transcript）。允许 import 纯 runtime 类型；上层、框架、网络、子进程一律禁止。
     "storage/run_store.py": _RUNTIME_STORE_FORBIDDEN,
@@ -565,6 +582,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.orchestrator",
         "postel_studio.candidates",
         "postel_studio.diagnostics",
+    ),
+    # V04：submission / review-round 词汇 + 受保护路径匹配 + 评审策略求值（纯）。与 workstreams
+    # 同为 L0：状态机、轮次上限、四条 gate 的每个判定都要能在一行断言里验证。它被
+    # storage/submission_store.py 与 submission_service.py 向下引用，自己不反向 import。
+    "domain/submissions.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
     ),
     # S17：上下文注入的只读装配层（L0，可用 storage/paths 与 domain/models，
     # 但绝不许碰 api / web / gitops / agent —— 它是被上层调用的叶子）。
@@ -998,6 +1032,25 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "httpx",
         "requests",
         "aiohttp",
+    ),
+    # V04：submission + review 流程（提交即 squash、轮次/上限、评论/决策、评审策略、diff）。
+    # 与 workstream_service 同为 L3：git 只经 `gitops/`（读 `repo.py`、写只有
+    # `worktrees.squash_branch` 的 commit-tree + CAS update-ref），行经注入的 store，
+    # **不 import api/web**（D04b 才接帧）。`gitops.worktrees` 因此**不在**禁止清单里——
+    # 与 workstream_service 的差别就在这里，02-layers §2 记了这条边。
+    "submission_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
     ),
     # S19：`doctor` 的编排层（CLI 面，不经 WS）。与 L3 的 handler 同一款纪律：只向下
     # （storage/ + gitops/ + agent/ + logging），不碰 api/web——它不许借用任何 handler 的判定，
