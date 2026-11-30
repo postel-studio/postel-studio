@@ -4,12 +4,11 @@
 > 状态：**M3 已交付**（`v0.2.0`，第一个面向安装的版本）：本地内核 + 工作台页面，能绑仓库、
 > 给 Bot 派活、审它的候选 diff 并批准；带崩溃恢复、执行前的越权拦截（`git push` 根本不会跑）、
 > 可见的上下文注入、可读的空态/错误态，以及只读的 `postel-studio doctor`。
-> 一条命令验收：`uv run python scripts/accept_m3.py`（M1/M2 见 `scripts/accept_m1.py` /
-> `accept_m2.py`）。
-> **注意（ACP 时代的验收器）**：M2/M3 这两个脚本仍按 ACP 时代的前置条件写：需要 `opencode`
-> 可执行文件 + deepseek 凭据，缺了会说 `SKIP M3`、绝不假装通过；A02 正把它们改写到原生
-> runtime + 假 provider（之后不再需要任何外部程序）。
-> 产品路径里没有 `opencode`：派活由进程内的原生 runtime 执行。
+> 一条命令验收，**离线、免凭据**：`uv run python scripts/accept_m1.py`（M1）、
+> `scripts/accept_m2.py`（M2）、`scripts/accept_m3.py`（M3）。三个脚本都用真内核 + 真 WebSocket
+> 帧 + 注入的假模型 provider，不需要网络、凭据或任何外部程序；真模型那一轮要显式开
+> （`POSTEL_ACCEPT_REAL_MODEL=1`），没开就打印 `SKIP 真模型: …`，绝不静默放过。
+> 派活由进程内的原生 runtime 执行（`runner.py` → `runtime/loop.py`），没有子进程 agent。
 > 切片总数为 20（见 [任务拆解](docs/design/04-task-breakdown.md)）。
 
 不是又一个 AI IDE，也不是又一个 Git 客户端，而是 **Agent 时代的 Git 工作台**：
