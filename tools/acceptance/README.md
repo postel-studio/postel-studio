@@ -233,3 +233,30 @@ git 的事实**（页面说"路径是 X"，脚本就去 `existsSync(X)` 并 `git
 
 脚本还会打印状态根下 `bots/` 的真实内容，截图与内核日志落在
 `/tmp/postel-s8-acceptance-XXXX/`。
+
+## U01b · 壳的后半边：拖拽 / `+` 菜单 / 创建弹窗 / 右栏收起 / toast（`u01b_shell.mjs`）
+
+真 Chrome + 真内核 + **真鼠标**（`mouse.down` → 分步 `move` → `up`，走的是浏览器的 HTML5
+拖放事件流，不是 `dispatchEvent` 假造的）。数据由 `u01b_seed.py` 用生产 store 造
+（3 个分组含一个空分组 / 1 个未分组 Bot / 1 个群聊 / 1 个仓库），另有一个真 `repo.bind` 帧。
+
+| 输出行（`CHECK n Sxx …`） | 对应 |
+|---|---|
+| `S01/S02/S10` 跨分组拖拽 → 计数 → 刷新后仍在 | 规格 D3「拖拽真的落库」（`bot.update`），不是 DOM 假状态 |
+| `S04` 首帧 `translate(dx,dy)` + `transition:none` → 次帧归零 + `.18s cubic-bezier(.2,.8,.2,1)` → 500ms 后内联样式清空 | FLIP 的**首帧/末帧**，逐值对原型 `P:2719–2741` |
+| `S03` 拖到折叠分组上 → 自动展开；落进空分组 → 计数 1、`空分组` 提示消失 | 边界 B3 |
+| `S05/S06/S08/S09/S11` `.dragging` / `.drop-hover` / `grabbing` / 跨类型拒绝 / 拖完不改选中 | 原型 `P:981–984`、`P:2796–2805` |
+| `S12` `Alt+↑` 立即挪行 + 页面自己的 FLIP；没有帧的排序如实还原 + toast | 键盘替代路径（原型没有，规格 D3 说明为什么只还原） |
+| `S13–S18` 菜单开关/五条文案与字形/几何/`popIn .16s`/搜索过滤/`导入智能体` 禁用 + `M5` | Q4 / Q12 的用户裁决 |
+| `S19–S23` 两档视口下居中 ±1px、三档宽度、`fadeIn`/`popIn`、`popOut .14s` 退出、三条关闭路径、焦点陷阱与归还 | Q5 / Q6 的用户裁决 |
+| `S24/S30` 群聊校验（2–10）、筛选、「显示已选」 | Q6 |
+| `S25/S26/S27/S28/S29` 群聊/分组/仓库/Bot 四个创建面走真帧；`<img src=x onerror=…>` 是字面量 | 规格 D5 + doc 11 §12 |
+| `S31–S35` 右栏收起 → 对话列**实测**变宽 344px、Code 页 About 消失、刷新保持、`?side=hidden`、死规则不在 | D21 / D29 的验收修正 |
+| `S36` toast 底部居中（±1px）、`toastIn .2s`、2400ms 消失、多条各自计时 | 原型 `P:949/:994`（偏差见 06 T63） |
+| 末尾 | 全程无 console 错误 / 无未捕获异常；SIGKILL 后三段回 `disconnected` 且无残留拖拽态 |
+
+截图归档到 `docs/design/shots/u01b/`（10 张），现场（截图 + 内核日志）留在
+`/tmp/postel-u01b-acceptance-XXXX/`。
+
+**它不覆盖什么**：多浏览器/多标签、不同 DPR 的像素级对比（那是 U09 的截图 diff）、
+「按真实排行顺序拖到任意位置并持久化」——D04 没有 per-row position 帧（规格 §8 登记）。

@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:1675` 的 `setRepoState()`）。
+（`assets.py:3196` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1651,3 +1651,44 @@ AST 断言与反向注入立刻变红、修绿；但 `docs/` 里仍有 **240+ �
 
 **通用**：删除类改动的验收 = 代码侧机械断言（A01 的 AST + 反向注入）+ **文档侧可重跑的分类
 grep**（A03）。少任何一半，「删干净了」都只是感觉。
+
+## 前端交互（U01b 首次出现）
+
+### T63 ❌ `transform:translateX(-50%)` 与 `animation ... both` 的 `transform:none` 互相打架（U01b 已处理）
+
+**现象**：原型 `P:949` 的 toast 靠 `left:50%; transform:translateX(-50%)` 居中，`P:994` 又给它
+`animation: slideUp .2s ease both`，而 `slideUp` 的末帧是 `transform:none`。`both` 会把末帧的
+样式**留在元素上**，于是动画一结束居中位移就被抹掉：toast 的左边缘停在视口中线，看起来是
+「偏右半个宽度」。原型自己就是这样（静态截图里看不出来，因为它只在 2.4 秒里出现）。
+
+**为什么容易踩**：`animation-fill-mode: both` 的语义是"两端都保留"，但保留的是**整套** transform，
+不是"只保留这一条位移"。任何"元素本身靠 transform 定位 + keyframes 里写 transform"的组合都会中招。
+
+**正解（U01b）**：给 toast 单独一条 `toastIn` 关键帧，把 `-50%` 写进**每一帧**
+（`translate(-50%,10px) → translate(-50%,0)`），时长/缓动与原型一致（`.2s ease`）。断言方式：
+浏览器里量 `rect.left + rect.width/2` 与 `innerWidth/2` 的差 ≤1px（`u01b_shell.mjs#toast`）。
+**不要**改成 `margin-left` 或 `inset-inline`——那是另一套居中实现，两套会各自漂。
+
+### T64 ⚠️ 原型的全局 `*{box-sizing:border-box}` 不能被忘掉：几何断言会差 padding+border（U01b 实测）
+
+**现象**：原型 `P:44` 有 `*{box-sizing:border-box}`。产品页（U01a 起）没有那套全局 reset，
+于是把原型的 `width:270px; padding:8px` 直接抄过来时，量出来是 **288px**（content-box 的行为），
+`width:460px` 的弹窗量成 462px。UI 看起来没问题，`dom:` 行按原型数值断言就会红。
+
+**为什么容易踩**：视觉上"差不多"，只有逐值量宽度时才暴露；而 D29 的验收恰恰要求逐值。
+
+**正解**：U01b 把新面（`.newmenu*` / `.modal*` / `.toast` / `.rkb-panel` / `.repo-layout*`）
+单独声明成 `border-box`，并写清为什么不动全局（U01a 的既有规则按 content-box 写的宽度语义，
+一刀改全局会牵动已验收的左栏）。**新增面时先问一句「原型的这个数值是在哪种盒模型下量的」。**
+
+### T65 ⚠️ 同一个 `id` 在两个界面各有一份 → 第二份永远拿不到（U01b 实测）
+
+**现象**：原型里群聊视图的标题和"新建群聊"弹窗的名字输入**共用** `#grp-name`（`P:1848` 与群聊
+头部）。照抄进产品页后，`document.getElementById("grp-name")` 只返回**先出现**的那个（视图头部），
+弹窗的输入框永远拿不到焦点、`maxlength` 断言也量错元素。
+
+**为什么容易踩**：静态 HTML 里两个 `id` 同值不会报错，CSS 仍按 class 生效，只有 JS 取元素时才
+静默走偏。
+
+**正解**：弹窗里的那份叫 `#grp-name-input`（并在注释里写明为什么改名），视图头部保留 `#grp-name`
+（U01a 的验收脚本按它读）。**照抄原型 markup 时先 grep 一遍 id 是否已存在。**

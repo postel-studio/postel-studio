@@ -1,6 +1,6 @@
 # 03 · assets — `src/postel_studio/web/assets.py`
 
-> 层 L4 · 3360 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
+> 层 L4 · 4934 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
 > ⚠️ **本模块是 Code Map 里覆盖最薄的一块**：JS 的 DOM 行为没有自动化测试。见 §测试。
 
 ## 职责
@@ -42,6 +42,26 @@ group / repo，repo 的第一个 tab 是 **Bots**）。三段的数据来自 D04
 `.folder-h` / `.cbot` / `.cgroup` / `.crepo` 之间按文档顺序移动、两端夹住。焦点环用原型的
 `--link` 推导（原型是点击稿没有焦点样式），只在 `:focus-visible` 出现。
 
+U01b 起壳的**后半边**也在这份字符串里（规格 `docs/design/issues/U01b-shell-motion.md`）：
+
+- **拖拽 + FLIP**：三种行 `draggable`，落点按行中线算（`dragAfterElement`），每行位移用**内联
+  transform** 做 FLIP（`.18s cubic-bezier(.2,.8,.2,1)`，`260ms` 清场）——不是 CSS 类，否则同一段
+  动效会有两套实现。跨分组落点发真帧 `bot.update{botId,folderId}` 并重读名册；**没有内核帧**的
+  三种移动（同列排序 / 拖出分组 / 群聊与仓库排序）走「如实还原 + toast」，绝不本地假持久化
+  （规格 §2 D3 / §7）。
+- **键盘替代路径**：`Alt+↑/↓` 列表内、`Alt+Shift+↑/↓` 跨分组，与拖拽共用 `commitRowMove` /
+  `playRowFlip`（原型没有键盘路径，这是 U01a「键盘可达」要求的补全）。
+- **`+` 菜单**：`#newmenu` 五条（`导入智能体` 是**禁用 + M5 标签**，不是占位 toast），搜索**真的筛**，
+  `↑/↓`+`Enter`/`Escape`/外部点击全通。
+- **四个居中弹窗**：新建 Bot / 群聊 / 分组 / 添加仓库，共用 `.modal` 语言（`fadeIn` 遮罩 +
+  `popIn` 面板）+ Q5 的 ~`140ms` 退出动画 + Q6 的 `✕`/遮罩/`Escape` 三条关闭路径 + 焦点陷阱与归还。
+  写动作全部走真帧（`bot.create` / `folder.create` / `group.create` + `group.members.add` /
+  `repo.bind`）；D04 没有的字段（`#repo-upstream`）如实说"未发送"。
+- **右栏收起**：`.side-toggle` 切 `body.side-hidden`，`#view-bot .rkb` 从 `minmax(0,1fr) 344px`
+  收到 `minmax(0,1fr) 0px`（对话列**实测变宽 344px**），面板 `opacity .16s` + `pointer-events:none`；
+  状态按界面（bot / code）存 `localStorage["postel.side.hidden"]`，`?side=hidden` 是演示钩子。
+- **toast**：`toast(text)` 追加 `div.toast`，`2400ms` 自动移除（`toastIn` 关键帧，见 06 T63）。
+
 ## 符号表
 
 | 符号 | 行 | 做什么 |
@@ -51,8 +71,8 @@ group / repo，repo 的第一个 tab 是 **Bots**）。三段的数据来自 D04
 | `REQUIRED_PARAMS` | 53 | 全部占位符元组（10 个；S18 加 `%%UNKNOWN_CODE_TEXT%%`） |
 | `ERROR_TEXT_FALLBACK` | 69 | **绑定表单专用**的兜底（「绑定失败」）；全局码表已搬到 `api/errors.py`（S18 D1） |
 | `INDEX_HTML` | 71 | 页面本体（CSS 变量 + 八个面板 + 内联 JS） |
-| `error_text_json(error_text)` | 3320 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
-| `render_index(...)` | 3329 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
+| `error_text_json(error_text)` | 4893 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
+| `render_index(...)` | 4902 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
 
 页面内的 DOM / JS（S3 左栏仓库区）：
 
@@ -62,17 +82,17 @@ group / repo，repo 的第一个 tab 是 **Bots**）。三段的数据来自 D04
 | `#bind-form` / `#bind-path` / `#bind-button` | 715-718 | 输入框 + 「绑定」按钮（真 `<form>`，回车也能提交） |
 | `#repos-error` / `#repo-state` / `#repo-list` / `#repo-empty` | 720-723 | 错误 / 连接状态 / 列表 / 空态 |
 | `#status-hint` | 520 | **S18 D6**：断线原因（「内核不可达」/「连接断了」），连上即清 |
-| `setState(state, text, hint)` | 936 | 状态灯 + `#content.stale` + 断线原因 + 转给 `setRepoState` |
-| `setRepoState(state, text)` | 949 | 连接状态 → `#repos` 的 `data-state`（**一次改属性，显隐全交给 CSS**）；非 connected 时把分支/差异面板重置回 idle |
-| `errorText(code)` | 993 | 错误码 → 文案（**不看 message**；绑定表单用） |
-| `renderRepos(list)` | 1001 | 一行 = 名称 + 「默认分支 X」；`li` 可选中（`tabindex` / `role=button` / `data-selected`），重建后恢复选中标记；同时把 `defaultBranch` 存进 `repoDefaultBranches` 供差异面板用 |
-| `loadRepos()` | 1087 | 连上后发 `repo.list` |
+| `setState(state, text, hint)` | 3235 | 状态灯 + `#content.stale` + 断线原因 + 转给 `setRepoState` |
+| `setRepoState(state, text)` | 3248 | 连接状态 → `#repos` 的 `data-state`（**一次改属性，显隐全交给 CSS**）；非 connected 时把分支/差异面板重置回 idle |
+| `errorText(code)` | 3295 | 错误码 → 文案（**不看 message**；绑定表单用） |
+| `renderRepos(list)` | 3303 | 一行 = 名称 + 「默认分支 X」；`li` 可选中（`tabindex` / `role=button` / `data-selected`），重建后恢复选中标记；同时把 `defaultBranch` 存进 `repoDefaultBranches` 供差异面板用 |
+| `loadRepos()` | 3393 | 连上后发 `repo.list` |
 | `#candidate-empty` / `#audit-empty` / `#context-empty` | 634 / 701 / 708 | **S18 D5**：三个面板的空态（只在 `empty` 态出现；idle 说"没选"） |
 | `resetAudit(state, text)` / `loadAudit(botId)` | 1965 / 1972 | **S18 D5/D9**：审计的 empty 态；回调修回 `(err, data)` |
-| `updateTaskPermissionNote()` | 2003 | **S18 D7**：L0 Bot 派活被拦时同屏给原因（文案取 `ERROR_TEXT.PERMISSION_DENIED`） |
+| `updateTaskPermissionNote()` | 4312 | **S18 D7**：L0 Bot 派活被拦时同屏给原因（文案取 `ERROR_TEXT.PERMISSION_DENIED`） |
 | `UNREACHABLE_TEXT` / `fail(reason)` | 2387 / 2391 | **S18 D6**：连接尝试失败 → 「已断开 · 内核不可达」+ 下一步提示 |
-| `submitBind()` | 2354 | 发 `repo.bind`，成功/失败各自收口 |
-| `request(method, params, done)` | 2409 | 带回调的帧请求（回调拿 `data` 或**错误码**） |
+| `submitBind()` | 4663 | 发 `repo.bind`，成功/失败各自收口 |
+| `request(method, params, done)` | 4718 | 带回调的帧请求（回调拿 `data` 或**错误码**） |
 
 S4 的分支面板（D6）：
 
@@ -81,12 +101,12 @@ S4 的分支面板（D6）：
 | `<section id="branches" data-state="idle">` | 546 | 主区分支面板，位置在 `#content` 之后；初始 idle |
 | `#branches-title` / `#branches-state` / `#branches-error` / `#branch-list` / `#branch-empty` | 547-551 | 标题 / 状态文案 / 错误 / 列表 / 空态（DOM 契约，id 不许改） |
 | `BRANCH_ERROR_FALLBACK` | 774 | 分支面板**自己的**兜底「读取分支列表失败」（不用 `ERROR_TEXT_FALLBACK`） |
-| `branchErrorText(code)` | 1103 | 错误码 → 中文；表外走分支自己的兜底 |
-| `resetBranches(state, text)` | 1111 | 清空列表 + 回指定 state；断连时 `idle` + 「已断开：分支列表未知」 |
-| `applyRepoSelection()` | 1122 | 左边行 `data-selected="true"`（选中标记只在这一个函数里打/清） |
-| `renderBranches(list)` | 1137 | 一行 = `.branch-name` / `.branch-sha` / `.branch-upstream`（有才建）/ `.branch-current`（仅当前）；**S5 起每行可点/键盘可达**（`tabIndex` / `role=button` / `data-selected`），重建后恢复选中 |
-| `loadBranches()` | 1181 | 发 `repo.branches`；用 `branchRequestToken` 丢弃过期回包 |
-| `selectRepo(repoId, name)` | 2330 | 选中仓库：更新选中态 + 标题 + **清空差异面板** + 取分支 |
+| `branchErrorText(code)` | 3409 | 错误码 → 中文；表外走分支自己的兜底 |
+| `resetBranches(state, text)` | 3417 | 清空列表 + 回指定 state；断连时 `idle` + 「已断开：分支列表未知」 |
+| `applyRepoSelection()` | 3428 | 左边行 `data-selected="true"`（选中标记只在这一个函数里打/清） |
+| `renderBranches(list)` | 3443 | 一行 = `.branch-name` / `.branch-sha` / `.branch-upstream`（有才建）/ `.branch-current`（仅当前）；**S5 起每行可点/键盘可达**（`tabIndex` / `role=button` / `data-selected`），重建后恢复选中 |
+| `loadBranches()` | 3487 | 发 `repo.branches`；用 `branchRequestToken` 丢弃过期回包 |
+| `selectRepo(repoId, name)` | 4639 | 选中仓库：更新选中态 + 标题 + **清空差异面板** + 取分支 |
 
 S5 的差异面板（D9）：
 
@@ -97,17 +117,17 @@ S5 的差异面板（D9）：
 | `DIFF_ERROR_FALLBACK` / `DIFF_HINT` | 791-792 | 差异面板自己的兜底「读取差异失败」/ 初始提示文案 |
 | `repoDefaultBranches` | 793 | `repoId → defaultBranch`（点分支行时 base 的来源；`null` = HEAD 游离） |
 | `selectedBranchName` | 794 | 当前点选的分支行（列表重建后恢复 `data-selected`） |
-| `diffErrorText(code)` | 1219 | 错误码 → 中文；表外走差异面板自己的兜底 |
-| `diffTitleText()` | 1223 | `差异` / `差异 · <repoName>`（`textContent`，不拼 HTML） |
-| `clearDiffContent(state, text)` | 1228 | 清空统计/patch/错误/截断 + 回指定 state；`diffRequestToken += 1` 让在途回包作废 |
-| `applyBranchSelection()` | 1242 | 分支行 `data-selected` 的唯一打/清点（重建后恢复） |
-| `resetDiff(state, text)` | 1255 | 切仓库 / 断连的收口：清分支选中 + `clearDiffContent` |
-| `diffLineKind(line)` | 1263 | **按 D9 的顺序**分类：meta（`diff --git`/`index`/mode/`\\`）→ hunk（`@@`）→ meta（`+++ `/`--- `）→ add → del → ctx |
-| `renderDiffPatch(patch)` | 1275 | 一行一个 `<div class="diff-line diff-<kind>">`，文本 `textContent`（不可信） |
-| `diffStatText(stat)` | 1287 | `<N> 个文件 · +<X> −<Y>`（U+00B7 / U+2212） |
-| `requestDiff(base, head)` | 1292 | 发 `repo.diff`；`diffRequestToken` 丢弃过期回包；处理 truncated / 空 patch |
-| `selectBranch(name)` | 1331 | 点分支行：填两个输入框；默认分支本身 / 无默认分支 → idle + 文案、**不发请求** |
-| `submitDiff()` | 1351 | 手填表单：trim 后为空 → `#diff-error`「请填 base 和 head」、state 不变 |
+| `diffErrorText(code)` | 3525 | 错误码 → 中文；表外走差异面板自己的兜底 |
+| `diffTitleText()` | 3529 | `差异` / `差异 · <repoName>`（`textContent`，不拼 HTML） |
+| `clearDiffContent(state, text)` | 3534 | 清空统计/patch/错误/截断 + 回指定 state；`diffRequestToken += 1` 让在途回包作废 |
+| `applyBranchSelection()` | 3548 | 分支行 `data-selected` 的唯一打/清点（重建后恢复） |
+| `resetDiff(state, text)` | 3561 | 切仓库 / 断连的收口：清分支选中 + `clearDiffContent` |
+| `diffLineKind(line)` | 3569 | **按 D9 的顺序**分类：meta（`diff --git`/`index`/mode/`\\`）→ hunk（`@@`）→ meta（`+++ `/`--- `）→ add → del → ctx |
+| `renderDiffPatch(patch)` | 3581 | 一行一个 `<div class="diff-line diff-<kind>">`，文本 `textContent`（不可信） |
+| `diffStatText(stat)` | 3593 | `<N> 个文件 · +<X> −<Y>`（U+00B7 / U+2212） |
+| `requestDiff(base, head)` | 3598 | 发 `repo.diff`；`diffRequestToken` 丢弃过期回包；处理 truncated / 空 patch |
+| `selectBranch(name)` | 3637 | 点分支行：填两个输入框；默认分支本身 / 无默认分支 → idle + 文案、**不发请求** |
+| `submitDiff()` | 3657 | 手填表单：trim 后为空 → `#diff-error`「请填 base 和 head」、state 不变 |
 
 S6 的 Bots 区与 charter 面板（D8）：
 
@@ -121,14 +141,14 @@ S6 的 Bots 区与 charter 面板（D8）：
 | `BOT_HINT` / `CHARTER_HINT` / `BOT_ERROR_FALLBACK` / `CHARTER_ERROR_FALLBACK` | 811-815 | 提示文案与**各自**的兜底（不用绑定表单那句「绑定失败」） |
 | `selectedBotId` / `selectedBotName` / `botRequestToken` / `charterRequestToken` | 816-832 | 选中的 Bot（与 repo 强绑定）+ 两个过期回包拦截器 |
 | `botErrorText(code)` / `charterErrorText(code)` | 1375 / 1396 | 按码映射；`charterErrorText` 把 `INVALID_PARAMS` 翻成「找不到这个 Bot」（D6） |
-| `charterTitleText()` | 1402 | `Charter` / `Charter · <botName>` |
-| `resetBots(state, text)` | 1406 | 清列表 + 回 state；`botRequestToken += 1` 让在途回包作废 |
-| `applyBotSelection()` | 1417 | Bot 行 `data-selected` 的唯一打/清点（列表重建后恢复） |
-| `renderBots(list)` | 1432 | 一行 = `.bot-name` / `.bot-permission` / `.bot-charter-summary`；`li` 键盘可达；选中的 Bot 消失 → charter 回 idle |
-| `loadBots()` | 1503 | 发 `bot.list`；`botRequestToken` 丢弃过期回包 |
-| `resetCharter(state, text)` | 1593 | 清记忆目录/全文/错误 + 回 state（切仓库、断连） |
-| `loadCharter(botId, botName)` | 1615 | 发 `memory.charter.get`；全文与路径只进 `textContent`（D8/D9） |
-| `selectBot(botId, botName)` | 1895 | 选中 Bot → 取 charter |
+| `charterTitleText()` | 3708 | `Charter` / `Charter · <botName>` |
+| `resetBots(state, text)` | 3712 | 清列表 + 回 state；`botRequestToken += 1` 让在途回包作废 |
+| `applyBotSelection()` | 3723 | Bot 行 `data-selected` 的唯一打/清点（列表重建后恢复） |
+| `renderBots(list)` | 3738 | 一行 = `.bot-name` / `.bot-permission` / `.bot-charter-summary`；`li` 键盘可达；选中的 Bot 消失 → charter 回 idle |
+| `loadBots()` | 3809 | 发 `bot.list`；`botRequestToken` 丢弃过期回包 |
+| `resetCharter(state, text)` | 3901 | 清记忆目录/全文/错误 + 回 state（切仓库、断连） |
+| `loadCharter(botId, botName)` | 3923 | 发 `memory.charter.get`；全文与路径只进 `textContent`（D8/D9） |
+| `selectBot(botId, botName)` | 4204 | 选中 Bot → 取 charter |
 | `setRepoState` / `renderRepos` / `selectRepo` | 949 / 1001 / 2330 | S6 钩子：断连重置两个面板、仓库列表重建后重取 `bot.list`、切仓库清 charter |
 
 S8 的新建 Bot 表单与 charter 面板的权限下拉（D8）：
@@ -140,11 +160,11 @@ S8 的新建 Bot 表单与 charter 面板的权限下拉（D8）：
 | `#bot-create-submit` / `#bot-create-cancel` / `#bot-create-error` | 691-694 | 提交（飞行中 `disabled`）/ 取消 / `role=alert` 的错误行 |
 | `#charter-permission-row` / `#charter-permission` | 577 | charter 面板里的权限下拉；同样四个选项，`change` 即提交 |
 | `botCreateErrorText(code)` / `permissionErrorText(code)` | 1381 / 1390 | 面板**自己的**码→文案（`ALREADY_EXISTS` / `NOT_SUPPORTED` 不进全局表） |
-| `syncBotCreateButton()` | 1534 | 提交按钮的 `disabled` 只看「忙不忙 + 表单开没开」 |
+| `syncBotCreateButton()` | 3840 | 提交按钮的 `disabled` 只看「忙不忙 + 表单开没开」 |
 | `openBotCreate()` / `closeBotCreate(silent)` | 1538 / 1549 | 开：清空 + 权限回 L1 + 聚焦名字；关：清空 + **焦点回按钮**（`silent` 不抢焦点） |
-| `submitBotCreate()` | 1561 | 发 `bot.create`；成功 → 关表单 + `loadBots()`；失败 → 错误行 + 焦点回名字框 |
-| `renderCharterPermission(botId)` | 1611 | 下拉的值只来自 `botPermissions`（`bot.list` 的同一份事实） |
-| `submitPermissionChange()` | 1648 | 发 `bot.set_permission`；成功 → 更新徽标（`loadBots`）；失败 → **回滚下拉** + 错误行 |
+| `submitBotCreate()` | 3867 | 发 `bot.create`；成功 → 关表单 + `loadBots()`；失败 → 错误行 + 焦点回名字框 |
+| `renderCharterPermission(botId)` | 3919 | 下拉的值只来自 `botPermissions`（`bot.list` 的同一份事实） |
+| `submitPermissionChange()` | 3956 | 发 `bot.set_permission`；成功 → 更新徽标（`loadBots`）；失败 → **回滚下拉** + 错误行 |
 
 ## 关键决策与理由
 
@@ -191,7 +211,7 @@ function fail() {            // 唯一的「向下」出口：三态里只有已
 `setState()` 里统一 `content.classList.toggle("stale", state !== "connected")` ——
 **一个出口，不会只加不删**。
 
-### 重连流程（`assets.py:3256`）
+### 重连流程（`assets.py:4777`）
 
 ```
 点按钮 → setState("reconnecting","重连中") → 等 RECONNECT_DELAY_MS
@@ -360,13 +380,13 @@ U01a · 聊天优先壳（左栏三段 + 选择模型 + 主区壳）：
 | `RAIL_STORAGE_KEY` | 1188 | `postel.rail.folders`：折叠集合的唯一键 |
 | `railCollapsedIds()` / `isRailFolderCollapsed()` / `setRailFolderCollapsed()` | 1219 / 1231 / 1240 | 读一次、写每次；`localStorage` 不可用降级为全展开 |
 | `botColor()` / `makeBotAvatar()` | 1252 / 1261 | Bot 身份色（服务端有 `color` 就用，否则按 id 稳定派生） |
-| `setRailState(kind, state, text)` | 1291 | 段状态的**唯一写入口**（只写属性与文案） |
-| `resetRail()` | 1305 | 断连收口：三段清空 + 「已断开：…未知」 |
+| `setRailState(kind, state, text)` | 1783 | 段状态的**唯一写入口**（只写属性与文案） |
+| `resetRail()` | 1797 | 断连收口：三段清空 + 「已断开：…未知」 |
 | `makeFolder()` / `renderRailBots()` | 1344 / 1389 | `.bot-folder` 结构、折叠类开关、空分组提示；未分组 Bot 直接排在列表里 |
 | `renderRailGroups()` / `renderRailRepos()` | 1416 / 1453 | 群聊（成员数）/ 仓库（Bot 数 + 默认分支，没 Bot 用 `.rt` 字母瓦片） |
-| `applyRailSelection()` | 1502 | `.sel` / `aria-current` 的唯一打/清点（列表重建后恢复） |
-| `selectRail(kind, id, name)` | 1550 | 选中的唯一入口：切 `data-view`；仓库行额外调 `selectRepo()`（一次选择两个界面） |
-| `applyRepoTab(tab)` | 1572 | 仓库视图的 tab 切换（写 `data-tab` + `.on`） |
+| `applyRailSelection()` | 2011 | `.sel` / `aria-current` 的唯一打/清点（列表重建后恢复） |
+| `selectRail(kind, id, name)` | 2059 | 选中的唯一入口：切 `data-view`；仓库行额外调 `selectRepo()`（一次选择两个界面） |
+| `applyRepoTab(tab)` | 2082 | 仓库视图的 tab 切换（写 `data-tab` + `.on`） |
 | `loadRailBots/Folders/Groups/Repos()` / `loadRail()` | 1608-1657 | 四个 list 帧；每段一个 token 丢过期回包 |
 | `renderRepos()` 里的 `railRepos = …` | 1789 | 一次 `repo.list`，两处渲染（M3 `#repo-list` + 左栏仓库段） |
 
@@ -501,13 +521,41 @@ node tools/acceptance/s4_branches.mjs
 |---|---|---|
 | `<section id="audit">` | 698 | 审计面板（只读） |
 | `badge.dataset.unavailable` | 1460 / 1955-1956 | ① `renderBots` 里不可授予的级别标「（不可用）」；② `markPermissionUnavailable` 里 FALLBACK 路径同样标 |
-| `markPermissionUnavailable(botId)` | 1950 | **D6**：审计里的 `FALLBACK` 把该 Bot 徽标标「（不可用）」（判定在 1955，调用在 1993） |
-| `loadAudit(botId)` | 1972 | 发 `audit.list`，逐行 `textContent` 渲染（不用 `innerHTML`）；见 FALLBACK → 标不可用 |
+| `markPermissionUnavailable(botId)` | 4259 | **D6**：审计里的 `FALLBACK` 把该 Bot 徽标标「（不可用）」（判定在 1955，调用在 1993） |
+| `loadAudit(botId)` | 4281 | 发 `audit.list`，逐行 `textContent` 渲染（不用 `innerHTML`）；见 FALLBACK → 标不可用 |
 
 ### S17 · 上下文来源清单
 
 | 元素/函数 | 行 | 做什么 |
 |---|---|---|
 | `<section id="context">` | 705 | 注入清单面板（只读，来源 + 层级 + 字节数） |
-| `resetContext(state, text)` | 1911 | 断连 / 换 Bot 时清空上下文清单 |
-| `loadContext(botId)` | 1918 | 发 `memory.context.preview`，`textContent` 渲染；`truncated` 单列标红，`conflict` 警告 |
+| `resetContext(state, text)` | 4220 | 断连 / 换 Bot 时清空上下文清单 |
+| `loadContext(botId)` | 4227 | 发 `memory.context.preview`，`textContent` 渲染；`truncated` 单列标红，`conflict` 警告 |
+
+## 符号表（U01b · 拖拽 / 菜单 / 弹窗 / 右栏 / toast）
+
+| 符号 | 行 | 做什么 |
+|---|---|---|
+| `FLIP_EASE` / `FLIP_MS` | 2090 / 2091 | `transform .18s cubic-bezier(.2,.8,.2,1)` / 清理内联样式的 `260ms`（原型逐值） |
+| `captureRowPositions()` | 2173 | 抓每一行的 `getBoundingClientRect()`（FLIP 的"首帧"） |
+| `playRowFlip(before)` | 2182 | 内联 `transition:none` + 反位位移 → `raf` 里归零 → 260ms 清场 |
+| `dragAfterElement(container, y, selector)` | 2212 | 落点：指针在行中线以上就插到它前面（原型 `P:2704–2711`） |
+| `updateFolderCounts()` | 2229 | 拖完立刻更新 `.fcnt` 与「空分组」提示（不靠重渲染） |
+| `commitRowMove(row, container)` | 2304 | 落点唯一收口：跨分组 → `bot.update` + 延迟重读；其余 → 如实还原 |
+| `scheduleRailRevert(kind, message)` | 2163 | 没有内核帧的移动：先让动效跑完，再还原 + 说明 |
+| `moveRowWithin(row, dir)` | 2434 | 键盘：列表内上下移动（同一个 `commitRowMove`） |
+| `moveRowAcrossFolder(row, dir)` | 2449 | 键盘：跨分组移动（会自动展开目标分组） |
+| `railRowClick(kind, id)` | 2485 | 行点击的唯一入口；拖完 300ms 内的 click 不选中（U01b-S11） |
+| `toast(text)` | 2491 | 追加 `.toast`，2400ms 后移除；只进 `textContent` |
+| `filterNewMenu()` | 2530 | `+` 菜单搜索：按子串隐藏条目 + 「没有匹配的条目」 |
+| `openNewMenu()` / `closeNewMenu(restoreFocus)` | 2498 / 2506 | 开（清搜索、聚焦输入框）/ 关（还焦点给 `#new-menu`） |
+| `openDialog(dlg, field)` | 2624 | 打开：记 invoker、30ms 后聚焦第一个字段 |
+| `closeDialog(dlg, restoreFocus)` | 2636 | 关闭：`.closing` 跑 ~140ms 退出动画后 `hidden` + 还焦点 |
+| `renderNewBot()` | 2721 | 预览头像：形状类名 + `--av` + mini 形状同色（原型 `P:2245–2253`） |
+| `buildMemberPicker(host)` | 2791 | 群聊/仓库弹窗共用的成员选择器（按分组 + 整组三态） |
+| `applyGroupVisibility()` | 2899 | 群聊弹窗的筛选 + 「显示已选」叠加过滤 |
+| `syncGroupForm()` | 2921 | `(n)` 计数 + `#grp-create` 的 2–10 校验 |
+| `SIDE_STORAGE_KEY` | 3117 | `postel.side.hidden`（按界面记的视图偏好） |
+| `loadSideState()` | 3120 | 读偏好 + `?side=hidden` 演示钩子 |
+| `syncSideToggles()` | 3149 | `.on` / `title` / `aria-expanded` 三处同步（原型 `syncSideToggles`） |
+| `applySideState()` | 3161 | 只改 `body.side-hidden` 一个类，显隐交给 CSS |

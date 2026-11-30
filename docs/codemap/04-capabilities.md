@@ -15,7 +15,7 @@
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
-| 渲染页面 | web/assets.py:3329 `render_index()` |
+| 渲染页面 | web/assets.py:4850 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
@@ -44,15 +44,15 @@
 |---|---|
 | 用户路径 | 右上角状态灯：已连接 / 已断开 / 重连中 |
 | DOM | `web/assets.py` 里 `id="status"`、`id="status-text"` |
-| 状态切换 | `web/assets.py:1662` `setState()` |
+| 状态切换 | `web/assets.py:3235` `setState()` |
 | 由谁守住 | `test_gateway.py::test_page_declares_status_lamp_and_three_states`（**文本断言**） |
 
 ### C5 · 断连 ≤3 秒可见 + 灰化 + 重连按钮
 
 | 项 | 位置 |
 |---|---|
-| 心跳判活 | `web/assets.py:3191` `startHeartbeat()` |
-| 唯一向下出口 | `web/assets.py:3127` `fail()` |
+| 心跳判活 | `web/assets.py:4764` `startHeartbeat()` |
+| 唯一向下出口 | `web/assets.py:4700` `fail()` |
 | 灰化规则 | `web/assets.py:131-133` `#content.stale` / `::after` |
 | 按钮显示 | `setState()` 里 `button.style.display = ...` |
 | 由谁守住 | `test_gateway.py::test_server_cleans_up_connection_after_client_disconnect`（**后端侧**）、`::test_page_has_stale_rule_and_toggles_it_on_disconnect`（**文本**） |
@@ -62,10 +62,10 @@
 
 | 项 | 位置 |
 |---|---|
-| 重连入口 | `web/assets.py:3256` `reconnect()` |
-| 取新票 | `web/assets.py:3202` `freshTicket()` |
-| 端口校验 | `web/assets.py:3213` `PORT_CHANGED` |
-| 建连 | `web/assets.py:3228` `connect()` |
+| 重连入口 | `web/assets.py:4829` `reconnect()` |
+| 取新票 | `web/assets.py:4775` `freshTicket()` |
+| 端口校验 | `web/assets.py:4786` `PORT_CHANGED` |
+| 建连 | `web/assets.py:4801` `connect()` |
 | 由谁守住 | `test_gateway.py::test_reconnect_after_disconnect_works_without_restart`（网关侧）、`::test_frontend_reports_port_change_and_does_not_guess`（文本） |
 | ⚠️ 边界 | **端口变了无法自动恢复**（D7），页面会明确告知 |
 
@@ -110,7 +110,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 左栏输入框粘绝对路径 → 点「绑定」→ 左栏出现「名称 / 默认分支」 |
-| 前端入口 | `web/assets.py:3090` `submitBind()`（真 `<form>`，回车也可） |
+| 前端入口 | `web/assets.py:4663` `submitBind()`（真 `<form>`，回车也可） |
 | 方法表 | `api/gateway.py:158` `dispatch()` 的 `repo.bind` 分支 |
 | 业务编排 | api/repository.py:205 `RepositoryService.bind()` |
 | 路径校验 | 相对 → `BAD_CWD`；`resolve()`（`api/repository.py` 的 `bind`） |
@@ -128,7 +128,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 页面加载 / 重连成功后自动拉一次 |
-| 前端 | `web/assets.py:1820` `loadRepos()` → `:1730` `renderRepos()` |
+| 前端 | `web/assets.py:3393` `loadRepos()` → `:3303` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
 | 读库 | `storage/db.py:1533` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
@@ -139,7 +139,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 内核不在 / 断连时，左栏仓库区显示「已断开：内核没有连着，仓库列表未知」，**不显示**空态 |
-| 状态源 | `web/assets.py:1675` `setRepoState()` → `#repos[data-state]` |
+| 状态源 | `web/assets.py:3248` `setRepoState()` → `#repos[data-state]` |
 | 显隐规则 | `web/assets.py` 里 `#repos[data-state=…]` / `.rail-sec[data-state=…]` 的 CSS（**不是** JS 逐个开关，见 06 T8/T27） |
 | 由谁守住 | `tools/acceptance/s3_bind.mjs` 的 `CHECK D1 …` 四行（CDP 断网 → 读 DOM → 恢复 → 点重连，见 06 T27） |
 
@@ -148,7 +148,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 点左栏仓库行（鼠标，或聚焦后 `Enter`/`Space`）→ 主区分支面板列出该仓库的**本地**分支：当前分支带「当前」徽章、每个 8 位 sha、有 upstream 才显示 |
-| 前端入口 | `web/assets.py:3066` `selectRepo()` → `:1914` `loadBranches()` → `:1870` `renderBranches()`；断连/切换的收口是 `:1844` `resetBranches()` |
+| 前端入口 | `web/assets.py:4639` `selectRepo()` → `:3487` `loadBranches()` → `:3443` `renderBranches()`；断连/切换的收口是 `:3417` `resetBranches()` |
 | DOM 契约 | `#branches[data-state]`（idle/loading/ready/error）+ `#branches-title` / `#branch-list` / `#branch-empty` / `#branches-error`（D6） |
 | 方法表 | `api/gateway.py:162` `dispatch()` 的 `repo.branches` 分支 |
 | 业务编排 | api/repository.py:269 `RepositoryService.branches()`；`repoId` → 允许根走 `:250` `_require_repo()`（与 `get()` / `diff()` 共用） |
@@ -245,13 +245,26 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
-| 前端 | `web/assets.py:1653` `loadRail()` → `:1291` `setRailState()` → `:1389` `renderRailBots()` / `:1416` `renderRailGroups()` / `:1453` `renderRailRepos()` |
-| 选择 | `web/assets.py:1550` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:3066` `selectRepo()`（M3 面板跟同一个仓库） |
-| 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:1240` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
-| 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1305` `resetRail()` |
+| 前端 | `web/assets.py:3226` `loadRail()` → `:1783` `setRailState()` → `:1894` `renderRailBots()` / `:1922` `renderRailGroups()` / `:1961` `renderRailRepos()` |
+| 选择 | `web/assets.py:2059` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
+| 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:1732` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
+| 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
 | 方法表 | `api/gateway.py:215` `repo.list` / `:221` `bot.list` / `:265` `folder.list` / `:273` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
 | 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
+
+### C21 · 聊天优先壳的后半边（拖拽 / 菜单 / 弹窗 / 右栏收起 / toast）—— U01b
+
+| 项 | 位置 |
+|---|---|
+| 用户路径 | 把 Bot 从一个分组拖到另一个（FLIP 动效 + 计数 + 刷新后仍在）；`+` 菜单五条（导入是禁用的 M5）；四个居中创建弹窗（真帧创建）；右栏收起后对话列变宽；toast 2.4s 消失 |
+| 拖拽 | `web/assets.py:2212` `dragAfterElement()` + `:2182` `playRowFlip()`（内联 FLIP，`.18s`/`260ms`）+ `:2304` `commitRowMove()`（唯一写口） |
+| 持久化 | 跨分组 → 帧 `bot.update{botId,folderId}` → 延迟重读 `bot.list`；**没有帧**的三种移动（同列排序 / 拖出分组 / 群聊与仓库排序）→ `:2163` `scheduleRailRevert()` 还原 + toast（规格 §2 D3 / §8 的 D04 缺口） |
+| 键盘 | `:2434` `moveRowWithin()` / `:2449` `moveRowAcrossFolder()`（`Alt+↑/↓`、`Alt+Shift+↑/↓`），与拖拽共用同一套 FLIP 与提交口 |
+| `+` 菜单 | `#newmenu`（`:2530` `filterNewMenu()` 真筛）+ `:2545` `openNewMenu()` / `:2553` `closeNewMenu()`；`导入智能体` = `disabled` + `M5`（Q12） |
+| 弹窗 | `:2624` `openDialog()` / `:2636` `closeDialog()`（`popOut .14s`，Q5）；三个真帧创建：`bot.create` / `folder.create` / `group.create`+`group.members.add` / `repo.bind` |
+| 右栏 | `:3161` `applySideState()` 只写 `body.side-hidden`；`:3149` `syncSideToggles()` 同步 `.on`/`title`；状态存 `localStorage["postel.side.hidden"]`（按界面） |
+| 由谁守住 | `tests/test_u01b_shell.py`（文本契约 + 真帧往返）；**真实行为**由 `node tools/acceptance/u01b_shell.mjs` 在真 Chrome 里用真鼠标跑（106 项 CHECK：FLIP 首末帧、实测对话列变宽 344px、弹窗居中 ±1px、toast 2.4s） |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14 / A02 重写）
 

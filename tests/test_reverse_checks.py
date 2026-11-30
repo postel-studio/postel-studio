@@ -1515,6 +1515,24 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_rail_disconnected_is_not_empty", file="test_rail_shell"),
         "U01a #2：断连被当成 ready（「没连上」趁机冒充「没有数据」，S3 D1 的老坑）",
     ),
+    # ---- U01b：后半边的两条硬约束（拖拽落库 / 右栏收起撑宽对话列；09 §2.1）----
+    (
+        "postel_studio/web/assets.py",
+        '    var id = request("bot.update", { botId: botId, folderId: targetFolderId },'
+        " function (err) {\n",
+        "    var id = null;   // 注入：拖拽落点不再发 bot.update（只改 DOM，不落库）\n",
+        _target_test(
+            "test_page_drag_persists_through_the_bot_update_frame", file="test_u01b_shell"
+        ),
+        "U01b #1：跨分组拖拽不再发 bot.update（刷新后回到旧分组，D20 的「drag persists」被拆）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "  body.side-hidden #view-bot .rkb { grid-template-columns: minmax(0, 1fr) 0px; }\n",
+        "  /* 注入：右栏收起不再把列宽收到 0px（对话列不会变宽） */\n",
+        _target_test("test_page_panel_collapse_stretches_the_chat", file="test_u01b_shell"),
+        "U01b #2：右栏收起不再收列宽（对话列不变宽 —— D21/D29 的验收修正被拆）",
+    ),
 )
 
 
