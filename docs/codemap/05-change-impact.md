@@ -32,6 +32,9 @@
 | `assets.py` 的 `HEARTBEAT_INTERVAL_MS` / `RECONNECT_DELAY_MS` | `test_frontend_disconnect_budget_constants` | **「≤3 秒变红」承诺破灭** |
 | `assets.py` 的占位符 | `REQUIRED_PARAMS` + `render_index` + `app.index()` | 页面渲染出 `%%XXX%%` 原文 或 断言失败 |
 | `assets.py` 的 `setState()` | 三态 DOM、`stale` toggle、按钮显示 | 状态机出现第二个出口 → 只加不删 |
+| `assets.py` 的 U02 会话面（`makeSurface` / `openChat` / `onChatEvent` / `stopChatRun` / `resyncChat` / 右栏六页签） | `tools/acceptance/u02_chat.mjs`（真 Chrome + 真 SSE provider + 真内核的 56 条 CHECK）、`tests/test_u02_chat.py`、`tests/test_reverse_checks.py` 的 U02 #1/#2、`docs/design/22-ui-parity-checklist.md` §7 的 40 行 | 流式退回整块重渲染（丢节点 / 动画重播）；停止变成"点了就写已停止"（与 `run.updated` 打架）；重连补齐重复插入（同一消息出现两次）；群聊/仓库线程不点名 Bot（`thread.send` 回 `INVALID_PARAMS`）；状态文案退回按名字猜（Q22 违例） |
+| `api/native_runs.py`（`NativeRunFactory`）或 `api/app.py` 里注入它的那一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（shipped app 真的流）、`…::test_u02_native_run_factory_fails_honestly_without_a_provider`、`tools/acceptance/u02_chat.mjs` | shipped 内核的每一次 `thread.send` 又退回 `failed` + `ADAPTER_UNAVAILABLE`（D04 的 U-D04-2 复现），整个聊天面没有数据源；或者反过来给没有 provider 的 run 编造空回答 |
+| `run_factory` 的**第二个**记录器（例如把 R06 `SQLiteRunStore` 也接进来） | D04 的 U-D04-1（`api/protocol_store.py` 的吸收）、`tests/test_rpc_threads_runs.py` 的事件序、`_next_message_seq` | 同一 run 两个记录器：每个事件写两行、`seq` 分配两次、`thread.messages` 出现重复或跳号 |
 | `assets.py` 的 U01b 面（拖拽落点 / `bot.update` / 四个弹窗 / 右栏 `side-hidden` / toast） | `tools/acceptance/u01b_shell.mjs`（真鼠标拖拽 + 实测宽度）、`tests/test_u01b_shell.py`、`tests/test_reverse_checks.py` 的 U01b #1/#2、`docs/design/22-ui-parity-checklist.md` §6 的 37 行 | 拖拽退化成只改 DOM（刷新回旧分组）；右栏收起不再撑宽对话列（D21/D29 的验收修正）；弹窗失去居中/退出动画；`导入智能体` 退回占位 toast（D29 禁止） |
 | `__init__.py` 的子命令 | `test_smoke.py`、`README.md` 用法段 | 用户文档与 CLI 不符 |
 | 版本号 | `pyproject.toml:version` **和** `__init__.py:__version__` | 发版时两处不一致 |

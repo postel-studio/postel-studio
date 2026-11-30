@@ -98,7 +98,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U00 | the checklist itself (meta) | 9 | 9 | 0 | — | — |
 | U01a | rail sections, folders, collapse, selection, keyboard, rail tokens | 39 | 39 | 0 | 32 | 7 |
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
-| U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 40 | 0 | 30 | 10 |
+| U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 1 | 39 | 30 | 10 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 12 | 0 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 47 | 0 | 36 | 11 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
@@ -106,7 +106,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U07 | settings dialog, theme, persistence | 24 | 24 | 0 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **223** | **37** | **176** | **75** |
+| **Total** | | **260** | **184** | **76** | **176** | **75** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -415,61 +415,61 @@ group thread (`P:896–901`).
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S01 | view | The Bot page is a chat-first column: thread scrolls, composer is fixed at the bottom, no page padding (`#chat-view #pg-bot{padding:0;height:100vh}`, `P:889`). | `shot:1440x900/dark/bot-chat` | todo | |
-| U02-S02 | view | Header is a **centered pill**, not a header row: `.chat-pill` with avatar 22×22, name, and status text (`.st`, 11px, `--rk-working`), horizontally centred, `max-width:82%` (`P:941–945`). | `dom:u02_chat.mjs#chat-pill` | todo | |
-| U02-S03 | view | Day divider `.rkb-day` (11px, `--rk-faint`, centred) appears once per calendar day of the transcript. | `dom:u02_chat.mjs#day-divider` | todo | |
-| U02-S04 | view | Bot message: author name 12px/600 above a 14px/21px text block, `max-width:620px`, left aligned (`.rkb-msg`, `.rkb-bname`, `.rkb-text`; `P:543–547`). | `dom:u02_chat.mjs#bot-message` | todo | |
-| U02-S05 | view | User message: right-aligned (`margin-left:auto`), bubble background `--rk-chat-user` (`#3E3E3E` dark / `#1C1C1C` light), text `--rk-chat-user-fg`, radius `16px`, padding `10px 14px` (`.rkb-msg.user`, `.rkb-bubble`; `P:544`, `P:546`). | `dom:u02_chat.mjs#user-bubble` | todo | |
-| U02-S06 | view | Inline `code` inside messages: `--rk-mono`, `12.5px`, background `--rk-secondary`, radius `5px`, padding `1px 5px` (`P:548`). | `css:u_tokens.mjs#inline-code` | todo | |
-| U02-S07 | view | Tool activity card (`.rkb-act`): header with count (`3 个`), one row per call with icon, description, and result; result colour `--rk-success`, running result `--rk-working` (`.res.run`); card max-width 620px, radius 12px, `--rk-card` background (`P:551–560`). | `dom:u02_chat.mjs#tool-card` | todo | |
-| U02-S08 | view | Diff card (`.rkb-diff`): file name + `+4 −0` stat in the header, monospace body 12px/19px, hunk lines `--rk-link`, additions `rgba(0,186,105,.14)` (`P:561–568`). | `dom:u02_chat.mjs#diff-card` | todo | |
-| U02-S09 | view | Submission/approval card (`.rkb-approval`): stage tag (`待审`/`已通过`), submission id + round, title 15px/600, meta line, two actions with a spacer — `查看提交` (quiet) and `集成到 main` (primary) (`P:569–576`). The primary action's effect depends on policy (U05). | `dom:u02_chat.mjs#approval-card` | todo | |
-| U02-S10 | view | System chip (`.rkb-sys`): 11px, `--rk-faint`, `--rk-secondary` background, radius 999px, centred, `max-width:82%` — used for policy notes (`本仓库策略 assisted …`) (`P:549`; instance at `P:1134`). | `dom:u02_chat.mjs#sys-chip` | todo | |
-| U02-S11 | state | Streaming: assistant text appends token-by-token without re-rendering the whole thread (no scroll jump, no duplicated nodes); tool cards appear when their event arrives and update in place (`started → finished`). | `run:u02_stream.mjs#tokens` | todo | spec-derived |
-| U02-S12 | animation | Streaming text must not re-trigger entry animations; new messages do not animate in (the prototype defines none for `.rkb-msg`). | `css:u_motion.mjs#no-msg-anim` | todo | |
-| U02-S13 | interaction | Scroll pinning: when the thread is at the bottom, new content keeps it pinned; when the user has scrolled up, new content must **not** yank the view down, and a "jump to latest" affordance appears. (The prototype always does `scrollTop = scrollHeight` in `appendSystemNote`/`sendMessage`, `P:2304`, `P:2327` — that is the pin-only case; the unpinned case is a genuine addition.) | `dom:u02_scroll.mjs#pinning` | todo | gap |
-| U02-S14 | interaction | Sending: `Enter` sends when the input is non-empty (`P:2322`); the message appears as a user bubble immediately, the input clears, the turn switches to running, and the thread pins to the bottom (`P:2315–2327`). `Enter` with empty input does nothing. | `dom:u02_send.mjs#send` | todo | |
-| U02-S15 | interaction | **Shift+Enter inserts a newline** — not in the prototype (single-line `<input>`); required because multi-line prompts are normal for an agent chat. If the composer stays single-line, this row becomes `n/a` with that reason. | `dom:u02_send.mjs#shift-enter` | todo | question |
-| U02-S16 | state | One circular control (`#rkc-send`): with text → send icon, `title="发送"`; with no text while a turn runs → stop icon (`rect` in a 10×10 svg), `title="停止当前回合"` (`.stop` class); with no text and no turn → `disabled` at `opacity:.35` (`P:2288–2297`, `P:741–743`). | `dom:u02_send.mjs#control-swap` | todo | |
-| U02-S17 | interaction | Stop: clicking the stop control ends the turn, appends the system note `已停止当前回合 · 工作流与排队消息保留`, and the header status becomes `已停止` (`setRunning`, `P:2307–2313`, `P:2329–2332`). The queued user messages survive (doc 11 §6, doc 15 U03). | `run:u02_stop.mjs#stop` | todo | |
-| U02-S18 | state | Status text states: `运行中 · t2` (`--rk-working`), `等待评审` (`--rk-warning`), `空闲` (`--rk-faint`), `已停止` (`--rk-muted-fg`) — driven by `selectRailBot`/`setRunning` (`P:2214`, `P:2388`, `P:2307`). Status must never contradict the turn stream. | `dom:u02_chat.mjs#status-text` | todo | |
-| U02-S19 | interaction | History reload: reopening a Bot after a restart restores the transcript (messages, tool cards, statuses) with no loss and no duplicate day dividers (`P:2274` `?bot=` deep link is the demo hook). | `run:u02_history.mjs#reload` | todo | spec-derived |
-| U02-S20 | state | Empty thread (new Bot, no messages): honest state naming the Bot and offering the first action; not a blank column. | `dom:u02_chat.mjs#empty-thread` | todo | spec-derived |
-| U02-S21 | state | Error/disconnected mid-turn: the turn row shows a failed state with the mapped error text (no stack, no absolute path — S18 D4), the composer returns to the send affordance, and retry is offered. | `dom:u02_chat.mjs#turn-error` | todo | spec-derived |
-| U02-S22 | view | Long content: a 3000-character message wraps inside `max-width:620px` without horizontal overflow; a 200-file tool result is capped with an explicit "truncated" marker rather than free scroll of the whole page. | `dom:u02_chat.mjs#long-content` | todo | spec-derived |
-| U02-S23 | animation | `.chat-pill` enters with `popIn .22s cubic-bezier(.2,.8,.2,1)` (`P:996`) — it animates once per conversation switch, not on every render. | `css:u_motion.mjs#chat-pill` | todo | |
+| U02-S01 | view | The Bot page is a chat-first column: thread scrolls, composer is fixed at the bottom, no page padding (`#chat-view #pg-bot{padding:0;height:100vh}`, `P:889`). | `shot:u02/01-bot-chat.png` | done | |
+| U02-S02 | view | Header is a **centered pill**, not a header row: `.chat-pill` with avatar 22×22, name, and status text (`.st`, 11px, `--rk-working`), horizontally centred, `max-width:82%` (`P:941–945`). | `dom:u02_chat.mjs#U02-S02` | done | |
+| U02-S03 | view | Day divider `.rkb-day` (11px, `--rk-faint`, centred) appears once per calendar day of the transcript. | `dom:u02_chat.mjs#U02-S03` | done | |
+| U02-S04 | view | Bot message: author name 12px/600 above a 14px/21px text block, `max-width:620px`, left aligned (`.rkb-msg`, `.rkb-bname`, `.rkb-text`; `P:543–547`). | `dom:u02_chat.mjs#U02-S04` | done | |
+| U02-S05 | view | User message: right-aligned (`margin-left:auto`), bubble background `--rk-chat-user` (`#3E3E3E` dark / `#1C1C1C` light), text `--rk-chat-user-fg`, radius `16px`, padding `10px 14px` (`.rkb-msg.user`, `.rkb-bubble`; `P:544`, `P:546`). | `dom:u02_chat.mjs#U02-S05` | done | |
+| U02-S06 | view | Inline `code` inside messages: `--rk-mono`, `12.5px`, background `--rk-secondary`, radius `5px`, padding `1px 5px` (`P:548`). | `dom:u02_chat.mjs#U02-S06` | done | |
+| U02-S07 | view | Tool activity card (`.rkb-act`): header with count (`3 个`), one row per call with icon, description, and result; result colour `--rk-success`, running result `--rk-working` (`.res.run`); card max-width 620px, radius 12px, `--rk-card` background (`P:551–560`). | `dom:u02_chat.mjs#U02-S07` | done | |
+| U02-S08 | view | Diff card (`.rkb-diff`): file name + `+4 −0` stat in the header, monospace body 12px/19px, hunk lines `--rk-link`, additions `rgba(0,186,105,.14)` (`P:561–568`). | `dom:u02_chat.mjs#U02-S08` | todo | gap |
+| U02-S09 | view | Submission/approval card (`.rkb-approval`): stage tag (`待审`/`已通过`), submission id + round, title 15px/600, meta line, two actions with a spacer — `查看提交` (quiet) and `集成到 main` (primary) (`P:569–576`). The primary action's effect depends on policy (U05). | `dom:u02_chat.mjs#U02-S09` | done | |
+| U02-S10 | view | System chip (`.rkb-sys`): 11px, `--rk-faint`, `--rk-secondary` background, radius 999px, centred, `max-width:82%` — used for policy notes (`本仓库策略 assisted …`) (`P:549`; instance at `P:1134`). | `dom:u02_chat.mjs#U02-S10` | done | |
+| U02-S11 | state | Streaming: assistant text appends token-by-token without re-rendering the whole thread (no scroll jump, no duplicated nodes); tool cards appear when their event arrives and update in place (`started → finished`). | `dom:u02_chat.mjs#U02-S11` | done | spec-derived |
+| U02-S12 | animation | Streaming text must not re-trigger entry animations; new messages do not animate in (the prototype defines none for `.rkb-msg`). | `css:u02_chat.mjs#U02-S12` | done | |
+| U02-S13 | interaction | Scroll pinning: when the thread is at the bottom, new content keeps it pinned; when the user has scrolled up, new content must **not** yank the view down, and a "jump to latest" affordance appears. (The prototype always does `scrollTop = scrollHeight` in `appendSystemNote`/`sendMessage`, `P:2304`, `P:2327` — that is the pin-only case; the unpinned case is a genuine addition.) | `dom:u02_chat.mjs#U02-S13` | done | gap |
+| U02-S14 | interaction | Sending: `Enter` sends when the input is non-empty (`P:2322`); the message appears as a user bubble immediately, the input clears, the turn switches to running, and the thread pins to the bottom (`P:2315–2327`). `Enter` with empty input does nothing. | `dom:u02_chat.mjs#U02-S14` | done | |
+| U02-S15 | interaction | **Shift+Enter inserts a newline** — not in the prototype (single-line `<input>`); required because multi-line prompts are normal for an agent chat. If the composer stays single-line, this row becomes `n/a` with that reason. | `dom:u02_chat.mjs#U02-S15` | done | question |
+| U02-S16 | state | One circular control (`#rkc-send`): with text → send icon, `title="发送"`; with no text while a turn runs → stop icon (`rect` in a 10×10 svg), `title="停止当前回合"` (`.stop` class); with no text and no turn → `disabled` at `opacity:.35` (`P:2288–2297`, `P:741–743`). | `dom:u02_chat.mjs#U02-S16` | done | |
+| U02-S17 | interaction | Stop: clicking the stop control ends the turn, appends the system note `已停止当前回合 · 工作流与排队消息保留`, and the header status becomes `已停止` (`setRunning`, `P:2307–2313`, `P:2329–2332`). The queued user messages survive (doc 11 §6, doc 15 U03). | `run:u02_chat.mjs#U02-S17` | done | |
+| U02-S18 | state | Status text states: `运行中 · t2` (`--rk-working`), `等待评审` (`--rk-warning`), `空闲` (`--rk-faint`), `已停止` (`--rk-muted-fg`) — driven by `selectRailBot`/`setRunning` (`P:2214`, `P:2388`, `P:2307`). Status must never contradict the turn stream. | `dom:u02_chat.mjs#U02-S18` | done | |
+| U02-S19 | interaction | History reload: reopening a Bot after a restart restores the transcript (messages, tool cards, statuses) with no loss and no duplicate day dividers (`P:2274` `?bot=` deep link is the demo hook). | `run:u02_chat.mjs#U02-S19` | done | spec-derived |
+| U02-S20 | state | Empty thread (new Bot, no messages): honest state naming the Bot and offering the first action; not a blank column. | `dom:u02_chat.mjs#U02-S20` | done | spec-derived |
+| U02-S21 | state | Error/disconnected mid-turn: the turn row shows a failed state with the mapped error text (no stack, no absolute path — S18 D4), the composer returns to the send affordance, and retry is offered. | `dom:u02_chat.mjs#U02-S21` | done | spec-derived |
+| U02-S22 | view | Long content: a 3000-character message wraps inside `max-width:620px` without horizontal overflow; a 200-file tool result is capped with an explicit "truncated" marker rather than free scroll of the whole page. | `dom:u02_chat.mjs#U02-S22` | done | spec-derived |
+| U02-S23 | animation | `.chat-pill` enters with `popIn .22s cubic-bezier(.2,.8,.2,1)` (`P:996`) — it animates once per conversation switch, not on every render. | `css:u02_chat.mjs#U02-S23` | done | |
 
 ### 7.2 Group chat
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S24 | view | Group header is `.grp-headpill`: stacked 22×22 avatars at `left:0/top:0` and `left:12px/top:6px` inside 34×26, then the group name; centred, `max-width:80%` (`P:897–901`). | `dom:u02_group.mjs#headpill` | todo | |
-| U02-S25 | view | Group thread shows messages from several Bots, each with its own name colour (`.rkb-bname` inline colour per Bot identity) and no user bubble unless the human spoke. | `dom:u02_group.mjs#multi-bot` | todo | |
-| U02-S26 | view | Group meta chip `#gp-meta` reads `群聊 · n 个成员` and, when unbound, `群聊 · n 个成员 · 未关联仓库`; groups have **no repo binding** (D19). | `dom:u02_group.mjs#meta` | todo | |
-| U02-S27 | view | Group info panel `#grp-info`: name and members list (`·`-joined), replaces the Bot right-panel while a group is open (`P:2487–2504` hides `.rkb-panel`). | `dom:u02_group.mjs#info-panel` | todo | |
-| U02-S28 | interaction | Composer placeholder is `给 <名字> 发消息` and switches with the selected conversation (`P:2405`, `P:2503`). | `dom:u02_group.mjs#placeholder` | todo | |
-| U02-S29 | state | Sending to a group addresses the group; the composer must expose *who* will receive it when the group has a dispatcher (doc 15 U06 `派活给 Bot`), and must not silently DM a single Bot. | `dom:u02_group.mjs#routing` | todo | spec-derived |
+| U02-S24 | view | Group header is `.grp-headpill`: stacked 22×22 avatars at `left:0/top:0` and `left:12px/top:6px` inside 34×26, then the group name; centred, `max-width:80%` (`P:897–901`). | `dom:u02_chat.mjs#U02-S24` | done | |
+| U02-S25 | view | Group thread shows messages from several Bots, each with its own name colour (`.rkb-bname` inline colour per Bot identity) and no user bubble unless the human spoke. | `dom:u02_chat.mjs#U02-S25` | done | |
+| U02-S26 | view | Group meta chip `#gp-meta` reads `群聊 · n 个成员` and, when unbound, `群聊 · n 个成员 · 未关联仓库`; groups have **no repo binding** (D19). | `dom:u02_chat.mjs#U02-S26` | done | |
+| U02-S27 | view | Group info panel `#grp-info`: name and members list (`·`-joined), replaces the Bot right-panel while a group is open (`P:2487–2504` hides `.rkb-panel`). | `dom:u02_chat.mjs#U02-S27` | done | |
+| U02-S28 | interaction | Composer placeholder is `给 <名字> 发消息` and switches with the selected conversation (`P:2405`, `P:2503`). | `dom:u02_chat.mjs#U02-S28` | done | |
+| U02-S29 | state | Sending to a group addresses the group; the composer must expose *who* will receive it when the group has a dispatcher (doc 15 U06 `派活给 Bot`), and must not silently DM a single Bot. | `dom:u02_chat.mjs#U02-S29` | done | spec-derived |
 
 ### 7.3 Repo Bots tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S30 | view | `#pg-bots` is the repo's group chat: `.repo-chat` with a `.grp-headpill` (`#rp-title` = repo name, `#rp-meta` = `仓库 · <path> · main`), the same thread components, and the same composer (`P:1314–1334`). Padding `0` on the page (`P:952`), `.repo-chat` height `calc(100vh - 92px)` (`P:953`), thread padding `16px 26px 8px` (`P:955`). | `shot:1440x900/dark/repo-bots` | todo | |
-| U02-S31 | state | The repo's Bots thread is scoped to that repo: switching repos swaps the thread, and messages must not leak between repos. | `dom:u02_repochat.mjs#scope` | todo | spec-derived |
-| U02-S32 | view | Repo composer placeholder `给这个仓库的 Bot 发消息` (`P:1328`); a message sent here is attributed to the repo conversation, not to an individual Bot. | `dom:u02_repochat.mjs#composer` | todo | |
-| U02-S33 | view | The Bots tab is the **default** tab when a repo opens (D20): `showRepoMode()` clears and re-selects `data-page="bots"` (`P:2387`), and `#pg-bots` carries `.page.on` in the static markup (`P:1314`). | `dom:u02_repochat.mjs#default-tab` | todo | |
+| U02-S30 | view | `#pg-bots` is the repo's group chat: `.repo-chat` with a `.grp-headpill` (`#rp-title` = repo name, `#rp-meta` = `仓库 · <path> · main`), the same thread components, and the same composer (`P:1314–1334`). Padding `0` on the page (`P:952`), `.repo-chat` height `calc(100vh - 92px)` (`P:953`), thread padding `16px 26px 8px` (`P:955`). | `shot:u02/12-repo-bots.png` | done | |
+| U02-S31 | state | The repo's Bots thread is scoped to that repo: switching repos swaps the thread, and messages must not leak between repos. | `dom:u02_chat.mjs#U02-S31` | done | spec-derived |
+| U02-S32 | view | Repo composer placeholder `给这个仓库的 Bot 发消息` (`P:1328`); a message sent here is attributed to the repo conversation, not to an individual Bot. | `dom:u02_chat.mjs#U02-S32` | done | |
+| U02-S33 | view | The Bots tab is the **default** tab when a repo opens (D20): `showRepoMode()` clears and re-selects `data-page="bots"` (`P:2387`), and `#pg-bots` carries `.page.on` in the static markup (`P:1314`). | `dom:u02_chat.mjs#U02-S33` | done | |
 
 ### 7.4 Composer and panel mechanics shared by all chats
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S34 | view | Composer pill: `min-height:48px`, radius `999px`, `--rk-card` background, `1px solid --rk-border`, `padding:5px 6px 5px 8px`; `:focus-within` border becomes `--rk-input` (`P:760–761`). | `css:u_tokens.mjs#composer-pill` | todo | |
-| U02-S35 | view | `.rkb-plus` is 34×34 circular with no border, transparent background, `--rk-muted-fg`; hover `--rk-secondary` + `--rk-fg` (`P:762–763`). Clicking it opens an attachment/context menu — **not implemented in the prototype**; must either be implemented or rendered `disabled` with a `title` explaining why. | `dom:u02_send.mjs#plus` | todo | question |
-| U02-S36 | animation | Send button press: `transform:scale(.94)` over `.12s` (`.rkb-send:active`, `P:742`); the `#rkc-send` element also transitions `transform .12s ease, background .12s ease` (`P:741`; element at `P:1151`). | `css:u_motion.mjs#send-press` | todo | |
-| U02-S37 | interaction | `aria-live="polite"` on the thread so screen readers announce new Bot messages (repo convention already used in `src/postel_studio/web/assets.py` panels); the prototype has none. | `dom:u02_chat.mjs#aria-live` | todo | spec-derived |
-| U02-S38 | state | Composer keeps the draft per conversation: switching Bot/group and back restores the unsent text. | `dom:u02_chat.mjs#draft` | todo | spec-derived |
-| U02-S39 | state | Long input: the composer grows to a bounded height (≥3 lines) and then scrolls internally; the send button stays reachable. | `dom:u02_chat.mjs#long-input` | todo | spec-derived |
-| U02-S40 | animation | Group header pill (`.grp-headpill`, also used by the repo Bots tab) enters with `popIn .22s cubic-bezier(.2,.8,.2,1)` (`P:997`) — once per conversation switch, not on every message. | `css:u_motion.mjs#headpill` | todo | |
+| U02-S34 | view | Composer pill: `min-height:48px`, radius `999px`, `--rk-card` background, `1px solid --rk-border`, `padding:5px 6px 5px 8px`; `:focus-within` border becomes `--rk-input` (`P:760–761`). | `css:u02_chat.mjs#U02-S34` | done | |
+| U02-S35 | view | `.rkb-plus` is 34×34 circular with no border, transparent background, `--rk-muted-fg`; hover `--rk-secondary` + `--rk-fg` (`P:762–763`). Clicking it opens an attachment/context menu — **not implemented in the prototype**; must either be implemented or rendered `disabled` with a `title` explaining why. | `dom:u02_chat.mjs#U02-S35` | done | question |
+| U02-S36 | animation | Send button press: `transform:scale(.94)` over `.12s` (`.rkb-send:active`, `P:742`); the `#rkc-send` element also transitions `transform .12s ease, background .12s ease` (`P:741`; element at `P:1151`). | `css:u02_chat.mjs#U02-S36` | done | |
+| U02-S37 | interaction | `aria-live="polite"` on the thread so screen readers announce new Bot messages (repo convention already used in `src/postel_studio/web/assets.py` panels); the prototype has none. | `dom:u02_chat.mjs#U02-S37` | done | spec-derived |
+| U02-S38 | state | Composer keeps the draft per conversation: switching Bot/group and back restores the unsent text. | `dom:u02_chat.mjs#U02-S38` | done | spec-derived |
+| U02-S39 | state | Long input: the composer grows to a bounded height (≥3 lines) and then scrolls internally; the send button stays reachable. | `dom:u02_chat.mjs#U02-S39` | done | spec-derived |
+| U02-S40 | animation | Group header pill (`.grp-headpill`, also used by the repo Bots tab) enters with `popIn .22s cubic-bezier(.2,.8,.2,1)` (`P:997`) — once per conversation switch, not on every message. | `css:u02_chat.mjs#U02-S40` | done | |
 
 ---
 
@@ -896,8 +896,8 @@ user; until ruled, the default in the last column applies.
 | Q18 | `--input` token | Used twice, never defined | Fix by defining it (values from `--rk-input`) | Define; U01a-T05 |
 | Q19 | `.repo-chat` height | `calc(100vh - 92px)` assumes chrome height v3 does not have | Use the measured chrome height | Measure at runtime or use flex; U04-S14 |
 | Q20 | `data-source` coverage | 18 annotations exist; many data elements have none (e.g. rail rows, Insights cards, Actions runs) | Annotation completeness is a contract requirement (doc 11 §8.2) | Full coverage before the gate; U04-S13 |
-| Q21 | "群聊" rail entry | Groups are selected with `data-group`; the group's member list is hardcoded to `['Builder','Reviewer']` in the click handler (`P:2539`) | Member list must come from the group's stored members | Real data; U02-S25 |
-| Q22 | Bot status truth | `selectRailBot` derives status text from the **name** (`Builder`→运行中, `Reviewer`→等待评审), not from data | Status must come from the turn/submission state, never from a name match | Real status; U02-S18 |
+| Q21 | "群聊" rail entry | Groups are selected with `data-group`; the group's member list is hardcoded to `['Builder','Reviewer']` in the click handler (`P:2539`) | Member list must come from the group's stored members | **done** in U02: members come from `group.list.memberIds`, names/colours per Bot (U02-S25, `u02_chat.mjs#U02-S25`) |
+| Q22 | Bot status truth | `selectRailBot` derives status text from the **name** (`Builder`→运行中, `Reviewer`→等待评审), not from data | Status must come from the turn/submission state, never from a name match | **done** in U02: `STATUS_TEXT` is keyed by run state; no name branch in the page (U02-S18, `u02_chat.mjs#U02-S18`) |
 | Q23 | dead CSS | ~125 of the stylesheet's classes have no DOM node and no JS reference (two UI generations in one file) | Port only live classes; keep the rest out of the product bundle. Is a `_dormant.css` reference file acceptable, or must the dead half be deleted outright? | Port live only; reference file for the rest; §3 row |
 
 ---

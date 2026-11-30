@@ -162,7 +162,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `LISTEN_BACKLOG` | 2048 | `server.py:59` | |
 | `HEARTBEAT_INTERVAL_MS` | 1000 | `assets.py:49` | 心跳间隔 |
 | `RECONNECT_DELAY_MS` | 500 | `assets.py:50` | 点重连后取票的延迟 |
-| `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:1465`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
+| `CONNECT_TIMEOUT_MS` | 2000 | `assets.py:1840`（JS 内硬编码） | 见 [03/assets](03-modules/assets.md) |
 | `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `paths.py:36-37` | 05 §4.1 |
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:38` | D5：git 卡住不能拖住网关 |
 | `SCHEMA_VERSION` | 10 | `storage/db.py:84` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删 `bots.charter_rev`，v8 = D01 会话/运行时十二张表 + `tasks.thread_id`，v9 = D02 `repos` 八列 + 仓库/工作区/工作流/提交/评审六表 + `candidates → submissions`，**v10 = D03 `bots` 重建（全局身份 + 墓碑）+ `remote_accounts` / `remote_comment_refs`（函数式迁移：事务外关外键重建有十二张子表的 `bots`，子表行数守卫 + `foreign_key_check` 证明历史没丢）** |
@@ -242,14 +242,14 @@ S3 也没有退出收场（连接不显式 close，靠进程退出回收；WAL �
 1. `src/postel_studio/__init__.py` — 55 行，看清 CLI 形状
 2. `src/postel_studio/storage/paths.py` — 195 行，所有文件 IO 都在这里
 3. `src/postel_studio/api/server.py` — 256 行，生命周期；**先读模块 docstring**
-4. `src/postel_studio/api/app.py` — 79 行，路由表
+4. `src/postel_studio/api/app.py` — 312 行，路由表 + 组合根（U02 起把 `NativeRunFactory` 接上）
 5. `src/postel_studio/api/frames.py` — 121 行，纯函数，最好读
 6. `src/postel_studio/api/gateway.py` — 150 行，网关
 7. `src/postel_studio/domain/models.py` — 131 行，纯函数，S3.5 的 id / origin_hash 规则
 8. `src/postel_studio/gitops/repo.py` — 197 行，**先读模块 docstring 的三条硬约束**
 9. `src/postel_studio/storage/db.py` — 261 行，schema v2 + upsert
 10. `src/postel_studio/api/repository.py` — 196 行，S3 的业务编排
-11. `src/postel_studio/web/assets.py` — 4934 行，页面 + 内联 JS（JS 从 `<script>` 开始看）
+11. `src/postel_studio/web/assets.py` — 6677 行，页面 + 内联 JS（JS 从 `<script>` 开始看；U02 的会话渲染器在 `makeSurface` 一带）
 12. `tests/test_bind.py` — 一条真实的端到端：真实 git + 真实 SQLite + 真实 WebSocket
 13. `tests/test_gateway_inprocess.py` — 看一个「真端口真连接」的测试怎么写
 14. `tests/test_reverse_checks.py` — 反向验证（注入缺陷 → 已存在测试必须红），**先读文件头**

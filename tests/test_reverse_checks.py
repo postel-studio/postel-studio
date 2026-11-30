@@ -1662,6 +1662,29 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_push_refuses_the_default_branch", file="test_sync"),
         "V06 #2：拆掉默认分支守卫（`git push origin main` 对 git 是 happy path，远程真的会动）",
     ),
+    # ---- U02：会话的两条硬约束（停止必须等终态 / 重连补齐必须幂等；09 §2.1）----
+    (
+        "postel_studio/web/assets.py",
+        "    surface.stopping = true;\n    syncChatComposer(surface);\n"
+        '    request("thread.interrupt", { threadId: surface.threadId }, function (err, data) {\n',
+        # 注入：点停止就地写「已停止」+ 系统提示，不等 `run.updated` 的终态
+        "    surface.stopping = true;\n"
+        '    setChatStatus(surface, "cancelled", null);\n'
+        '    appendSystemChip(surface, "已停止当前回合 · 工作流与排队消息保留", false);\n'
+        "    surface.running = false;\n    syncChatComposer(surface);\n"
+        '    request("thread.interrupt", { threadId: surface.threadId }, function (err, data) {\n',
+        _target_test("test_page_stop_waits_for_the_terminal_run_state", file="test_u02_chat"),
+        "U02 #1：停止不等终态就写「已停止」（UI 自己的状态与 run.updated 打架，D6 被拆）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "          if (seq <= surface.lastSeq) { continue; }"
+        "        // 幂等：重复的一页不重复插入\n",
+        # 注入：去掉 seq 守卫，重复的一页会被再插一遍
+        "          void seq;   // 注入：重连补齐不再按 seq 去重（重复页会重复插入）\n",
+        _target_test("test_page_reconnect_merge_is_idempotent", file="test_u02_chat"),
+        "U02 #2：重连补齐不再按 seq 去重（断线重连后消息重复，D8 被拆）",
+    ),
 )
 
 
