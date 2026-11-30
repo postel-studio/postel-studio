@@ -23,8 +23,8 @@
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `__init__.py` | 6 | 包标记（三条硬约束的一句话摘要 + S4 的 `list_branches`） |
-| `repo.py` | 581 | 子进程外壳 + 八个探测函数（S3 的四个、S4 的分支列表、S5 的 ref 解析 / stat / patch）+ **严格解码**（S5 结 U15）+ `git_env()`（S7 让写面共用同一份环境） |
-| `worktrees.py` | 269 | 写面（S7）：`add_worktree` / `remove_worktree` / `prune_worktrees` / `list_worktrees` / `branch_exists` / `is_dirty` + `GitRefusedError` |
+| `repo.py` | 697 | 子进程外壳 + 八个探测函数（S3 的四个、S4 的分支列表、S5 的 ref 解析 / stat / patch）+ **严格解码**（S5 结 U15）+ `git_env()`（S7 让写面共用同一份环境） |
+| `worktrees.py` | 318 | 写面（S7）：`add_worktree` / `remove_worktree` / `prune_worktrees` / `list_worktrees` / `branch_exists` / `is_dirty` + `GitRefusedError` |
 
 ## 符号表（`gitops/repo.py`）
 
@@ -58,11 +58,12 @@
 | `resolve_commit(root, ref)` | 364 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
 | `DIFF_MAX_BYTES` | 398 | **S20/U16**：diff 的**内核侧**字节上限 8 MiB（与回给客户端的 `maxChars` 是两件事） | `diff_patch` |
 | `_run_git_capped(command, *, decode_errors, max_bytes)` | 402 | 读 stdout 到上限就杀 git，返回已读部分；截断时退出码归 0（截断是我们的决定） | `diff_patch` |
-| `diff_stat(root, base, head, *, three_dot)` | 535 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \ | None`（S5 D5，T36） | `api/repository.py:diff` |
-| `diff_patch(root, base, head, *, max_bytes, three_dot)` | 586 | `git … diff <DIFF_FLAGS> <a>...<b>` → patch（**最多读 8 MiB**）→ `str \| None`（S5 D1/D4 + S20/U16） | 同上 |
+| `diff_stat(root, base, head, *, three_dot)` | 566 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \ | None`（S5 D5，T36） | `api/repository.py:diff` |
+| `diff_patch(root, base, head, *, max_bytes, three_dot)` | 617 | `git … diff <DIFF_FLAGS> <a>...<b>` → patch（**最多读 8 MiB**）→ `str \| None`（S5 D1/D4 + S20/U16） | 同上 |
+| `divergence(root, left, right)` | 498 | **V06**：`rev-list --left-right --count <left>...<right>` → `(left_only, right_only)`，`None` = git 答不上来（缺对象/坏仓库）；两个十进制字段，不解析本地化文案 | `sync_service._divergence` |
 | `is_ancestor(root, ancestor, descendant)` | 477 | **V04**：`merge-base --is-ancestor`，只判退出码（0/1/≥2 → True/False/None）；V03 的新鲜度、V04 的提交前置条件与 V05 的 ff-only 共用这一份 | `workstream_service`、`submission_service` |
-| `diff_paths(root, base, head, *, three_dot)` | 503 | **V04**：`--name-only -z` 的改动路径清单（受保护路径门的输入；纯重命名 = 一删一增，所以不能用 numstat 减字段） | `submission_service._changed_paths` |
-| `GIT_ERRORS` | 631 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
+| `diff_paths(root, base, head, *, three_dot)` | 534 | **V04**：`--name-only -z` 的改动路径清单（受保护路径门的输入；纯重命名 = 一删一增，所以不能用 numstat 减字段） | `submission_service._changed_paths` |
+| `GIT_ERRORS` | 662 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
 
 ## 关键决策与理由
 

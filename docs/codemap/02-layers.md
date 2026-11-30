@@ -212,6 +212,20 @@ schema 仍 v10）与 `submission_service.py`（L3：提交即 squash、`start_re
 `gitops/branch_advance.py`（而不是 `worktrees.py`——一个文件只管一条生命周期），并且它**不**改
 `submission_service.py` 一个字节（V04 的契约原样保留）；`storage/integration_store.py` 与 V03/V04 的
 store 同款，只依赖**下层**的纯 domain。
+**V06 加了四个文件、一条新的「L3 → 网络 git」边**：`domain/sync.py`（远端同步词汇：11 个状态的
+闭集、每状态一句固定文案、三个冻结结果、四个纯判定；**L0 纯模块**）、`gitops/sync.py`（**唯一**
+网络 git 面：`ls-remote` 探测、`fetch` 显式 refspec、`push --porcelain`；字面 argv + `shell=False`
++ 30s 超时 + `-c credential.helper=`，`PUSH_FLAGS` **没有任何 force 旗标**）、`sync_service.py`
+（L3：`fetch`/`push`/`remote_url`，前置条件 A–L、默认分支守卫在联网前与探测后各一次、远端结论一律
+作 `SyncState` 返回）、`remote/github/git_credentials.py`（L1 纯：G02 vault token → git 的
+`http.<url>.extraHeader` **子进程环境**，以及 `connected/needs_auth/not_required` 三态与「AUTH 还是
+UNREACHABLE」的分类）。三条与邻居的差别值得记一笔：(1) `gitops/sync.py` 是**第一个既起子进程又联网**
+的内核模块，所以 `gate-layers.py` 给它单列一条登记，除 `repo.py`/`worktrees.py` 同款禁止项外还禁
+PRP 包与 `http.server`/`httpx`/`requests`/`aiohttp`——网络只经 git 二进制，不经 Python 栈；
+(2) `sync_service.py` 的登记**禁** `postel_studio.remote.*`（只放行 `remote.errors` 这个值模块），
+所以 service 连「顺手读一下 vault」都做不到，token 只能由注入的 `RemoteAuthSource` 给；
+(3) `remote/local.py` 的 `_NETWORK_SUBCOMMANDS` 黑名单（fetch/push/ls-remote）**一字未改**——V06 的
+网络命令在另一个文件里，G06 的只读白名单因此保持为「只读」。
 **R06 加了五个文件、一条新的跨层边**：`runtime/{store,transcript,compaction,session}.py` 是
 L0 纯模块（`_RUNTIME_PURE_FORBIDDEN`：不 import sqlite3/pathlib/os/网络/上层，只认 `RunStore`
 Protocol），`storage/run_store.py` 是它们**唯一**的 IO 实现（`_RUNTIME_STORE_FORBIDDEN`：放行
@@ -372,6 +386,11 @@ graph TD
 | `integration_service ⇒ IntegrationStateStore / SubmissionFactsSource / WorkstreamFactsSource / RepoFactsSource / RepoPolicySource / WorktreeReleaseSource`（V05，注入） | 六个读/写面全部由构造注入：service 不 import 任何 store 模块，不自己猜 protected paths，也不自己实现 release | — |
 | `integration_service → submission_service` | **不存在**：V05 组合 store 而不调用 V04 的服务（V04 的 `merged` 仍只有这里能到达） | — |
 | `gitops/branch_advance ← integration_service`（V05） | 唯一的调用方；它不认识 domain/storage（`LAYERS` 里对这三层禁止），只认 `git_env`/异常族 | 否 |
+| `sync_service → domain/sync + gitops/{repo,sync} + domain 词汇`（V06） | L3 只向下：状态/文案/结果值在纯 domain，git 读经 `gitops/repo.py`、**网络只经 `gitops/sync.py`**（argv 在那里拼，凭证只以子进程环境进来）；**不 import api/web**（D04b 才接帧），也**不 import `postel_studio.remote.*`**（凭证由注入的 `RemoteAuthSource` 提供） | 否 |
+| `sync_service ⇒ RepoFactsSource / RepoPolicySource / WorkstreamFactsSource / RemoteAuthSource`（V06，注入） | 仓库行、V01 binding、V03 workstream 与 G02 凭证全部由构造注入：service 不 import 任何 store/service 模块，也不自己读 vault | — |
+| `gitops/sync.py → domain/sync + gitops/repo`（V06） | 复用 `HEADS_PREFIX`/`TRACKING_PREFIX` 与 `run_git`/`git_env`/`git_executable`/异常族——环境与「怎么起 git」只有一份事实源 | 否 |
+| `remote/github/git_credentials → remote/errors`（V06） | 只 import G01 的 7 类错误值来分类失败；**不** import `service.py`（那会成环，靠两个 Protocol 结构对接），也**不** import `urllib`（URL 解析在本文件里只有 `scheme://[user@]host/path` 这一种语法） | 否 |
+| `remote/github/service → git_credentials`（V06，函数内） | `git_credential()` 用 `header_env` 造三元组；函数内 import 是为了避开与上面那条边组成的**加载期环** | **别删**：改成模块级 import 会在 `open_github_service` 时就 ImportError |
 | `storage/run_store → db + paths`（R06） | 复用 `open_state_db` 的连接/迁移（**不加 schema**）+ 状态根下的 transcript 目录 | 否 |
 | `storage/run_store → runtime/{store,events,contract,transcript}`（R06） | seam 的冻结值对象、事件编解码与 JSONL 编解码；runtime **不**反向 import storage | 否 |
 | `runtime/{store,transcript,compaction,session} → runtime 纯模块`（R06） | 只依赖契约/事件/loop 常量与彼此；IO 全部走注入的 `RunStore` | 否 |

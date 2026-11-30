@@ -632,6 +632,27 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # V06：remote-sync 词汇（状态闭集 + 每状态固定文案 + 三个结果值类型 + 纯判定）。与
+    # `domain/workstreams` 同为 L0 纯模块：不碰 SQLite、路径、子进程、网络或任何上层——每个判定
+    # 都要能在一行断言里验证。它被 `gitops/sync.py`（状态串）、`sync_service.py` 与未来的 D04b
+    # 帧层向下引用，自己不反向 import 任何东西。
+    "domain/sync.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+    ),
     # S17：上下文注入的只读装配层（L0，可用 storage/paths 与 domain/models，
     # 但绝不许碰 api / web / gitops / agent —— 它是被上层调用的叶子）。
     "memory/__init__.py": (
@@ -716,6 +737,10 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "remote/github/oauth.py": _GITHUB_UPPER_FORBIDDEN,
     "remote/github/account.py": _GITHUB_LEAF_FORBIDDEN,
     "remote/github/service.py": _GITHUB_SERVICE_FORBIDDEN,
+    # V06：git HTTP 凭证传输（URL scope + 分类）。与 service.py 同样只做"投影"：它不认识
+    # sqlite/gitops/domain、不自己发请求、不读 vault（token 由 service 的 git_credential 给），
+    # 也不碰 subprocess——所以它可以在没有网络、没有子进程的测试里被逐条断言。
+    "remote/github/git_credentials.py": _GITHUB_LEAF_FORBIDDEN,
     "gitops/repo.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -765,6 +790,25 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "ssl",
         "urllib",
         "http",
+    ),
+    # V06：网络 git 面（ls-remote / fetch / push）——**唯一**能碰到 network 的 git 子进程模块。
+    # 与 repo.py / worktrees.py 同为 L0（起子进程、碰磁盘），但它多一条"网络"能力，所以额外把
+    # 上层包、SQLite 与 PRP 包全部禁掉：凭证只以**子进程环境**（GIT_CONFIG_*）进来，argv 里没有
+    # token、没有 --force（V06 D3/D6）。它是 `sync_service` 唯一能触达网络的边。
+    "gitops/sync.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.domain.models",
+        "postel_studio.domain.repos",
+        "postel_studio.domain.workstreams",
+        "postel_studio.sync_service",
+        "postel_studio.remote",
+        "postel_studio.runtime",
+        "sqlite3",
+        "socket",
+        "ssl",
+        "http.server",
         "httpx",
         "requests",
         "aiohttp",
@@ -1122,6 +1166,39 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "sqlite3",
         "socket",
+    ),
+    # V06：remote sync 服务（fetch / push / 状态投影 / 事件）。与 submission_service 同为 L3，
+    # 但它的网络能力**只**经 `gitops/sync.py`（argv 由那里拼、凭证只在子进程环境里），git 读
+    # 经 `gitops/repo.py`，凭证经注入的 `RemoteAuthSource`（G02 的 git_credentials 是它的实现）。
+    # 因此这里显式禁掉 api/web/框架/子进程/网络栈与 **remote 包**——它不许自己发一个请求，
+    # 也不许绕过 sync 服务去碰 G02 的 token。唯一放行的是 `remote.errors`（G01 的 7 类归一化
+    # 错误值：`RemoteAuthSource` 的 `credential()` 会用 `RemoteError(AUTH)` 拒绝，而它的类型在
+    # 这里必须可判——只 import 一个**值模块**，不是网络栈）。
+    "sync_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "postel_studio.remote.github",
+        "postel_studio.remote.adapter",
+        "postel_studio.remote.fake",
+        "postel_studio.remote.local",
+        "postel_studio.remote.pagination",
+        "postel_studio.remote.types",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+        "httpx",
+        "requests",
+        "aiohttp",
     ),
     # S19：`doctor` 的编排层（CLI 面，不经 WS）。与 L3 的 handler 同一款纪律：只向下
     # （storage/ + gitops/ + agent/ + logging），不碰 api/web——它不许借用任何 handler 的判定，

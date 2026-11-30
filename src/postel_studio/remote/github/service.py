@@ -25,9 +25,11 @@ module exists so the eventual assembly is a single call.
 
 from __future__ import annotations
 
+import base64
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, TypeVar
 
@@ -103,6 +105,24 @@ GITHUB_DIR: Final = "github"
 TOKEN_REFRESH_SKEW_SECONDS: Final = 60.0
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True, slots=True)
+class GitCredential:
+    """A vault token re-expressed as git child-environment config (V06 D6).
+
+    ``env`` is the ``GIT_CONFIG_COUNT`` / ``GIT_CONFIG_KEY_0`` / ``GIT_CONFIG_VALUE_0`` triple git
+    needs to send one scoped ``Authorization`` header. The token itself never appears in a field,
+    a ``repr`` or an error: only the base64 header value inside ``env`` (and that base64 *is* the
+    credential — it is the child-process environment, not a log line). ``source`` says which vault
+    entry produced it, for the audit trail; it is never a secret.
+    """
+
+    env: Mapping[str, str]
+    source: str
+
+    def __repr__(self) -> str:  # pragma: no cover - exercised by the leak tests
+        return f"GitCredential(source={self.source!r}, keys={sorted(self.env)!r})"
 
 
 class OAuthFlow:
@@ -441,6 +461,40 @@ class GitHubService:
                 op="github.token",
             )
         return token
+
+    # -- git transport credential (V06 D6, additive) -------------------------------------------
+    def git_credential(self, config_key: str) -> GitCredential:
+        """The vault token as git child-environment config for one scoped ``extraHeader`` key (V06).
+
+        This is the **only** way the sync path reaches a token, and it goes through
+        :meth:`_token_for_request` — the same refresh-before-expiry path the HTTP adapter uses. It
+        never returns a raw token: the value is the base64 ``user:token`` pair git needs, scoped to
+        one URL by ``config_key`` (``http.<url>.extraHeader``).
+
+        Why an environment triple instead of ``-c`` on the argv: V06 D6 requires the credential to
+        be invisible to a process listing, and ``-c http.…=Authorization…`` puts it in ``/proc``.
+        """
+        token = self._token_for_request()
+        if "\n" in token or "\r" in token or "\x00" in token:
+            raise error(
+                RemoteErrorKind.AUTH,
+                "the stored GitHub token is malformed; reconnect the account",
+                op="github.git_credential",
+            )
+        # Function-local import: `git_credentials` imports *this* module's types, so a module-level
+        # import here would be a cycle at load time (it would crash `open_github_service`).
+        from postel_studio.remote.github.git_credentials import (
+            HEADER_PREFIX,
+            TOKEN_USERNAME,
+        )
+
+        encoded = base64.b64encode(f"{TOKEN_USERNAME}:{token}".encode()).decode("ascii")
+        env: dict[str, str] = {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": config_key,
+            "GIT_CONFIG_VALUE_0": f"{HEADER_PREFIX}{encoded}",
+        }
+        return GitCredential(env=env, source=ACCESS_TOKEN_NAME)
 
     def _store_connection(self, account: GitHubAccount, tokens: TokenSet) -> None:
         """Persist the token(s) in the vault and the non-secret metadata in the account file."""

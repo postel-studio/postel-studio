@@ -275,6 +275,19 @@ credential transport is proven against a real loopback `http.server` (D6/B9/B10)
 | A16 · abandoned workstream can still be pushed | `::test_abandoned_workstream_can_still_be_pushed` |
 | A17 · closure of the state vocabulary and immutability of the results | `::test_state_vocabulary_is_closed_and_snake_case`, `::test_typed_results_are_immutable` |
 | A18 · gates / layers / codemap / reverse injections | `bash scripts/check.sh all`, `tests/test_reverse_checks.py` V06 rows |
+| A19 · the flag tuple and its guard, separately from the argv | `::test_push_flags_have_no_force_flag` |
+| A20 · the credential triple itself (URL scope, single header, newline refused) | `::test_credential_environment_is_a_scoped_single_header`, `::test_credential_availability_matches_the_domain_enum`, `::test_credentials_source_classifies_with_g02_taxonomy` |
+| A21 · the pure predicates D3/D5 stand on | `::test_pure_helpers_are_the_documented_rules` |
+| A22 · git's own non-fast-forward lock (the second "never force") | `::test_push_diverged_branch_is_refused_by_git_too` |
+| A23 · re-push after an upstream deletion recreates the branch | `::test_push_recreates_a_deleted_remote_branch` |
+| A24 · missing local branch / no remote on the push path | `::test_fetch_reports_branch_missing`, `::test_push_reports_no_remote` |
+| A25 · the default-branch refusal does not even ask the credential source | `::test_default_branch_push_never_runs_git` |
+| A26 · ids: malformed / unknown / foreign / broken repo | `::test_unknown_and_foreign_workstreams_are_rejected`, `::test_unknown_and_broken_repos_are_rejected` |
+| A27 · infrastructure failures are typed, not swallowed | `::test_git_missing_is_adapter_unavailable`, `::test_gitops_env_is_shared_with_the_network_commands` |
+| A28 · a never-pushed branch, and a detached checkout | `::test_fetch_of_a_branch_the_remote_never_had`, `::test_fetch_from_a_detached_worktree_reports_both_branches` |
+| A29 · the panel's "remote" row (origin first, redacted) and the binding fallback | `::test_remote_url_prefers_origin_and_redacts_it`, `::test_github_binding_supplies_the_url_when_origin_is_absent` |
+| A30 · the counts the UI renders, and idempotence of a fetch | `::test_push_result_reports_the_counts_the_ui_needs`, `::test_fetch_result_is_the_same_twice` |
+| A31 · the additive `gitops.divergence` helper in isolation | `::test_gitops_divergence_helper_is_exact` |
 
 ## 6. Typed surface
 
@@ -399,3 +412,100 @@ dangerous one, because `git push origin main` is a happy path for git.
 | Q2 | `remote.pr.create` readiness includes "does the branch exist remotely" — should the *push* also create the PR? | G04/U05 | no: push reports readiness; creation is G04's operation behind a separate user action |
 | Q3 | Should `NEEDS_AUTH` fall back to an unauthenticated attempt (public repos)? | G02/U07 | no: refusing before the network keeps the message honest and the rate limit intact (D6) |
 | Q4 | Should fetch also update the local default branch (fast-forward it)? | V05/D04b | no: fetch writes tracking refs only; integration (V05) is the only writer of `main` |
+
+## 12. Executable evidence (raw tails, 09 §3.4)
+
+All commands run in `wt/v06` with `uv` (Python 3.12.15, git 2.53.0).
+
+### 12.1 The two "never" rules, against a real bare remote
+
+`uv run python /tmp/ev/demo.py` — a real work repo, a real bare remote on disk, a real SQLite row,
+a real event sink (the script is a thin driver over the shipped service; the same assertions live in
+`tests/test_sync.py`, this run exists to paste the *values*):
+
+```
+1) push a new workstream branch
+  push: state=pushed pushed=True pr_ready=True remote_branch_existed=False dirty=False
+   remote refs: refs/heads/bot/bot_01m8nsstvc9x85x7qre9szjx2b/01m8nsstvc4f6h1nck8zdmxx2w 74d5bbdfbbe7ca756189d813b3e56beac1bca418 | refs/heads/main 4aad9f38ea1fc11b24cae4426505428f9fe1fff4
+   argv built: ['push', '--porcelain', '--no-follow-tags', '--no-recurse-submodules', '/tmp/v06-tree-n66q9vxp/remote.git', 'refs/heads/bot/…:refs/heads/bot/…']
+   force tokens present: []
+2) fetch after a remote-side commit on main
+  fetch: state=updated remote_url='/tmp/v06-tree-n66q9vxp/remote.git' fetched_at=42.0
+   default: state=updated local_only=0 remote_only=1
+   working tree unchanged: True {'head': '74d5bbdfbbe7ca756189d813b3e56beac1bca418', 'status': ''}
+3) diverged: both sides move on the workstream branch
+   fetch: workstream state=diverged local_only=1 remote_only=1
+  push: state=diverged pushed=False local_only=1 remote_only=1
+   remote untouched by the refused push: True
+4) default branch refusal
+  push: state=default_branch pushed=False branch='main'
+   remote untouched: True
+5) remote branch deleted -> REMOTE_GONE
+   workstream state=remote_gone remote_sha=9d655f79…
+6) events: ['remote.push.started', 'remote.push.finished', 'sync.started', 'sync.finished', …]
+```
+
+Read it as five facts: the argv has **no** force token; a fetch moved a tracking ref and left HEAD and
+`status` identical; a diverged push returned `DIVERGED` and the **remote's refs are byte-identical
+before/after**; a `main` workstream row was refused with the remote untouched; and a deleted upstream
+branch is `REMOTE_GONE` carrying its last known tip.
+
+### 12.2 The suite
+
+```
+$ uv run pytest tests/test_sync.py -q
+...................................................                      [100%]
+51 passed
+```
+
+### 12.3 The reverse injections (09 §2.1)
+
+```
+$ uv run pytest tests/test_reverse_checks.py -q -k "V06"
+..                                                                       [100%]
+2 passed
+```
+
+#1 removed the "never force" proof by adding `--force` to `PUSH_FLAGS`; #2 removed the "never push the
+default branch" proof by making `_default_branch_state` return `None`. Both went red on an
+**assertion** (the harness rejects `NameError`/`ImportError`-style reds).
+
+### 12.4 The full gate
+
+```
+$ bash scripts/check.sh all
+=== lint ===   ✅ lint
+=== format === ✅ format
+=== types ===  ✅ types
+=== test ===   2322 passed, 1 skipped in 282.52s (0:04:42)
+               ✅ test
+=== docs ===   ✅ 文档门禁通过（md 文件 127 / 内联行号 130 / 模块符号行 1461 / 行数表 96 / 链接 803）
+=== layers === ✅ 层依赖门禁通过（108 个模块，108 条登记）
+=== codemap === ✅ 代码与代码地图同时改动
+=== secrets === 未发现凭据 ✅ secrets
+质量门禁全部通过
+```
+
+```
+$ uv run python scripts/check-spec-first.py --base origin/main
+first commit: 46f9425f91 docs(v06): remote sync spec — fetch/push, divergence states, never force
+spec files in first commit: ['docs/design/issues/V06-remote-sync.md']
+✅ 09 §1.1 spec-first OK
+```
+
+## 13. DoD checklist (09 §1–§4)
+
+| # | Requirement | State |
+|---|---|---|
+| 1 | Spec is the first commit, `docs(v06):` subject, `docs/design/issues/V06-*.md` path | ✅ (`46f9425`, `check-spec-first.py` green) |
+| 2 | Acceptance → test mapping exists and every row names a real test | ✅ §5 (A1–A31, 51 tests) |
+| 3 | Boundary matrix derived from the data model/protocol, not the happy path | ✅ §4 (B1–B35, 35 rows incl. every state) |
+| 4 | One reverse injection per new hard constraint | ✅ §8 (2 rows: never force / never the default branch) |
+| 5 | Only registered 07 §1.3 codes; no new code, no `ERROR_TEXT` edit | ✅ `test_every_code_this_slice_raises_is_registered` |
+| 6 | `bash scripts/check.sh all` green | ✅ §12.4 |
+| 7 | Raw command tails pasted | ✅ §12 |
+| 8 | Codemap: new page + tree + index rows + layer paragraph/edges | ✅ `03-modules/sync.md`, `README.md`, `03-modules/README.md`, `02-layers.md` |
+| 9 | Layer gate registration for every new file | ✅ `scripts/gate-layers.py` (4 rows, 108/108) |
+| 10 | Subprocess AST whitelist extended for the new spawning module | ✅ `tests/test_bind.py` (6 files) |
+| 11 | English PR body, no merge, no push to `main` | ✅ `/tmp/v06-pr.md` |
+| 12 | "Not done / not verified" is honest | ✅ §10 |

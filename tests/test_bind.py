@@ -1015,6 +1015,12 @@ def test_git_subprocess_shell_is_disabled() -> None:
     `gitops`，包要自成一体的 seam，见 G06 D1）。同一套 `subprocess.run` 断言对它原样适用，
     白名单因此从 3 个文件扩到 4 个：**范围扩大，强度不变**。
 
+    **V06 扩展**：`gitops/sync.py` 是**第一个既起子进程又联网**的内核模块（`ls-remote` / `fetch` /
+    `push`）。同一套 `subprocess.run` 断言对它原样适用（`shell=False` / 字面数组 / `timeout=` /
+    无 f-string 拼接），而它比邻居多守一条：命令里带 `-c credential.helper=`，传给子进程的环境只能
+    由 `_credential_environment` 加 `GIT_CONFIG_*`——token 因此进不了 argv。白名单扩到 6 个文件：
+    **范围扩大，强度不变**。
+
     **R04 扩展**：`runtime/tools/process.py` 是 runtime 的进程外壳（`exec.run` + 只读 git
     工具共用）。它和 S20 的 `repo.py:_run_git_capped` 一样用 `Popen` 边读边卡字节上限，但超时
     来自**工具描述符**（`timeout_ms`）而不是模块常量，所以断言换成等价强度：显式
@@ -1032,6 +1038,7 @@ def test_git_subprocess_shell_is_disabled() -> None:
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "branch_advance.py",
         REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
         REPO_ROOT_SRC / "postel_studio" / "remote" / "local.py",
+        REPO_ROOT_SRC / "postel_studio" / "gitops" / "sync.py",
     ]
 
     for source in sources:

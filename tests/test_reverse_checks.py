@@ -1639,6 +1639,29 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C03 #3：租约冲突不再翻成 BUSY → 用户拿到 INTERNAL（去报障而不是去等）",
     ),
+    # ---- V06：remote sync 的两条新硬约束（09 §2.1）----
+    # 一条守「永不 force-push」：强制推送**会成功**，所以没有任何"行为测试"能抓住它——只有
+    # argv 断言能。把 `--force` 加进 PUSH_FLAGS，那条 argv 断言必须红。另一条守「永不推默认
+    # 分支」：`git push origin main` 对 git 是 happy path，删掉服务里那道守卫，远程就真的会动。
+    #
+    # 两条都**不能**用「跑一次真实 push 看结果」的方式验证：前者在干净仓库上 force 与普通 push
+    # 没有区别，后者需要一个能接受 main 的远程。argv / 守卫是本刀唯一能机械证明的形态。
+    (
+        "postel_studio/gitops/sync.py",
+        'PUSH_FLAGS: Final[tuple[str, ...]] = ("--porcelain", "--no-follow-tags", '
+        '"--no-recurse-submodules")',
+        'PUSH_FLAGS: Final[tuple[str, ...]] = ("--porcelain", "--no-follow-tags", '
+        '"--no-recurse-submodules", "--force")',
+        _target_test("test_push_never_builds_a_force_command", file="test_sync"),
+        "V06 #1：PUSH_FLAGS 里加 --force（强制推送会成功，只有 argv 断言拦得住）",
+    ),
+    (
+        "postel_studio/sync_service.py",
+        "        return SyncState.DEFAULT_BRANCH if is_default_branch(branch, *defaults) else None",
+        "        return None  # V06 注入：默认分支守卫被拆（main 会被推到远程）",
+        _target_test("test_push_refuses_the_default_branch", file="test_sync"),
+        "V06 #2：拆掉默认分支守卫（`git push origin main` 对 git 是 happy path，远程真的会动）",
+    ),
 )
 
 
