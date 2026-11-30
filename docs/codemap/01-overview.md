@@ -170,10 +170,10 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:68` | S6 D5：charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py:25` | 06 §2.1 / 07 §4.1 |
 | `PAGE_SIZE_MAX` / `PAGE_SIZE_DEFAULT` | 100 / 50 | `protocol.py:37-38` | D04 caps：页上限；越界报错不夹紧（07 §4.14） |
-| `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:42` | D04 caps：`thread.send` / `remote.comment.post` 正文 |
-| `MENTIONS_MAX` | 10 | `protocol.py:45` | D04 caps：每条消息的 mention 数 |
-| `TOOL_OUTPUT_MAX_BYTES` | 1 MiB | `protocol.py:49` | D04 caps：单次工具输出（超出带标记截断） |
-| `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 1000 / 256 KiB | `protocol.py:53-54` | D04 caps：`repo.tree` / `repo.readme` 截断上限 |
+| `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:43` | D04 caps：`thread.send` / `remote.comment.post` 正文 |
+| `MENTIONS_MAX` | 10 | `protocol.py:46` | D04 caps：每条消息的 mention 数 |
+| `TOOL_OUTPUT_MAX_BYTES` | 1 MiB | `protocol.py:50` | D04 caps：单次工具输出（超出带标记截断） |
+| `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 1000 / 256 KiB | `protocol.py:54-55` | D04 caps：`repo.tree` / `repo.readme` 截断上限 |
 | `RUN_BUSY` / `REMOTE_AUTH` | 新增错误码 | `errors.py:32-35` | D04 唯一新增的两个码（07 §1.3 同 PR 登记） |
 
 > `HEARTBEAT_INTERVAL_MS + RECONNECT_DELAY_MS < 3000` 是被测试断言的关系

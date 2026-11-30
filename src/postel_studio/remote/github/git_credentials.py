@@ -43,6 +43,7 @@ import base64
 from typing import Final, Literal, Protocol
 
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
+from postel_studio.security.redact import strip_url_userinfo
 
 #: The four availability answers, **as strings**, matching ``domain.sync.AuthAvailability`` value
 #: for value. Duplicated here (not imported) because this package's layer registration forbids
@@ -107,11 +108,14 @@ def http_scope(url: str) -> str:
     would be a second place that decides what a URL means). The grammar git's HTTP transport accepts
     here is ``scheme://[user[:pw]@]host[:port]/path``, and that is all this function parses.
     """
-    text = url.strip()
+    text = strip_url_userinfo(url.strip())  # drop user:password@ — never forwarded, never logged
     scheme, _, rest = text.partition("://")
     if not rest:
         return text
-    rest = rest.split("@", 1)[-1]  # drop user:password@ — never forwarded, never logged
+    # The authority ends at the first `/`: an `@` in the *path* (``https://host/o@r.git``) is not
+    # userinfo and must not truncate the scope. This is the same grammar rule as the shared helper
+    # (C05 D3) — before C05 this line split on the first `@` anywhere, which silently scoped a
+    # path-`@` URL to its own tail (`https://r.git/`).
     host, _, path = rest.partition("/")
     return f"{scheme}://{host}/{path}" if path else f"{scheme}://{host}/"
 

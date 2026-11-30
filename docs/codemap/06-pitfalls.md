@@ -1845,7 +1845,9 @@ argv（`ps -o args` / `/proc/<pid>/cmdline` 看不到），这是相对 `-c http
 就不在那里。真正的边界是：① token 只来自 G02 的 vault（唯一一条路，`sync_service` 的层登记连
 `postel_studio.remote.*` 都禁了）；② 环境只允许加 `GIT_CONFIG_COUNT/KEY_n/VALUE_n`（设不了
 `GIT_DIR`/`GIT_ASKPASS`/`http.proxy`），值必须单行；③ 每条网络命令带 `-c credential.helper=`，
-本地 helper 不能替我们认证；④ 远端 URL 出结果前过 `security/redact.redact`。
+本地 helper 不能替我们认证；④ 远端 URL 出结果前过 `security/redact.redact`（C05 起是
+`redact_url`，因为它还要丢 URL userinfo——见 T80）。
+
 ### T75 ⚠️ 用 id 拼 CSS 选择器会静默返回 `null`：R05 的 `approvalId` 里带 `/`（U02 实测）
 
 **现象**：R05 的 approval id 形状是 `"<runId>/<callId>"`（`approval_id_for`）。把它拼进
@@ -1982,3 +1984,40 @@ document.getElementById("reconnect").click())` 走的是真的 DOM click 事件�
 只是绕开了"必须算出一个可点的像素"。反过来说：**能用 `page.click()` 的才是用户真能点的**，
 所以凡是断言"用户点得到"的行（U07 的 7 项导航、三段审批、评审策略、`✕`）都必须用真鼠标，
 不能偷偷换成 DOM click。两者混用等于把"看得见"与"接得上"混为一谈。
+
+## 凭据出口（C05 首次出现）
+
+### T83 ❌ 形状脱敏看不见 URL userinfo：`user:password@host` 会一路进日志、帧与 manifest（C05 已修）
+
+**现象**：`https://alice:s3cret@github.com/o/r.git` 在 `origin/main`（`8d1288e`）上原样出现在五个
+出口：kernel 日志、`doctor` 的输出行、GitHub adapter 的错误详情、D04 的 `repo.get` 载荷、M3 的
+`repo.bind` 载荷。`security.redact.contains_secret()` 对它的回答是 **False**——而这**不是**
+`contains_secret` 的缺陷。
+
+**原因（两半，缺一不可）**：① 共享脱敏器匹配的是凭据**形状**（`ghp_…` / `Bearer` / query 参数），
+普通密码没有任何形状；② 它是对的——它是**文本**脱敏器，无法知道手里这串是不是 URL，猜「这段像
+URL 密码」会把普通句子（`alice:s3cret@host` 是合法的一行字）改坏。所以规则只能放在**知道那是
+URL** 的调用点上，而 V06 只给自己那一处加了（`sync_service.scrub_remote_url`），于是规则存在
+一份、其它出口全裸。
+
+**已修（C05）**：`security/redact.py` 加 `strip_url_userinfo`（唯一实现：把每个
+`scheme://authority` 里最后一个 `@` 之前的 userinfo 整体丢掉）+ `redact_url`（先 `redact`
+再丢 userinfo）。
+出口全部接线：`remote/github/{errors,service}`、`sync_service.scrub_remote_url`（改为委托）、
+`remote/github/git_credentials.http_scope`、`logging.redact`（最后一步）、`diagnostics.check_agent`、
+`domain/protocol.repo_payload`、`api/repository._split`。反向注入：把 `redact_url` 退回 `redact`
+→ `tests/test_url_redaction.py` 的两条用例必须红（`test_reverse_checks.py` C05 #1/#2）。
+
+**别再踩**：
+1. **在出口擦，别在落库处擦**。`repos.origin_url` 存的就是 git 报的原始值；在
+   `gitops.origin_url()` 或写库前脱敏会让绑定变成**有损**的，而 `RepoService.update()` 会把
+   `bound.repo` 原样写回——一个显示问题就变成数据损坏（C05 D2）。
+2. **别打码**。`alice:***@host` 仍然告诉读者「这里有密码、多长、在哪」；整体丢掉，URL 依然可读。
+3. **别把日志整个换成共享 `redact`**。它把裸 40-hex 当 token，而日志会印 commit sha；日志的
+   形状集合是 S19 D5 定的另一份，只共享 userinfo 这一条规则（C05 D3）。
+4. **一条规则只能有一份实现**。同一个 `rsplit("@", 1)` 在本仓只允许出现在 `security/redact.py`；
+   `test_the_userinfo_strip_is_implemented_exactly_once` 用 AST 级别的字符串扫描守着——第二份
+   刚被提出来的形态正是这个缺陷的起点。
+5. **`__repr__` 也是出口**。`_Channel` 的 dataclass `repr` 会把 `GIT_CONFIG_VALUE_0`
+   （`Authorization: Basic …`，那串 base64 就是凭据）印出来；C05 给它写了显式的安全 `__repr__`。
+   新加持有凭据的值对象时，先问「默认 `repr` 会印什么」。

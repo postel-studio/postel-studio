@@ -51,7 +51,7 @@
   │     remote/github/oauth.py PKCE/loopback（G02）│  唯一的 loopback http.server
   │     remote/github/account.py 账户状态（G02）  │  token-free JSON，原子 0600
   │     remote/github/retry.py  写面重试策略（G04）│  纯算术：次数/Retry-After/抖动，无 IO
-  │     security/redact.py  凭据脱敏（G02）       │  纯 `re`，无 IO、无包内 import
+  │     security/redact.py  凭据脱敏（G02/C05）   │  纯 `re`：形状层 + URL userinfo 层
   │     security/vault.py   AES-256-GCM vault（G02）│  cryptography + 本地文件，无网络
   │     domain/models.py  实体与纯派生（S3）      │  无 IO
   │     domain/repos.py   仓库域词汇/结果（V01）  │  无 IO
@@ -436,6 +436,12 @@ graph TD
 | `storage/run_queue → storage/db + storage/paths + domain/models`（R08） | 复用 `open_state_db`、状态库路径、ULID；`runs` 的唯一写入口 | 否 |
 | `scheduler → runtime.contract`（R08） | 只取 `RunOrigin` 类型；`abort`/派发器由组合根注入，不 import loop/approvals 实现 | 否 |
 | `remote/github/errors → remote.errors + security.redact`（G02） | 7 类错误 + 边界脱敏；adapter 与 OAuth 共用 | 否 |
+| `security/redact → 无`（L0 叶子） | 纯 `re`：**允许**被任何层向下 import，它自己不 import 任何 `postel_studio` 包 | — |
+| `remote/github/{errors,service} → security.redact.redact_url`（C05） | 错误详情与 service 边界走 URL 规则；`service` 还有第二个漏斗，不依赖内层是否已擦 | 否 |
+| `sync_service → security.redact.redact_url`（C05） | `scrub_remote_url` 变成委托（唯一实现），`_Channel.__repr__` 也擦 URL | 否 |
+| `remote/github/git_credentials → security.redact.strip_url_userinfo`（C05） | `http_scope` 的 userinfo 丢弃是共享规则，不是第二份 | 否 |
+| `logging → security.redact.strip_url_userinfo`（C05） | 日志行的 URL userinfo 走共享实现；**不**换整个 `redact`（40-hex 会误伤 sha） | 否 |
+| `diagnostics / domain/protocol / api/repository → security.redact.redact_url`（C05） | 三个出口：doctor 的 base URL、两个 repo 载荷的 `originUrl` | 否 |
 | `remote/github/adapter → remote.{adapter,errors,pagination,types}`（G02） | PRP 类型、错误、cursor 契约 | 否 |
 | `remote/github/adapter → remote/github.{transport,errors}`（G02） | `Transport` 注入 + 共享状态映射；**不** import `urllib` | 否 |
 | `remote/github/oauth → remote/github.{transport,errors}`（G02） | OAuth HTTP 走同一个 transport / 同一个状态映射 | 否 |

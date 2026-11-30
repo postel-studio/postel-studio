@@ -103,30 +103,30 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `scrub_remote_url(url)` | 83 | 远端 URL 的**显示形**：token 形状过 `security.redact`，URL userinfo（`user:password@`）整体丢掉——普通密码不是 token 形状，共享脱敏器认不出来，这里认得 | `_redacted`、`FetchResult.remote_url` |
-| `SyncServiceError` | 108 | 类型化失败，`code` **只**取 07 §1.3 已登记的码（本刀不新增码，spec D5） | D04b 帧层 |
-| `RepoFactsSource` | 121 | 本刀要的仓库读面（`get(repo_id)`）；`RepoStore` 直接满足 | `SyncService` |
-| `RepoPolicySource` | 127 | V01 binding 读面：`remote_kind` + owner/name + 记录的远端默认分支 | `SyncService` |
-| `WorkstreamFactsSource` | 133 | V03 的 workstream 读面：分支名 + 记录的 `base_sha` | `SyncService` |
-| `RemoteAuthSource` | 139 | 凭证边界的三个问题：`availability` / `credential` / `classify_failure`（**唯一**由 G02 实现的缝） | `SyncService` |
-| `_Channel` | 155 | 解析后的远端通道：URL + 子进程环境 + 阻断状态（`AUTH` 时一个 git 命令都不跑） | `_fetch` / `_push` |
-| `SyncService` | 168 | `fetch` / `push` / `remote_url`；构造注入 repos / bindings / workstreams / auth / clock / emit | D04b/U05 |
-| `remote_url(repo_id)` | 194 | 面板的「远端」行：`origin` 优先，其次 GitHub binding；**脱敏后**返回 | U05/U06 |
-| `fetch(repo_id, *, workstream_id)` | 200 | 刷新 `refs/remotes/origin/*`，报默认分支 + workstream 分支；**不动工作树** | D04b |
-| `push(repo_id, *, workstream_id)` | 392 | 前置条件 A–L，永不 force，永不推默认分支；结果里带 PR 就绪度 | D04b/U05 |
-| `_default_branch_state` | 552 | 默认分支守卫的**唯一实现**，联网前（记录的默认）+ 探测后（远端答的默认）各调一次 | `_push` 的 E / J |
+| `SyncServiceError` | 102 | 类型化失败，`code` **只**取 07 §1.3 已登记的码（本刀不新增码，spec D5） | D04b 帧层 |
+| `RepoFactsSource` | 115 | 本刀要的仓库读面（`get(repo_id)`）；`RepoStore` 直接满足 | `SyncService` |
+| `RepoPolicySource` | 121 | V01 binding 读面：`remote_kind` + owner/name + 记录的远端默认分支 | `SyncService` |
+| `WorkstreamFactsSource` | 127 | V03 的 workstream 读面：分支名 + 记录的 `base_sha` | `SyncService` |
+| `RemoteAuthSource` | 133 | 凭证边界的三个问题：`availability` / `credential` / `classify_failure`（**唯一**由 G02 实现的缝） | `SyncService` |
+| `_Channel` | 149 | 解析后的远端通道：URL + 子进程环境 + 阻断状态（`AUTH` 时一个 git 命令都不跑） | `_fetch` / `_push` |
+| `SyncService` | 179 | `fetch` / `push` / `remote_url`；构造注入 repos / bindings / workstreams / auth / clock / emit | D04b/U05 |
+| `remote_url(repo_id)` | 205 | 面板的「远端」行：`origin` 优先，其次 GitHub binding；**脱敏后**返回 | U05/U06 |
+| `fetch(repo_id, *, workstream_id)` | 211 | 刷新 `refs/remotes/origin/*`，报默认分支 + workstream 分支；**不动工作树** | D04b |
+| `push(repo_id, *, workstream_id)` | 403 | 前置条件 A–L，永不 force，永不推默认分支；结果里带 PR 就绪度 | D04b/U05 |
+| `_default_branch_state` | 563 | 默认分支守卫的**唯一实现**，联网前（记录的默认）+ 探测后（远端答的默认）各调一次 | `_push` 的 E / J |
 
 ## 符号表（`remote/github/git_credentials.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `AVAILABILITY_VALUES` | 53 | 与 `domain.sync.AuthAvailability` 逐值相等（测试做等价性断言，避免两边漂移） | `GitHubCredentials`、测试 |
+| `AVAILABILITY_VALUES` | 54 | 与 `domain.sync.AuthAvailability` 逐值相等（测试做等价性断言，避免两边漂移） | `GitHubCredentials`、测试 |
 | `HEADER_PREFIX` / `TOKEN_USERNAME` / `HEADER_CONFIG_KEY` | 59-64 | `Authorization: Basic `、`x-access-token`、`http.<url>.extraHeader`（URL 限定，不用全局头） | `header_env` |
 | `GitCredentialLike` / `GitHubServiceLike` | 71/78 | G02 服务的结构性 Protocol：本模块**不** import `service.py`（那会成环） | `GitHubCredentials` |
-| `is_http_url(url)` | 88 | 只有 `http(s)://` 才谈凭证；局部路径 / `file://` / `ssh://` / `git@host:path` 一律 `not_required` | `GitHubCredentials` |
-| `http_scope(url)` | 98 | `scheme://host[:port]/path`，**丢掉** URL 里的 user/password（那是第二条 token 路） | `config_key_for` |
-| `config_key_for(url)` | 119 | `http.<scope>.extraHeader` | G02 `git_credential` |
-| `header_env(config_key, token)` | 124 | `GIT_CONFIG_COUNT/KEY_0/VALUE_0` 三元组；token 含换行 ⇒ `ValueError`（不静默 strip） | G02 `git_credential` |
-| `GitHubCredentials` | 144 | `availability` / `credential` / `classify_failure`：只问 G02，不看 git 的文案 | `sync_service` 的注入 |
+| `is_http_url(url)` | 89 | 只有 `http(s)://` 才谈凭证；局部路径 / `file://` / `ssh://` / `git@host:path` 一律 `not_required` | `GitHubCredentials` |
+| `http_scope(url)` | 99 | `scheme://host[:port]/path`，**丢掉** URL 里的 user/password（那是第二条 token 路） | `config_key_for` |
+| `config_key_for(url)` | 123 | `http.<scope>.extraHeader` | G02 `git_credential` |
+| `header_env(config_key, token)` | 128 | `GIT_CONFIG_COUNT/KEY_0/VALUE_0` 三元组；token 含换行 ⇒ `ValueError`（不静默 strip） | G02 `git_credential` |
+| `GitHubCredentials` | 148 | `availability` / `credential` / `classify_failure`：只问 G02，不看 git 的文案 | `sync_service` 的注入 |
 
 ## 关键决策与理由
 

@@ -27,6 +27,7 @@ from typing import Final
 from postel_studio.domain.models import Permission, ref_name_ok
 from postel_studio.domain.repos import BoundRepo
 from postel_studio.domain.state import BotIdentity
+from postel_studio.security.redact import redact_url
 
 # ---------------------------------------------------------------------------
 # Caps (doc 18 §5; the numbers are frozen by the D04 spec §3 D13)
@@ -377,14 +378,25 @@ REPO_PAYLOAD_FIELDS: Final[tuple[str, ...]] = (
 )
 
 
+def _origin_url(url: str | None) -> str | None:
+    """The display form of a stored ``origin_url`` (C05): ``None`` stays ``None``."""
+    return None if url is None else redact_url(url)
+
+
 def repo_payload(bound: BoundRepo, capabilities: tuple[str, ...]) -> dict[str, object]:
     """`BoundRepo` → the D04 repo payload (D15). Capabilities come from the adapter/PRP, never a
-    hardcoded list: a local repo honestly advertises fewer operations than a GitHub one."""
+    hardcoded list: a local repo honestly advertises fewer operations than a GitHub one.
+
+    ``originUrl`` is redacted **here**, at the egress (C05 D2): the stored value is user data read
+    from `git config`, and redacting it before the write — or in `gitops.origin_url` — would persist
+    a lossy URL and corrupt the binding to fix a display problem. A remote URL can carry a
+    `user:password@` userinfo that no shape matcher sees, so the payload the page renders drops it.
+    """
     return {
         "repoId": bound.repo.repo_id,
         "name": bound.repo.name,
         "path": bound.repo.path,
-        "originUrl": bound.repo.origin_url,
+        "originUrl": _origin_url(bound.repo.origin_url),
         "defaultBranch": bound.repo.default_branch,
         "remoteKind": bound.binding.remote_kind.value,
         "remoteOwner": bound.binding.remote_owner,

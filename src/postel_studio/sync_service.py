@@ -53,7 +53,7 @@ from postel_studio.domain.workstreams import WorkstreamRecord, normalize_workstr
 from postel_studio.gitops import repo as gitops
 from postel_studio.gitops import sync as git_sync
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
-from postel_studio.security.redact import redact
+from postel_studio.security.redact import redact_url
 
 #: 07 §1.3 codes this module can raise. **No new code**: D04b maps them to ``error.code`` verbatim.
 INVALID_PARAMS: Final = "INVALID_PARAMS"
@@ -81,28 +81,22 @@ _GITHUB_URL: Final = "https://github.com/{owner}/{name}.git"
 
 
 def scrub_remote_url(url: str) -> str:
-    """A remote URL with **both** kinds of credential removed (V06 D6, 05 §4.2).
+    """The display form of a remote URL: token shapes redacted, URL userinfo dropped (V06 D6).
 
-    Two shapes can carry a secret in a remote URL, and they are different:
+    Kept as the **call site's** name — V06's surface, its events and its tests speak in terms of
+    "the scrubbed remote URL" — but it owns no rule any more (C05 D3): the implementation is
+    :func:`postel_studio.security.redact.redact_url`, which every other URL egress in the kernel
+    now shares. Two kinds of credential can hide in a remote URL and they are different:
 
-    1. *token-shaped* text anywhere (``ghp_…``, ``Bearer …``, a 40-hex OAuth token) — that is
-       :func:`postel_studio.security.redact.redact`'s job, and every consumer already runs it;
-    2. *URL userinfo* — ``https://user:hunter2@host/r.git``. A password is not token-shaped, so the
-       shared redactor leaves it intact (correctly: it has no way to know a URL is the string it is
-       looking at, and guessing would corrupt ordinary text). Here we *do* know, so the userinfo is
-       dropped outright rather than masked: nothing downstream needs it, and a masked password still
-       tells an attacker the shape of the secret.
+    1. *token-shaped* text anywhere (``ghp_…``, ``Bearer …``, a 40-hex OAuth token) — the shared
+       shape pass (:func:`postel_studio.security.redact.redact`);
+    2. *URL userinfo* — ``https://user:hunter2@host/r.git``. A password is not token-shaped, so a
+       text redactor leaves it alone (correctly: it cannot know the string is a URL). Anything that
+       does know calls :func:`redact_url`, which drops the userinfo outright rather than masking it.
 
-    Both steps are pure string work; the result stays recognisable as a URL (scheme + host + path),
-    which is what the panel's "remote" row renders.
+    ``strip()`` stays here: V06 reads URLs out of `git config`, which can carry stray whitespace.
     """
-    cleaned = redact(url.strip())
-    scheme, sep, rest = cleaned.partition("://")
-    if not sep:
-        return cleaned  # a local path / scp-like remote: no userinfo grammar to strip
-    authority, slash, path = rest.partition("/")
-    host = authority.rsplit("@", 1)[-1] if "@" in authority else authority
-    return f"{scheme}://{host}/{path}" if slash else f"{scheme}://{host}"
+    return redact_url(url.strip())
 
 
 class SyncServiceError(Exception):
@@ -163,6 +157,23 @@ class _Channel:
     url: str | None
     env: Mapping[str, str] | None = None
     state: SyncState | None = None
+
+    def __repr__(self) -> str:
+        """A debug form that carries **no credential** (C05 D6).
+
+        Two secrets meet in this object and the generated dataclass `repr` printed both:
+
+        * ``env["GIT_CONFIG_VALUE_0"]`` is an ``Authorization: Basic …`` header — that base64 *is*
+          the credential. Only the key names are shown, matching ``GitCredential.__repr__``.
+        * ``url`` may carry ``user:password@``. It is scrubbed here, so ``logger.debug("%r", …)``
+          and a traceback's locals are both safe without the caller remembering to scrub.
+
+        Defining ``__repr__`` in the class body makes ``@dataclass`` keep it instead of generating
+        one (that is the documented rule, not an accident).
+        """
+        url = None if self.url is None else redact_url(self.url)
+        keys = sorted(self.env) if self.env else []
+        return f"_Channel(url={url!r}, keys={keys!r}, state={self.state!r})"
 
 
 class SyncService:

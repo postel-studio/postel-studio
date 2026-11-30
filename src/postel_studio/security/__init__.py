@@ -2,7 +2,9 @@
 
 Two leaf modules, both L0:
 
-- :mod:`postel_studio.security.redact` — the single redaction helper (pure ``re``, no IO);
+- :mod:`postel_studio.security.redact` — the single redaction helper (pure ``re``, no IO):
+  credential *shapes* (:func:`redact`) and, for strings that are URLs, the userinfo rule
+  (:func:`redact_url` / :func:`strip_url_userinfo`);
 - :mod:`postel_studio.security.vault` — AES-256-GCM vault at rest with fail-closed key handling
   (OS keyring, machine-bound ``0600`` key-file fallback).
 
@@ -18,7 +20,13 @@ boundary. Nothing here claims otherwise.
 
 from __future__ import annotations
 
-from postel_studio.security.redact import REDACTED, contains_secret, redact
+from postel_studio.security.redact import (
+    REDACTED,
+    contains_secret,
+    redact,
+    redact_url,
+    strip_url_userinfo,
+)
 from postel_studio.security.vault import (
     KEY_FILE,
     KEYRING_ENV,
@@ -56,6 +64,8 @@ __all__ = [
     "contains_secret",
     "default_key_providers",
     "redact",
+    "redact_url",
     "resolve_master_key",
+    "strip_url_userinfo",
     "write_atomic_private",
 ]

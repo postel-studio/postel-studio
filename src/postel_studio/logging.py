@@ -11,6 +11,13 @@
 
 **与 `api/errors.message_safe` 不共用正则**（S19 D5）：那边给用户看帧，要擦路径与堆栈；
 这边是给人排障的日志文件，路径必须留着。要擦的东西不同，合成一份只会两边都不对。
+
+**URL userinfo 例外：那一条规则是共享的**（C05 D3）。日志行里的 `https://user:password@host/…`
+才是最容易出现的一种泄漏——任何 `logger.info("… %s", url)` 都会把它写进 `logs/kernel.log`，
+而密码不是令牌形状。所以 `redact()` 的最后一步调用
+`security.redact.strip_url_userinfo`（那条规则的**唯一**实现）。**不**整个换成
+`security.redact.redact`：那个脱敏器把裸 40 位十六进制也当令牌，而日志会印 commit sha，
+换过去会开始擦 sha。形状集合各留一份是 S19 D5 的理由，规则本身只有一份。
 """
 
 from __future__ import annotations
@@ -22,6 +29,8 @@ from io import TextIOWrapper
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Final
+
+from postel_studio.security.redact import strip_url_userinfo
 
 # 05 §4.1：目录 0700、文件 0600。与 `storage/paths.py` 的两个常量必须相等——那边是状态根
 # 布局的事实源，这里不 import 它（同层不互相 import，`02-layers §3`），改由
@@ -53,10 +62,14 @@ _ASSIGNMENT: Final = re.compile(
 
 
 def redact(text: str) -> str:
-    """把凭据形态擦成定长 `…<REDACTED>`。幂等：擦过的文本再擦一遍不变。"""
+    """把凭据形态擦成定长 `…<REDACTED>`，再丢掉 URL 的 userinfo（C05 D3）。
+
+    幂等：擦过的文本再擦一遍不变——`strip_url_userinfo` 对已经无 userinfo 的 URL 原样返回。
+    最后一步用共享实现（`security.redact.strip_url_userinfo`），不是第二份正则。
+    """
     text = _TOKEN.sub(REDACTED, text)
     text = _BEARER.sub(REDACTED, text)
-    return _ASSIGNMENT.sub(rf"\1\2{REDACTED}", text)
+    return strip_url_userinfo(_ASSIGNMENT.sub(rf"\1\2{REDACTED}", text))
 
 
 class RedactingFormatter(logging.Formatter):

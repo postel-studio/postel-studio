@@ -11,8 +11,10 @@ Three rules this module enforces (all proven by tests):
 - ``rate_limited`` always carries a positive ``retry_after`` (``RemoteError`` itself enforces the
   invariant; this module computes the value from ``Retry-After``, ``X-RateLimit-Reset`` or a 60 s
   default so construction can never raise ``ValueError``);
-- every message that leaves this module goes through :func:`postel_studio.security.redact.redact`
-  (D5) — the body of a GitHub error is untrusted text and could echo a credential in a URL.
+- every message that leaves this module goes through
+  :func:`postel_studio.security.redact.redact_url` (D5, C05) — the body of a GitHub error is
+  untrusted text and **does** echo the request URL on transport-level failures, so a userinfo
+  password would ride along if only the shape pass ran.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from email.utils import parsedate_to_datetime
 
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
 from postel_studio.remote.github.transport import HttpResponse
-from postel_studio.security.redact import redact
+from postel_studio.security.redact import redact_url
 
 #: Fallback ``retry_after`` when GitHub sends neither ``Retry-After`` nor a usable reset header.
 DEFAULT_RETRY_AFTER_SECONDS: float = 60.0
@@ -39,12 +41,17 @@ def error(
     op: str,
     retry_after: float | None = None,
 ) -> RemoteError:
-    """Build a normalised error with a **redacted** message (the only constructor callers need)."""
+    """Build a normalised error with a **redacted** message (the only constructor callers need).
+
+    ``redact_url`` rather than ``redact`` (C05 D1): GitHub's own error text can quote the request
+    URL (``fatal: unable to access 'https://user:password@host/r.git'``), and a URL's userinfo is
+    not token-shaped. Every error this module builds therefore loses both kinds of credential.
+    """
     if kind is RemoteErrorKind.RATE_LIMITED:
         if retry_after is None:
             retry_after = DEFAULT_RETRY_AFTER_SECONDS
-        return RemoteError(kind, redact(message), retry_after=retry_after, op=op)
-    return RemoteError(kind, redact(message), op=op)
+        return RemoteError(kind, redact_url(message), retry_after=retry_after, op=op)
+    return RemoteError(kind, redact_url(message), op=op)
 
 
 def malformed(op: str, detail: str) -> RemoteError:
@@ -64,7 +71,7 @@ def error_message(response: HttpResponse) -> str:
     if isinstance(payload, Mapping):
         message = payload.get("message")
         if isinstance(message, str) and message:
-            return f": {redact(message[:_MESSAGE_LIMIT])}"
+            return f": {redact_url(message[:_MESSAGE_LIMIT])}"
     return ""
 
 

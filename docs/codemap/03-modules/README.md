@@ -51,7 +51,7 @@
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 185 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
-| L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 84 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
+| L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 145 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
 | L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/tokens.py` | 126 | G05：ULID 基元 + `<postel-b-ULID>` / `<postel-m-ULID>` 标记语法（纯） |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/serializer.py` | 217 | G05：`MessageDoc` → 原始正文；bot 标记首字节、mention 编码、拒绝不可逆文档 |
@@ -60,15 +60,15 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/render.py` | 162 | G05：active/deleted/unresolved 三态渲染模型（不含用户文案） |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 118 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 193 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 143 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1019 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
-| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 709 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
-| L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 213 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
+| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 715 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
+| L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 217 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 730 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
-| L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 134 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
+| L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 147 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1011 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 3071 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
@@ -78,11 +78,11 @@
 | L3 | [app](app.md) | `src/postel_studio/api/app.py` | 312 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
 | L3 | [native-runs](native-runs.md) | `src/postel_studio/api/native_runs.py` | 183 | U02：D04 `RunFactory` 的生产接线（`RunSpec` → 真 `LoopRuntime` + R04 工具 + R05 门/park + A01 provider；**只装配，不落库、不发布**） |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 542 | WS 认证与帧分派（64 个业务方法 + 2 个系统口 = 66 个 `if method ==`；D04 加 42 个）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
-| L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 378 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
+| L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 383 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
 | L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 283 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
 | L3 | [worktrees](worktrees.md) | `src/postel_studio/api/worktrees.py` | 300 | `worktree.acquire` / `list` / `release` 的业务编排（复用/回收状态机，**不落库**） |
 | L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 103 | `agent.list` / `agent.capabilities` 的业务编排（A01：原生 runtime 回答，不起子进程） |
-| L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 638 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
+| L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 642 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
 | L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 539 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**）；C03：启动期回收陈旧租约（锁在手才做） |
@@ -92,7 +92,7 @@
 | L0 | [integration](integration.md) | `src/postel_studio/storage/integration_store.py` | 304 | V05：三行集成审计 + 「提交 merged / workstream merged」的**一个**事务（不改 `storage/db.py`，schema 仍 v10） |
 | L3 | [submissions](submissions.md) | `src/postel_studio/submission_service.py` | 1035 | V04：提交即 squash、轮次/上限/评论/决策、评审策略四条 gate、提交 diff 与每轮增量（**不碰 api/web**，D04b 才接帧） |
 | L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
-| L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 806 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
+| L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 817 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
 | L0 | [sync](sync.md) | `src/postel_studio/domain/sync.py` | 250 | V06：remote-sync 词汇——11 个状态的闭集 + 每状态固定文案 + `BranchSync`/`FetchResult`/`PushResult` 三个冻结结果 + 三个纯判定（**无 IO**） |
 | L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 581 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
@@ -100,7 +100,7 @@
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 100 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 7796 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**） |
 
-| L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 533 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
+| L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 545 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1124 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_payload.py` | 185 | D04：camelCase 载荷构造 + 字段表（契约测试断言"不多不少"） |
 | L1 | [protocol](protocol.md) | `src/postel_studio/api/protocol_errors.py` | 57 | D04：`ProtocolError` → 帧错误的类装饰器（纯层拒绝统一翻译） |

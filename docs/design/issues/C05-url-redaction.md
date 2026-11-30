@@ -230,7 +230,7 @@ by the evidence commit at the end of this branch, per 09 §3.4 — numbers only 
 ## 8. Codemap changes (this PR)
 
 - `05-change-impact.md` — security red line 5 gets the URL-egress row (additive); new pitfall entry
-  `T75` (the lesson is general: *shape redaction cannot see URL userinfo; redact at egress and only
+  `T83` (the lesson is general: *shape redaction cannot see URL userinfo; redact at egress and only
   there*).
 - `03-modules/security.md` — `strip_url_userinfo` / `redact_url` in the symbol table + the new ruling.
 - `03-modules/sync.md` — `scrub_remote_url` now delegates (D3/D4).

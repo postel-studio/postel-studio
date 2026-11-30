@@ -28,8 +28,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `ProtocolError` / `invalid()` / `unsupported()` | 97/110/115 | 纯层拒绝：带 07 §1.3 码，不 import 帧层 | 所有校验函数 |
 | `require_id` / `require_text` / `require_list_of_ids` / `page_size` | 125/143/170/202 | 参数形状与 caps（**越界报错不夹紧**；lone surrogate 挡掉） | handler |
 | `require_ref` / `require_thread_kind` / `thread_target` | 218/229/237 | ref 形状（复用 `domain.models.ref_name_ok`）、线程 kind、三选一目标 | threads/repo handler |
-| `require_permission` | 281 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
-| `bounded_bytes` | 303 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `require_permission` | 282 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
+| `bounded_bytes` | 304 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
 | `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 409/425/428/446 | settings 值 + 读时 fail-soft + 写时严格 | `protocol_rpc.SettingsService` |
