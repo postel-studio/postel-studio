@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 统一质量门禁。本地与 CI 跑同一份，不允许分叉。
-# 用法：bash scripts/check.sh        （全部）
+# 用法：bash scripts/check.sh        （= all：快门禁 + test）
+#       bash scripts/check.sh fast   （快门禁：lint|format|types|docs|layers|codemap|secrets，秒级）
+#       bash scripts/check.sh test   （只有 pytest，并行；CI 的单条测试步骤跑它）
 #       bash scripts/check.sh lint   （只跑某项：lint|format|types|test|docs|layers|codemap|secrets|build）
 set -uo pipefail
 
@@ -19,7 +21,12 @@ run() {
 gate_lint()   { uv run ruff check .; }
 gate_format() { uv run ruff format --check .; }
 gate_types()  { uv run mypy; }
-gate_test()   { uv run pytest --cov --cov-report=term-missing; }
+# C07：pytest 并行。`--dist loadfile` 是**有意的**，不要改成 `load`：
+#   loadfile 把「一个文件」整个放在同一个 worker 上，所以模块级状态、同目录夹具、
+#   反向验证harness（`tests/test_reverse_checks.py` 按会话复制 src 副本）都保持串行语义；
+#   `load` 会按用例切分，同文件内的顺序依赖会被打散——那会让"本来该红的用例"变绿。
+#   实测（12 核）：300.49s → 102.4s（loadfile, -n auto）；`load` 更快（49s）但换走这条安全性。
+gate_test()   { uv run pytest --cov --cov-report=term-missing -n auto --dist loadfile; }
 # 文档门禁：相对链接 / 锚点 / #L 行号 / 模块行数表 / 页面 id 一致性（S4.5）
 # 为什么单列一项：这些错 ruff/mypy/pytest 都不会报，只能靠人眼——而它每一刀都在发生
 gate_docs() { uv run python scripts/gate-docs.py; }
@@ -63,6 +70,16 @@ gate_secrets() {
   echo "未发现凭据"
 }
 
+run_fast() {
+  run "lint"   gate_lint
+  run "format" gate_format
+  run "types"  gate_types
+  run "docs"   gate_docs
+  run "layers" gate_layers
+  run "codemap" gate_codemap
+  run "secrets" gate_secrets
+}
+
 case "${1:-all}" in
   lint)   run "lint"   gate_lint ;;
   format) run "format" gate_format ;;
@@ -73,15 +90,11 @@ case "${1:-all}" in
   secrets) run "secrets" gate_secrets ;;
   codemap) run "codemap" gate_codemap ;;
   build)   run "build"   gate_build ;;
+  # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
+  fast)    run_fast ;;
   all)
-    run "lint"   gate_lint
-    run "format" gate_format
-    run "types"  gate_types
+    run_fast
     run "test"   gate_test
-    run "docs"   gate_docs
-    run "layers" gate_layers
-    run "codemap" gate_codemap
-    run "secrets" gate_secrets
     ;;
   *) echo "未知目标：$1" >&2; exit 2 ;;
 esac

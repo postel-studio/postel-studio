@@ -28,29 +28,15 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Lint
-        run: uv run ruff check .
+      # C07：本地与 CI 跑**同一份**脚本，不再各写一份命令（分叉过一次：CI 的 pytest
+      # 少了本地的 `-n auto --dist loadfile`，CI 因此一直比本地慢 3 倍）。
+      # fast = lint / format / types / docs / layers / codemap / secrets（秒级）
+      - name: Fast gates
+        run: bash scripts/check.sh fast
 
-      - name: Format check
-        run: uv run ruff format --check .
-
-      - name: Type check
-        run: uv run mypy
-
+      # 唯一的 pytest 步骤：覆盖率下限与退出码语义不变（check.sh 里 run() 原样透传）。
       - name: Tests with coverage
-        run: uv run pytest --cov --cov-report=term-missing
-
-      # 文档门禁：链接 / 锚点 / #L 行号 / 模块行数表 / 页面 id 一致性（S4.5）
-      - name: Docs freshness
-        run: uv run python scripts/gate-docs.py
-
-      # 层依赖门禁：只能向下 import + 新模块必须登记（结掉 06 U5）
-      - name: Layer rules
-        run: uv run python scripts/gate-layers.py
-
-      # 改了 src/ 或 tests/ 就必须更新 docs/codemap/，否则地图开始撒谎
-      - name: Code map freshness
-        run: bash scripts/check.sh codemap
+        run: bash scripts/check.sh test
 
       # 与 publish.yml 的冒烟保持一致：证明打包产物可安装可运行
       - name: Build and smoke-test the wheel

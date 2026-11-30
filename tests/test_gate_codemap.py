@@ -167,7 +167,9 @@ def test_check_sh_exposes_every_documented_target() -> None:
     只有真的调一次才发现。这里把每个目标都实调一遍（build 太慢，只查存在）。
     """
     contributing = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
-    cheap = ["lint", "format", "types", "docs", "layers", "codemap", "secrets"]
+    # `fast` 是 C07 加的**组合**目标（快门禁 + 不跑 pytest）：它也在这份清单里，
+    # 这样"组合目标里的每个函数都真的存在"和"单项都还在"由同一条用例守着。
+    cheap = ["fast", "lint", "format", "types", "docs", "layers", "codemap", "secrets"]
     for target in cheap:
         assert target in contributing, f"{target} 未写进 CONTRIBUTING 门禁表"
     # 逐个目标调起来，不允许出现「未找到命令」这类未定义函数
