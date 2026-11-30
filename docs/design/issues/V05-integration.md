@@ -210,6 +210,9 @@ loser).
 | B23 | every emitted event / error message | no absolute path (repo-relative paths only, like V04's review anchors) |
 | B24 | every code this slice answers | registered in 07 §1.3 (`INTEGRATION_BLOCKED` + the existing five) |
 | B25 | the submission's branch after integration | still points at the integrated head (kept for history) |
+| B26 | a competitor lands **between** the gates and the CAS | our `update-ref` refuses, `MAIN_MOVED` is returned, the winner's commit survives (real interleaving, not a simulated one) |
+| B27 | the checkout is dirtied **between** the dry run and the update | unwind → `CHECKOUT_DIRTY`, `main` back to its value, the user's bytes intact |
+| B28 | a bare repository as the bound repo | integrates; `reconciled=False` (no working tree to reconcile) |
 
 ## 5. Acceptance → test mapping
 
@@ -241,10 +244,13 @@ and the *release source* used to force the two post-write failure paths.
 | A19 · dirty worker checkout survives the release | `::test_dirty_worktree_is_released_without_losing_bytes` |
 | A20 · the audit row carries the gates; ids/shas only | `::test_audit_trail_records_the_gates` |
 | A21 · no absolute path in any message or event | `::test_errors_and_events_do_not_leak_absolute_paths` |
-| A22 · registered codes only; the blocker vocabulary is data | `::test_every_code_this_slice_emits_is_registered`, `::test_blocker_codes_reuse_the_policy_vocabulary` |
+| A22 · registered codes only; the blocker vocabulary is data | `::test_every_code_this_slice_emits_is_registered`, `::test_blocker_codes_reuse_policy_vocabulary` |
 | A23 · outcomes are frozen; the branch survives | `::test_outcome_is_immutable`, `::test_the_submission_branch_survives` |
 | A24 · malformed / unknown submission id, unbound repo | `::test_invalid_and_unknown_ids_are_refused`, `::test_unbound_repo_is_refused` |
-| A25 · gates / layers / codemap / reverse injections | `bash scripts/check.sh all`, `tests/test_reverse_checks.py` V05 rows |
+| A25 · the store refuses a state move it cannot justify; attempt rows are idempotent | `::test_store_refuses_a_state_move_it_cannot_justify`, `::test_store_attempt_rows_are_validated_and_idempotent`, `::test_store_reads_return_none_for_unknown_rows`, `::test_service_get_is_case_insensitive_and_rejects_malformed_ids` |
+| A26 · the write surface itself: CAS refusal, branch/object-id validation, checkout probes | `::test_branch_advance_compare_and_swap`, `::test_branch_advance_rejects_abbreviated_object_ids` |
+| A27 · the pure gate evaluation (no IO): healthy matrix, fail-closed author, no short-circuit | `::test_pure_gates_pass_the_whole_matrix`, `::test_pure_gates_fail_closed_on_an_unknown_author`, `::test_pure_gates_report_every_closed_gate_at_once` |
+| A28 · gates / layers / codemap / reverse injections | `bash scripts/check.sh all`, `tests/test_reverse_checks.py` V05 rows |
 
 ## 6. Typed surface
 
