@@ -49,6 +49,14 @@ pattern on C02, C03, C04, C05 (`docs(c03): paste the red-before/green-after evid
 product code, and each of them re-pasted `2411 passed` / `88.98%` / `5:06` — numbers that the next
 rebase invalidates again.
 
+**First-commit note**: this spec is the branch's first commit, but
+`scripts/check-spec-first.py` still reports a violation for it — its `SPEC_SUBJECT` /
+`SPEC_PATH` patterns know the `S` and wave-1 `R/G/D/V/A/U/Q` prefixes and not the chore prefix
+`C`, so `docs(c07):` and `docs/design/issues/C07-*.md` match neither. This is the same limitation
+C01–C05 already recorded; the guard is a read-before-push command (not part of `check.sh all`
+or CI), and widening a gate is outside this slice's write scope. It did correctly identify the
+first commit and its files, so the violation is the prefix list alone.
+
 ## 2. Decisions
 
 > **D1 — `fast` is a named target of the same script, not a second script.**
