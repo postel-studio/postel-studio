@@ -44,7 +44,7 @@ from postel_studio.domain.submissions import (
     REVIEW_AUTHOR_KINDS,
     REVIEW_SEVERITIES,
     ROUND_CAP,
-    ROUNDS_EXCEEDED,
+    ROUND_CAP_REASON,
     SUBMISSION_ACTIVE,
     SUBMISSION_STATES,
     SUBMISSION_TERMINAL,
@@ -675,9 +675,9 @@ def test_round_cap_rejects_after_ten_rounds(env: Env) -> None:
         ).fetchone()
     finally:
         conn.close()
-    assert row is not None and ROUNDS_EXCEEDED in str(row[0])
+    assert row is not None and ROUND_CAP_REASON in str(row[0])
     assert any(
-        name == "submission.rejected" and payload.get("reason") == ROUNDS_EXCEEDED
+        name == "submission.rejected" and payload.get("reason") == ROUND_CAP_REASON
         for name, payload in env.events
     )
 
@@ -1170,18 +1170,17 @@ def test_every_code_this_slice_emits_is_registered() -> None:
     """A31: the slice answers with 07 §1.3 codes only — no invented code, no `POLICY_*` leak."""
     from postel_studio.api import errors
 
-    # `ROUNDS_EXCEEDED` is policy **data** (the cap reason), not an error code: it is excluded by
-    # name, the same way V03's test excludes nothing but names the codes it expects.
-    data_named = {"ROUNDS_EXCEEDED"}
+    # `ROUND_CAP_REASON` is policy **data** (the cap reason value), not an error code, so its
+    # name and value differ on purpose — the code-shaped-constant rule below can stay strict.
     domain_codes = {
         value
         for name, value in vars(domain_submissions).items()
-        if name.isupper() and isinstance(value, str) and value == name and value not in data_named
+        if name.isupper() and isinstance(value, str) and value == name
     }
     service_codes = {
         value
         for name, value in vars(service_module).items()
-        if name.isupper() and isinstance(value, str) and value == name and value not in data_named
+        if name.isupper() and isinstance(value, str) and value == name
     }
     emitted = domain_codes | service_codes
     assert emitted, "no codes found — the constants moved and this test stopped checking"
@@ -1192,7 +1191,7 @@ def test_every_code_this_slice_emits_is_registered() -> None:
         POLICY_BLOCKER_CODES
     ) & {"PROTECTED_PATH_TOUCHED", "MAIN_MOVED", "NO_REVIEW_DECISION"}
     assert not (POLICY_BLOCKER_CODES & set(errors.ERROR_TEXT))
-    assert ROUNDS_EXCEEDED not in errors.ERROR_TEXT, "the cap reason is not an error code"
+    assert ROUND_CAP_REASON not in errors.ERROR_TEXT, "the cap reason is not an error code"
 
 
 def test_typed_results_are_immutable() -> None:

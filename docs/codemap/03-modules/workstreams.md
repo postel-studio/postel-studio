@@ -115,7 +115,7 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 | `_resolve_branch_head()` | 517 | `refs/heads/<branch>` → commit（S5 的唯一 ref→id 入口） | base / 分支探测 |
 | `_branch_contains_base()` | 532 | 已存在的分支是否已经包含 base（D4 的 B/C 行） | `allocate` |
 | `_is_ancestor()` | 541 | `merge-base --is-ancestor`：**只看退出码**（0/1/≥2 → True/False/None） | 分支采纳与 `freshness` |
-| `_emit()` | 563 | 注入的事件 sink（只带 id / 分支 / sha，绝不带路径） | `allocate` / `abandon` |
+| `_emit()` | 558 | 注入的事件 sink（只带 id / 分支 / sha，绝不带路径） | `allocate` / `abandon` |
 
 ## 为什么这么写（被推翻的方案）
 

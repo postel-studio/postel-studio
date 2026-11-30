@@ -46,7 +46,7 @@ from postel_studio.domain.submissions import (
     INVALID_PARAMS,
     OPEN,
     ROUND_CAP,
-    ROUNDS_EXCEEDED,
+    ROUND_CAP_REASON,
     SUBMISSION_ACTIVE,
     SUBMISSION_STATES,
     WORKTREE_CONFLICT,
@@ -569,7 +569,7 @@ class SubmissionService:
             if outcome.round is None:  # the cap refused the write: reject, do not loop
                 rejected = self._store.reject_for_round_cap(
                     record.submission_id,
-                    reason=ROUNDS_EXCEEDED,
+                    reason=ROUND_CAP_REASON,
                     round_no=outcome.round_no,
                     now=now,
                 )
@@ -578,7 +578,7 @@ class SubmissionService:
                     {
                         "submissionId": rejected.submission_id,
                         "state": rejected.state,
-                        "reason": ROUNDS_EXCEEDED,
+                        "reason": ROUND_CAP_REASON,
                         "roundNo": outcome.round_no,
                     },
                 )
@@ -1014,8 +1014,8 @@ __all__ = [
     "INVALID_PARAMS",
     "IN_REVIEW",
     "OPEN",
-    "ROUNDS_EXCEEDED",
     "ROUND_CAP",
+    "ROUND_CAP_REASON",
     "SUBMISSION_ACTIVE",
     "SUBMISSION_STATES",
     "WORKTREE_CONFLICT",

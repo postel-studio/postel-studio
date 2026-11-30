@@ -1607,6 +1607,50 @@ sha256 断言。
 **别再踩**：「这列是引用、不是密钥」是设计意图，不是数据保证。任何把 DB 值复制进**新文件**
 （备份、导出、日志、诊断报告）的路径，都要先问一句「如果这一列被写错了，会泄漏什么」。
 
+## 提交与评审（V04 首次出现）
+
+### T67 ❌ 每轮增量用三点 `a...b` 会把「上次评审过的改动」再报一遍
+
+V04 的「第 N 轮增量」语义是**上一次评审的 head → 这一次的 head**。第一版直接复用了 S5 的
+`gitops.diff_stat/diff_patch`，它们是三点语义（`a...b` = 共同祖先 → head）。于是第 2 轮的 delta
+里出现了第 1 轮的**全部**改动——因为两个被 squash 过的 head 都挂在同一个 base 上，共同祖先就是
+base。实测（`tests/test_submissions.py::test_changes_requested_opens_the_next_round` 第一版红在
+`files_changed == 2`，期望 1）。
+
+**修法**：`diff_stat` / `diff_patch` / `diff_paths` 加 `three_dot` 开关（默认 `True` 保持 S5 行为
+不变），V04 的三个调用点全部传 `False`（显式 `a..b`）。S5 的两个调用方一个字节没改。
+
+**别再踩**：三点与两点不是"风格"差别——前者回答「相对共同祖先改了什么」，后者回答「这两个提交
+之间改了什么」。凡是把两次快照对比给用户看的地方（每轮增量、两次候选之间），要的是后者。
+
+### T68 ❌ `review_rounds` 没有 `head_sha` 列：靠"第 N 个提交"推轮次在 rebase 之后是错的
+
+doc 19 §3 要求按轮次给增量，但 D02 冻结的 `review_rounds`（18 §3.2）只有 `round_no` / `state` /
+`decision`，**没有** head。第一反应是「squash 之后每个 round 对应一个提交，取第 N 个」——这在工作区
+rebase 到新 main 之后就不成立了（base 换了，提交链重新开始），于是第 2 轮会指向第 1 轮的头。
+
+**修法**（V04 spec D6/Q3）：每次开轮写一条 `audit_log`（`review.round_started:<round_id>`，
+payload 带 `headSha`/`baseSha`/`stat`），`diff()` 读台账；台账缺行时**如实回 `available=False`**，
+绝不猜。这是"历史事实"而不是 schema 变更，v10 不动；将来加列时把台账搬上行走即可（Q3）。
+
+**别再踩**：当一条"可从别处推出"的数据其实需要历史时，先问「历史被改写（rebase/force-push）之后
+还推得出来吗」。推不出来就记下来，哪怕记在审计表里。
+
+### T69 ❌ 「一次决策」是两个写：只关轮次不动提交，会让同一提交永远停在 `in_review`
+
+D04a 的 `ReviewStore.decide()` 只签 `review_rounds` + `review_decisions`（它不知道 submission 的
+状态机）。V04 第一版想"复用"，结果是 `decide` 之后轮次已 `decided`、提交还 `in_review`：U05 的决策
+按钮仍然亮着，第二次点击只会红在「没有开着的轮次」上。反过来先动提交再关轮次，中间崩一次就留下
+「提交 accepted、轮次 open」——两种半状态都会让页面说谎。
+
+**修法**：V04 的 store 在自己的一条连接上把「决策行 + 轮次 decided + 提交迁移」放进**同一个**
+`BEGIN IMMEDIATE` 事务；词汇仍共用 `domain/state.py`（`test_review_vocabulary_parity_with_review_store`
+证明两边对非法值的答案一致）。D04 的 `review.start/decide` 继续走 `ReviewStore`，D04b 需要"决策并
+推动提交"时调 V04 的服务（spec Q2）。
+
+**别再踩**：跨两张表的一次业务动作，如果只能分成两次提交，就要问「第一次成功第二次失败之后，谁
+能看出这是半状态、怎么修」。答不上来就别拆。
+
 ## 一条通用教训（如果只能记住一句）
 
 > **「让它看起来对」比「让它对」容易得多。**

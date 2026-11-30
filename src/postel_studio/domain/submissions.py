@@ -6,7 +6,7 @@ framework. Five reasons this is a module of its own instead of edits to `models.
 * **The state machine is a contract.** doc 19 §3 fixes seven submission states and which decision
   moves which way; the store refuses an illegal write with a registered code instead of trusting
   its caller, and D04b/U05 read the same table.
-* **The round cap is a number with a name.** `ROUND_CAP = 10` plus `ROUNDS_EXCEEDED` appear in the
+* **The round cap is a number with a name.** `ROUND_CAP = 10` plus `ROUND_CAP_REASON` appear in the
   service, the store, the tests and (later) U05's copy. One constant, one reason string.
 * **A review comment has closed vocabularies** (`author_kind`, `severity`) and one cross-field
   rule (`line` requires `path`; the path must stay inside the repository). Validating it here keeps
@@ -138,10 +138,10 @@ SUBMISSION_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
 #: doc 19 §3: "Max 10 rounds, then the submission is `rejected` with reason `ROUNDS_EXCEEDED`".
 ROUND_CAP: Final = 10
 
-#: The cap's reason string. It is **not** an error code (07 §1.3 untouched) and deliberately does
-#: not look like a constant-named code: it is data on the audit row and in the
-#: `submission.rejected` event, because no v10 column can hold it (spec D6/Q3).
-ROUNDS_EXCEEDED: Final = "ROUNDS_EXCEEDED"
+#: The cap's reason **value** (doc 19 §3 spells it). The constant is deliberately *not* named like
+#: the 07 §1.3 codes: this string is policy data on the audit row and in the `submission.rejected`
+#: event, never an `error.code` (`tests/test_states.py` reconciles code-shaped constants).
+ROUND_CAP_REASON: Final = "ROUNDS_EXCEEDED"
 
 #: D04a's closed round vocabularies are re-exported from `domain.state` (one source of truth): this
 #: module must not invent a second `review_rounds.state` / `review_decisions.decision` list.
@@ -752,8 +752,8 @@ __all__ = [
     "REVIEW_DECISIONS",
     "REVIEW_ROUND_STATES",
     "REVIEW_SEVERITIES",
-    "ROUNDS_EXCEEDED",
     "ROUND_CAP",
+    "ROUND_CAP_REASON",
     "SUBMISSION_ACTIVE",
     "SUBMISSION_DECIDABLE",
     "SUBMISSION_ID_LENGTH",

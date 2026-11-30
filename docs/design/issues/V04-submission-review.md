@@ -342,7 +342,7 @@ SUBMISSION_ACTIVE = frozenset({"open","in_review","changes_requested"})
 SUBMISSION_DECIDABLE = frozenset({"open","in_review"})
 SUBMISSION_TRANSITIONS: dict[str, frozenset[str]]
 SUBMISSION_ID_PREFIX, SUBMISSION_ID_LENGTH
-ROUND_CAP = 10; ROUNDS_EXCEEDED = "ROUNDS_EXCEEDED"
+ROUND_CAP = 10; ROUND_CAP_REASON = "ROUNDS_EXCEEDED"   # 数据，不是 07 码
 REVIEW_AUTHOR_KINDS = frozenset({"user","bot","system"})
 REVIEW_SEVERITIES = frozenset({"info","warning","blocking"}); BLOCKING = "blocking"
 POLICY_BLOCKER_CODES: frozenset[str]
@@ -415,7 +415,7 @@ Appended to `tests/test_reverse_checks.py` (append-only; every existing row is k
 | # | Injected defect | Must turn red |
 |---|---|---|
 | V04 #1 (composite) | `storage/submission_store.py`: the one-active-per-workstream pre-check disabled **and** `storage/db.py`: the partial unique index `submissions_active_per_workstream` removed — with only the pre-check gone the DB still refuses, with only the index gone the store still refuses (the two locks of §D3/§D23) | `tests/test_submissions.py::test_store_refuses_a_second_active_submission` |
-| V04 #2 | `storage/submission_store.py`: the round cap check disabled (`if next_round_no > ROUND_CAP:` → `if False:`) — nothing in SQLite caps a round number, so a submission would loop past ten rounds | `tests/test_submissions.py::test_round_cap_rejects_after_ten_rounds` |
+| V04 #2 | `storage/submission_store.py`: the round cap check disabled (`if next_round_no > ROUND_CAP and not allow_over_cap:` → `if False:`) — nothing in SQLite caps a round number, so a submission would loop past ten rounds | `tests/test_submissions.py::test_round_cap_rejects_after_ten_rounds` |
 
 Injection #1 is composite for the same measured reason as S10 #2: two independent guards protect
 this invariant, and removing either alone leaves the named test green — the pair is the real
