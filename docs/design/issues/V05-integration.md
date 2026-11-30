@@ -226,8 +226,8 @@ and the *release source* used to force the two post-write failure paths.
 | A1 · an accepted submission integrates ff-only and `main` becomes the exact head | `::test_integrate_fast_forwards_main_to_the_exact_head` |
 | A2 · integration is ff-only: one commit, never a merge commit | `::test_integration_creates_no_merge_commit` |
 | A3 · the primary checkout follows the ref | `::test_primary_checkout_follows_the_advanced_ref` |
-| A4 · detached / bare primary: integration stands, reconciliation reported as skipped | `::test_detached_and_bare_primary_skip_reconciliation` |
-| A5 · `main` moved, branch not rebased → `NOT_FAST_FORWARD`, untouched | `::test_diverged_main_refuses_with_not_fast_forward` |
+| A4 · detached / bare primary: integration stands, reconciliation reported as skipped | `::test_detached_and_bare_primary_skip_reconciliation`, `::test_integration_works_on_a_bare_origin` |
+| A5 · `main` moved, branch not rebased → `NOT_FAST_FORWARD`, untouched | `::test_diverged_main_refuses_with_not_fast_forward`, `::test_main_moving_before_the_gates_is_a_plain_refusal` |
 | A6 · rebased branch integrates | `::test_rebased_branch_integrates` |
 | A7 · rewritten `main` → `MAIN_MOVED`, untouched | `::test_rewritten_main_refuses_with_main_moved` |
 | A8 · caller's expected sha mismatch → `MAIN_MOVED` | `::test_expected_main_sha_mismatch_is_refused` |
@@ -239,7 +239,7 @@ and the *release source* used to force the two post-write failure paths.
 | A14 · workstream not active | `::test_inactive_workstream_is_refused` |
 | A15 · concurrent attempt loses the CAS and does not force | `::test_concurrent_integration_loses_the_compare_and_swap` |
 | A16 · store failure after the ref update rolls `main` back byte-identically | `::test_store_failure_after_the_ref_update_rolls_main_back` |
-| A17 · local edits overlapping the diff roll `main` back | `::test_dirty_primary_checkout_rolls_main_back` |
+| A17 · local edits overlapping the diff roll `main` back (before and after the dry run) | `::test_dirty_primary_checkout_rolls_main_back`, `::test_checkout_dirtied_after_the_dry_run_is_unwound` |
 | A18 · release failure does not undo the integration | `::test_release_failure_does_not_undo_the_integration` |
 | A19 · dirty worker checkout survives the release | `::test_dirty_worktree_is_released_without_losing_bytes` |
 | A20 · the audit row carries the gates; ids/shas only | `::test_audit_trail_records_the_gates` |
