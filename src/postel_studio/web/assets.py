@@ -1321,7 +1321,7 @@ INDEX_HTML: Final = """<!doctype html>
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cbot";
-    btn.dataset.botId = String(bot.botId || "");
+    btn.dataset.railBotId = String(bot.botId || "");
     btn.appendChild(makeBotAvatar(bot, false));
     var mid = document.createElement("span");
     mid.className = "mid";
@@ -1344,11 +1344,11 @@ INDEX_HTML: Final = """<!doctype html>
   function makeFolder(folder, bots) {
     var box = document.createElement("div");
     box.className = "bot-folder";
-    box.dataset.folderId = String(folder.folderId || "");
+    box.dataset.railFolderId = String(folder.folderId || "");
     var header = document.createElement("button");
     header.type = "button";
     header.className = "folder-h";
-    var collapsed = isRailFolderCollapsed(box.dataset.folderId);
+    var collapsed = isRailFolderCollapsed(box.dataset.railFolderId);
     if (collapsed) { box.classList.add("closed"); }
     header.setAttribute("aria-expanded", collapsed ? "false" : "true");
     var caret = document.createElement("span");
@@ -1368,7 +1368,7 @@ INDEX_HTML: Final = """<!doctype html>
       var nowClosed = !box.classList.contains("closed");
       box.classList.toggle("closed", nowClosed);
       header.setAttribute("aria-expanded", nowClosed ? "false" : "true");
-      setRailFolderCollapsed(box.dataset.folderId, nowClosed);
+      setRailFolderCollapsed(box.dataset.railFolderId, nowClosed);
     });
     var body = document.createElement("div");
     body.className = "folder-body";
@@ -1421,7 +1421,7 @@ INDEX_HTML: Final = """<!doctype html>
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cgroup";
-      btn.dataset.groupId = String(group.groupId || "");
+      btn.dataset.railGroupId = String(group.groupId || "");
       var gav = document.createElement("span");
       gav.className = "gav";
       var members = group.memberIds || [];
@@ -1459,7 +1459,7 @@ INDEX_HTML: Final = """<!doctype html>
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "crepo";
-      btn.dataset.repoId = repoId;
+      btn.dataset.railRepoId = repoId;
       var owned = [];
       for (var b = 0; b < railBots.length; b++) {
         if (String(railBots[b].originRepoId || "") === repoId) { owned.push(railBots[b]); }
@@ -1505,8 +1505,8 @@ INDEX_HTML: Final = """<!doctype html>
       var row = rows[i];
       var kind = row.classList.contains("cbot") ? "bot"
         : (row.classList.contains("cgroup") ? "group" : "repo");
-      var id = kind === "bot" ? row.dataset.botId
-        : (kind === "group" ? row.dataset.groupId : row.dataset.repoId);
+      var id = kind === "bot" ? row.dataset.railBotId
+        : (kind === "group" ? row.dataset.railGroupId : row.dataset.railRepoId);
       var on = selection !== null && selection.kind === kind && selection.id === id;
       row.classList.toggle("sel", on);
       if (on) { row.setAttribute("aria-current", "true"); }

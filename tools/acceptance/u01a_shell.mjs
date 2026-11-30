@@ -167,14 +167,14 @@ const SNAPSHOT = () => {
     return Boolean(node) && !node.hidden && getComputedStyle(node).display !== "none";
   };
   const railFolders = all("#rail-bots-list .bot-folder").map((folder) => ({
-    folderId: folder.dataset.folderId,
+    folderId: folder.dataset.railFolderId,
     name: (folder.querySelector(".fn") || {}).textContent || "",
     count: (folder.querySelector(".fcnt") || {}).textContent || "",
     closed: folder.classList.contains("closed"),
     expanded: (folder.querySelector(".folder-h") || {}).getAttribute
       ? folder.querySelector(".folder-h").getAttribute("aria-expanded") : null,
     rows: Array.from(folder.querySelectorAll(".cbot")).map((row) => ({
-      botId: row.dataset.botId,
+      botId: row.dataset.railBotId,
       name: (row.querySelector(".nm") || {}).textContent || "",
       snip: (row.querySelector(".snip") || {}).textContent || "",
       sel: row.classList.contains("sel"),
@@ -203,16 +203,16 @@ const SNAPSHOT = () => {
     sectionOrder: Array.from(document.querySelectorAll("#rail .rail-sec")).map((x) => x.id),
     folders: railFolders,
     unfiled: Array.from(document.querySelectorAll("#rail-bots-list > .cbot")).map((row) => ({
-      botId: row.dataset.botId, name: (row.querySelector(".nm") || {}).textContent || "",
+      botId: row.dataset.railBotId, name: (row.querySelector(".nm") || {}).textContent || "",
     })),
     groups: Array.from(document.querySelectorAll("#rail-groups-list .cgroup")).map((row) => ({
-      groupId: row.dataset.groupId,
+      groupId: row.dataset.railGroupId,
       name: (row.querySelector(".nm") || {}).textContent || "",
       snip: (row.querySelector(".snip") || {}).textContent || "",
       sel: row.classList.contains("sel"),
     })),
     repos: Array.from(document.querySelectorAll("#rail-repos-list .crepo")).map((row) => ({
-      repoId: row.dataset.repoId,
+      repoId: row.dataset.railRepoId,
       name: (row.querySelector(".nm") || {}).textContent || "",
       grp: (row.querySelector(".grp") || {}).textContent || "",
       sel: row.classList.contains("sel"),
@@ -349,13 +349,7 @@ async function main() {
     );
     await waitRail(page, "bots", "ready");
     await waitRail(page, "groups", "ready");
-    await page.waitForFunction(
-      () => {
-        const state = document.getElementById("sec-repos").dataset.state;
-        return state === "empty" || state === "ready";
-      },
-      { timeout: 15000 },
-    );
+    await waitRail(page, "repos", "ready");
     await sleep(150);
 
     // ---- A1：三段顺序 + 真实数据 ----
@@ -363,34 +357,34 @@ async function main() {
     check("A1 左栏三段顺序是 Bots → 群聊 → 仓库",
       JSON.stringify(initial.sectionOrder) === JSON.stringify(["sec-bots", "sec-groups", "sec-repos"]),
       initial.sectionOrder);
-    check("A1 Bots 段来自 bot.list（4 个 Bot：3 个进分组、1 个未分组）",
-      initial.folders.reduce((sum, folder) => sum + folder.rows.length, 0) + initial.unfiled.length === 4,
-      { grouped: initial.folders.reduce((n, f) => n + f.rows.length, 0), unfiled: initial.unfiled.length });
-    check("A1 群聊段来自 group.list（1 行，含成员数）",
-      initial.groups.length === 1 && initial.groups[0].snip === "2 个成员", initial.groups);
-    check("A1 仓库段此刻还是空的（还没绑定）",
-      initial.states.repos === "empty" && initial.emptyVisible.repos, initial.states);
+    const grouped = initial.folders.reduce((sum, folder) => sum + folder.rows.length, 0);
+    check("A1 Bots 段来自 bot.list（5 个 Bot：4 个进分组、1 个未分组）",
+      grouped + initial.unfiled.length === 5,
+      { grouped, unfiled: initial.unfiled.length });
+    check("A1 群聊段来自 group.list（2 行，含真实成员数）",
+      initial.groups.length === 2 && initial.groups[0].snip === "2 个成员"
+        && initial.groups[1].snip === "2 个成员",
+      initial.groups.map((g) => `${g.name}/${g.snip}`));
+    check("A1 仓库段来自 repo.list（种子里已绑一个仓库）",
+      initial.states.repos === "ready" && initial.repos.length === 1
+        && initial.repos[0].name === "postel-demo",
+      initial.repos.map((row) => row.name));
 
-    // ---- 绑定两个仓库（真实 repo.bind 帧，用户路径）----
-    // 一次绑一个：绑定在途时按钮是 disabled 的，连点第二下会被浏览器吞掉（实测）。
-    async function bind(path) {
-      await page.waitForFunction(() => !document.getElementById("bind-button").disabled,
-        { timeout: 15000 });
-      await page.type("#bind-path", path);
-      await page.click("#bind-button");
-      await page.waitForFunction(() => document.getElementById("bind-path").value === "",
-        { timeout: 15000 });
-    }
-    await bind(repoMain);
-    await bind(repoLoose);
-    await waitRail(page, "repos", "ready");
+    // ---- 再绑一个仓库（走真实 repo.bind 帧 = 用户路径）----
+    // 绑定在途时按钮是 disabled 的，连点第二下会被浏览器吞掉（实测），所以等输入框被清空。
+    await page.waitForFunction(() => !document.getElementById("bind-button").disabled,
+      { timeout: 15000 });
+    await page.type("#bind-path", repoLoose);
+    await page.click("#bind-button");
+    await page.waitForFunction(() => document.getElementById("bind-path").value === "",
+      { timeout: 15000 });
     await page.waitForFunction(
       () => document.querySelectorAll("#rail-repos-list .crepo").length === 2,
       { timeout: 15000 },
     );
     await sleep(250);
     const bound = await snapshot(page);
-    check("A1 绑定后左栏仓库段出现两行（真实 repo.list）",
+    check("A1 用 repo.bind 再绑一个 → 左栏仓库段两行（真实帧 + 真实 repo.list）",
       bound.repos.length === 2 && bound.repos.some((row) => row.name === "postel-demo")
         && bound.repos.some((row) => row.name === "LinkStudio"),
       bound.repos.map((row) => row.name));
@@ -403,11 +397,12 @@ async function main() {
     check("A2 分组顺序 = 服务端顺序（核心 → 维护 → 空分组）",
       JSON.stringify(bound.folders.map((f) => f.name)) === JSON.stringify(["核心", "维护", "空分组"]),
       bound.folders.map((f) => f.name));
-    check("A2 分组计数是真实 Bot 数（2 / 1 / 0）",
-      JSON.stringify(bound.folders.map((f) => f.count)) === JSON.stringify(["2", "1", "0"]),
+    check("A2 分组计数是真实 Bot 数（2 / 2 / 0）",
+      JSON.stringify(bound.folders.map((f) => f.count)) === JSON.stringify(["2", "2", "0"]),
       bound.folders.map((f) => f.count));
     check("A2 空分组显示「空分组」且没有行",
-      bound.folders[2].rows.length === 0, bound.folders[2]);
+      bound.folders[2].rows.length === 0
+        && bound.folders[2].count === "0", bound.folders[2]);
     check("A2 未分组的 Bot 直接属于列表（不在合成分组里）",
       bound.unfiled.length === 1 && bound.unfiled[0].name === "scratch", bound.unfiled);
     await page.screenshot({ path: join(shots, "01-rail-dark.png") });
@@ -489,7 +484,7 @@ async function main() {
 
     // ---- A5：点 Bot 行 → 选中 + 主区切到 Bot 聊天壳 ----
     const builderId = (await snapshot(page)).folders[0].rows[0].botId;
-    await clickRow(page, ".cbot", "botId", builderId);
+    await clickRow(page, ".cbot", "railBotId", builderId);
     const botView = await snapshot(page);
     check("A5 点 Bot 行 → 主区 data-view=bot（dominated by one view）",
       botView.view === "bot" && botView.viewShown.bot === true && botView.viewShown.repo === false,
@@ -504,7 +499,7 @@ async function main() {
 
     // ---- A6：点群聊行 ----
     const groupId = (await snapshot(page)).groups[0].groupId;
-    await clickRow(page, ".cgroup", "groupId", groupId);
+    await clickRow(page, ".cgroup", "railGroupId", groupId);
     const groupView = await snapshot(page);
     check("A6 点群聊行 → 主区 data-view=group，显示名字与成员数",
       groupView.view === "group" && groupView.viewShown.group === true
@@ -518,7 +513,7 @@ async function main() {
 
     // ---- A7：点仓库行 → 仓库视图，第一个 tab 是 Bots 且默认选中 ----
     const demoId = (await snapshot(page)).repos.find((row) => row.name === "postel-demo").repoId;
-    await clickRow(page, ".crepo", "repoId", demoId);
+    await clickRow(page, ".crepo", "railRepoId", demoId);
     const repoView = await snapshot(page);
     check("A7 点仓库行 → 主区 data-view=repo",
       repoView.view === "repo" && repoView.viewShown.repo === true && repoView.viewShown.bot === false,
@@ -552,7 +547,7 @@ async function main() {
     const codeTab = await snapshot(page);
     check("A7 切到 Code → 只有 Code 是选中 tab",
       codeTab.repoTabs.find((tab) => tab.on)?.tab === "code", codeTab.repoTabs);
-    await clickRow(page, ".crepo", "repoId", demoId);
+    await clickRow(page, ".crepo", "railRepoId", demoId);
     const repoAgain = await snapshot(page);
     check("A7 重新点同一个仓库 → 回到 Bots（默认 tab 是每次都回到的）",
       repoAgain.repoView.tab === "bots" && repoAgain.repoTabs[0].on === true, repoAgain.repoView);
@@ -635,14 +630,54 @@ async function main() {
     check("A14 行名超出时省略号（text-overflow:ellipsis + nowrap + hidden）",
       layout.textOverflow === "ellipsis" && layout.whiteSpace === "nowrap"
         && layout.overflow === "hidden", layout);
+    const longName = await page.evaluate(() => {
+      const row = Array.from(document.querySelectorAll("#rail-bots-list .cbot .nm"))
+        .find((node) => node.textContent.length >= 30);
+      if (!row) return null;
+      return {
+        length: row.textContent.length,
+        scrollWidth: row.scrollWidth,
+        clientWidth: row.clientWidth,
+        rowHeight: row.closest(".cbot").getBoundingClientRect().height,
+        ellipsis: getComputedStyle(row).textOverflow,
+      };
+    });
+    check("A14 32 字符（服务端上限）的 Bot 名真的被截断（scrollWidth > clientWidth，行高不变）",
+      longName !== null && longName.length === 32 && longName.scrollWidth > longName.clientWidth
+        && longName.ellipsis === "ellipsis" && longName.rowHeight > 0 && longName.rowHeight < 80,
+      longName);
 
     // ---- A10：空态只在真的拿到空数组时出现（重启一个空内核来验）----
     // 这里不重启：用一个全新的 POSTEL_HOME 走同一路径太慢，改用「读请求失败 → error」与
     // 「断连 → disconnected」两条更难的边界；空态由开局那一幕证明（绑定前 repos=empty）。
-    check("A10 真的拿到空数组才有空态（绑定前 repos=empty、空态可见、错误不可见）",
-      initial.states.repos === "empty" && initial.emptyVisible.repos === true
-        && initial.errorVisible.repos === false,
-      { state: initial.states.repos, empty: initial.emptyVisible.repos });
+    // 空态由「另一台空状态根」证明：`--empty` 种子里什么都不造（边界 B1–B4）。
+    const emptyHome = join(work, "empty-home");
+    await mkdir(emptyHome, { recursive: true });
+    const emptyKernel = await startKernel(emptyHome);
+    const emptyPage = await browser.newPage();
+    try {
+      await emptyPage.goto(emptyKernel.url, { waitUntil: "domcontentloaded" });
+      await emptyPage.waitForFunction(
+        () => ["sec-bots", "sec-groups", "sec-repos"].every(
+          (id) => document.getElementById(id).dataset.state === "empty"),
+        { timeout: 20000 },
+      );
+      const emptySnap = await emptyPage.evaluate(SNAPSHOT);
+      check("A10 0 bots / 0 groups / 0 repos 时三段都是 empty，且空态可见、错误不可见",
+        emptySnap.states.bots === "empty" && emptySnap.states.groups === "empty"
+          && emptySnap.states.repos === "empty"
+          && emptySnap.emptyVisible.bots && emptySnap.emptyVisible.groups
+          && emptySnap.emptyVisible.repos
+          && !emptySnap.errorVisible.bots && !emptySnap.errorVisible.groups
+          && !emptySnap.errorVisible.repos,
+        { states: emptySnap.states, empty: emptySnap.emptyVisible });
+      check("A10 空态文案是「还没有 …」，不是「已断开」",
+        emptySnap.emptyVisible.bots && emptySnap.stateTexts.bots !== "",
+        emptySnap.stateTexts);
+    } finally {
+      await emptyPage.close();
+      await stopKernel(emptyKernel);
+    }
 
     // ---- A12：错误按码映射 + 每段自己的兜底（不显示「绑定失败」）----
     const errorCase = await page.evaluate(async () => {

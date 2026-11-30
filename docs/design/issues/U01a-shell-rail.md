@@ -50,12 +50,12 @@ The rail is `<aside class="rail crail" id="rail">`. Sections in this order, each
 Row markup is the prototype's (`postel-studio-proto-v3.html:1036-1075`, `:961-968`):
 
 ```html
-<div class="bot-folder" data-folder-id="<id>">
+<div class="bot-folder" data-rail-folder-id="<id>">
   <button class="folder-h" type="button" aria-expanded="true">
     <span class="caret">▾</span><span class="fn">核心</span><span class="fcnt">2</span>
   </button>
   <div class="folder-body">
-    <button class="cbot" type="button" data-bot-id="<botId>" tabindex="0" aria-current="true">
+    <button class="cbot" type="button" data-rail-bot-id="<botId>" tabindex="0" aria-current="true">
       <span class="rkb-av" style="--av:#6A6BF5"><i class="e"></i><i class="e"></i></span>
       <span class="mid"><span class="nm">Builder</span><span class="snip">权限 L1 · 核心</span></span>
     </button>
@@ -63,8 +63,8 @@ Row markup is the prototype's (`postel-studio-proto-v3.html:1036-1075`, `:961-96
 </div>
 ```
 
-- Group row: `button.cgroup[data-group-id]` with `.gav` (two stacked `.rkb-av`).
-- Repo row: `button.crepo[data-repo-id]` with `.gav` (bots of that repo, by `originRepoId`) or a
+- Group row: `button.cgroup[data-rail-group-id]` with `.gav` (two stacked `.rkb-av`).
+- Repo row: `button.crepo[data-rail-repo-id]` with `.gav` (bots of that repo, by `originRepoId`) or a
   single `.rt` tile with the repo's initial when the repo has no bots.
 - Every rail row is a **native `<button type="button">`** (the prototype uses buttons too, `:867`):
   focus, `Enter` and `Space` come from the platform instead of a hand-rolled `keydown`. The folder
@@ -219,7 +219,7 @@ U02–U07 move its panels into the views and U09 deletes what is left. Consequen
 | A11 | Disconnected shows 「已断开：… 未知」, never the empty copy | `::test_page_rail_disconnected_is_not_empty`; browser CHECK 11 (real `SIGKILL`) |
 | A12 | A failing list shows the section's own fallback, not 「绑定失败」 | `::test_page_rail_error_text_per_section`; browser CHECK 12 (unknown method injected over the socket) |
 | A13 | Light and dark both render the rail (tokens, not hard-coded colours) | `::test_page_rail_uses_tokens_only`; browser CHECK 13 + screenshots (light/dark) |
-| A14 | Long names ellipsize; many rows scroll; the rail keeps its 300px width | `::test_page_rail_long_names_and_many_rows`; browser CHECK 14 (computed width + `text-overflow`) |
+| A14 | Long names (server-max 32 chars) ellipsize; many rows scroll; the rail keeps its 300px width | `::test_page_rail_long_names_and_many_rows`; browser CHECK 14 (computed width + `text-overflow`) |
 | A15 | Zero innerHTML on the page (all user data via `textContent`) | `::test_page_has_no_inner_html` |
 | A16 | No new HTTP route; no `web/` → `api/` import | `::test_page_makes_no_new_http_route`; `scripts/gate-layers.py` |
 | A17 | Existing heartbeat / reconnect / ticket invariants intact | `tests/test_gateway.py` (unchanged, re-run) |
@@ -238,7 +238,7 @@ the connection machine — not from the happy path.
 | B5 | Folder with 0 bots | header + `.grp-hint` 「空分组」 inside the body (prototype `:2681`), count `0` |
 | B6 | Collapsed folder holding the selected row | selection kept, `.sel`/`aria-current` still on the hidden row, main pane unchanged, folder stays collapsed |
 | B7 | Bot whose `folderId` points at a missing folder | rendered flat (unfiled), never dropped from the list |
-| B8 | Long name (64 chars) / long repo path | `.nm` / `.snip` ellipsize (`text-overflow: ellipsis`), row height unchanged |
+| B8 | Long name (32 chars = the server's `BOT_NAME_RE` cap) / long repo path | `.nm` / `.snip` ellipsize (`text-overflow: ellipsis`), row height unchanged |
 | B9 | Many rows (60 bots / 10 folders) | list scrolls inside the rail (`overflow:auto`), page does not grow, sections stay reachable |
 | B10 | Disconnected mid-render | in-flight responses discarded (per-list request token); lists cleared to `disconnected` |
 | B11 | Reconnect | all four lists refetched; `.sel` re-applied; collapsed set restored from the key |
@@ -313,8 +313,15 @@ in a real browser (T9: pytest must not pretend to cover DOM behaviour).
   `pg-bots`, `pg-code`, `pg-issues`, `pg-pulls`, `pg-actions`, `pg-projects`, `pg-security`,
   `pg-insights`, `repo-chat-empty`, `workbench`.
 - New data attributes (contract): `#bots-list|#groups-list|#repos-list[data-state]`,
-  `#main-pane[data-view]`, `#view-repo[data-tab]`, `.cbot[data-bot-id]`, `.cgroup[data-group-id]`,
-  `.crepo[data-repo-id]`, `.bot-folder[data-folder-id]`, `.folder-h[aria-expanded]`.
+  `#main-pane[data-view]`, `#view-repo[data-tab]`, `.cbot[data-rail-bot-id]`,
+  `.cgroup[data-rail-group-id]`, `.crepo[data-rail-repo-id]`, `.bot-folder[data-rail-folder-id]`,
+  `.folder-h[aria-expanded]`.
+
+  **Why `rail-` in the attribute names**: the M3 workbench keeps `li[data-repo-id]` /
+  `li[data-bot-id]`, and several shipped acceptance scripts select those **unqualified**
+  (`document.querySelector(`[data-bot-id="${id}"]`)` in `s15_recovery.mjs`). Reusing the bare
+  names on rail rows would make those selectors resolve to a rail `.cbot` first — a silent
+  regression in another slice's proof. The prefix makes the rail selectors unambiguous.
 - New storage key: `postel.rail.folders` (client view preference only).
 - No new RPC method, no new error code, no new HTTP route, no change to `REQUIRED_PARAMS`.
 - Amended existing assertion: the "left rail: Bots above 仓库" ordering check now reads the rail's own

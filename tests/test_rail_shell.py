@@ -188,7 +188,7 @@ def test_page_rail_folders_persist_collapse_state() -> None:
     assert "window.localStorage.setItem(RAIL_STORAGE_KEY, JSON.stringify(next));" in page
     assert "window.localStorage.getItem(RAIL_STORAGE_KEY)" in page
     # 渲染时按存下来的集合决定初值（刷新后仍是折叠的）
-    assert "var collapsed = isRailFolderCollapsed(box.dataset.folderId);" in page
+    assert "var collapsed = isRailFolderCollapsed(box.dataset.railFolderId);" in page
     # 顺序**不**在本地存：分组来自 folder.list 的 ORDER BY position
     assert 'request("folder.list", {}, function (err, data) {' in page
     # localStorage 不可用时降级为全展开，绝不把异常抛给页面
