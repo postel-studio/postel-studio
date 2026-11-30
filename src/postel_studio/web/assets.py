@@ -2236,9 +2236,12 @@ INDEX_HTML: Final = """<!doctype html>
                   <div class="st-sub">自动：符合任务的动作直接执行，越界或不可逆时询问。</div>
                 </div>
                 <div class="st-seg" id="st-approval" role="group" aria-label="审批模式">
-                  <button type="button" data-approval="never">从不询问</button>
-                  <button type="button" data-approval="auto">自动</button>
-                  <button type="button" data-approval="ask">询问</button>
+                  <button type="button" data-approval="never"
+                          data-wired="settings">从不询问</button>
+                  <button type="button" data-approval="auto"
+                          data-wired="settings">自动</button>
+                  <button type="button" data-approval="ask"
+                          data-wired="settings">询问</button>
                 </div>
               </div>
             </div>
