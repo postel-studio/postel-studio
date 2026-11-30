@@ -1,0 +1,20 @@
+slice = "D05"
+title = "backup / restore round-trips state and refuses what it cannot verify"
+spec = "docs/design/issues/D05-backup-restore.md"
+
+# 正向：备份恢复全套 + v8/v9/v10 三个 schema 文件（新旧 schema 的拒绝路径都在里面）
+[[command]]
+id = "slice-tests"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_backup_restore.py",
+  "tests/test_schema_v10.py",
+  "tests/test_schema_v8.py",
+  "tests/test_schema_v9.py",
+  "--no-cov",
+]
+
+# 反向：校验和 / v9 快照命名 / 内核运行检查三条注入
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "D05", "--no-cov"]

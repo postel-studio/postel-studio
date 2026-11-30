@@ -1,0 +1,13 @@
+slice = "C01"
+title = "readiness marker is published after the schema migration"
+spec = "docs/design/issues/C01-kernel-readiness-order.md"
+
+# 正向：切片自己的两个用例 + 整个启动文件（生命周期回归都在这一个文件里）
+[[command]]
+id = "slice-tests"
+argv = ["uv", "run", "pytest", "tests/test_server_boot.py", "--no-cov"]
+
+# 反向：把「先发布就绪标记、后迁移」注回去，指定用例必须变红（09 §2.1）
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "C01", "--no-cov"]
