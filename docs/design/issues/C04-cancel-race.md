@@ -222,7 +222,7 @@ target is a test that fails on an **assertion**, not on an import/name error.
 
 ## 8. Codemap
 
-`06-pitfalls.md` gains **T75** (next free number on this base): "a transition that is atomic about
+`06-pitfalls.md` gains **T79** (T75–T78 are U02's, taken while this branch was in flight): "a transition that is atomic about
 the write is not a CAS on what the caller read — `cancel` must claim its belief or deliver the
 cancel anyway". `03-modules/orchestrator.md` gets the new helper and the shifted line numbers;
 `05-change-impact.md` gets the row for the cancel/claim seam.

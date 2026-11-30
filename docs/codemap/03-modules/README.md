@@ -85,7 +85,7 @@
 | L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 638 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
 | L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
-| L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 520 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**）；C03：启动期回收陈旧租约（锁在手才做） |
+| L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 539 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**）；C03：启动期回收陈旧租约（锁在手才做） |
 | L0 | [submissions](submissions.md) | `src/postel_studio/storage/submission_store.py` | 995 | V04：`submissions` + 评审流程写边界（一轮一次决策与提交状态同事务、十轮上限、审计台账；不改 `storage/db.py`） |
 | L0 | [integration](integration.md) | `src/postel_studio/domain/integration.py` | 447 | V05：集成 gate 词汇（八条 gate 的值类型、封闭 blocker 码、`IntegrationRecord`、store Protocol），复用 V04 的受保护路径匹配器（**无 IO**） |
 | L0 | [integration](integration.md) | `src/postel_studio/gitops/branch_advance.py` | 207 | V05：**第二个** git 写面——CAS `update-ref` 前进默认分支 + `read-tree` 让检出跟上（无 `--force` / 无 merge / 无 push） |

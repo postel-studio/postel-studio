@@ -1685,6 +1685,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_reconnect_merge_is_idempotent", file="test_u02_chat"),
         "U02 #2：重连补齐不再按 seq 去重（断线重连后消息重复，D8 被拆）",
     ),
+    # ---- C04：queued 取消必须送达（spec D1；09 §2.1）----
+    # 注入 ①把「迁移前已被认领」这条判定拆掉：行照样变终态、应答照样 `cancelled`，但 worker
+    # 已经过了自己的认领，没有人叫它停下——会话照样被建出来、prompt 照样问模型。目标测试的
+    # `session.cancel() 必须送到` 与工作区副作用断言因此变红。
+    (
+        "postel_studio/orchestrator.py",
+        "                if updated.started_at is not None:"
+        "  # C04：迁移前已被认领，取消要投给 worker\n"
+        "                    self._request_session_cancel(task.task_id)\n",
+        "                if False:  # C04 注入：迁移前是否已被认领不再看（取消不投给 worker）\n"
+        "                    self._request_session_cancel(task.task_id)\n",
+        _target_test("test_cancel_losing_the_claim_still_stops_the_worker", file="test_dispatch"),
+        "C04 #1：queued→cancelled 之后不再把取消投给会话（行终态了，prompt 还在跑）",
+    ),
+    # 注入 ②拆掉 worker 侧那道收口（D10 的「会话建好前到达的 cancel」）：记号留了，没人读。
+    (
+        "postel_studio/orchestrator.py",
+        "            if requested:  # cancel 在会话建好前到达（D10 的窗口收口）\n"
+        "                session.cancel()\n",
+        "            if False:  # C04 注入：记号读了但没人执行（会话不会收到取消）\n"
+        "                session.cancel()\n",
+        _target_test("test_cancel_losing_the_claim_still_stops_the_worker", file="test_dispatch"),
+        "C04 #2：`_cancel_requested` 只在 worker 里被读、不再被执行（取消静默丢失）",
+    ),
 )
 
 
