@@ -41,6 +41,7 @@ from postel_studio.runner import (
     ENV_PROVIDER,
     ProviderConfig,
 )
+from postel_studio.security.redact import redact_url
 from postel_studio.storage import db as state_db
 from postel_studio.storage import paths
 
@@ -455,11 +456,14 @@ def check_agent() -> Check:
     """
     config = ProviderConfig.from_env()
     if config.available:
+        # C05: the base URL is user-supplied (`POSTEL_BASE_URL`) and a proxy URL can carry a
+        # `user:password@` userinfo. This line goes to the terminal **and** into `logs/doctor.log`,
+        # so it is one of the egress points the shared URL rule has to cover.
         return Check(
             "agent",
             "原生 runtime",
             OK,
-            f"{config.provider}/{config.model}（{config.base_url}）凭据已配置",
+            f"{config.provider}/{config.model}（{redact_url(config.base_url)}）凭据已配置",
         )
     names = "、".join((ENV_API_KEY, *API_KEY_FALLBACKS))
     return Check(

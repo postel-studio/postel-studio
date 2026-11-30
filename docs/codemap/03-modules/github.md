@@ -77,12 +77,12 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `error(kind, message, *, op, retry_after)` | 35 | 构造已脱敏的 `RemoteError`；`rate_limited` 一定带正数 `retry_after` | adapter、OAuth、写面 |
-| `malformed(op, detail)` | 50 | 文档形状不符 → `platform` | adapter、OAuth |
-| `error_message(response)` | 55 | 从错误体取 `message` 并脱敏（不含 header/URL） | `raise_for_response` |
-| `is_rate_limited(status, headers, message)` | 71 | 429 / 403 主限流（remaining=0）/ 403 次限流（Retry-After）/ message 含 rate limit | `raise_for_response` |
-| `retry_after(headers, now)` | 84 | `Retry-After`（秒或 HTTP-date）→ `X-RateLimit-Reset` → 60s，最小 1s | `raise_for_response` |
-| `raise_for_response(op, response, *, now)` | 103 | 非 2xx/304 → 对应的 7 类错误（401/403/404/409/422/429/5xx） | adapter `_checked`、OAuth `_post`/`_get` |
+| `error(kind, message, *, op, retry_after)` | 37 | 构造已脱敏的 `RemoteError`；`rate_limited` 一定带正数 `retry_after` | adapter、OAuth、写面 |
+| `malformed(op, detail)` | 57 | 文档形状不符 → `platform` | adapter、OAuth |
+| `error_message(response)` | 62 | 从错误体取 `message` 并脱敏（不含 header/URL） | `raise_for_response` |
+| `is_rate_limited(status, headers, message)` | 78 | 429 / 403 主限流（remaining=0）/ 403 次限流（Retry-After）/ message 含 rate limit | `raise_for_response` |
+| `retry_after(headers, now)` | 91 | `Retry-After`（秒或 HTTP-date）→ `X-RateLimit-Reset` → 60s，最小 1s | `raise_for_response` |
+| `raise_for_response(op, response, *, now)` | 110 | 非 2xx/304 → 对应的 7 类错误（401/403/404/409/422/429/5xx） | adapter `_checked`、OAuth `_post`/`_get` |
 
 ## 符号表（`remote/github/adapter.py`）
 

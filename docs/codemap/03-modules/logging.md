@@ -19,17 +19,17 @@
 |---|---|---|---|
 | `DIR_MODE` / `FILE_MODE` | 29 / 30 | `0700` / `0600`（与 `paths.py` 的两个常量相等，测试对账） | 本模块 |
 | `MAX_BYTES` / `BACKUP_COUNT` | 33 / 34 | 轮转阈值与备份数（1 MiB × 3） | `open_log`、`api/server.py` 的 `log_config` |
-| `REDACTED` | 36 | 定长替换串；**长度泛化**靠它就是定长 | `redact` |
-| `_TOKEN` | 39 | `ghp_` / `github_pat_` / `pypi-` / `sk-` / `AKIA` 五种形态 | `redact` |
-| `_BEARER` | 48 | `Bearer <值>`：先擦这条，否则只擦掉 "Bearer" 三个词 | `redact` |
-| `_ASSIGNMENT` | 50 | `ticket=` / `token=` / `password=` / `secret=` / `authorization:` 的**取值** | `redact` |
-| `redact(text)` | 55 | 上面三条按序擦；幂等 | `RedactingFormatter`、测试 |
-| `RedactingFormatter` | 62 | `format()` 产物过一遍 `redact()` | `open_log`、`server.log_config`（dictConfig 里用 `()` 指向它） |
-| `prepare_dir(dir)` | 73 | 建目录并收紧 `0700`；失败抛 `OSError` 给调用方决定 | `open_log`、`prepare_file` |
-| `_touch_private(path)` | 81 | `O_CREAT` 出文件并 `chmod 0600`（已存在也收紧） | `prepare_file`、`SecureRotatingFileHandler._open` |
-| `prepare_file(path)` | 89 | 目录 `0700` + 文件 `0600`，**在接 handler 之前**验证「建得出来」 | `open_log`、`server._prepare_kernel_log` |
-| `SecureRotatingFileHandler` | 101 | 重写 `_open`：先 `_touch_private` 再交给父类 | `open_log`、dictConfig 的 `class` |
-| `open_log(path, …)` | 115 | 组装上面几件：目录 0700 + 文件 0600 + 脱敏 formatter | `diagnostics._log_run` |
+| `REDACTED` | 45 | 定长替换串；**长度泛化**靠它就是定长 | `redact` |
+| `_TOKEN` | 48 | `ghp_` / `github_pat_` / `pypi-` / `sk-` / `AKIA` 五种形态 | `redact` |
+| `_BEARER` | 57 | `Bearer <值>`：先擦这条，否则只擦掉 "Bearer" 三个词 | `redact` |
+| `_ASSIGNMENT` | 59 | `ticket=` / `token=` / `password=` / `secret=` / `authorization:` 的**取值** | `redact` |
+| `redact(text)` | 64 | 上面三条按序擦；幂等 | `RedactingFormatter`、测试 |
+| `RedactingFormatter` | 75 | `format()` 产物过一遍 `redact()` | `open_log`、`server.log_config`（dictConfig 里用 `()` 指向它） |
+| `prepare_dir(dir)` | 86 | 建目录并收紧 `0700`；失败抛 `OSError` 给调用方决定 | `open_log`、`prepare_file` |
+| `_touch_private(path)` | 94 | `O_CREAT` 出文件并 `chmod 0600`（已存在也收紧） | `prepare_file`、`SecureRotatingFileHandler._open` |
+| `prepare_file(path)` | 102 | 目录 `0700` + 文件 `0600`，**在接 handler 之前**验证「建得出来」 | `open_log`、`server._prepare_kernel_log` |
+| `SecureRotatingFileHandler` | 114 | 重写 `_open`：先 `_touch_private` 再交给父类 | `open_log`、dictConfig 的 `class` |
+| `open_log(path, …)` | 128 | 组装上面几件：目录 0700 + 文件 0600 + 脱敏 formatter | `diagnostics._log_run` |
 
 ## 关键决策与理由
 

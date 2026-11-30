@@ -22,6 +22,15 @@ Patterns covered (each one has a test):
 The placeholder is :data:`REDACTED` (``***``): it keeps no prefix, no suffix and no length of the
 secret, so it cannot be used to confirm a guess. :func:`contains_secret` is the inverse predicate
 used by tests and by the live smoke to *prove* a string is clean, instead of trusting the code path.
+
+**Shape is not the only way a credential travels** (C05). A URL can carry one in its *userinfo*:
+``https://alice:s3cret@github.com/o/r.git``. ``s3cret`` matches no shape above — correctly, because
+:func:`redact` is a *text* redactor: it cannot know whether the string it is looking at is a URL,
+and guessing would corrupt ordinary prose (``alice:s3cret@host`` is a legitimate sentence). Anything
+that **does** know it holds a URL runs :func:`redact_url` instead, which is :func:`redact` **plus**
+the URL grammar: the userinfo is dropped outright (not masked — a mask still reveals that a secret
+exists, its length and its position). That rule has exactly one implementation here
+(:func:`strip_url_userinfo`); every URL egress calls it rather than re-deriving it.
 """
 
 from __future__ import annotations
@@ -72,6 +81,58 @@ def redact(text: str) -> str:
     return cleaned
 
 
+#: A URL's ``scheme://authority`` run (C05). The authority stops at the first character that can end
+#: it in a URL — ``/`` starts the path, whitespace/punctuation ends the string in prose — so an
+#: ``@`` inside the match is in the **authority**, never in the path (``https://h/o@r.git`` carries
+#: no userinfo and is left alone).
+_URL_AUTHORITY: Final = re.compile(
+    r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*)://(?P<authority>[^\s/?#\"'<>]*)"
+)
+
+
+def _drop_userinfo(match: re.Match[str]) -> str:
+    """Drop ``user[:password]@`` from one authority, keeping scheme + host + port (C05)."""
+    authority = match.group("authority")
+    if "@" not in authority:
+        return match.group(0)
+    # rsplit: a password may itself contain `@` (percent-encoded by every real client, but a
+    # hand-edited `git remote set-url` can carry a literal one) — the last `@` is the host boundary.
+    return f"{match.group('scheme')}://{authority.rsplit('@', 1)[-1]}"
+
+
+def strip_url_userinfo(text: str) -> str:
+    """Drop the userinfo of every URL in ``text``; **the only implementation** of this rule (C05).
+
+    Leaves non-URL strings byte-identical: a local path (``/srv/git/r.git``), the scp-like
+    ``git@github.com:o/r.git`` (which has no ``://`` grammar and whose ``git@`` is meaningful) and
+    ordinary prose. A URL that carries no ``@`` in its authority is unchanged.
+
+    Why drop rather than mask (C05 D5): a masked password (``alice:***@host``) still tells a reader
+    that a secret exists, how long it was and exactly where it sat. The result stays a recognisable
+    URL — ``scheme://host[:port]/path`` — which is everything a message, a log line or a payload
+    needs. Pure string work: ``re`` only, no IO, no package imports (this module's layer rule).
+    """
+    if not text:
+        return text
+    return _URL_AUTHORITY.sub(_drop_userinfo, text)
+
+
+def redact_url(text: str) -> str:
+    """Return ``text`` with credential shapes :func:`redact` finds **and** URL userinfo removed.
+
+    The order is deliberate: :func:`redact` runs first (so ``https://x:ghp_…@host`` loses its token
+    to :data:`REDACTED` through the shape pass that already owns it), then
+    :func:`strip_url_userinfo` drops the authority's userinfo. A token-shaped *password* therefore
+    never depends on this second step, and a plain password never depends on the first.
+
+    Idempotent, like :func:`redact`. Call this — not :func:`redact` — on any string that **is** a
+    URL or contains one (a remote URL, a base URL, an error body that quotes a request).
+    """
+    if not text:
+        return text
+    return strip_url_userinfo(redact(text))
+
+
 def contains_secret(text: str) -> bool:
     """True when :func:`redact` would change ``text`` (i.e. a credential shape is present).
 
@@ -81,4 +142,4 @@ def contains_secret(text: str) -> bool:
     return redact(text) != text
 
 
-__all__ = ["REDACTED", "contains_secret", "redact"]
+__all__ = ["REDACTED", "contains_secret", "redact", "redact_url", "strip_url_userinfo"]

@@ -89,7 +89,7 @@ from postel_studio.remote.types import (
     Review,
     TreeEntry,
 )
-from postel_studio.security.redact import redact
+from postel_studio.security.redact import redact_url
 from postel_studio.security.vault import Vault, VaultError
 from postel_studio.storage import paths
 
@@ -262,7 +262,7 @@ class GitHubService:
         try:
             account = self._account_store.load()
         except AccountStoreError as exc:
-            return AccountStatus(state=AccountState.NEEDS_REAUTH, detail=redact(str(exc)))
+            return AccountStatus(state=AccountState.NEEDS_REAUTH, detail=redact_url(str(exc)))
         try:
             access_token = self._vault.get(ACCESS_TOKEN_NAME)
             refresh_token = self._vault.get(REFRESH_TOKEN_NAME)
@@ -270,7 +270,7 @@ class GitHubService:
             return AccountStatus(
                 state=AccountState.NEEDS_REAUTH,
                 account=account,
-                detail=redact(str(exc)),
+                detail=redact_url(str(exc)),
             )
         if account is None:
             return AccountStatus(state=AccountState.DISCONNECTED)
@@ -641,8 +641,14 @@ class GitHubService:
 
     @staticmethod
     def _redacted(exc: RemoteError) -> RemoteError:
-        """Boundary redaction (D5): no token shape may escape the service, even from a body."""
-        safe = redact(exc.message)
+        """Boundary redaction (D5, C05): no credential may escape the service, even from a body.
+
+        ``redact_url``, not ``redact``: this is the second funnel every adapter/OAuth failure
+        crosses, so it must cover the URL-userinfo case too rather than trust the inner
+        constructor. An adapter built before this rule (or a future one) would otherwise hand a
+        userinfo password straight through a filter that only knows token shapes.
+        """
+        safe = redact_url(exc.message)
         if safe == exc.message:
             return exc
         return RemoteError(exc.kind, safe, retry_after=exc.retry_after, op=exc.op)

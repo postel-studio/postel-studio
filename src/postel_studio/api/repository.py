@@ -31,6 +31,7 @@ from typing import Final
 from postel_studio.api import frames
 from postel_studio.domain.models import Repo, origin_hash, ref_name_ok, repo_id
 from postel_studio.gitops import repo as gitops
+from postel_studio.security.redact import redact_url
 from postel_studio.storage.db import RepoStore
 
 # 07 §1.3 已登记的码（**新建码是禁止事项**）。这里再写一份常量而不是从 frames 里 import：
@@ -182,12 +183,16 @@ def _split(repo: Repo) -> dict[str, object]:
 
     `isDirty` 不在本刀的探测范围（07 §4.1 的示例里有它，但 S4 才读工作区状态），
     **不填**一个假的 `false`——宁可字段缺席让客户端按"未知"处理。
+
+    C05 D2：`originUrl` 在**出口**才脱敏（D04 的 `protocol.repo_payload` 是另一个出口，同一
+    条规则）。落库的值保持原样——在写入前脱敏会把用户真实的 origin 弄成有损的，为了修一个
+    显示问题而破坏绑定。
     """
     return {
         "repoId": repo.repo_id,
         "name": repo.name,
         "path": repo.path,
-        "originUrl": repo.origin_url,
+        "originUrl": None if repo.origin_url is None else redact_url(repo.origin_url),
         "defaultBranch": repo.default_branch,
     }
 

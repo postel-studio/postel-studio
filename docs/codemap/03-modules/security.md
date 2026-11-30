@@ -1,6 +1,6 @@
 # 03 · security — `src/postel_studio/security/`
 
-> Layer L0 (pure redaction + local crypto/file IO) · 717 lines · Upstream:
+> Layer L0 (pure redaction + local crypto/file IO) · 788 lines · Upstream:
 > [module index](README.md) · Related:
 > [17 §6/§8](../../design/17-remote-protocol.md), [20 §1](../../design/20-design-freeze.md),
 > [G02 spec](../../design/issues/G02-github-auth-read.md)
@@ -10,8 +10,11 @@
 存储与「凭据不出边界」这两件事的唯一实现处。G02 之前项目里没有任何加密存储；G02 起 GitHub token
 只在加密 vault 里，**所有**错误/日志/账户状态都经过同一个脱敏函数。
 
-- `redact.py`：**唯一**的脱敏实现（纯 `re`，无 IO、无包内 import）。它被 `remote/github/errors.py`
-  与 `service.py` 在边界调用；把 token 从消息里擦掉这件事**不允许**有第二份实现。
+- `redact.py`：**唯一**的脱敏实现（纯 `re`，无 IO、无包内 import）。两个层次，别混用：
+  `redact()` 擦凭据**形状**（token 前缀 / `Bearer` / query 参数），**认不出** URL userinfo；
+  `redact_url()` = `redact` + URL 语法（`strip_url_userinfo` 把 `user:password@` 整体丢掉）。
+  任何出口上的**URL**（远端 URL / base URL / 引用了请求 URL 的错误体）都走 `redact_url`；
+  只有任意文本才走 `redact`。把 userinfo 剥离写成第二份，就是 C05 修掉的那个缺陷。
 - `vault.py`：AES-256-GCM 加密存储 + 主密钥来源裁决（OS keyring → 机器绑定 0600 key file）。
   fail-closed 是它的核心语义：密钥缺失/错误/被篡改时**绝不**静默新建一个空 vault。
 
@@ -23,17 +26,20 @@
 
 | File | Lines | Content |
 |---|---|---|
-| `__init__.py` | 61 | 公开面：`redact` / `contains_secret` / `Vault` / key providers / 常量 |
-| `redact.py` | 84 | 凭据形态正则 + `redact` / `contains_secret`（纯函数） |
+| `__init__.py` | 71 | 公开面：`redact` / `redact_url` / `contains_secret` / `Vault` / key providers / 常量 |
+| `redact.py` | 145 | 凭据形态正则 + `redact` / `contains_secret` + URL 规则 `strip_url_userinfo` / `redact_url`（纯函数） |
 | `vault.py` | 572 | AES-256-GCM envelope、原子写、主密钥 providers、fail-closed 打开逻辑 |
 
 ## 符号表（`security/redact.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `REDACTED` | 33 | 唯一占位符 `***`：不含前后缀/长度，无法用来确认猜测 | `redact` 的返回值、测试断言 |
-| `redact(text)` | 59 | 把 token 形态（`ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_`/`github_pat_`/40-hex/`Bearer`/query 参数）替换成 `***` | `remote/github/errors.py`、`remote/github/service.py` 的每次边界 |
-| `contains_secret(text)` | 75 | `redact(text) != text`：测试与 live smoke 从**外部**断言「这串里没有凭据」 | `test_security_redact.py`、`test_github_live.py` |
+| `REDACTED` | 42 | 唯一占位符 `***`：不含前后缀/长度，无法用来确认猜测 | `redact` 的返回值、测试断言 |
+| `redact(text)` | 68 | 把 token 形态（`ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_`/`github_pat_`/40-hex/`Bearer`/query 参数）替换成 `***`。**只认形状**，URL userinfo 按设计不动 | 任意文本的出口；`redact_url` 的第一步 |
+| `_URL_AUTHORITY` | 88 | `scheme://authority` 的一次匹配：authority 在 `/`、空白、引号处结束，所以匹配到的 `@` 一定在 authority 里（path 里的 `@` 不算 userinfo） | `strip_url_userinfo` |
+| `strip_url_userinfo(text)` | 103 | **URL userinfo 规则的唯一实现**：把每个 URL 的 `user[:password]@` 整体丢掉（不是打码）。非 URL 文本逐字节不变 | `redact_url`、`postel_studio.logging.redact`、`remote/github/git_credentials.http_scope` |
+| `redact_url(text)` | 120 | `strip_url_userinfo(redact(text))`：形状先擦、再丢 userinfo。幂等 | `sync_service.scrub_remote_url`、`remote/github/{errors,service}`、`diagnostics.check_agent`、`domain/protocol.repo_payload`、`api/repository._split`、`sync_service._Channel.__repr__` |
+| `contains_secret(text)` | 136 | `redact(text) != text`：测试与 live smoke 从**外部**断言「这串里没有凭据」。**回答 False 不代表没有凭据**——URL userinfo 它看不见（C05） | `test_security_redact.py`、`test_github_live.py` |
 
 ## 符号表（`security/vault.py`）
 
@@ -65,9 +71,11 @@
 3. **keyring 优先、key file 兜底**（D3，20 §1 冻结决定）。`keyring` 是可选 import（Q1：G02 不把它
    变成声明依赖）；缺包/后端不可用 → 下一个 provider。key file 用 HKDF 把 machine id 混进 salt，
    所以「拷 keyfile 到另一台机器」解不开 `vault.json`——这就是 machine-bound 的可执行版本。
-4. **一个脱敏实现**（D5）。`errors.py` 与 `service.py` 都只调用 `redact()`；单测在
-   `test_security_redact.py`，行为证据在 adapter/service 的「token 不出现在错误里」测试，再加一条
-   09 §2.1 注入（把 `redact` 换成恒等函数 → 那条测试必须红）。
+4. **一个脱敏实现，两层规则**（D5 + C05）。形状层只有 `redact()`；URL 层只有
+   `strip_url_userinfo()`。`errors.py` / `service.py` / `diagnostics` / 两个 repo 载荷 builder /
+   `logging.redact` / `sync_service.scrub_remote_url` 全部经过这两层之一（**出口**过，落库不过，
+   见 C05 D2）。单测在 `test_security_redact.py` + `test_url_redaction.py`，再加两条 09 §2.1 注入
+   （把 `redact` 换成恒等函数 → token 测试必须红；把 `redact_url` 退回 `redact` → userinfo 测试必须红）。
 5. **40-hex 一律当 token**。经典 GitHub OAuth access token 与 commit sha 都是 40 位十六进制，
    无法区分；宁可误伤 sha（错误消息里出现 `***`）也不放过 token。这条误伤是**已知取舍**，见
    [06-pitfalls T52](../06-pitfalls.md)；live smoke 因此把 sha 排除在「必须无 token 形态」的
@@ -94,5 +102,6 @@
 | 测试文件 | 守住什么 |
 |---|---|
 | `tests/test_security_redact.py` | 每种 token 形态、Bearer、query 参数、纯文本不变、幂等、占位符不携带 secret 信息 |
+| `tests/test_url_redaction.py` | C05：URL 文法矩阵（port / path-`@` / 大小写 scheme / ssh / scp / 本地路径）、userinfo 整体丢弃而非打码、幂等、`redact` 仍不认 userinfo（契约），以及 6 个出口逐个塞 `https://alice:s3cret@…` 断言查不到 |
 | `tests/test_security_vault.py` | 加密落盘、0600/0700、unicode、wrong/missing key fail-closed、密文换条目、篡改、损坏 envelope、keyring/provider 顺序、machine-bound、条目名校验、原子重写 |
 | `tests/test_reverse_checks.py` | G02 #1：把 `redact` 换成恒等函数 → adapter 的「错误里没有 token」测试必须红 |

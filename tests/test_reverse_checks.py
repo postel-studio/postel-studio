@@ -1022,8 +1022,10 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 每条都必须有一条注入证明测试真的守得住，而不是「写了测试」。
     (
         "postel_studio/remote/github/errors.py",
-        "from postel_studio.security.redact import redact\n",
-        "def redact(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
+        # C05 起 errors.py 走 `redact_url`（形状 + URL userinfo）：注入点跟着换成它，
+        # 缺陷语义不变——「脱敏函数变成恒等函数」。
+        "from postel_studio.security.redact import redact_url\n",
+        "def redact_url(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
         _target_test("test_error_messages_never_contain_the_token", file="test_github_adapter"),
         "G02 #1 / D5：把唯一的 redact 换成恒等函数（错误消息里开始回显真实 token）",
     ),
@@ -1150,8 +1152,10 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/remote/github/errors.py",
-        "from postel_studio.security.redact import redact\n",
-        "def redact(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
+        # C05 起 errors.py 走 `redact_url`（形状 + URL userinfo）：注入点跟着换成它，
+        # 缺陷语义不变——「脱敏函数变成恒等函数」。
+        "from postel_studio.security.redact import redact_url\n",
+        "def redact_url(text: str) -> str:  # 注入：脱敏函数换成恒等函数\n    return text\n",
         _target_test("test_write_errors_never_contain_the_token", file="test_github_write"),
         "G04 #3 / D8：把唯一的 redact 换成恒等函数（写操作的错误消息回显真实 token）",
     ),
@@ -1732,6 +1736,26 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
         "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
+    ),
+    # ---- C05：URL userinfo 的唯一剥离实现（09 §2.1）----
+    # 把 `redact_url` 退回"只跑形状脱敏"，等价于「这个仓库里没有 URL 规则」——正是 C05 之前
+    # 的形态。两个目标测试都必须红：一条证明 helper 的契约，一条证明**调用方真的经过它**
+    # （只改 helper 而不接线，第二条仍然是绿的，所以两条都要）。
+    (
+        "postel_studio/security/redact.py",
+        "    return strip_url_userinfo(redact(text))",
+        "    return redact(text)  # C05 注入：URL 规则被摘掉，退回纯形状脱敏",
+        _target_test("test_redact_url_drops_userinfo_outright", file="test_url_redaction"),
+        "C05 #1：redact_url 退回纯 redact（URL userinfo 密码重新出现在每一处出口）",
+    ),
+    (
+        "postel_studio/security/redact.py",
+        "    return strip_url_userinfo(redact(text))",
+        "    return redact(text)  # C05 注入：URL 规则被摘掉，退回纯形状脱敏",
+        _target_test(
+            "test_adapter_error_detail_never_carries_the_userinfo", file="test_url_redaction"
+        ),
+        "C05 #2：同上，但目标换成 adapter 错误详情——证明出口真的经过这个 helper",
     ),
 )
 
