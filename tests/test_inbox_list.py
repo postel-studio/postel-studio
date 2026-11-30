@@ -214,12 +214,26 @@ def test_empty_repo_returns_no_rows_and_page_has_empty_state_text(state_home: Pa
 
 
 def test_no_new_top_level_tab_and_entry_uses_repo_row() -> None:
-    """验收 6 / Q1 D1：入口在仓库条目下，不新增第 8 个一级 tab。"""
+    """验收 6 / Q1 D1：入口在仓库条目下，不新增第 8 个一级 tab。
+
+    U04 起仓库视图**有了**真正的 tab bar（8 个，Bots 在第一，规格 U04 §2 D1），所以
+    「页面不许出现 `role="tab"`」这条早期断言按契约更新：仍然禁止的是「为收件箱新增第 9 个
+    tab」。判据改成「tab 数 = 8 且名字里没有收件箱」。
+    """
     assert 'inboxLink.className = "repo-inbox-link";' in ASSETS
     assert "变更收件箱" in ASSETS
-    # 页面没有 tab bar 结构；7 个 tab 只在文档契约里，页面不得自建导航。
-    assert 'id="tab-' not in ASSETS
-    assert 'role="tab"' not in ASSETS
+    tabs = re.findall(r'role="tab"[^>]*data-tab="([a-z]+)"', ASSETS)
+    assert tabs == [
+        "bots",
+        "code",
+        "issues",
+        "pulls",
+        "actions",
+        "projects",
+        "security",
+        "insights",
+    ], tabs
+    assert "inbox" not in tabs
 
 
 def test_row_task_id_feeds_existing_detail_loader() -> None:

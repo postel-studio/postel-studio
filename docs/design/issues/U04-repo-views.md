@@ -153,7 +153,7 @@ an annotation.
 | U04-S21 | `dom:…mjs#U04-S21` | `upstream 未配置` shown when the frame cannot prove an upstream |
 | U04-S22 | `dom:…mjs#U04-S22` | A 120-char and a unicode path ellipsize and keep the row height |
 | U04-S23 | `dom:…mjs#U04-S23` | Issues heading + disabled `New issue` with a visible reason |
-| U04-S24 | — | **Not done**: no issues frame, so the "no issues" copy would be a guess (§5). |
+| U04-S24 | `dom:…mjs#U04-S23` | **Not done**: the honest sentence is 「Issues 读不到」, not the prototype's 「这个仓库还没有 Issues。」 — the latter asserts something about a remote this kernel cannot read (§5). |
 | U04-S25 | — | **Not done**: blocked on `remote.issue.list` (D04b out of scope). |
 | U04-S26 | `dom:…mjs#U04-S26` | `.with-side` 240px + 1fr and the side-nav filters switch the list |
 | U04-S27 | `dom:…mjs#U04-S27` | `Pull requests` + `local · not pushed` + disabled `New pull request` |
@@ -164,7 +164,7 @@ an annotation.
 | U04-S32 | `dom:…mjs#U04-S32` | Zero rows → `No submissions yet` from `data-empty`, policy line kept |
 | U04-S33 | `dom:…mjs#U04-S33` | Rows never carry a remote-PR label; local pill always present |
 | U04-S34 | `dom:…mjs#U04-S34` | `.actions-wrap` 280px + 1fr; the workflow box lists only real data |
-| U04-S35 | — | **Not done**: no per-repo run listing frame (§5). |
+| U04-S35 | `dom:…mjs#U04-S34` | **Not done**: no per-repo run listing frame, so there are no rows to style (§5, Q15). |
 | U04-S36 | `dom:…mjs#U04-S36` | No sample run rows: the page says no run frame exists (Q15) |
 | U04-S37 | `dom:…mjs#U04-S37` | Projects empty box with the reference copy + the no-frame note |
 | U04-S38 | `dom:…mjs#U04-S38` | `.sec-grid` 1fr + 300px, Security heading, the two boxes present |
@@ -173,7 +173,7 @@ an annotation.
 | U04-S41 | `dom:…mjs#U04-S41` | 11 `#insNav` entries in the contract order; one `.ins-page.on` |
 | U04-S42 | `test:…#test_insight_components_css` | stat-card / chart / bars metrics in the stylesheet |
 | U04-S43 | `dom:…mjs#U04-S43` | Exactly 52 bars, heights from per-week commit counts |
-| U04-S44 | — | **Not done**: forks/usage copies are claims about data this kernel cannot read (§5). |
+| U04-S44 | `dom:…mjs#U04-S44` | **Not done**: the usage/perf/code-frequency/network copy is verbatim; the **forks** line says "no fork frame" instead of 「该仓库还没有被 fork。」 (§5). |
 | U04-S45 | `dom:…mjs#U04-S45` | Pulse/Contributors/Commits numbers equal the commit log; others empty |
 | U04-S46 | `dom:…mjs#U04-S46` | All 11 subpages reachable, each with content or its empty copy |
 | U04-S47 | `dom:…mjs#U04-S47` | `transition: background .12s linear` on the four row classes |

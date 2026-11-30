@@ -74,8 +74,15 @@ def test_page_repo_view_first_tab_is_bots() -> None:
     assert tabs is not None
     block = tabs.group(0)
     assert block.index('data-tab="bots"') < block.index('data-tab="code"')
-    assert 'class="repo-tab on" type="button" data-tab="bots">Bots<' in block
-    labels = re.findall(r'data-tab="[a-z]+">([^<]+)<', block)
+    # U04：名字前多了一个图标（原型 P:1301–1308 每个 tab 都有 `.oct`），Bots 还多一个 `.live` 点。
+    # 断言改成「标签文字紧跟结束标签」，而不是要求紧贴 `data-tab=`。
+    assert re.search(
+        r'class="repo-tab on" type="button" role="tab" id="tab-bots"[^>]*data-tab="bots">'
+        r'<svg[^>]*>.*?</svg>Bots<span class="live"',
+        block,
+        re.S,
+    ), block[:400]
+    labels = re.findall(r'data-tab="[a-z]+">(?:<svg[^>]*>.*?</svg>)?([^<]+)<', block, re.S)
     assert labels == [
         "Bots",
         "Code",

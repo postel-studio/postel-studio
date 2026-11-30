@@ -1737,6 +1737,41 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
         "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
     ),
+    # ---- U04 #1：本地仓库不许出现任何「远程 PR」面（Q16 / 规格 §2 D4）----
+    # 注入把 PR 页的**数据源**从本地候选换成远程 PR（原型那三条 mock 行的来处）。页面会立刻
+    # 变成一个"远程 PR 列表"，而本地仓库根本没有这个面 —— D29 / Q16 明令禁止。
+    (
+        "postel_studio/web/assets.py",
+        'request("candidate.list", { repoId: repoId }, function (err, rows) {',
+        'request("remote.pr.list", { repoId: repoId }, function (err, rows) {',
+        _target_test(
+            "test_pull_requests_page_is_local_submissions_not_remote_prs",
+            file="test_u04_repo_views",
+        ),
+        "U04 #1：PR 页改读 remote.pr.list（本地仓库显示一个它没有的远程 PR 面）",
+    ),
+    # ---- U04 #2：Insights 不许出现原型里的假柱子（Q15/Q17）----
+    # 注入把周桶的计数换成原型那句 `Math.sin`。图会立刻"好看"，但每个数字都是编的。
+    (
+        "postel_studio/web/assets.py",
+        "      if (index >= 0 && index < INS_WEEKS) { buckets[index] += 1; }",
+        "      if (index >= 0 && index < INS_WEEKS) {"
+        " buckets[index] += Math.sin(index) > 0 ? 2 : 0; }",
+        _target_test(
+            "test_no_fake_run_rows_and_no_fake_insight_numbers", file="test_u04_repo_views"
+        ),
+        "U04 #2：commit 周桶换成 Math.sin 的假数据（Insights 的每个数字都变成编的）",
+    ),
+    # ---- U04 #3：审计行的脱敏不许被摘掉（U04-S40 / doc 11 §7.4）----
+    # 审计文件是落盘数据，旧内核写进去的绝对路径会出现在用户截屏里；注入摘掉渲染层的擦除，
+    # 目标测试同时断言「没有原样出现」。
+    (
+        "postel_studio/web/assets.py",
+        "        td.textContent = u04Redact(cells[c]);",
+        "        td.textContent = cells[c];  // U04 注入：不再脱敏",
+        _target_test("test_audit_rows_are_redacted_before_rendering", file="test_u04_repo_views"),
+        "U04 #3：审计行不再脱敏（/home/... 与 ghp_... 原样进 DOM）",
+    ),
     # ---- C05：URL userinfo 的唯一剥离实现（09 §2.1）----
     # 把 `redact_url` 退回"只跑形状脱敏"，等价于「这个仓库里没有 URL 规则」——正是 C05 之前
     # 的形态。两个目标测试都必须红：一条证明 helper 的契约，一条证明**调用方真的经过它**
