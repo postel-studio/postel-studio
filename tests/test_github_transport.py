@@ -86,3 +86,21 @@ def test_query_parameters_are_sent_by_the_transport(server: FakeServer) -> None:
     request = server.requests()[0]
     assert request.query_first("state") == "open"
     assert request.query_first("per_page") == "2"
+
+
+def test_a_malformed_url_is_a_typed_transport_error() -> None:
+    """C08 D4: every pre-response failure is ``TransportError``, never a stdlib leak.
+
+    ``http.client.InvalidURL`` is an ``HTTPException`` (not ``URLError``/``OSError``) and
+    ``urllib.request.Request(...)`` rejects a bad IPv6 URL with a bare ``ValueError``. Both used to
+    escape this seam — and ``InvalidURL``'s own message quotes the authority, which is where a
+    ``user:password@`` userinfo sits.
+    """
+    transport = UrllibTransport(timeout=0.2)
+    for url in ("https://postel.invalid:99999/x", "https://[bad/x"):
+        with pytest.raises(TransportError) as excinfo:
+            transport.request("GET", url)
+        assert excinfo.value.timed_out is False
+        # the message is the exception *class name*, never the URL or a fragment of it
+        assert "postel.invalid" not in str(excinfo.value)
+        assert "bad" not in str(excinfo.value)

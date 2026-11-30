@@ -2087,3 +2087,11 @@ verbosity 是**累减**的：`-q -q` = `-qq`，`-qq` 下它连最后的 `N passe
 3. **反向注入要钉"这一步真的被调用"**。`C08 #1` 把 `text = redact_url(text)` 换成
    `text = text`，要求 `test_frame_error_message_hides_a_secret_query_parameter` 变红；只测
    `redact_url` 本身（C05 #1 那条）证明不了调用方有没有接线。
+
+**顺带一条（C08 实测）**：把共享 `redact` 拉进帧 message 意味着**它的形态集合也一起进来**，
+包括"裸 40 位十六进制 = OAuth token"。于是引用 commit sha 的帧 message 会印成 `***`
+（实测：`message_safe("commit <40hex> is not an ancestor")` → `commit *** is not an ancestor`）。
+今天没有任何帧 message 引用 sha（都只是静态文案或数字/字段名），所以这条**现在没有代价**；
+但将来若真要把 sha 放进错误文案，得先决定它值不值得——这正是 `logging.redact` 保留自己那份
+形态集合的理由（C05 D3）：日志的读者要 sha，帧的读者不该看到别人的路径。方向可以不同，
+**理由必须写下来**，否则下一个人只会看到一行"多余的脱敏"然后删掉它。

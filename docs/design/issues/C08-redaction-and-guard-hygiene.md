@@ -197,6 +197,24 @@ exit=0
 … c02 / c03 / c04 / c05 likewise: exit=0 …
 ```
 
+And the guard on **this** branch, whose first commit is the one above (it reported a violation
+before the fix — the same defect, on its own fix):
+
+```text
+$ python3 scripts/check-spec-first.py --base origin/main --head HEAD
+base: 12d5cff3f12978c0148007544564f85192a6c75a  head: <the commit that changes the guard>
+first commit: <sha> docs(c08): spec for the chore prefix in the spec-first guard and the …
+spec files in first commit: ['docs/design/issues/C08-redaction-and-guard-hygiene.md']
+✅ 09 §1.1 spec-first OK
+exit=0
+```
+
+(`head` is printed as `HEAD`'s sha and therefore changes with every commit on the branch; the
+first-commit line is the part that must not change. The negative half is a test, not a
+transcript: `test_chore_guard_still_fails_when_the_first_commit_is_not_the_spec` builds a
+synthetic repo whose first commit is `chore(c05): …` and whose spec arrives second, and requires
+exit 1.)
+
 ### 5.2 `message_safe` red-before / green-after
 
 Red-before (base tree, the probe is the transcript in §1.2):
@@ -250,6 +268,14 @@ change every run).
 - **The userinfo half of `message_safe` is not red-before-red.** On this tree the path rule
   already hides `https://alice:s3cret@host/x`; the honest statement is "the URL pass removes the
   dependency on that accident", and the query-parameter half (§1.2) is the part that leaks today.
+- **The URL pass drags in `redact`'s shape set, including the bare-40-hex rule.** A frame message
+  that quotes a commit sha (`integration blocked: main moved to <sha>`) would now print `***`.
+  No frame message does that today (checked: every `FrameError` message is either static text or an
+  interpolated number/field name), and no test in the suite lost a sha to it, but it is a real
+  narrowing of the message's usefulness. `logging.redact` deliberately keeps its own shape set for
+  exactly this reason (C05 D3); the frame message is a different audience (a user reading a
+  screenshot, not an operator reading a tail), so the trade is taken the other way here. Recorded
+  in 06 T86 rather than left for someone to discover.
 - **The transport fix is not reachable from a user flow today.** Production constructs
   `UrllibTransport` with the default `api_base`; a userinfo URL can only arrive through a caller
   (a future configurable `api_base`, or a caller that forwards a remote URL). The docstring
