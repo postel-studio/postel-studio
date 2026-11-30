@@ -174,27 +174,61 @@ pasted from those commands.
 
 ## 5. Red-before / green-after
 
-Red-before is the committed regression tests run against the **unmodified** `orchestrator.py`
-(the tests were committed first, so `git stash` is not needed):
+Red-before: the three committed regression tests with `src/postel_studio/orchestrator.py` swapped
+back to the pre-fix file (`git checkout <base> -- …`, then restored):
 
 ```text
-$ uv run pytest tests/test_dispatch.py -k cancel -q
-# pasted from the run: see the commit "test(kernel): pin the three cancel/claim interleavings"
+$ git checkout 8d1288edb -- src/postel_studio/orchestrator.py
+$ uv run pytest tests/test_dispatch.py -k cancel
+            assert final is not None and final.state == "cancelled"
+            assert final.started_at is not None, "前提：worker 确实认领过（否则测的是另一格）"
+>           assert sessions and sessions[0].cancelled, "认领之后取消必须送到会话（D1）"
+E           AssertionError: 认领之后取消必须送到会话（D1）
+E           assert ([<tests.test_dispatch.FakeSession object at 0x70a7477a5820>] and False)
+E            +  where False = <tests.test_dispatch.FakeSession object at 0x70a7477a5820>.cancelled
+
+tests/test_dispatch.py:678: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_dispatch.py::test_cancel_losing_the_claim_still_stops_the_worker
+1 failed, 3 passed, 13 deselected in 0.18s
+```
+
+The old assertion was red under a barrier too — measured with the pre-fix `cancel` and the worker
+held between its claim and the session (probe, `$PYTHONPATH=$PWD uv run python /tmp/c04/probe_t1.py`):
+
+```text
+row when cancel is called: running
+cancel reply state: running
+final state: cancelled
+sessions built: 1
+active lease: None
+OLD ASSERTION  payload['state'] == 'cancelled'  -> False
+INVARIANT      final state == 'cancelled'        -> True
 ```
 
 Green-after:
 
 ```text
-$ uv run pytest tests/test_dispatch.py -k cancel -q
-# pasted from the run after the fix
+$ uv run pytest tests/test_dispatch.py -k cancel
+4 passed, 13 deselected in 0.14s
 ```
 
-Stability (09 §1.1: the flake is the thing being fixed, so a single green run proves nothing):
+Stability (09 §1.1: the flake is the thing being fixed, so one green run proves nothing) —
+30 iterations of the four cancel tests, each one checked for `4 passed`:
 
 ```text
-$ for i in $(seq 1 30); do uv run pytest tests/test_dispatch.py -k cancel -q \
-    || { echo "RED at iteration $i"; break; }; done
-# pasted from the run
+$ for i in $(seq 1 30); do out=$(uv run pytest tests/test_dispatch.py -k cancel 2>&1) || break
+    echo "$out" | grep -qE "4 passed" || break; done; echo "iterations_done=$i"
+iterations_done=30 fail=0
+```
+
+Full gate (`bash scripts/check.sh all`, exit 0):
+
+```text
+2385 passed, 1 skipped in 292.83s (0:04:52)
+Required test coverage of 60.0% reached. Total coverage: 88.94%
+✅ test / ✅ docs / ✅ layers / ✅ codemap / ✅ secrets
+质量门禁全部通过
 ```
 
 ## 6. Boundary matrix (the states this decision touches)
