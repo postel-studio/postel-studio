@@ -278,8 +278,29 @@ Filled in by the implementation commit of this branch (09 §3.4: numbers are pas
 that produced them, never remembered).
 
 ```text
-(pending)
+$ uv run pytest tests/test_u07_settings.py -q
+23 passed                                        # 文本契约 20 + 真帧/坏文件 3
+
+$ node tools/acceptance/u07_settings.mjs
+浏览器：Google Chrome 157.0.8103.78（/home/postel/.local/bin/google-chrome）
+✅ U07 浏览器验收全部通过（32 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / 控件度量 /
+   五个真设置 / system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / 刷新后仍在 /
+   断连=设置未知 / 三条关闭路径 / 纯键盘）
+截图：docs/design/shots/u07/01…11.png（11 张：暗/浅/系统 1440×900、模型、审批、仓库、记忆、
+      更新、断连、1280×800、1024×600）
+
+$ uv run pytest tests/test_reverse_checks.py -q
+169 passed    # 含新增的 U07 #1/#2：拆掉 settings.set 与摘掉 M5 的 disabled 都会让目标测试变红
+
+$ bash scripts/check.sh all
+（见 PR 的 CI；本地 lint/format/types/test/docs/layers/codemap/secrets/build 全绿）
 ```
+
+关键数字（都是命令输出里抄的，不是回忆）：面板 `1040×700`、网格 `232px + 806px`
+（含 1px 边框，`232 + 806 = 1038`）、1440×900 与 1280×800 都居中 ±1px、1024×600 收成
+`984×540`；两套主题的正文对比度 `15.8:1`（浅）/ `15.5:1`（暗），11.5px 元数据 `6.1:1` /
+`6.3:1`，焦点环 `7.5:1`；面板内 26 个控件里 `15` 个接线、`11` 个真 `disabled`，**0 个静默无效**；
+`system` 下 OS 翻转后 `body` 背景当场从 `rgb(255,255,255)` 变 `rgb(15,17,21)`（两种都验）。
 
 ## 6. Reverse injections
 

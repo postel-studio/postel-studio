@@ -7725,9 +7725,16 @@ INDEX_HTML: Final = """<!doctype html>
     if (ev.key !== "Tab") { return; }
     var panel = settingsModal.querySelector(".st-panel");
     if (!panel) { return; }
-    var nodes = panel.querySelectorAll(
+    // 只算**可见**的可聚焦节点：非活动面板是 display:none，它们的控件虽然不在 Tab 序里，
+    // 却仍能被 querySelectorAll 选中——不放掉这一层，`last` 会落在一个看不见的按钮上，
+    // 夹取就永远不触发，焦点反而从面板里溜出去（浏览器验收 B7 当场抓到的）。
+    var all = panel.querySelectorAll(
       'button:not([disabled]), input:not([disabled]), select:not([disabled]),'
       + ' textarea:not([disabled]), [tabindex="0"]');
+    var nodes = [];
+    for (var n = 0; n < all.length; n++) {
+      if (all[n].getClientRects().length > 0) { nodes.push(all[n]); }
+    }
     if (!nodes.length) { return; }
     var first = nodes[0];
     var last = nodes[nodes.length - 1];

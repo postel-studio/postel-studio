@@ -1,0 +1,1096 @@
+#!/usr/bin/env node
+/*
+ * U07 验收：真 Chrome + 真内核 + 真 DOM，跑「设置弹窗」这一面。
+ *
+ * 为什么不在 tests/ 里：pytest 里没有浏览器（06-pitfalls T9）。面板居中/尺寸、7 项导航切换、
+ * 控件计算样式、真 `disabled` 的 Tab 跳过、`system` 跟着 OS **当场**变、两套主题的对比度——
+ * 只能靠真浏览器。文本契约与内核侧的落盘在 tests/test_u07_settings.py。
+ *
+ * **不进项目依赖**（与 s3…s18 / u01a / u01b 同一裁决）：只需要本机已装的 puppeteer-core 与
+ * Chrome；缺一样的就 SKIP 并 exit 0（跳过不是失败），所以它永远不会拖住 CI。
+ *
+ * 覆盖（规格 docs/design/issues/U07-settings.md §2/§3，24 行 U07-S01…S24）：
+ *   S01 居中/几何（1440×900 与 1280×800 两档） · S02 入场动画 · S03 7 项导航 · S04 面板切换
+ *   S05 行/卡片度量 · S06 分段度量 · S07 开关度量 · S08 通用面板内容与 M5
+ *   S09 主题三段 + system 跟着 emulatedMediaFeatures 当场变 · S10 主题跨刷新（首帧）
+ *   S11 两套主题的对比度（正文/元数据/焦点环） · S12 模型/提供商可改 + M5 兄弟项
+ *   S13 审批三段 → settings.set · S14 每个仓库的评审策略 → repo.update
+ *   S15 charter 在面板里打开 + 真预算 · S16 状态根/工作区真事实 · S17 更新面板
+ *   S18 每个像控件的要么接线要么真 disabled · S19 刷新后仍在（服务端真值） + 断连=设置未知
+ *   S20 遮罩/✕/Escape 关 + 焦点回齿轮 · S21 只有页脚一个入口 · S22 密度 M5
+ *   S23 语言/时区是只读值 · S24 导出/导入是 M5 标签 + 逐字文案
+ *
+ * 用法：node tools/acceptance/u07_settings.mjs
+ * 退出码：0 = 全过或环境不具备而跳过；1 = 有断言失败（输出 `CHECK ✗`）。
+ */
+
+import { execFile, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileP = promisify(execFile);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, "..", "..");
+const CLI = join(REPO_ROOT, ".venv", "bin", "postel-studio");
+const PYTHON = join(REPO_ROOT, ".venv", "bin", "python");
+const BOOT_SECONDS = 40;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------------------
+// 环境探测：缺什么就跳过什么，并说清楚「为什么」——绝不静默地"绿"。
+// ---------------------------------------------------------------------------
+
+async function findPuppeteer() {
+  const require = createRequire(import.meta.url);
+  for (const name of [
+    "puppeteer-core",
+    "/home/" + (process.env.USER || "") + "/.local/lib/node_modules/puppeteer-core",
+    "/usr/lib/node_modules/puppeteer-core",
+    "/usr/local/lib/node_modules/puppeteer-core",
+  ]) {
+    try {
+      return require(name);
+    } catch {
+      /* 试下一个 */
+    }
+  }
+  return null;
+}
+
+async function findChrome() {
+  for (const path of [
+    process.env.POSTEL_CHROME,
+    process.env.CHROME_PATH,
+    "/home/" + (process.env.USER || "") + "/.local/bin/google-chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean)) {
+    try {
+      const { stdout } = await execFileP(path, ["--version"], { timeout: 20000 });
+      return { path, version: stdout.trim() };
+    } catch {
+      /* 试下一个 */
+    }
+  }
+  return null;
+}
+
+function skip(reason) {
+  process.stdout.write(`SKIP 浏览器验收未运行：${reason}\n`);
+  process.stdout.write("      这不是失败——本脚本只在本机有 Chrome + puppeteer-core 时运行。\n");
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------------------
+// 内核：真子进程 + 独立 POSTEL_HOME（绝不碰真实 ~/.postel，06-pitfalls T18）
+// ---------------------------------------------------------------------------
+
+async function startKernel(stateHome) {
+  const proc = spawn(CLI, ["serve", "--port", "0"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  proc.stdout.on("data", (chunk) => (output += chunk));
+  proc.stderr.on("data", (chunk) => (output += chunk));
+  const deadline = Date.now() + BOOT_SECONDS * 1000;
+  while (Date.now() < deadline) {
+    const match = output.match(/地址\s+(http:\/\/127\.0\.0\.1:\d+)/);
+    if (match) return { proc, url: match[1], output: () => output };
+    if (proc.exitCode !== null) throw new Error(`内核启动失败（退出码 ${proc.exitCode}）：\n${output}`);
+    await sleep(100);
+  }
+  proc.kill("SIGKILL");
+  throw new Error(`内核 ${BOOT_SECONDS}s 内没打印地址：\n${output}`);
+}
+
+async function stopKernel(kernel) {
+  if (!kernel || kernel.proc.exitCode !== null || kernel.proc.signalCode !== null) return;
+  kernel.proc.kill("SIGTERM");
+  await new Promise((done) => {
+    const timer = setTimeout(done, 15000);
+    kernel.proc.on("exit", () => {
+      clearTimeout(timer);
+      done();
+    });
+  });
+}
+
+async function gitIn(cwd, args) {
+  return execFileP(
+    "git",
+    ["-C", cwd, "-c", "user.email=acceptance@example.invalid",
+      "-c", "user.name=acceptance", "-c", "init.defaultBranch=main", ...args],
+    { timeout: 30000 },
+  );
+}
+
+async function makeRepo(base, name) {
+  const repo = join(base, name);
+  await mkdir(repo, { recursive: true });
+  await execFileP("git", ["init", "-q", "--initial-branch=main", repo], { timeout: 30000 });
+  await writeFile(join(repo, "README.md"), `# ${name}\n`, "utf8");
+  await gitIn(repo, ["add", "-A"]);
+  await gitIn(repo, ["commit", "-q", "-m", "base"]);
+  return repo;
+}
+
+async function seed(stateHome, ...repoPaths) {
+  const { stdout } = await execFileP(
+    PYTHON, [join(HERE, "u07_seed.py"), stateHome, ...repoPaths],
+    { cwd: REPO_ROOT, timeout: 60000 },
+  );
+  return stdout.trim();
+}
+
+// ---------------------------------------------------------------------------
+// 断言与页面工具
+// ---------------------------------------------------------------------------
+
+let checks = 0;
+let failures = 0;
+function check(label, ok, detail) {
+  checks += 1;
+  const tail = detail === undefined ? "" : "  " + JSON.stringify(detail);
+  if (ok) process.stdout.write(`CHECK ✓ ${checks} ${label}${tail}\n`);
+  else {
+    failures += 1;
+    process.stdout.write(`CHECK ✗ ${checks} ${label}${tail}\n`);
+  }
+}
+
+const sleepMs = sleep;
+
+async function openSettings(page) {
+  await page.waitForFunction(
+    () => document.getElementById("rail-foot") !== null
+      && document.getElementById("status")?.dataset.state === "connected",
+    { timeout: 20000 },
+  );
+  await page.click("#open-settings");
+  await page.waitForFunction(
+    () => {
+      const modal = document.getElementById("settings-modal");
+      return modal && !modal.hidden && !modal.classList.contains("closing");
+    },
+    { timeout: 10000 },
+  );
+  await sleepMs(260);   // 让 popIn 跑完（.2s）
+}
+
+/** 真鼠标点击 + 先滚到可见（面板里的行可能在 .st-panes 的滚动区下面）。 */
+async function clickIn(page, selector) {
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (el) el.scrollIntoView({ block: "center" });
+  }, selector);
+  await sleepMs(80);
+  await page.click(selector);
+}
+
+async function geo(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return {
+      x: r.x, y: r.y, width: r.width, height: r.height,
+      top: r.top, left: r.left, right: r.right, bottom: r.bottom,
+      radius: cs.borderTopLeftRadius, grid: cs.gridTemplateColumns,
+      animation: cs.animationName, transition: cs.transition,
+      maxWidth: cs.maxWidth, maxHeight: cs.maxHeight,
+    };
+  }, selector);
+}
+
+/** 相对亮度（WCAG 2.x）与对比度，用来在**渲染后**的颜色上验 4.5:1 / 3:1。 */
+function luminance(rgb) {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function parseRgb(text) {
+  const m = String(text).match(/rgba?\(([^)]+)\)/);
+  if (!m) return null;
+  const parts = m[1].split(/[,/\s]+/).filter(Boolean).map(Number);
+  if (parts.length < 3) return null;
+  return { rgb: parts.slice(0, 3), alpha: parts.length > 3 ? parts[3] : 1 };
+}
+
+/** 元素的实际前景/背景（背景向上找到第一个不透明的祖先）。 */
+async function colorsOf(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const fg = getComputedStyle(el).color;
+    let node = el;
+    let bg = "rgba(0, 0, 0, 0)";
+    while (node) {
+      const c = getComputedStyle(node).backgroundColor;
+      if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") { bg = c; break; }
+      node = node.parentElement;
+    }
+    return { fg, bg, focus: getComputedStyle(el).outlineColor,
+      focusWidth: getComputedStyle(el).outlineWidth };
+  }, selector);
+}
+
+function contrast(fgText, bgText) {
+  const fg = parseRgb(fgText);
+  const bg = parseRgb(bgText);
+  if (!fg || !bg) return null;
+  const a = luminance(fg.rgb);
+  const b = luminance(bg.rgb);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+// ---------------------------------------------------------------------------
+// 主流程
+// ---------------------------------------------------------------------------
+
+async function main() {
+  const puppeteer = await findPuppeteer();
+  if (!puppeteer) skip("找不到 puppeteer-core（npm 包，本机没装）");
+  const chrome = await findChrome();
+  if (!chrome) skip("找不到 Chrome / Chromium（可用 POSTEL_CHROME 指定路径）");
+  if (!existsSync(CLI)) skip(`找不到 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
+  try {
+    await execFileP(CLI, ["version"], { timeout: 20000 });
+  } catch {
+    skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
+  }
+
+  const work = await mkdtemp(join(tmpdir(), "postel-u07-acceptance-"));
+  const stateHome = join(work, "postel-home");
+  const shots = join(work, "shots");
+  await mkdir(stateHome, { recursive: true });
+  await mkdir(shots, { recursive: true });
+
+  process.stdout.write(`浏览器：${chrome.version}（${chrome.path}）\n`);
+  process.stdout.write(`工作目录：${work}（截图与内核日志都在这）\n`);
+
+  const repoMain = await makeRepo(work, "postel-demo");
+  const repoSecond = await makeRepo(work, "LinkStudio");
+  let kernel = await startKernel(stateHome);
+  const browser = await puppeteer.launch({
+    executablePath: chrome.path,
+    headless: "new",
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"],
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  const consoleErrors = [];
+  const pageErrors = [];
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+
+  const snap = async (name) => {
+    // 截图前先落焦：脚本化的 `.focus()` 会被 Chrome 判成 focus-visible，留下一圈蓝框，
+    // 让截图看上去像"焦点在另一个导航项上"。焦点行为本身由 S20/B7 单独验。
+    await page.evaluate(() => {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    });
+    await sleepMs(60);
+    await page.screenshot({ path: join(shots, `${name}.png`) });
+  };
+
+  try {
+    // 数据要在内核建好 schema 之后写：先起一次再停（schema 由真实启动路径建）。
+    await stopKernel(kernel);
+    const seeded = await seed(stateHome, repoMain, repoSecond);
+    process.stdout.write(`种子：${seeded.slice(0, 240)}\n`);
+    kernel = await startKernel(stateHome);
+
+    await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("sec-bots")?.dataset.state === "ready",
+      { timeout: 20000 },
+    );
+
+    // =====================================================================
+    // U07-S03 / S21：只有页脚一个入口；7 项导航（先开面板看）
+    // =====================================================================
+    const entries = await page.evaluate(() => ({
+      open: document.querySelectorAll("#open-settings").length,
+      inFooter: Boolean(document.querySelector("#rail-foot #open-settings")),
+      botTab: Boolean(document.querySelector('#settings, [data-st="bot-settings"]')),
+      label: document.getElementById("open-settings").getAttribute("aria-label"),
+    }));
+    check("S21 设置只有页脚这一个入口，Bot 页里没有第二个全局设置面",
+      entries.open === 1 && entries.inFooter && !entries.botTab && entries.label === "设置",
+      entries);
+
+    await openSettings(page);
+    const nav = await page.evaluate(() => {
+      const items = Array.from(document.querySelectorAll("#st-nav .st-nav-item"));
+      return {
+        count: items.length,
+        names: items.map((b) => (b.textContent || "").trim()),
+        icons: items.filter((b) => b.querySelector("svg")).length,
+        titles: items.map((b) => b.dataset.title),
+        descriptions: items.map((b) => b.dataset.desc),
+        foot: (document.getElementById("st-nav-foot") || {}).textContent || "",
+        expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
+      };
+    });
+    check("S03 7 项导航、顺序/文案/图标/页脚版本号都对",
+      nav.count === 7 && nav.icons === 7 && nav.foot === "Postel Studio · 0.2.0"
+        && nav.names.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
+        && nav.titles.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
+        && nav.descriptions.every((d) => d && d.length > 0)
+        && nav.expanded === "true",
+      { names: nav.names, foot: nav.foot });
+
+    // =====================================================================
+    // U07-S01：居中 + 几何（1440×900）
+    // =====================================================================
+    const panel = await geo(page, "#settings-modal .st-panel");
+    const mask = await geo(page, "#settings-modal .modal-mask");
+    const centered = Math.abs((panel.left + panel.width / 2) - 1440 / 2) <= 1
+      && Math.abs((panel.top + panel.height / 2) - 900 / 2) <= 1;
+    // 面板 1040 含左右各 1px 边框 → 内容 1038；232 + 806 = 1038（网格第二列是 minmax(0,1fr)）
+    const gridCols = String(panel.grid).split(" ").map((v) => parseFloat(v));
+    const gridOk = gridCols.length === 2 && gridCols[0] === 232
+      && gridCols[0] + gridCols[1] === panel.width - 2;
+    check("S01 面板 1040×700、232px+1fr、20px 圆角、在 1440×900 里居中（±1px）",
+      panel.width === 1040 && panel.height === 700 && gridOk
+        && panel.radius === "20px" && centered
+        && mask.width === 1440 && mask.height === 900,
+      { width: panel.width, height: panel.height, grid: panel.grid, radius: panel.radius,
+        centered, mask: [mask.width, mask.height] });
+    await snap("01-settings-dark-1440");
+
+    // U07-S02：遮罩 fadeIn .18s；面板与四个创建弹窗同一套语言（popIn .2s，规格 §8 D-a）。
+    // 入场读计算样式，退场**真的关一次**再读 `.closing` 那一刻的动画（不是读 CSS 文本）。
+    const enterAnim = await page.evaluate(() => ({
+      mask: getComputedStyle(document.querySelector("#settings-modal .modal-mask")).animation,
+      panel: getComputedStyle(document.querySelector("#settings-modal .st-panel")).animation,
+    }));
+    await page.click("#settings-modal .st-x");
+    await sleepMs(40);   // 退出动画进行中（140ms）
+    const exitAnim = await page.evaluate(() => {
+      const modal = document.getElementById("settings-modal");
+      const panel = modal.querySelector(".st-panel");
+      return {
+        closing: modal.classList.contains("closing"),
+        panelName: getComputedStyle(panel).animationName,
+        panelDuration: getComputedStyle(panel).animationDuration,
+        maskName: getComputedStyle(modal.querySelector(".modal-mask")).animationName,
+      };
+    });
+    await sleepMs(240);   // 等它真的消失，再重开
+    await openSettings(page);
+    check("S02 入场 fadeIn .18s / popIn .2s；关闭时真的跑 popOut .14s + 遮罩 fadeOut",
+      /fadeIn/.test(enterAnim.mask) && /0\.18s/.test(enterAnim.mask)
+        && /popIn/.test(enterAnim.panel) && /0\.2s/.test(enterAnim.panel)
+        && exitAnim.closing === true && exitAnim.panelName === "popOut"
+        && exitAnim.panelDuration === "0.14s" && exitAnim.maskName === "fadeOut",
+      { enter: enterAnim, exit: exitAnim });
+
+    // =====================================================================
+    // U07-S04：面板切换（导航 .on / 面板 .on / 标题 / 说明）
+    // =====================================================================
+    const switches = [];
+    for (const name of ["model", "approval", "repo", "memory", "workspace", "update", "general"]) {
+      await page.click(`#st-nav .st-nav-item[data-st="${name}"]`);
+      await sleepMs(60);
+      switches.push(await page.evaluate((pane) => {
+        const onNav = Array.from(document.querySelectorAll("#st-nav .st-nav-item"))
+          .filter((b) => b.classList.contains("on")).map((b) => b.dataset.st);
+        const onPane = Array.from(document.querySelectorAll("#settings-modal .st-pane"))
+          .filter((s) => s.classList.contains("on")).map((s) => s.dataset.stpane);
+        const visible = Array.from(document.querySelectorAll("#settings-modal .st-pane"))
+          .filter((s) => getComputedStyle(s).display !== "none").map((s) => s.dataset.stpane);
+        return {
+          onNav, onPane, visible,
+          title: document.getElementById("st-title").textContent,
+          desc: document.getElementById("st-desc").textContent,
+        };
+      }, name));
+    }
+    check("S04 每次切换：导航 .on 唯一、面板 .on 唯一且可见、标题与说明跟着换",
+      switches.every((s, i) => {
+        const expected = ["model", "approval", "repo", "memory", "workspace", "update",
+          "general"][i];
+        return s.onNav.length === 1 && s.onNav[0] === expected
+          && s.onPane.length === 1 && s.onPane[0] === expected
+          && s.visible.length === 1 && s.visible[0] === expected
+          && s.title.length > 0 && s.desc.length > 0;
+      }),
+      switches.map((s) => [s.onNav, s.title]));
+
+    // =====================================================================
+    // U07-S05 / S06 / S07：控件度量（计算样式）
+    // =====================================================================
+    await page.click('#st-nav .st-nav-item[data-st="general"]');
+    await sleepMs(60);
+    const metrics = await page.evaluate(() => {
+      const row = document.querySelector('#st-panes .st-row, .st-pane.on .st-row');
+      const cs = getComputedStyle(row);
+      const lab = row.querySelector(".st-lab");
+      const sub = row.querySelector(".st-sub");
+      const card = row.closest(".st-card");
+      const seg = document.querySelector("#st-theme");
+      const segBtn = seg.querySelector("button");
+      const onBtn = seg.querySelector("button.on");
+      const sw = document.querySelector(".st-switch");
+      const swTrack = sw.querySelector("i");
+      const swKnob = getComputedStyle(swTrack, "::after");
+      return {
+        rowMinH: cs.minHeight, rowPad: `${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft}`,
+        labFont: lab ? `${getComputedStyle(lab).fontSize}/${getComputedStyle(lab).lineHeight}` : null,
+        subFont: sub ? getComputedStyle(sub).fontSize : null,
+        subColor: sub ? getComputedStyle(sub).color : null,
+        cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : null,
+        segPad: getComputedStyle(seg).padding, segGap: getComputedStyle(seg).gap,
+        segBg: getComputedStyle(seg).backgroundColor,
+        segBtnH: segBtn ? getComputedStyle(segBtn).height : null,
+        segBtnFont: segBtn ? getComputedStyle(segBtn).fontSize : null,
+        onBg: onBtn ? getComputedStyle(onBtn).backgroundColor : null,
+        onShadow: onBtn ? getComputedStyle(onBtn).boxShadow : null,
+        onWeight: onBtn ? getComputedStyle(onBtn).fontWeight : null,
+        swW: getComputedStyle(sw).width, swH: getComputedStyle(sw).height,
+        swBg: getComputedStyle(swTrack).backgroundColor,
+        swBgTransition: getComputedStyle(swTrack).transition,
+        knobW: swKnob.width, knobH: swKnob.height, knobTop: swKnob.top, knobLeft: swKnob.left,
+        knobTransition: swKnob.transition,
+        knobBg: swKnob.backgroundColor,
+        knobTransform: getComputedStyle(swTrack, "::after").transform,
+      };
+    });
+    check("S05 行 52px / 12·16 / 13px·19px / 11.5px muted / 卡片 14px",
+      metrics.rowMinH === "52px" && metrics.rowPad === "12px 16px 12px 16px"
+        && metrics.labFont === "13px/19px" && metrics.subFont === "11.5px"
+        && metrics.cardRadius === "14px",
+      { row: metrics.rowMinH, pad: metrics.rowPad, lab: metrics.labFont,
+        sub: metrics.subFont, card: metrics.cardRadius });
+    check("S06 分段：track padding 3/gap 2、按钮 26px·12px、选中 --bg + 1px 2px 阴影 + 500",
+      metrics.segPad === "3px" && metrics.segGap === "2px" && metrics.segBtnH === "26px"
+        && metrics.segBtnFont === "12px" && metrics.onWeight === "500"
+        && /1px 2px/.test(metrics.onShadow),
+      { pad: metrics.segPad, gap: metrics.segGap, h: metrics.segBtnH,
+        font: metrics.segBtnFont, shadow: metrics.onShadow, weight: metrics.onWeight });
+    check("S07 开关 40×24 / 旋钮 20px @2px / 两条 .15s 过渡 / 关态轨道 --bg-emphasis",
+      metrics.swW === "40px" && metrics.swH === "24px"
+        && metrics.knobW === "20px" && metrics.knobH === "20px"
+        && metrics.knobTop === "2px" && metrics.knobLeft === "2px"
+        && /0\.15s/.test(metrics.swBgTransition) && /0\.15s/.test(metrics.knobTransition),
+      { sw: [metrics.swW, metrics.swH], knob: [metrics.knobW, metrics.knobH],
+        top: metrics.knobTop, left: metrics.knobLeft, track: metrics.swBgTransition });
+
+    // =====================================================================
+    // U07-S08 / S22 / S23 / S24：通用面板的内容 + M5 纪律
+    // =====================================================================
+    const general = await page.evaluate(() => {
+      const pane = document.querySelector('[data-stpane="general"]');
+      const text = pane.textContent;
+      const density = Array.from(document.querySelectorAll("#st-density button"));
+      const switches = Array.from(document.querySelectorAll(
+        '[data-stpane="general"] .st-switch input'));
+      return {
+        text,
+        density: density.map((b) => ({ disabled: b.disabled, label: b.textContent,
+          title: b.title })),
+        densityTag: Boolean(document.getElementById("st-density").parentElement
+          .querySelector(".st-tag.m5")),
+        switches: switches.map((i) => ({ disabled: i.disabled, checked: i.checked })),
+        locale: (document.getElementById("st-locale") || {}).textContent,
+        timezone: (document.getElementById("st-timezone") || {}).textContent,
+        localeTag: Boolean(document.getElementById("st-locale").parentElement
+          .querySelector(".st-tag.m5")),
+        selects: pane.querySelectorAll("select").length,
+        m5TagInData: (pane.textContent.match(/M5/g) || []).length,
+        loopbackTag: Array.from(pane.querySelectorAll(".st-tag"))
+          .some((t) => t.textContent.trim() === "已启用"),
+      };
+    });
+    check("S08 通用面板五段内容与原型文案逐字（本机账户/偏好/聊天/安全/数据）",
+      ["本机账户", "偏好设置", "外观", "侧栏密度", "语言", "时区", "聊天", "安全", "数据",
+        "仅本地回环", "已启用", "导出 / 导入"].every((t) => general.text.includes(t)),
+      general.text.slice(0, 60));
+    check("S22 侧栏密度：两个按钮都真 disabled + 行内 M5 标签（Q13），不是静默无效",
+      general.density.length === 2 && general.density.every((b) => b.disabled)
+        && general.densityTag && general.density.every((b) => /M5/.test(b.title)),
+      general.density);
+    check("S23 语言/时区是只读值（.st-mono + M5），不是一个只有一项的 select",
+      general.locale === "简体中文" && general.timezone === "Asia/Shanghai"
+        && general.localeTag && general.selects === 0,
+      { locale: general.locale, tz: general.timezone, selects: general.selects });
+    check("S24 导出/导入是 M5 标签 + 诚实文案，没有假按钮",
+      general.text.includes("本地数据打包与恢复，M5 落地。")
+        && general.text.includes("导出 / 导入"),
+      general.text.match(/导出 \/ 导入[^]{0,80}/)?.[0]);
+
+    // U07-S18：每个看起来能点的控件要么接线，要么真 disabled（面板范围内的机械枚举）
+    const wired = await page.evaluate(() => {
+      const panes = document.getElementById("st-panes");
+      const controls = Array.from(panes.querySelectorAll("button, input, select"));
+      const offenders = [];
+      const wiredList = [];
+      for (const el of controls) {
+        const isWired = el.dataset.wired || el.dataset.themeChoice;
+        if (isWired) { wiredList.push(el.dataset.wired || "theme"); continue; }
+        if (el.disabled) continue;
+        offenders.push((el.id || el.className || el.tagName) + ":" + (el.textContent || "").trim());
+      }
+      // Tab 可达集合（禁用控件不该在里面）
+      const focusable = Array.from(panes.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), select:not([disabled])"));
+      return {
+        total: controls.length, wired: wiredList.length, offenders,
+        focusable: focusable.length,
+        disabled: controls.filter((el) => el.disabled).length,
+      };
+    });
+    check("S18 面板里每个控件要么接线要么真 disabled（0 个静默无效）",
+      wired.offenders.length === 0 && wired.wired >= 5 && wired.disabled >= 10,
+      wired);
+
+    // =====================================================================
+    // U07-S09 / S10：主题（系统 / 浅色 / 深色 + system 跟着 OS 当场变 + 跨刷新）
+    // =====================================================================
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    await page.click('#st-theme button[data-theme-choice="light"]');
+    await sleepMs(80);
+    const lightChosen = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-theme"),
+      stored: window.localStorage.getItem("postel.theme"),
+      bg: getComputedStyle(document.body).backgroundColor,
+      text: getComputedStyle(document.body).color,
+      on: document.querySelector('#st-theme button.on')?.dataset.themeChoice,
+    }));
+    check("S09 点「浅色」→ html[data-theme=light]、存 light、立刻白底深字",
+      lightChosen.attr === "light" && lightChosen.stored === "light"
+        && lightChosen.bg === "rgb(255, 255, 255)" && lightChosen.on === "light",
+      lightChosen);
+    await snap("02-settings-light-1440");
+
+    // 显式深色在 OS 浅色下仍然是深色（显式选择不被 OS 抢走）
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    await page.click('#st-theme button[data-theme-choice="dark"]');
+    await sleepMs(80);
+    const darkExplicit = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-theme"),
+      bg: getComputedStyle(document.body).backgroundColor,
+      stored: window.localStorage.getItem("postel.theme"),
+    }));
+    check("S09 显式「深色」在 OS 浅色下仍是深色（显式选择优先于媒体查询）",
+      darkExplicit.attr === "dark" && darkExplicit.bg === "rgb(15, 17, 21)"
+        && darkExplicit.stored === "dark",
+      darkExplicit);
+
+    // Q14：system + OS 翻转 → 面板**开着**的时候当场变（不是只在加载时解析一次）
+    await page.click('#st-theme button[data-theme-choice="system"]');
+    await sleepMs(80);
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    await sleepMs(120);
+    const sysLight = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-theme"),
+      bg: getComputedStyle(document.body).backgroundColor,
+      stored: window.localStorage.getItem("postel.theme"),
+      on: document.querySelector('#st-theme button.on')?.dataset.themeChoice,
+      panelOpen: !document.getElementById("settings-modal").hidden,
+    }));
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+    await sleepMs(120);
+    const sysDark = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-theme"),
+      bg: getComputedStyle(document.body).backgroundColor,
+      panelOpen: !document.getElementById("settings-modal").hidden,
+    }));
+    check("S09（Q14）system 下 OS 一翻面板当场重画（浅→深→浅，两种都验）",
+      sysLight.attr === "light" && sysLight.bg === "rgb(255, 255, 255)"
+        && sysLight.stored === "system" && sysLight.on === "system" && sysLight.panelOpen
+        && sysDark.attr === "dark" && sysDark.bg === "rgb(15, 17, 21)" && sysDark.panelOpen,
+      { light: sysLight, dark: sysDark });
+    await snap("03-settings-system-light");
+
+    // S10：跨刷新（首帧就是存的那个主题——引导脚本在 <head> 里）
+    await page.click('#st-theme button[data-theme-choice="light"]');
+    await sleepMs(80);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const firstPaint = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-theme"),
+      stored: window.localStorage.getItem("postel.theme"),
+      bg: getComputedStyle(document.body).backgroundColor,
+      // 第一帧就生效的证据：引导脚本在 <head> 里，且 body 还没解析就已经设好属性
+      bootstrapInHead: Array.from(document.head.querySelectorAll("script"))
+        .some((s) => String(s.textContent || "").includes("postel.theme")),
+    }));
+    check("S10 刷新后仍是浅色（主题引导在 <head>，首帧不闪错）",
+      firstPaint.attr === "light" && firstPaint.stored === "light"
+        && firstPaint.bg === "rgb(255, 255, 255)" && firstPaint.bootstrapInHead,
+      firstPaint);
+    await openSettings(page);
+
+    // =====================================================================
+    // U07-S11：两套主题的对比度（正文 ≥4.5:1 / 11px 元数据 ≥4.5:1 / 焦点环 ≥3:1）
+    // =====================================================================
+    async function measureContrast() {
+      const body = await colorsOf(page, "#st-title");
+      const sub = await colorsOf(page, ".st-pane.on .st-sub");
+      const navItem = await colorsOf(page, "#st-nav .st-nav-item");
+      const focusTarget = await page.evaluate(() => {
+        const el = document.getElementById("open-settings");
+        const cs = getComputedStyle(el);
+        return { outline: cs.outlineColor, width: cs.outlineWidth };
+      });
+      return {
+        title: contrast(body.fg, body.bg),
+        sub: contrast(sub.fg, sub.bg),
+        nav: contrast(navItem.fg, navItem.bg),
+        focusColor: focusTarget.outline,
+        panelBg: body.bg,
+      };
+    }
+    await page.click('#st-theme button[data-theme-choice="light"]');
+    await sleepMs(100);
+    const contrastLight = await measureContrast();
+    await page.click('#st-theme button[data-theme-choice="dark"]');
+    await sleepMs(100);
+    const contrastDark = await measureContrast();
+    // 焦点环：把焦点真的放上去，读 :focus-visible 的 outline
+    await page.keyboard.press("Escape");
+    await sleepMs(200);
+    await page.focus("#open-settings");
+    await page.keyboard.press("Tab");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Tab");
+    await page.keyboard.up("Shift");
+    const ring = await page.evaluate(() => {
+      const el = document.getElementById("open-settings");
+      const cs = getComputedStyle(el);
+      // 背景是左栏的 --bg
+      const bg = getComputedStyle(document.getElementById("rail")).backgroundColor;
+      return { outline: cs.outlineColor, width: cs.outlineWidth, bg };
+    });
+    const ringContrast = contrast(ring.outline, ring.bg);
+    check("S11 两套主题都过：标题/元数据 ≥4.5:1，焦点环 ≥3:1",
+      contrastLight.title >= 4.5 && contrastLight.sub >= 4.5 && contrastLight.nav >= 4.5
+        && contrastDark.title >= 4.5 && contrastDark.sub >= 4.5 && contrastDark.nav >= 4.5
+        && ringContrast !== null && ringContrast >= 3,
+      { light: contrastLight, dark: contrastDark, ring: [ringContrast, ring] });
+
+    // =====================================================================
+    // U07-S12 / S13：模型与审批 —— 真改、真存、刷新后还在
+    // =====================================================================
+    await openSettings(page);
+    await page.click('#st-nav .st-nav-item[data-st="model"]');
+    await sleepMs(80);
+    // 真输入：provider + model（change 事件 → settings.set）
+    await page.click("#st-provider", { clickCount: 3 });
+    await page.type("#st-provider", "openai_chat");
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => (document.getElementById("st-note") || {}).textContent === "已保存。",
+      { timeout: 10000 },
+    );
+    const afterProvider = await page.evaluate(() => ({
+      note: document.getElementById("st-note").textContent,
+      tag: document.getElementById("st-provider-tag").textContent,
+      value: document.getElementById("st-provider").value,
+    }));
+    await page.click("#st-model", { clickCount: 3 });
+    await page.type("#st-model", "deepseek-v4.1-flash");
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => (document.getElementById("st-note") || {}).textContent === "已保存。",
+      { timeout: 10000 },
+    );
+    const afterModel = await page.evaluate(() => ({
+      value: document.getElementById("st-model").value,
+      note: document.getElementById("st-note").textContent,
+    }));
+    check("S12 提供商 + 主模型可改，保存后提示「已保存」且控件显示新值",
+      afterProvider.value === "openai_chat" && afterProvider.note === "已保存。"
+        && afterProvider.tag === "已配置"
+        && afterModel.value === "deepseek-v4.1-flash" && afterModel.note === "已保存。",
+      { provider: afterProvider, model: afterModel });
+    await snap("04-settings-model");
+
+    await page.click('#st-nav .st-nav-item[data-st="approval"]');
+    await sleepMs(80);
+    const beforeApproval = await page.evaluate(() => ({
+      on: document.querySelector("#st-approval button.on")?.dataset.approval,
+      mode: document.getElementById("st-approval").dataset.mode,
+    }));
+    await page.click('#st-approval button[data-approval="never"]');
+    await page.waitForFunction(
+      () => document.querySelector("#st-approval button.on")?.dataset.approval === "never",
+      { timeout: 10000 },
+    );
+    const afterApproval = await page.evaluate(() => ({
+      on: document.querySelector("#st-approval button.on")?.dataset.approval,
+      mode: document.getElementById("st-approval").dataset.mode,
+      note: document.getElementById("st-note").textContent,
+      pressed: document.querySelector('#st-approval button[data-approval="never"]')
+        .getAttribute("aria-pressed"),
+    }));
+    check("S13 审批模式三段 → 点「从不询问」立即写入并成为唯一 .on（aria-pressed 同步）",
+      beforeApproval.on === "ask" && beforeApproval.mode === "ask"
+        && afterApproval.on === "never" && afterApproval.mode === "never"
+        && afterApproval.note === "已保存。" && afterApproval.pressed === "true",
+      { before: beforeApproval, after: afterApproval });
+    await snap("05-settings-approval");
+
+    // =====================================================================
+    // U07-S14：每个仓库的评审策略（repo.list count + repo.update）
+    // =====================================================================
+    await page.click('#st-nav .st-nav-item[data-st="repo"]');
+    await page.waitForFunction(
+      () => document.querySelectorAll("#st-repo-policies [data-st-repo-row]").length >= 2,
+      { timeout: 15000 },
+    );
+    const repoPane = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#st-repo-policies [data-st-repo-row]"));
+      return {
+        count: document.getElementById("st-repo-count").textContent,
+        rows: rows.map((r) => ({
+          repoId: r.dataset.stRepoRow,
+          name: r.querySelector(".st-lab")?.childNodes[0]?.textContent?.trim(),
+          policy: r.querySelector("button.on")?.dataset.repoPolicy,
+          buttons: Array.from(r.querySelectorAll("[data-repo-policy]")).map((b) => b.textContent),
+        })),
+      };
+    });
+    check("S14 已绑定仓库数是真数，每个仓库一行评审策略（manual/assisted/auto，当前值来自 repo.get）",
+      repoPane.count === "2 个" && repoPane.rows.length === 2
+        && repoPane.rows.every((r) => r.buttons.join(",") === "manual,assisted,auto")
+        && repoPane.rows.every((r) => ["manual", "assisted", "auto"].includes(r.policy)),
+      repoPane);
+    const firstRowId = repoPane.rows[0].repoId;
+    await clickIn(page,
+      `[data-st-repo-row="${firstRowId}"] button[data-repo-policy="manual"]`);
+    await page.waitForFunction(
+      (rowId) => {
+        const row = document.querySelector(`[data-st-repo-row="${rowId}"]`);
+        return row && row.querySelector("button.on")?.dataset.repoPolicy === "manual";
+      },
+      { timeout: 10000 },
+      firstRowId,
+    );
+    const afterPolicy = await page.evaluate((rowId) => {
+      const row = document.querySelector(`[data-st-repo-row="${rowId}"]`);
+      return {
+        on: row.querySelector("button.on")?.dataset.repoPolicy,
+        note: document.getElementById("st-note").textContent,
+      };
+    }, firstRowId);
+    check("S14 改一个仓库的评审策略 → repo.update 成功、该行 .on 变成 manual",
+      afterPolicy.on === "manual" && afterPolicy.note === "已保存。", afterPolicy);
+    await snap("06-settings-repo");
+
+    // =====================================================================
+    // U07-S15 / S16：记忆（真 charter + 真预算）与工作区（真状态根/工作区数）
+    // =====================================================================
+    await page.click('#st-nav .st-nav-item[data-st="memory"]');
+    await page.waitForFunction(
+      () => {
+        const b = document.getElementById("st-budget")?.textContent || "";
+        return /\/ 64 KiB$/.test(b) && b !== "— / 64 KiB";
+      },
+      { timeout: 15000 },
+    );
+    const beforeCharter = await page.evaluate(() => ({
+      hidden: document.getElementById("st-charter-text").hidden,
+      budget: document.getElementById("st-budget").textContent,
+      sub: document.getElementById("st-memory-sub").textContent,
+      enabled: document.getElementById("st-charter-open").disabled,
+    }));
+    await page.click("#st-charter-open");
+    await page.waitForFunction(
+      () => {
+        const pre = document.getElementById("st-charter-text");
+        return pre && !pre.hidden && pre.textContent.length > 0;
+      },
+      { timeout: 10000 },
+    );
+    const afterCharter = await page.evaluate(() => {
+      const pre = document.getElementById("st-charter-text");
+      return {
+        text: pre.textContent,
+        hidden: pre.hidden,
+        mono: getComputedStyle(pre).fontFamily,
+        hasScript: pre.querySelector("script") !== null,
+      };
+    });
+    check("S15 记忆：charter 在面板里打开（真帧内容），预算是真字节数 / 64 KiB",
+      beforeCharter.hidden === true && /^\d+\.\d \/ 64 KiB$/.test(beforeCharter.budget)
+        && beforeCharter.enabled === false
+        && afterCharter.hidden === false
+        // 真模板（CHARTER_TEMPLATE）：`# <bot 名>` + 身份/职责/边界/工作方式 四节
+        && /^# builder/.test(afterCharter.text) && afterCharter.text.includes("身份")
+        && afterCharter.text.includes("工作方式")
+        && afterCharter.hasScript === false,
+      { budget: beforeCharter.budget, sub: beforeCharter.sub.slice(0, 40),
+        textLen: afterCharter.text.length });
+    await snap("07-settings-memory");
+
+    await page.click('#st-nav .st-nav-item[data-st="workspace"]');
+    await page.waitForFunction(
+      () => /^\d+ 个$/.test(document.getElementById("st-worktree-count")?.textContent || "—"),
+      { timeout: 15000 },
+    );
+    const workspace = await page.evaluate(() => ({
+      root: document.getElementById("st-state-root").textContent,
+      count: document.getElementById("st-worktree-count").textContent,
+      text: document.querySelector('[data-stpane="workspace"]').textContent,
+      rootIsAbsolute: document.getElementById("st-state-root").textContent.startsWith("/"),
+    }));
+    check("S16 工作区：状态根是**真实的绝对路径**、工作区个数来自 worktree.list、上限是 M5",
+      workspace.rootIsAbsolute && workspace.root === stateHome
+        && /^\d+ 个$/.test(workspace.count)
+        && workspace.text.includes("1 个 worktree")
+        && workspace.text.includes("仅 Bot 工作区"),
+      workspace);
+
+    // =====================================================================
+    // U07-S17：更新面板
+    // =====================================================================
+    await page.click('#st-nav .st-nav-item[data-st="update"]');
+    await sleepMs(80);
+    const update = await page.evaluate(() => ({
+      version: document.getElementById("st-version").textContent,
+      text: document.querySelector('[data-stpane="update"]').textContent,
+      disabled: document.querySelector('[data-stpane="update"] button').disabled,
+    }));
+    check("S17 更新：版本取自内核注入的 meta（0.2.0 · M4）、本地构建、检查更新 disabled",
+      update.version === "0.2.0 · M4" && update.text.includes("本地构建")
+        && update.text.includes("已是最新") && update.disabled === true,
+      update);
+    await snap("08-settings-update");
+
+    // =====================================================================
+    // U07-S19：刷新后仍在（服务端真值）
+    // =====================================================================
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openSettings(page);
+    await page.click('#st-nav .st-nav-item[data-st="model"]');
+    await sleepMs(200);
+    const reloadedModel = await page.evaluate(() => ({
+      provider: document.getElementById("st-provider").value,
+      model: document.getElementById("st-model").value,
+      tag: document.getElementById("st-provider-tag").textContent,
+    }));
+    await page.click('#st-nav .st-nav-item[data-st="approval"]');
+    await sleepMs(120);
+    const reloadedApproval = await page.evaluate(() => ({
+      on: document.querySelector("#st-approval button.on")?.dataset.approval,
+    }));
+    await page.click('#st-nav .st-nav-item[data-st="repo"]');
+    await page.waitForFunction(
+      () => document.querySelectorAll("#st-repo-policies [data-st-repo-row]").length >= 2,
+      { timeout: 15000 },
+    );
+    await page.waitForFunction(
+      (rowId) => document.querySelector(
+        `[data-st-repo-row="${rowId}"] button.on`) !== null,
+      { timeout: 15000 },
+      firstRowId,
+    );
+    const reloadedPolicy = await page.evaluate((rowId) => ({
+      on: document.querySelector(`[data-st-repo-row="${rowId}"] button.on`)?.dataset.repoPolicy,
+    }), firstRowId);
+    check("S19 刷新后：provider/model、审批模式、评审策略都还是刚才存的那个（服务端真值）",
+      reloadedModel.provider === "openai_chat"
+        && reloadedModel.model === "deepseek-v4.1-flash"
+        && reloadedModel.tag === "已配置"
+        && reloadedApproval.on === "never" && reloadedPolicy.on === "manual",
+      { model: reloadedModel, approval: reloadedApproval, policy: reloadedPolicy });
+
+    // =====================================================================
+    // U07-S18 的后半句：断连 = 「已断开：设置未知」，控件全禁用（不静默保留）
+    // =====================================================================
+    await page.setOfflineMode(true);
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "disconnected",
+      { timeout: 12000 },
+    );
+    await sleepMs(200);
+    const offline = await page.evaluate(() => ({
+      note: document.getElementById("st-note").textContent,
+      tone: document.getElementById("st-note").dataset.tone,
+      providerDisabled: document.getElementById("st-provider").disabled,
+      modelDisabled: document.getElementById("st-model").disabled,
+      approvalDisabled: Array.from(document.querySelectorAll("#st-approval button"))
+        .every((b) => b.disabled),
+    }));
+    check("S18 断连：提示「已断开：设置未知」+ 真控件全禁用（不静默保留、不假装还能存）",
+      /已断开/.test(offline.note) && offline.tone === "error"
+        && offline.providerDisabled && offline.modelDisabled && offline.approvalDisabled,
+      offline);
+    await snap("09-settings-disconnected");
+    await page.setOfflineMode(false);
+    // `#reconnect` 在 connected 态是 CSS 隐藏的（原型如此），所以用 DOM click 触发"真按钮"
+    await page.evaluate(() => document.getElementById("reconnect").click());
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 20000 },
+    );
+
+    // =====================================================================
+    // U07-S20：三条关闭路径 + 焦点回齿轮
+    // =====================================================================
+    const closes = [];
+    // ✕
+    await page.click('#settings-modal .st-x');
+    await sleepMs(260);
+    closes.push(await page.evaluate(() => ({
+      hidden: document.getElementById("settings-modal").hidden,
+      focus: document.activeElement.id,
+      expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
+    })));
+    // 遮罩
+    await openSettings(page);
+    await page.mouse.click(8, 8);   // 面板外（遮罩上）
+    await sleepMs(260);
+    closes.push(await page.evaluate(() => ({
+      hidden: document.getElementById("settings-modal").hidden,
+      focus: document.activeElement.id,
+      expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
+    })));
+    // Escape
+    await openSettings(page);
+    await page.keyboard.press("Escape");
+    await sleepMs(260);
+    closes.push(await page.evaluate(() => ({
+      hidden: document.getElementById("settings-modal").hidden,
+      focus: document.activeElement.id,
+      expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
+    })));
+    check("S20 ✕ / 遮罩 / Escape 三条都关，焦点每次都回到 #open-settings，aria-expanded 归 false",
+      closes.every((c) => c.hidden === true && c.focus === "open-settings"
+        && c.expanded === "false"),
+      closes);
+
+    // =====================================================================
+    // U07-S01（第二档视口）+ 边界 B6：1280×800 与 1024×600
+    // =====================================================================
+    await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+    await openSettings(page);
+    const panel1280 = await geo(page, "#settings-modal .st-panel");
+    check("S01 1280×800：面板仍居中、尺寸不溢出（max-width/height 生效）",
+      Math.abs((panel1280.left + panel1280.width / 2) - 640) <= 1
+        && Math.abs((panel1280.top + panel1280.height / 2) - 400) <= 1
+        && panel1280.width <= 1280 - 40 && panel1280.height <= 800 - 60,
+      { width: panel1280.width, height: panel1280.height, left: panel1280.left,
+        top: panel1280.top });
+    await snap("10-settings-1280");
+
+    await page.setViewport({ width: 1024, height: 600, deviceScaleFactor: 1 });
+    await sleepMs(150);
+    const tiny = await geo(page, "#settings-modal .st-panel");
+    const tinyScroll = await page.evaluate(() => {
+      const nav = document.getElementById("st-nav");
+      const panes = document.getElementById("st-panes");
+      return {
+        navOverflow: getComputedStyle(nav).overflow,
+        panesOverflow: getComputedStyle(panes).overflow,
+        navScrollable: nav.scrollHeight >= nav.clientHeight,
+        panesInView: panes.getBoundingClientRect().bottom <= window.innerHeight + 1,
+      };
+    });
+    check("B6 1024×600：面板收进视口（calc(100vw-40px)/calc(100vh-60px)），导航与面板各自可滚",
+      tiny.width <= 1024 - 40 && tiny.height <= 600 - 60
+        && tiny.top >= 0 && tiny.bottom <= 600
+        && tinyScroll.navOverflow === "auto" && tinyScroll.panesOverflow === "auto"
+        && tinyScroll.panesInView,
+      { width: tiny.width, height: tiny.height, top: tiny.top, bottom: tiny.bottom,
+        ...tinyScroll });
+    await snap("11-settings-1024");
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+
+    // =====================================================================
+    // U07-S18 的键盘一半 + 边界 B7：只用键盘开/切/关；禁用控件 Tab 跳过
+    // =====================================================================
+    await page.keyboard.press("Escape");
+    await sleepMs(260);
+    await page.focus("#open-settings");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () => !document.getElementById("settings-modal").hidden, { timeout: 5000 });
+    await sleepMs(120);
+    const keyboardOpen = await page.evaluate(() => ({
+      hidden: document.getElementById("settings-modal").hidden,
+      focusInPanel: document.getElementById("settings-modal").contains(document.activeElement),
+      focusId: document.activeElement.dataset.st || document.activeElement.id,
+    }));
+    // Tab 走一圈：禁用控件不该出现（焦点永远不落在 disabled 上）
+    const tabStops = [];
+    for (let i = 0; i < 26; i += 1) {
+      await page.keyboard.press("Tab");
+      tabStops.push(await page.evaluate(() => {
+        const el = document.activeElement;
+        return {
+          id: el.id || el.dataset.st || el.className || el.tagName,
+          disabled: Boolean(el.disabled),
+          inPanel: document.getElementById("settings-modal").contains(el),
+        };
+      }));
+    }
+    check("B7 键盘：Enter 打开后焦点在面板里；Tab 26 次没有一次落在禁用的 M5 控件上",
+      keyboardOpen.hidden === false && keyboardOpen.focusInPanel
+        && tabStops.every((s) => s.disabled === false && s.inPanel),
+      { open: keyboardOpen,
+        bad: tabStops.map((s, i) => ({ i, ...s })).filter((s) => s.disabled || !s.inPanel) });
+    await page.keyboard.press("Escape");
+    await sleepMs(260);
+
+    // =====================================================================
+    // 收尾：没有 console 错误 / 未捕获异常
+    // =====================================================================
+    check("页面没有 console 错误、没有未捕获异常",
+      consoleErrors.length === 0 && pageErrors.length === 0,
+      { console: consoleErrors.slice(0, 3), page: pageErrors.slice(0, 3) });
+
+    // ---- 截图归档（docs/design/shots/u07/）----
+    const archive = join(REPO_ROOT, "docs", "design", "shots", "u07");
+    await mkdir(archive, { recursive: true });
+    for (const name of [
+      "01-settings-dark-1440.png", "02-settings-light-1440.png", "03-settings-system-light.png",
+      "04-settings-model.png", "05-settings-approval.png", "06-settings-repo.png",
+      "07-settings-memory.png", "08-settings-update.png", "09-settings-disconnected.png",
+      "10-settings-1280.png", "11-settings-1024.png",
+    ]) {
+      const source = join(shots, name);
+      if (existsSync(source)) await writeFile(join(archive, name), await readFile(source));
+    }
+    process.stdout.write(`截图归档：${archive}\n`);
+  } finally {
+    await browser.close().catch(() => {});
+    await stopKernel(kernel);
+    const logPath = join(work, "kernel.log");
+    await writeFile(logPath, kernel && kernel.output ? kernel.output() : "", "utf8");
+    process.stdout.write(`内核日志：${logPath}\n截图目录：${shots}\n`);
+    if (/WebSocket.*[?]ticket=(?!<REDACTED>)/.test(kernel && kernel.output ? kernel.output() : "")) {
+      failures += 1;
+      process.stdout.write("CHECK ✗ 内核日志里出现了未脱敏的 ticket\n");
+    }
+  }
+
+  if (failures > 0) {
+    process.stdout.write(`\n❌ ${failures} 项失败（共 ${checks} 项）\n`);
+    process.exit(1);
+  }
+  process.stdout.write(
+    `\n✅ U07 浏览器验收全部通过（${checks} 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / `
+    + "控件度量 / 五个真设置 / system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
+    + "刷新后仍在 / 断连=设置未知 / 三条关闭路径 / 纯键盘）\n",
+  );
+}
+
+main().catch((error) => {
+  process.stdout.write(`\n❌ 剧本崩溃：${error && error.stack ? error.stack : error}\n`);
+  process.exit(1);
+});
