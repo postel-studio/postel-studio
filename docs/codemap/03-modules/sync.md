@@ -1,7 +1,7 @@
 # 03 · sync — 远端同步（V06）
 
 > Layer **L3**（`sync_service.py` 编排）+ **L0**（`domain/sync.py` 纯词汇、`gitops/sync.py` 网络
-> git 面、`remote/github/git_credentials.py` 凭证投影）· 250 + 400 + 780 + 213 lines · Upstream:
+> git 面、`remote/github/git_credentials.py` 凭证投影）· 250 + 400 + 806 + 213 lines · Upstream:
 > [module index](README.md) · Related: [gitops](gitops.md)（只读探测 + 写面）、
 > [github](github.md)（G02 auth/vault + 本次新增的 `git_credential`）、
 > [workstreams](workstreams.md)（V03：分支与 base）、
@@ -51,7 +51,7 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 |---|---|---|
 | `domain/sync.py` | 250 | `SyncState` / `AuthAvailability`、`STATE_MESSAGES` / `STATE_PRECEDENCE`、四个前缀常量、`BranchSync` / `FetchResult` / `PushResult`、`short_branch` / `is_default_branch` / `is_diverged` / `is_push_ready` / `aggregate_state` |
 | `gitops/sync.py` | 400 | `SYNC_TIMEOUT_SECONDS` / `FETCH_FLAGS` / `PUSH_FLAGS` / `FORBIDDEN_PUSH_TOKENS`、`RemoteRefs` / `PushReport`、`remote_refs` / `fetch_refspecs` / `fetch_refs` / `push_argv` / `assert_push_is_safe` / `parse_push_report` / `push_ref`、`branch_tip` / `tracking_tip` / `is_dirty` |
-| `sync_service.py` | 780 | `SyncServiceError`、四个注入 Protocol（`RepoFactsSource` / `RepoPolicySource` / `WorkstreamFactsSource` / `RemoteAuthSource`）、`_Channel`、`SyncService.fetch` / `push` / `remote_url`、`_default_branch_state`（两处共用的守卫） |
+| `sync_service.py` | 806 | `SyncServiceError`、四个注入 Protocol（`RepoFactsSource` / `RepoPolicySource` / `WorkstreamFactsSource` / `RemoteAuthSource`）、`_Channel`、`SyncService.fetch` / `push` / `remote_url`、`_default_branch_state`（两处共用的守卫） |
 | `remote/github/git_credentials.py` | 213 | `AVAILABILITY_VALUES`、`HEADER_PREFIX` / `TOKEN_USERNAME` / `HEADER_CONFIG_KEY`、`GitCredentialLike` / `GitHubServiceLike`（Protocol，避免与 `service.py` 循环 import）、`is_http_url` / `http_scope` / `config_key_for` / `header_env`、`GitHubCredentials` |
 
 ## 符号表（`domain/sync.py`）
@@ -102,17 +102,18 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `SyncServiceError` | 83 | 类型化失败，`code` **只**取 07 §1.3 已登记的码（本刀不新增码，spec D5） | D04b 帧层 |
-| `RepoFactsSource` | 96 | 本刀要的仓库读面（`get(repo_id)`）；`RepoStore` 直接满足 | `SyncService` |
-| `RepoPolicySource` | 102 | V01 binding 读面：`remote_kind` + owner/name + 记录的远端默认分支 | `SyncService` |
-| `WorkstreamFactsSource` | 108 | V03 的 workstream 读面：分支名 + 记录的 `base_sha` | `SyncService` |
-| `RemoteAuthSource` | 114 | 凭证边界的三个问题：`availability` / `credential` / `classify_failure`（**唯一**由 G02 实现的缝） | `SyncService` |
-| `_Channel` | 130 | 解析后的远端通道：URL + 子进程环境 + 阻断状态（`AUTH` 时一个 git 命令都不跑） | `_fetch` / `_push` |
-| `SyncService` | 143 | `fetch` / `push` / `remote_url`；构造注入 repos / bindings / workstreams / auth / clock / emit | D04b/U05 |
-| `remote_url(repo_id)` | 169 | 面板的「远端」行：`origin` 优先，其次 GitHub binding；**脱敏后**返回 | U05/U06 |
-| `fetch(repo_id, *, workstream_id)` | 175 | 刷新 `refs/remotes/origin/*`，报默认分支 + workstream 分支；**不动工作树** | D04b |
-| `push(repo_id, *, workstream_id)` | 367 | 前置条件 A–L，永不 force，永不推默认分支；结果里带 PR 就绪度 | D04b/U05 |
-| `_default_branch_state` | 527 | 默认分支守卫的**唯一实现**，联网前（记录的默认）+ 探测后（远端答的默认）各调一次 | `_push` 的 E / J |
+| `scrub_remote_url(url)` | 83 | 远端 URL 的**显示形**：token 形状过 `security.redact`，URL userinfo（`user:password@`）整体丢掉——普通密码不是 token 形状，共享脱敏器认不出来，这里认得 | `_redacted`、`FetchResult.remote_url` |
+| `SyncServiceError` | 108 | 类型化失败，`code` **只**取 07 §1.3 已登记的码（本刀不新增码，spec D5） | D04b 帧层 |
+| `RepoFactsSource` | 121 | 本刀要的仓库读面（`get(repo_id)`）；`RepoStore` 直接满足 | `SyncService` |
+| `RepoPolicySource` | 127 | V01 binding 读面：`remote_kind` + owner/name + 记录的远端默认分支 | `SyncService` |
+| `WorkstreamFactsSource` | 133 | V03 的 workstream 读面：分支名 + 记录的 `base_sha` | `SyncService` |
+| `RemoteAuthSource` | 139 | 凭证边界的三个问题：`availability` / `credential` / `classify_failure`（**唯一**由 G02 实现的缝） | `SyncService` |
+| `_Channel` | 155 | 解析后的远端通道：URL + 子进程环境 + 阻断状态（`AUTH` 时一个 git 命令都不跑） | `_fetch` / `_push` |
+| `SyncService` | 168 | `fetch` / `push` / `remote_url`；构造注入 repos / bindings / workstreams / auth / clock / emit | D04b/U05 |
+| `remote_url(repo_id)` | 194 | 面板的「远端」行：`origin` 优先，其次 GitHub binding；**脱敏后**返回 | U05/U06 |
+| `fetch(repo_id, *, workstream_id)` | 200 | 刷新 `refs/remotes/origin/*`，报默认分支 + workstream 分支；**不动工作树** | D04b |
+| `push(repo_id, *, workstream_id)` | 392 | 前置条件 A–L，永不 force，永不推默认分支；结果里带 PR 就绪度 | D04b/U05 |
+| `_default_branch_state` | 552 | 默认分支守卫的**唯一实现**，联网前（记录的默认）+ 探测后（远端答的默认）各调一次 | `_push` 的 E / J |
 
 ## 符号表（`remote/github/git_credentials.py`）
 
@@ -126,3 +127,114 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 | `config_key_for(url)` | 119 | `http.<scope>.extraHeader` | G02 `git_credential` |
 | `header_env(config_key, token)` | 124 | `GIT_CONFIG_COUNT/KEY_0/VALUE_0` 三元组；token 含换行 ⇒ `ValueError`（不静默 strip） | G02 `git_credential` |
 | `GitHubCredentials` | 144 | `availability` / `credential` / `classify_failure`：只问 G02，不看 git 的文案 | `sync_service` 的注入 |
+
+## 关键决策与理由
+
+### 一、远端结果是**数据**，只有输入/仓库/git 安装问题才抛
+
+「连不上」「要重新授权」「分支分叉了」「远端分支被删了」都有屏幕可以画，所以它们是 `SyncState`，
+不是异常。`SyncServiceError` 只留四类：id 形状不对（`INVALID_PARAMS`）、仓库行不可用
+（`REPO_NOT_BOUND`）、git 不存在（`ADAPTER_UNAVAILABLE`）、git 超时（`INTERNAL`）——都是「没有东西
+可渲染，只可能是调用方或安装坏了」。直接好处：页面不需要 `try/except` 去猜哪些码算「远端状态」，
+也不需要把错误码反向映射成 UI 文案。
+
+被推翻的方案：**用 07 §1.3 的 `REMOTE_AUTH` / `ADAPTER_TIMEOUT` 表达远端失败**。否决理由：码是
+「请求失败」的词汇，而 fetch/push 的多数结论是**成功的读取**（"分叉了"是一次成功的信息获取）。
+塞进错误通道会让 D04b 只能二选一：要么吞掉状态，要么把正常结论当失败弹错。
+
+### 二、「永不 force」有两把锁，而 argv 是唯一能证明它的一把
+
+强制推送**会成功**，所以没有任何行为测试能抓住它：干净仓库上 force 与普通 push 表现完全相同。
+能机械证明的只有命令形态，因此：
+
+1. `PUSH_FLAGS` 是冻结元组、`push_argv` 是拼命令的**唯一**函数、refspec 永远不带 `+`；
+2. `assert_push_is_safe` 在运行前再拒一次（`+` 前缀 = refspec 级 force，也拒）；
+3. 测试同时断言 argv（运行时）与 AST 里的可执行字符串常量（静态），反向注入把 `--force` 加进
+   `PUSH_FLAGS` 时第一条必红。
+
+第三条锁是 git 自己：没有 force 旗标时，非快进推送会被服务端以 `[rejected] (fetch first)` 拒绝，
+解析成 `PushReport(rejected=True)` ⇒ `DIVERGED`。`test_push_diverged_branch_is_refused_by_git_too`
+直接打真 bare 仓库证明这一点。`+` 在 fetch 侧却是**必需**的（让跟踪 ref 跟进远端改写），它与
+push 侧的 force 只差一个语义——06-pitfalls T73 记了这条。
+
+### 三、默认分支守卫是**一个函数、两个时刻**
+
+`_default_branch_state` 被调两次：联网前（用记录的 `repos.default_branch` + binding 的
+`default_remote_branch`）与探测后（用远端自己答的 symref）。为什么两次：远端可能把 `master` 改名
+成 `main`，而本地记录还停在旧值——只判第一次就会把「实际上是默认分支」的分支快进掉。为什么是
+**一个**函数：这样「拆掉守卫」这件事只有一个注入点（反向注入 V06 #2），测试也只需要守一处。
+`is_default_branch` 对空/未知分支名 **fail-closed 返回 True**：代价不对称。
+
+### 四、凭证进子进程环境，不进 argv（以及它**没有**承诺什么）
+
+承载 `Authorization` 头的是 **git config 的 `GIT_CONFIG_VALUE_<n>`**（键名是
+`GIT_CONFIG_KEY_<n>` = `http.<url>.extraHeader`，计数是 `GIT_CONFIG_COUNT`），由
+`git_credentials.header_env` 造、`gitops/sync.py` 合并进**子进程环境**。为什么比 `-c` 好：
+`git -c http.…=Authorization: Basic …` 会把整条头写进 `/proc/<pid>/cmdline`，`ps -o args` 直接可读。
+**但必须把话说准**：`/proc/<pid>/environ` 对**同一个用户**是可读的，所以这不是"token 不可见"，
+而是"token 不出现在进程列表、日志、崩溃报告、shell history 和 `.git/config` 里"。同账号能读环境，
+也能读 vault 的 keyfile 与进程内存——安全边界本来就不在「同一用户」这一侧（06-pitfalls T74）。
+
+不承诺的部分之外，四条是硬约束：**唯一**凭证来源是 G02 的 vault/service（`sync_service` 的层登记
+连 `postel_studio.remote.*` 都禁了，token 只能由注入的 `RemoteAuthSource` 给，本刀没有第二条 token
+路径）；环境只允许加 `GIT_CONFIG_COUNT/KEY_n/VALUE_n`（凭证来源设不了
+`GIT_DIR`/`GIT_ASKPASS`/`http.proxy`），值必须单行；每条网络命令带 `-c credential.helper=`（本地
+helper 不能替我们认证）；远端 URL 进结果/事件前过 `scrub_remote_url`。
+
+**401 的路径**：`ls-remote`/`fetch`/`push` 的 stderr **在 `_run_sync` 就被丢弃**，永远不进消息；
+失败后 service 拿注入的 `RemoteAuthSource.classify_failure(url)` 去问 G02 —— 它的 `RemoteError`
+分类是 `AUTH` ⇒ `SyncState.AUTH`（"重连账号"），其余（`network`/`not_found`/`forbidden`）⇒
+`UNKNOWN` ⇒ `SyncState.UNREACHABLE`（"没打通"）。所以 401 不会退化成一句笼统的"连不上"，而
+"该重连"与"网络问题"是两条不同的固定文案（`STATE_MESSAGES`，常量、不插值）。远端 URL 本身走
+`security.redact.redact`，**外加**一层 userinfo 剥离：`https://user:hunter2@host/r.git` 的密码不是
+token 形状，共享脱敏器按设计不动它，而 `scrub_remote_url` 认得这是个 URL、把整个 userinfo 丢掉
+（掩码也不行——掩码仍暴露长度与形状）。
+
+### 五、fetch 只写跟踪 ref，`UPDATED` 说的是**两个分支**的关系
+
+`git fetch <url> +refs/heads/b:refs/remotes/origin/b`：`+` 让跟踪 ref 跟进远端改写（不是
+force-push，也不碰任何本地分支），工作树 / index / 本地分支一个字节不动
+（`test_fetch_does_not_mutate_the_working_tree` 用 `status`/`HEAD`/`for-each-ref`/`.git/index` 四样
+快照）。`UPDATED` 的定义是「远端有这条分支没有的提交」（`remote_only > 0 && local_only == 0`），
+不是「这次调用搬了 ref」——于是 fetch 是**幂等读**：连跑两次答案相同，直到本地真的追上（V05 的
+integration）。`REMOTE_GONE` 需要「曾经有跟踪 ref」作证据：本刀从不 prune 跟踪 ref，所以上游删分支
+后那个 tip 仍在，正是「曾经存在」的凭据。
+
+### 六、脏工作区**不拦**推送，但要如实报告
+
+push 发的是提交，不是文件；未提交的改动本来就不在推送里。拒绝推送会是一句更糟的谎（"这分支推不
+上去"），而真正保护用户的是 `NO_COMMITS`（分支 tip 仍等于记录的 base）。所以脏工作区的推送成功，
+`PushResult.dirty=True`，并且测试证明那个未提交的文件既不在远端、也仍是本地未提交状态。
+
+### 七、只有一个 `origin` 命名空间
+
+跟踪 ref 一律写 `refs/remotes/origin/*`，无论 `origin` 是真的远端还是由 GitHub binding 推出的
+URL。理由：UI、V01 的读面与 `git status` 都以 `origin/<branch>` 为「远端的看法」，第二个 remote 名
+会造出两个真相。远端不叫 `origin` 的仓库本刀不支持（`NO_REMOTE`），这是**明确不支持**而不是猜
+（spec Q1）。
+
+## 改哪里、连带查什么
+
+| 想改 | 必须一并改/查 |
+|---|---|
+| 状态集合（改名 / 加值） | spec D5 + `STATE_MESSAGES`（每个值都要一句话）+ `STATE_PRECEDENCE` + `test_state_vocabulary_is_closed_and_snake_case`；**这些字符串会进 D04b 帧**，改名是协议破坏 |
+| push 的旗标 / refspec | spec D3 + `PUSH_FLAGS` + `push_argv` + `assert_push_is_safe` + 反向注入 V06 #1 + `test_push_module_has_no_force_token`（AST） |
+| 默认分支守卫 | spec D3 的 E/J + `_default_branch_state`（**一个**函数两处调用）+ 反向注入 V06 #2 |
+| 凭证怎么进 git | spec D6 + `header_env`（三元组）+ `_credential_environment`（键/值白名单）+ `test_gitops_env_is_shared_with_the_network_commands`；**token 不许进 argv/文件/日志** |
+| `AUTH` vs `UNREACHABLE` 的判据 | spec D6 + `GitHubCredentials.classify_failure`（G02 的 7 类）+ `test_rejected_credential_is_auth_and_redacted`；**别**改成解析 git 文案（本地化会静默失效） |
+| 远端 URL 的显示形 | `scrub_remote_url`（redact + userinfo 剥离）+ `test_scrub_remote_url_removes_userinfo_and_token_shapes`；别只在结果里直接调 `redact`（普通密码它认不出来） |
+| fetch 取哪些 ref | spec D2 + `remote_refs` 的探测结果（取不存在的 ref 是 exit 128）+ `--no-tags` / `--no-recurse-submodules` |
+| `repos` / `bindings` 的列 | V01 的 `storage/repo_bindings.py`（本刀只读）+ `_resolve_remote` / `_recorded_remote_default` |
+| 接帧（D04b） | spec §2 + `SyncServiceError.code` 原样作 `error.code`；状态字符串原样进 payload；事件名 `sync.*` / `remote.push.*` |
+| 加新的 git 网络命令 | `gitops/sync.py` 的 `_run_sync`（唯一外壳）+ `scripts/gate-layers.py` 的登记 + `tests/test_bind.py` 的子进程白名单 |
+
+## 测试
+
+- `tests/test_sync.py`（53 个用例，真 git + 真 bare 远端 + 真 SQLite；凭证传输打**真 loopback
+  HTTP 服务器**跑 `git http-backend`）：spec §4 的 B1–B35 边界矩阵与 §5 的 A1–A31 验收映射。
+- 反向注入：`tests/test_reverse_checks.py` 的 V06 #1（`PUSH_FLAGS` 加 `--force` → argv 断言红）/
+  V06 #2（`_default_branch_state` 永远返回 `None` → 默认分支守卫失效）。
+- 层门禁：`scripts/gate-layers.py` 的四条登记（`domain/sync.py`、`gitops/sync.py`、
+  `sync_service.py`、`remote/github/git_credentials.py`）；`bash scripts/check.sh layers`。
+- 子进程白名单：`tests/test_bind.py::test_git_subprocess_shell_is_disabled` 的 AST 检查会要求
+  `gitops/sync.py` 也满足「字面 argv + `shell=False` + timeout + 无 f-string」。

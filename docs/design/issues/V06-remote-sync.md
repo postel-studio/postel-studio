@@ -183,8 +183,27 @@ def classify_failure(self, url: str) -> AuthAvailability    # asked only after a
   `NETWORK` → `UNREACHABLE`, anything else → `UNREACHABLE`.
 - `NEEDS_AUTH` refuses **before** any network call: attempting an unauthenticated request against a
   private repo burns rate limit and produces a worse message than "reconnect your account".
-- `security.redact.redact` runs over any remote URL that reaches a result (`remoteUrl`), and every
-  message this slice produces is a module constant (no user input at all). The `git` child gets
+- `security.redact.redact` runs over any remote URL that reaches a result (`remoteUrl`), **plus**
+  `sync_service.scrub_remote_url`, which also drops URL *userinfo* (`https://user:pw@host/r.git`). The
+  shared redactor only knows token *shapes*, and a plain password is not one — so at the one place
+  where we know we are looking at a URL, the userinfo is removed outright rather than masked (a mask
+  still leaks length and shape). Every message this slice produces is a module constant (no user
+  input at all).
+- **What the child-env transport does and does not promise** (stated honestly — a wrong threat model
+  is worse than none): the header lives in `GIT_CONFIG_VALUE_0`, so it never appears in
+  `/proc/<pid>/cmdline` (`ps -o args`), in a `.git/config` write, in a log line, in a crash report,
+  in shell history, or in an error message. It **is** readable from `/proc/<pid>/environ` by the
+  **same user** while the child lives — same-user access already reads process memory and the vault
+  keyfile, so that is not the boundary this defends. The boundary is: one credential source (G02),
+  one transport (env, `GIT_CONFIG_*` keys only, single-line values), one helper policy
+  (`-c credential.helper=`), one redactor at the exit.
+- **401 vs unreachable**: git's stderr is **discarded inside `_run_sync`** and never becomes a
+  message (it is localized — measured in zh_CN — and can quote the URL). A failed command is
+  classified by asking the injected source (`classify_failure`), whose `AUTH` answer becomes
+  `SyncState.AUTH` ("reconnect the account") and whose `unknown` answer becomes
+  `SyncState.UNREACHABLE` ("could not get through"). A 401 therefore never degrades into a generic
+  "unreachable", and no git text — token-shaped or otherwise — reaches a result, an event or an
+  exception. The `git` child gets
   `-c credential.helper=` so no stored helper/prompt can answer on our behalf, and
   `GIT_TERMINAL_PROMPT=0` (inherited from `gitops.git_env`) so it can never hang on a prompt.
 
@@ -454,8 +473,8 @@ branch is `REMOTE_GONE` carrying its last known tip.
 
 ```
 $ uv run pytest tests/test_sync.py -q
-...................................................                      [100%]
-51 passed
+.....................................................                      [100%]
+53 passed
 ```
 
 ### 12.3 The reverse injections (09 §2.1)

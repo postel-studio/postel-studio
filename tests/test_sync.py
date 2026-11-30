@@ -67,6 +67,7 @@ from postel_studio.sync_service import (
     REPO_NOT_BOUND,
     SyncService,
     SyncServiceError,
+    scrub_remote_url,
 )
 
 # ---------------------------------------------------------------------------
@@ -889,6 +890,38 @@ def test_push_flags_have_no_force_flag() -> None:
         assert not token.startswith("+")
 
 
+def test_git_stderr_and_the_remote_url_never_reach_a_message(env: Env) -> None:
+    """D6/05 §4.2: no result carries git's own text, and no message carries the URL.
+
+    The failure paths are the interesting ones: git writes a *localized* sentence to stderr
+    (measured in zh_CN: `fatal: 无法读取远程仓库。`), and for an HTTP remote that sentence can quote
+    the URL — which may carry a credential. Both are dropped at the layer boundary, so this asserts
+    the property from the outside: the result's every string field is either a constant we define or
+    a sha/id, and the URL only ever appears **scrubbed**.
+    """
+    _path, bound_id = _repo_without_remote(env, "stderr-probe")
+    secret = "ghp_" + "b" * 30
+    _git(
+        "remote",
+        "add",
+        "origin",
+        f"https://user:{secret}@127.0.0.1:1/does-not-exist.git",
+        cwd=Path(env.repos.get(bound_id).path),  # type: ignore[union-attr]
+    )
+
+    result = env.service.fetch(bound_id)
+
+    # Whatever the state, the facts are ours: a fixed sentence, and a scrubbed URL.
+    assert result.state in {SyncState.UNREACHABLE, SyncState.AUTH}
+    assert result.detail == STATE_MESSAGES[result.state]
+    assert secret not in repr(result)
+    assert "does-not-exist" not in (result.detail or "")
+    assert "fatal" not in repr(result).lower()
+    if result.remote_url is not None:
+        assert ":@" not in result.remote_url
+        assert "127.0.0.1:1/does-not-exist.git" in result.remote_url
+
+
 # ---------------------------------------------------------------------------
 # 7. the credential boundary (real loopback HTTP server, real git smart HTTP)
 # ---------------------------------------------------------------------------
@@ -1475,8 +1508,15 @@ def test_fetch_from_a_detached_worktree_reports_both_branches(env: Env) -> None:
 
 
 def test_remote_url_prefers_origin_and_redacts_it(env: Env) -> None:
-    """`remote_url` is the panel's "remote" row: origin first, credential shapes redacted."""
+    """`remote_url` is the panel's "remote" row: origin first, and **no** credential survives.
+
+    Two different shapes of secret can live in a remote URL, and the test keeps them apart:
+    a token-shaped one (`ghp_…`) is the shared redactor's job, while a plain `user:password` pair is
+    not token-shaped at all — the shared redactor leaves it alone (it cannot know it is looking at
+    a URL), so :func:`postel_studio.sync_service.scrub_remote_url` drops the userinfo outright.
+    """
     assert env.service.remote_url(env.repo_id) == str(env.remote)
+
     _git(
         "remote",
         "set-url",
@@ -1484,11 +1524,42 @@ def test_remote_url_prefers_origin_and_redacts_it(env: Env) -> None:
         "https://user:ghp_" + "a" * 30 + "@github.com/o/r.git",
         cwd=env.repo,
     )
-    redacted = env.service.remote_url(env.repo_id)
-    assert redacted is not None
-    assert "ghp_" + "a" * 30 not in redacted
-    assert "github.com/o/r.git" in redacted
-    assert "user:" not in redacted or ":***@" in redacted
+    token_url = env.service.remote_url(env.repo_id)
+    assert token_url is not None
+    assert "ghp_" + "a" * 30 not in token_url
+    assert "github.com/o/r.git" in token_url
+    assert "@" not in token_url  # the userinfo is gone, not merely masked
+
+    _git(
+        "remote",
+        "set-url",
+        "origin",
+        "https://postel:hunter2@github.com/o/r.git",
+        cwd=env.repo,
+    )
+    assert env.service.remote_url(env.repo_id) == "https://github.com/o/r.git"
+
+
+def test_scrub_remote_url_removes_userinfo_and_token_shapes() -> None:
+    """`scrub_remote_url` is the one place a remote URL becomes a display string (D6)."""
+    from postel_studio.security.redact import redact
+
+    # The shared redactor does NOT remove a plain URL password — that is the gap this fills.
+    plain = "https://postel:hunter2@github.com/o/r.git"
+    assert redact(plain) == plain
+    assert scrub_remote_url(plain) == "https://github.com/o/r.git"
+    # Token shapes are still the shared redactor's, and the userinfo still goes.
+    token = "https://x:ghp_" + "a" * 30 + "@github.com/o/r.git"
+    assert scrub_remote_url(token) == "https://github.com/o/r.git"
+    # Local paths and scp-like remotes have no userinfo grammar: left alone (minus token shapes).
+    assert scrub_remote_url(str(Path("/srv/git/r.git"))) == "/srv/git/r.git"
+    assert scrub_remote_url("ssh://git@host/o/r.git") == "ssh://host/o/r.git"
+    assert scrub_remote_url("git@github.com:o/r.git") == "git@github.com:o/r.git"
+    # Ports and paths survive; empty path becomes just the host.
+    assert (
+        scrub_remote_url("http://u:p@127.0.0.1:8080/demo.git") == "http://127.0.0.1:8080/demo.git"
+    )
+    assert scrub_remote_url("https://u:p@github.com") == "https://github.com"
 
 
 def test_github_binding_supplies_the_url_when_origin_is_absent(

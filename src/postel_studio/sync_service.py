@@ -80,6 +80,31 @@ _REPO_ID_SHAPE: Final = re.compile(r"^[0-9a-f]{12}$")
 _GITHUB_URL: Final = "https://github.com/{owner}/{name}.git"
 
 
+def scrub_remote_url(url: str) -> str:
+    """A remote URL with **both** kinds of credential removed (V06 D6, 05 §4.2).
+
+    Two shapes can carry a secret in a remote URL, and they are different:
+
+    1. *token-shaped* text anywhere (``ghp_…``, ``Bearer …``, a 40-hex OAuth token) — that is
+       :func:`postel_studio.security.redact.redact`'s job, and every consumer already runs it;
+    2. *URL userinfo* — ``https://user:hunter2@host/r.git``. A password is not token-shaped, so the
+       shared redactor leaves it intact (correctly: it has no way to know a URL is the string it is
+       looking at, and guessing would corrupt ordinary text). Here we *do* know, so the userinfo is
+       dropped outright rather than masked: nothing downstream needs it, and a masked password still
+       tells an attacker the shape of the secret.
+
+    Both steps are pure string work; the result stays recognisable as a URL (scheme + host + path),
+    which is what the panel's "remote" row renders.
+    """
+    cleaned = redact(url.strip())
+    scheme, sep, rest = cleaned.partition("://")
+    if not sep:
+        return cleaned  # a local path / scp-like remote: no userinfo grammar to strip
+    authority, slash, path = rest.partition("/")
+    host = authority.rsplit("@", 1)[-1] if "@" in authority else authority
+    return f"{scheme}://{host}/{path}" if slash else f"{scheme}://{host}"
+
+
 class SyncServiceError(Exception):
     """A typed failure with an existing 07 §1.3 code (spec D5/§9).
 
@@ -261,7 +286,7 @@ class SyncService:
             state=state,
             default=default,
             workstream=workstream_state,
-            remote_url=redact(url),
+            remote_url=scrub_remote_url(url),
             fetched_at=self._clock(),
             detail=None if state is SyncState.UP_TO_DATE else STATE_MESSAGES[state],
         )
@@ -358,7 +383,7 @@ class SyncService:
                     local_sha=self._safe_tip(root, workstream.branch),
                 )
             ),
-            remote_url=None if url is None else redact(url),
+            remote_url=None if url is None else scrub_remote_url(url),
             fetched_at=self._clock(),
             detail=STATE_MESSAGES[state],
         )
@@ -748,7 +773,8 @@ class SyncService:
 
     @staticmethod
     def _redacted(url: str | None) -> str | None:
-        return None if url is None else redact(url)
+        """The display form of a remote URL: token shapes redacted, userinfo dropped (D6)."""
+        return None if url is None else scrub_remote_url(url)
 
     def _git_error(self, exc: BaseException) -> SyncServiceError:
         """Translate the gitops exception family into this service's registered codes."""
