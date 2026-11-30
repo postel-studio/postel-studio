@@ -91,7 +91,7 @@ def _init_repo(root: Path) -> Path:
 
 
 def _write_content_plan(path: Path) -> Path:
-    return common.write_plan(
+    common.write_plan(
         path,
         rules=(
             {
@@ -105,6 +105,7 @@ def _write_content_plan(path: Path) -> Path:
         ),
         default=["text"],
     )
+    return path
 
 
 def test_launcher_runs_a_planned_task_offline(tmp_path: Path) -> None:

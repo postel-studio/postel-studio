@@ -94,6 +94,9 @@ check_untyped_defs = true
 no_implicit_optional = true
 show_error_codes = true
 files = ["src", "tests"]
+# 验收脚手架在 `scripts/` 下（A02）：测试要 import `accept_common` 才能验 launcher 的契约，
+# 所以把它加进模块搜索路径（只影响类型检查，不是运行时行为）。
+mypy_path = "scripts"
 
 [[tool.mypy.overrides]]
 # 测试里允许不写返回注解（夹具与断言更紧凑）
