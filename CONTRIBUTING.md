@@ -63,12 +63,15 @@ node tools/acceptance/s7_worktree.mjs
 它**不进依赖、不跑 CI**，缺 Chrome / puppeteer-core 时会打印 `SKIP …` 并以 0 退出。
 用法与覆盖范围见 [`tools/acceptance/README.md`](tools/acceptance/README.md)。
 
-M1 的全链路验收（真内核 + 真 git + 真 WS 帧 + isolated `POSTEL_HOME`）有单独一条命令，
-改了后端/协议也要跑：
+M1/M2/M3 的全链路验收（真内核 + 真 git + 真 WS 帧 + isolated `POSTEL_HOME`）有单独三条命令，
+改了后端/协议也要跑。它们**不需要任何模型凭据、不联网**：内核是真的，模型由 plan 驱动的
+R02 `FakeProvider` 回答（[A02](docs/design/issues/A02-acceptance-native.md)）；真模型那一步是
+`POSTEL_ACCEPT_REAL_MODEL=1` 的 opt-in，没开就打印 `SKIP 真模型: <原因>`。
 
 ```bash
-uv run python scripts/accept_m1.py    # 必须 exit 0 且打印 M1 OK（6/6 步 + 家具）
-uv run python scripts/accept_m2.py    # M2 全链路：exit 0 + M2 OK (10/10 steps)（需 opencode + deepseek 凭据；否则 SKIP M2）
+uv run python scripts/accept_m1.py    # 必须 exit 0 且打印 M1 OK（8/8 步 + 家具）
+uv run python scripts/accept_m2.py    # 必须 exit 0 且打印 M2 OK (10/10 steps)
+uv run python scripts/accept_m3.py    # 必须 exit 0 且打印 M3 OK (5/5 steps)
 ```
 
 ## 代码地图（改代码前先看，改完代码必须更新）

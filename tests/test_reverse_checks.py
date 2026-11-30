@@ -439,6 +439,26 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "A01 #2：新 run 直接用存储的 acp-legacy（历史值变成活路径）",
     ),
+    # ---- A02 #1：验收内核必须**真的**换掉模型 seam，不能只是「起了个内核」----
+    # 注入：工厂忽略注入的 provider_factory（退回真 provider）。没有凭据的环境里 run 立刻
+    # ADAPTER_UNAVAILABLE，于是 M1 的 R1 断言任务状态时红——证明验收绿**不是**因为没验到东西。
+    (
+        "postel_studio/runner.py",
+        "            provider_factory=self._provider_factory,",
+        "            provider_factory=None,  # 注入：验收注入的 provider 被忽略",
+        _target_test("test_accept_m1_streams_and_writes_in_the_worktree", file="test_accept_m1"),
+        "A02 #1：内核忽略注入的假 provider（验收会变成「真的在打网络」）",
+    ),
+    # ---- A02 #2：取消必须映射成 cancelled，不许被当成正常结束 ----
+    (
+        "postel_studio/runner.py",
+        "    if isinstance(terminal, RunCancelledEvent):\n"
+        "        return RunOutcome(stop_reason=CANCELLED, text=text, events=frozen)",
+        "    if isinstance(terminal, RunCancelledEvent):\n"
+        "        return RunOutcome(stop_reason=END_TURN, text=text, events=frozen)  # 注入",
+        _target_test("test_cancelled_run_ends_the_task_cancelled", file="test_accept_native"),
+        "A02 #2：取消被映射成 end_turn（用户的「停止」变成「成功」）",
+    ),
     # ---- S10：派活的两道闸（权限判定、BUSY 双锁）----
     (
         "postel_studio/orchestrator.py",
