@@ -16,13 +16,13 @@ branches, checks and pull requests — not chat replies.
 > candidate diffs, and approve a candidate — with crash recovery, a permission gate that blocks
 > `git push` before it runs, visible context injection, readable empty/error states, and a
 > read-only `doctor`.
-> One-command acceptance: `uv run python scripts/accept_m3.py` (M1: `scripts/accept_m1.py`,
-> M2: `scripts/accept_m2.py`).
-> **Note (ACP-era harness):** the M2/M3 scripts still assume the ACP-era setup — an `opencode`
-> binary and a deepseek credential — and print `SKIP M3` instead of pretending to pass when either
-> is missing; A02 is rewriting them onto the native runtime + fake provider.
-> The product path never involves `opencode`: dispatch runs on the in-process native runtime
-> (`runner.py` → `runtime/loop.py`).
+> One-command acceptance, **offline and credential-free**: `uv run python scripts/accept_m1.py`
+> (M1), `scripts/accept_m2.py` (M2), `scripts/accept_m3.py` (M3). Each drives the real kernel over
+> real WebSocket frames with an injected fake model provider, so none of them needs a network, a
+> credential or an external program. A real-model round is opt-in — `POSTEL_ACCEPT_REAL_MODEL=1` —
+> and prints `SKIP 真模型: …` when it is not requested, never a silent pass.
+> Dispatch runs on the in-process native runtime (`runner.py` → `runtime/loop.py`); there is no
+> subprocess agent.
 
 ## Install
 
@@ -130,9 +130,9 @@ Naming convention: distribution `postel-studio` (hyphen), importable package `po
 
 ```bash
 bash scripts/check.sh                 # lint + format + types + tests/coverage + secret scan
-uv run python scripts/accept_m1.py    # M1 全链路验收：一条命令复现 S1–S6（exit 0 + M1 OK）
-uv run python scripts/accept_m2.py    # M2 全链路验收：派活→候选→批准（ACP 时代验收器：需 opencode + deepseek；A02 改写中）
-uv run python scripts/accept_m3.py    # M3 全链路验收：重启恢复/越权拦截/上下文/空态/doctor（exit 0 + M3 OK）
+uv run python scripts/accept_m1.py    # M1 验收：流式对话 + 工具卡 + 停止（离线，exit 0 + M1 OK）
+uv run python scripts/accept_m2.py    # M2 验收：派活→候选→批准（离线，exit 0 + M2 OK）
+uv run python scripts/accept_m3.py    # M3 验收：重启恢复/越权拦截/上下文/空态/doctor（离线，exit 0 + M3 OK）
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
