@@ -20,6 +20,7 @@ from postel_studio import __version__
 from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
 from postel_studio.api.bots import BotService
+from postel_studio.api.native_runs import NativeRunFactory
 from postel_studio.api.protocol_rpc import (
     BotsService,
     FoldersService,
@@ -141,12 +142,18 @@ def create_app(
     # R05's one-shot parking channel: the loop gets it through `RunSpec.park`, `run.approve`
     # decides on the same instance. One channel, two directions (spec D9).
     approval_park = InMemoryApprovalPark()
+    # U02: D04's `RunFactory` seam was declared here and never filled (D04's own U-D04-2), so the
+    # shipped kernel failed every `thread.send` with `ADAPTER_UNAVAILABLE` and no chat could stream.
+    # `NativeRunFactory` is that wiring — the composition root for one chat run, driving A01's
+    # native runtime with R04's tools and R05's gate (see `api/native_runs.py` for what it
+    # deliberately does not do). Tests/acceptance still inject a factory through `run_factory`.
+    factory = run_factory or NativeRunFactory(provider_factory=provider_factory, park=approval_park)
     runs = RunsService(
         protocol_store,
         bot_store,
         settings_store,
         publisher=hub,
-        factory=run_factory,
+        factory=factory,
         spawn=spawn,
         park=approval_park,
     )
