@@ -335,10 +335,17 @@ Full gate on the final rebased tree (`bash scripts/check.sh all`, once):
 
 ```text
 $ bash scripts/check.sh all
-2527 passed, 1 skipped in 107.99s (0:01:47)
+2545 passed, 1 skipped in 136.71s (0:02:16)
 Required test coverage of 60.0% reached. Total coverage: 89.17%
 质量门禁全部通过
 ```
+
+**One flaky pair, reported not hidden**: `tests/test_recovery.py::test_rerun_creates_new_task_id` and
+`tests/test_dispatch.py::test_cancel_losing_the_claim_still_stops_the_worker` are worker-thread timing
+tests this slice does not touch (`git diff --stat origin/main...HEAD` over `test_recovery.py`,
+`test_dispatch.py`, `orchestrator.py` is empty). They failed once in a parallel gate run, pass in
+isolation and in the next two full runs — pre-existing flakiness surfaced by `--dist loadfile`
+contention, recorded here so the next reviewer does not chase it as a D04b regression.
 
 (`docs` / `layers` / `codemap` / `secrets` all green in the same run; `116` modules registered in the
 layer gate, `139` markdown files and `162` inline line references checked by the docs gate.)
