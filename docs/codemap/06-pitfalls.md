@@ -1935,3 +1935,50 @@ running 分支共用同一个投递点：会话存在就 `session.cancel()`，�
   `session.cancel()` 这条**另一条**投递路径，注入 #2 打不到它。闸门的纪律是「**先让被测者
   走完，再放行另一方**」：`cancel_thread.join()` 之后才 `resume.set()`，"会话还没建好"才是
   确定的格子。用 interleaving 做断言时，**两个线程各自被谁按着**要写清楚，不能靠调度运气。
+
+## 前端主题与焦点陷阱（U07 首次出现）
+
+### T80 ⚠️ 在 `<head>` 里加第二个「裸」`<script>` 会让整页的 JS 断言读到引导脚本（U07 实测）
+
+**现象**：U07 的主题要在首帧生效，只能在 `<head>` 里加一段同步脚本。加完 `test_states.py` /
+`test_rail_shell.py` / `test_u01b_shell.py` 里几十条断言集体变红，报的都是"页面里找不到
+`function closeDialog`"之类，看起来像"代码被删了"。真正的原因是这些用例切主脚本块的方式是
+`page.index("<script>")` —— 拿**第一个不带属性的 `<script>` 开标签**；新加的引导脚本排在前面，
+于是"主脚本"变成了那三段引导代码。
+
+**为什么容易踩**：红的是**别人的**测试，而且报的是缺失符号（"被删了"）而不是"切错了块"。
+`<script>` 在 HTML 里用 `async`/`defer`/`type="module"` 都能保持语义，但只有**显式写出 `type`**
+才能让那条 `index("<script>")` 的切法继续命中主脚本。
+
+**正解**：引导脚本写成 `<script type="application/javascript">`（`assets.py:91`）。不写
+`type` 的缺省值是 `text/javascript`，所以显式写 `application/javascript` 既改变语义为零，
+又让"第一个裸开标签 = 主脚本"这条既有约定继续成立。**别**去改那几十条测试的切法——它们守着
+U01a/U01b 的全部断言，改切法等于是把一整批验收的门槛挪了。
+
+### T81 ⚠️ 焦点陷阱的 `querySelectorAll` 会把 `display:none` 面板里的控件也算进去（U07 实测）
+
+**现象**：设置弹窗有 7 个面板，非活动的那些是 `display:none`。Tab 陷阱按
+`panel.querySelectorAll('button:not([disabled]), …')` 取"可聚焦集合"，拿首尾两个夹住焦点。
+`display:none` 的元素**不在 Tab 序里**，却被 `querySelectorAll` 选中——于是 `last` 指向一个
+看不见的按钮，"在最后一个上按 Tab 就绕回第一个"这条永远不触发，焦点从最后一个**可见**控件
+直接溜到浏览器 chrome、再回到页面顶部的左栏。静默失败：不报错、只是键盘用户走丢了。
+
+**正解**：取完集合再按"真的占位置"过滤一遍——`el.getClientRects().length > 0`
+（`assets.py:7736` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
+`u07_settings.mjs` 的 B7 连按 26 次 Tab，断言每一次 `document.activeElement` 都在面板内、
+且 `disabled === false`。改坏过滤器这条当场红。
+
+**顺带一条**：`page.keyboard.press("Shift+Tab")` 在 puppeteer 里不是合法键名（`Unknown key`），
+要 `keyboard.down("Shift")` + `press("Tab")` + `keyboard.up("Shift")`。
+
+### T82 ⚠️ CSS 隐藏的按钮在真浏览器里"点不到"：`page.click()` 报 `Node is either not clickable`（U07 实测）
+
+**现象**：断连恢复后要按页面上的「重连」按钮回连，脚本写 `await page.click("#reconnect")`，
+崩在 `Node is either not clickable or not an Element`。原因不是选择器错，而是 `#reconnect`
+在 `connected` 态**是 CSS 隐藏的**（S18 的原型行为），元素存在、`getBoundingClientRect()` 全 0。
+
+**正解**：这类"只在某个状态下可见"的控件按**它的语义**触发——`page.evaluate(() =>
+document.getElementById("reconnect").click())` 走的是真的 DOM click 事件、真的 handler，
+只是绕开了"必须算出一个可点的像素"。反过来说：**能用 `page.click()` 的才是用户真能点的**，
+所以凡是断言"用户点得到"的行（U07 的 7 项导航、三段审批、评审策略、`✕`）都必须用真鼠标，
+不能偷偷换成 DOM click。两者混用等于把"看得见"与"接得上"混为一谈。

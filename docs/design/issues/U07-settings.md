@@ -290,7 +290,7 @@ $ node tools/acceptance/u07_settings.mjs
       更新、断连、1280×800、1024×600）
 
 $ uv run pytest tests/test_reverse_checks.py -q
-169 passed    # 含新增的 U07 #1/#2：拆掉 settings.set 与摘掉 M5 的 disabled 都会让目标测试变红
+175 passed    # 含新增的 U07 #1/#2：拆掉 settings.set 与摘掉 M5 的 disabled 都会让目标测试变红
 
 $ bash scripts/check.sh all
 （见 PR 的 CI；本地 lint/format/types/test/docs/layers/codemap/secrets/build 全绿）
