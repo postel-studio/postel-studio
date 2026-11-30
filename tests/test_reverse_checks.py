@@ -1549,6 +1549,45 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_panel_collapse_stretches_the_chat", file="test_u01b_shell"),
         "U01b #2：右栏收起不再收列宽（对话列不变宽 —— D21/D29 的验收修正被拆）",
     ),
+    # ---- C03 #1：启动期回收**只**许在拥有内核锁时做（spec D1）----
+    # 注入把锁判定换成"恒真"：任何一个进程内构造的编排器都会去回收别人的活跃租约。
+    # 目标测试守卫的正是这条——"活着的租约不被回收"是**结构**保证，不是时序凑巧。
+    (
+        "postel_studio/orchestrator.py",
+        "            self._leases.release_orphans() if state_paths.owns_state_root() else []",
+        "            self._leases.release_orphans()  # 注入：锁判定拆掉（无条件回收）",
+        _target_test(
+            "test_a_live_lease_is_not_reclaimed_by_a_process_that_does_not_own_the_root",
+            file="test_lease_reclaim",
+        ),
+        "C03 #1：启动期回收不再看内核锁 → 别人的活跃租约被当成孤儿回收",
+    ),
+    # ---- C03 #2：`queued → failed` 那条边（spec D2）----
+    # 拆掉它，worker 在取工作区阶段失败时 `_finish` 只能回读未变的 queued 行：任务永远悬着、
+    # 页面永远"排队中"、这个 Bot 此后每次派活都 BUSY——C03 §1 的第二半。
+    (
+        "postel_studio/domain/models.py",
+        '    "queued": frozenset({"running", "cancelled", "interrupted", "failed"}),',
+        '    "queued": frozenset({"running", "cancelled", "interrupted"}),',
+        _target_test(
+            "test_worktree_failure_before_the_worker_starts_is_visible", file="test_dispatch"
+        ),
+        "C03 #2：拆掉 queued→failed 边 → 前置失败的任务永远 queued（用户看不出所以然）",
+    ),
+    # ---- C03 #3：租约冲突要翻成 BUSY（spec D2 的第二条）----
+    # 注入把 `_insert_lease` 的错误翻译拆掉：`IntegrityError` 直接冒到 `except Exception`，
+    # 任务变成 `failed` + `INTERNAL`——用户看到"内核处理失败，请查看终端"，而真相是"等它结束"。
+    (
+        "postel_studio/orchestrator.py",
+        "        except sqlite3.IntegrityError:\n"
+        "            raise self._fail(BUSY, MSG_BUSY) from None",
+        "        except ZeroDivisionError:  # 注入：BUSY 翻译拆掉\n"
+        "            raise self._fail(BUSY, MSG_BUSY) from None",
+        _target_test(
+            "test_lease_conflict_is_visible_and_does_not_wedge_the_bot", file="test_dispatch"
+        ),
+        "C03 #3：租约冲突不再翻成 BUSY → 用户拿到 INTERNAL（去报障而不是去等）",
+    ),
 )
 
 

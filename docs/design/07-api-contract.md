@@ -269,9 +269,14 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 
 ```
 queued ──worker──▶ running ──stopReason──▶ succeeded | failed | cancelled
-   │                  │
-   └──cancel──▶ cancelled        内核重启：活跃行全部标 interrupted
+   ├──cancel──▶ cancelled        内核重启：活跃行全部标 interrupted
+   └──fail────▶ failed            （worker 在开跑之前就失败：C03）
 ```
+
+`queued → failed` 只在**开跑之前**发生的失败上使用（取工作区被拒 `WORKTREE_CONFLICT`、
+租约冲突 `BUSY`）；帧早已回了 `queued`，把这条失败记在任务上是唯一的实话——没有它，任务
+会永远停在"排队中"，而这个 Bot 之后每次派活都会是 `BUSY`。终态一律带 `errorCode`
+（[C03](issues/C03-lease-reclaim.md) D2）。
 
 **`stopReason` → 状态的映射 fail-closed（D9）**：`end_turn` → `succeeded`（**不代表磁盘上有
 改动**——候选变更从磁盘看，S11 的事）、`cancelled` → `cancelled`、其余一律 `failed` +

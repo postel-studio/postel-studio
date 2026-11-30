@@ -36,7 +36,12 @@ from postel_studio.domain.models import (
 )
 from postel_studio.memory import inject as context_inject
 from postel_studio.storage import paths as state_paths
-from postel_studio.storage.db import BotStore, LeaseStore, TaskStore
+from postel_studio.storage.db import (
+    LEASE_RECLAIMED_ACTION,
+    BotStore,
+    LeaseStore,
+    TaskStore,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -145,8 +150,13 @@ class EventHub:
 class Orchestrator:
     """`task.dispatch` / `task.status` / `task.cancel` 的业务编排（S10）。
 
-    构造时做两件一次性的事：把上次内核留下的活跃任务标 `interrupted`（D7）；
+    构造时做三件一次性的事：先按锁判定自己是不是这个状态根的唯一内核，是就回收上一任留下的
+    全部活跃租约（C03 D1）；再把上次内核留下的活跃任务标 `interrupted`（D7）；
     之后每个 dispatch 起一个 worker 线程，一任务一线程（D8）。
+
+    **顺序不能换**：租约先释放、任务后标 `interrupted`，两者才描述同一件事——"上一任内核
+    整个没了"。反过来会让中间态的库同时有"活跃租约 + 终态任务"，而那条活跃租约正是下一刀
+    `dispatch` 撞 `leases_active_per_bot` 的原因（C03 §2）。
     """
 
     def __init__(
@@ -176,7 +186,26 @@ class Orchestrator:
         self._sessions_lock = threading.Lock()
         self._workers: set[threading.Thread] = set()  # 活着的 worker（wait_idle / S15 收场用）
         self._cancel_requested: set[str] = set()  # 会话建好前到达的 cancel（D10 的窗口）
+        # C03 D1：先回收租约，再标任务——同一件事（上一任内核没了）的两半，顺序见类 docstring。
+        # 只有**拥有**内核锁的进程才许回收（`owns_state_root()`）：进程内再构造一个编排器
+        # （测试、`create_app()` 直连）不该把别人正在用的活跃租约当成孤儿。
+        self._reclaimed_leases = (
+            self._leases.release_orphans() if state_paths.owns_state_root() else []
+        )
         self._tasks.mark_interrupted()  # D7：重启记账。queued 也标（同 D7 的理由）
+        if self._reclaimed_leases:
+            # 一次启动一条汇总，逐条明细在 `audit_log`（`lease.reclaimed`）。租约泄漏过是
+            # 事故，不是日常噪声——但也不能每回收一条就喊一次。
+            logger.warning(
+                "启动期回收了 %d 条上一任内核遗留的活跃租约（明细见 audit_log 的 %s）",
+                len(self._reclaimed_leases),
+                LEASE_RECLAIMED_ACTION,
+            )
+
+    @property
+    def reclaimed_leases(self) -> list[WorktreeLease]:
+        """这次构造（= 这次启动）回收了哪些租约（只读，可观测用）。"""
+        return list(self._reclaimed_leases)
 
     # -- 帧方法 --------------------------------------------------------------
     def dispatch(self, params: dict[str, object]) -> dict[str, object]:
@@ -301,16 +330,7 @@ class Orchestrator:
             path = acquired.get("path")
             if not isinstance(path, str) or not path:
                 raise self._fail(INTERNAL, MSG_UNEXPECTED)
-            self._leases.insert(
-                WorktreeLease(
-                    lease_id=ulid(),
-                    bot_id=task.bot_id,
-                    task_id=task.task_id,
-                    path=path,
-                    created_at=time.time(),
-                    released_at=None,
-                )
-            )
+            self._insert_lease(task, path)
             running = self._tasks.transition(task.task_id, "running")
             if running is None:  # cancel 赢了竞态
                 return
@@ -346,7 +366,12 @@ class Orchestrator:
         except run_spec.RunStartError as exc:  # 组合根预检失败：码是 07 §1.3 的既有码
             final = self._finish(task.task_id, "failed", exc.code, exc.message)
         except Exception as exc:  # 未预期：任务必须终态化，绝不能悬着（D15）
-            final = self._finish(task.task_id, "failed", INTERNAL, str(exc))
+            # C03 D4：任务行是**用户看不见**的证据（除非他正好盯着这条任务），内核日志才是
+            # 报障时会被要的那份。只打异常类型与位置：异常文案可能带用户路径（05 §4.2）。
+            logger.warning(
+                "任务 %s 在 worker 里失败（%s）", task.task_id, type(exc).__name__, exc_info=True
+            )
+            final = self._finish(task.task_id, "failed", INTERNAL, MSG_UNEXPECTED)
         finally:
             if session is not None:
                 session.close()  # D8：每条路径都回收
@@ -356,6 +381,28 @@ class Orchestrator:
                 self._cancel_requested.discard(task.task_id)
                 self._workers.discard(threading.current_thread())
         self._publish(final)
+
+    def _insert_lease(self, task: Task, path: str) -> None:
+        """登记本任务的租约；撞活跃索引翻成 `BUSY` 而不是裸 `IntegrityError`（C03 D2）。
+
+        `leases_active_per_bot` 说"这个 Bot 还有另一条活跃租约"。启动期回收（D1）之后这种情形
+        只可能来自两类原因：另一个进程正占着工作区（单实例锁本该拦住它），或者一个没有回收
+        资格的进程内编排器共用了这份库。两种都不该表现为"任务永远 queued"——`BUSY` 是 07 §1.3
+        已登记的码，页面有现成文案，用户知道该等而不是该重装。
+        """
+        try:
+            self._leases.insert(
+                WorktreeLease(
+                    lease_id=ulid(),
+                    bot_id=task.bot_id,
+                    task_id=task.task_id,
+                    path=path,
+                    created_at=time.time(),
+                    released_at=None,
+                )
+            )
+        except sqlite3.IntegrityError:
+            raise self._fail(BUSY, MSG_BUSY) from None
 
     def _run_spec(self, task: Task, bot: Bot, path: str, prompt: str) -> run_spec.RunSpec:
         """The task + Bot's v10 row → the native runtime's request data (A01 D4).

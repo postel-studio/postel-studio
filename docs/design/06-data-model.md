@@ -152,8 +152,11 @@ Repo ──1:N── Bot ──1:N── Task ──0..1── Candidate
 
 ```
 queued ──start──> running ──ok────> succeeded
-                      │  └─fail──> failed
-                      └─cancel──-> cancelled
+   │                  │  └─fail──> failed
+   ├──fail（开跑之前就失败）──> failed
+   └─cancel──-> cancelled          │
+                                   ▼
+                                cancelled
 interrupted  ← 进程重启时，原 running 被标记（不是 succeeded！）
 ```
 
@@ -161,6 +164,7 @@ interrupted  ← 进程重启时，原 running 被标记（不是 succeeded！�
 |---|---|---|
 | `queued → running` | 租约获取成功 | `started_at` |
 | `queued → cancelled` | 人取消（**worker 尚未开工**，零副作用——S10 实测） | 回收排队位置 |
+| `queued → failed` | **worker 在开跑之前失败**（取工作区被拒 / 租约冲突，C03） | 必须写 `error_code`；否则任务永远悬在"排队中"，这个 Bot 之后每次派活都 `BUSY` |
 | `running → succeeded` | 会话结束且无异常 | 有改动则建 Candidate |
 | `running → failed` | 会话失败 / 越界检查失败 | 必须写 `error_code` |
 | `running → cancelled` | 人取消 | 回收租约 |
@@ -173,6 +177,12 @@ interrupted  ← 进程重启时，原 running 被标记（不是 succeeded！�
 > running **一起**标 `interrupted`——queued 的 worker 已经不在了，留着它就是假承诺。
 > `stopReason → 状态` 的映射 fail-closed：只认 `end_turn` / `cancelled`，其余全 `failed`
 > + `INTERNAL`（不猜没见过的值）。
+>
+> **C03 落地注记**：补上了 `queued → failed`。理由是"queued 是一个承诺"——帧已经回了
+> `queued`，用户已经看见"排队中"；当这个承诺所依赖的那一步（取工作区、建租约）失败时，
+> 唯一的实话是 `failed` + 稳定码。**没有**这条边时 `_finish(task_id, "failed", code)` 会
+> 回读到未变的 `queued` 行并当作"结束"（`transition` 的 `None` 语义），任务永远悬着、
+> `tasks_active_per_bot` 永远占着，下一次派活只能是 `BUSY`。[C03](issues/C03-lease-reclaim.md)
 
 ### 3.2 Candidate
 

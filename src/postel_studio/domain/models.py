@@ -284,7 +284,10 @@ PROMPT_MAX_BYTES: Final = 32 * 1024
 # 06 §3.1 的允许迁移表（唯一事实源）。**键是 from，值是 to 的集合**；
 # `queued → succeeded` 与 `interrupted → succeeded` 不在表里，所以结构上不可能发生。
 TASK_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
-    "queued": frozenset({"running", "cancelled", "interrupted"}),
+    # `queued → failed` 是 C03 补的一条边：worker 在 `queued→running` **之前**失败（取工作区被拒、
+    # 租约冲突）时，"已受理、会跑"的承诺已经给出去了，唯一的实话是 `failed` + 稳定码。
+    # 06 §3.1 的表与 07 §4.3 的生命周期同一次改（边只存在于代码里就是文档在撒谎，T64）。
+    "queued": frozenset({"running", "cancelled", "interrupted", "failed"}),
     "running": frozenset({"succeeded", "failed", "cancelled", "interrupted"}),
 }
 
