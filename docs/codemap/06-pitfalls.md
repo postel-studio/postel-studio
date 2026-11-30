@@ -1846,7 +1846,7 @@ argv（`ps -o args` / `/proc/<pid>/cmdline` 看不到），这是相对 `-c http
 `postel_studio.remote.*` 都禁了）；② 环境只允许加 `GIT_CONFIG_COUNT/KEY_n/VALUE_n`（设不了
 `GIT_DIR`/`GIT_ASKPASS`/`http.proxy`），值必须单行；③ 每条网络命令带 `-c credential.helper=`，
 本地 helper 不能替我们认证；④ 远端 URL 出结果前过 `security/redact.redact`（C05 起是
-`redact_url`，因为它还要丢 URL userinfo——见 T80）。
+`redact_url`，因为它还要丢 URL userinfo——见 T83）。
 
 ### T75 ⚠️ 用 id 拼 CSS 选择器会静默返回 `null`：R05 的 `approvalId` 里带 `/`（U02 实测）
 
