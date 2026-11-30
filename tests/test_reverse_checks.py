@@ -1480,6 +1480,21 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_abandon_keeps_the_branch_and_the_commits", file="test_workstreams"),
         "V03 #2：abandon 删掉分支（提交变成不可达，doc 19 §2 的「abandoned 保留分支」失守）",
     ),
+    # ---- U01a：左栏的两条硬约束（折叠持久化 / 断连≠空；09 §2.1）----
+    (
+        "postel_studio/web/assets.py",
+        "      window.localStorage.setItem(RAIL_STORAGE_KEY, JSON.stringify(next));\n",
+        "      void next;   // 注入：折叠状态不再落盘\n",
+        _target_test("test_page_rail_folders_persist_collapse_state", file="test_rail_shell"),
+        "U01a #1：折叠状态不再写 localStorage（刷新后分组全展开，A4 的承诺被拆）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        '      setRailState(kinds[i], "disconnected", "已断开：" + section.name + "未知");\n',
+        '      setRailState(kinds[i], "ready", "已断开：" + section.name + "未知");\n',
+        _target_test("test_page_rail_disconnected_is_not_empty", file="test_rail_shell"),
+        "U01a #2：断连被当成 ready（「没连上」趁机冒充「没有数据」，S3 D1 的老坑）",
+    ),
 )
 
 
