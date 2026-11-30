@@ -76,10 +76,39 @@ INDEX_HTML: Final = """<!doctype html>
 <link rel="icon" href="data:,">
 <meta name="postel-ws-path" content="%%WS_PATH%%">
 <meta name="postel-handshake" content="%%HANDSHAKE_TICKET%%">
+<!-- U07 · 版本的唯一边界：设置弹窗的「当前版本」与页脚版本号都读这一份
+     （页面里不写死第二个版本）。 -->
+<meta name="postel-version" content="%%VERSION%%">
 <title>Postel Studio · 连接状态</title>
+<!-- U07 · 主题引导（U07-S10「首帧就是存的那个主题，没有闪错」）。必须待在 <head> 里、主脚本
+     之前：主脚本在 </body> 前，等它跑起来第一帧已经画过了。
+     `type` 显式写出来是有意的：页面级测试按「第一个不带属性的 script 开标签」切主脚本块
+     （U01b 的 `_js()`），这里多一个裸开标签就会让那些断言读到引导脚本；显式写出 `type`
+     既是一段独立的小引导，也不改变那条既有切法。这里选 `application/javascript` 而不是
+     `text/javascript`，是为了让测试里「整段内联 JS」的取值（HTML 里 `"text/javascript"`
+     是内联脚本的**缺省**写法，拿它当哨兵更稳）不会在第 4 个裸开标签之外再造一个同形串。
+     存储被禁 / matchMedia 不可用时**退默认（dark）**，绝不抛（边界 B12）。 -->
+<script type="application/javascript">
+(function () {
+  try {
+    var mode = window.localStorage.getItem("postel.theme") || "dark";
+    var dark = true;
+    try { dark = window.matchMedia("(prefers-color-scheme: dark)").matches; }
+    catch (e) { dark = true; }
+    var resolved = mode === "system" ? (dark ? "dark" : "light") : mode;
+    document.documentElement.setAttribute(
+      "data-theme", resolved === "light" ? "light" : "dark");
+  } catch (e) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
+}());
+</script>
 <style>
   /* S18 D8：两套语义 token。页面里**不再**出现硬编码的主题色（边框/文字/底色都取变量），
-     浅色由 prefers-color-scheme 覆盖；两套的对比度由 tools/acceptance/s18_states.mjs 实测。 */
+     浅色由 prefers-color-scheme 覆盖；两套的对比度由 tools/acceptance/s18_states.mjs 实测。
+     U07：显式选择（浅色 / 深色 / 系统）由 `<html data-theme>` 决定，所以浅色 token 有**两处**
+     相同的声明——媒体查询里那份（无 JS 时的回退，且排除显式 dark）与 `[data-theme=light]`
+     那份（显式选择）。两份逐字节相同，`tests/test_u07_settings.py` 断言它们不许漂。 */
   :root {
     --bg: #0f1115; --panel: #151922; --text: #e6e9ef; --muted: #8b95a7;
     --muted-2: #aab2c0; --line: #262b36; --line-strong: #39404f;
@@ -93,7 +122,7 @@ INDEX_HTML: Final = """<!doctype html>
     --input: #f5f5f538;
   }
   @media (prefers-color-scheme: light) {
-    :root {
+    :root:not([data-theme="dark"]) {
       --bg: #ffffff; --panel: #f6f8fa; --text: #1f2328; --muted: #59636e;
       --muted-2: #4b5563; --line: #d1d9e0; --line-strong: #b7c0c9; --line-hover: #8892a0;
       --field: #f6f8fa; --field-alt: #eef1f4; --link: #0969da; --ok: #1a7f37;
@@ -102,6 +131,15 @@ INDEX_HTML: Final = """<!doctype html>
       --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
       --input: #1c1c1c3d;
     }
+  }
+  :root[data-theme="light"] {
+    --bg: #ffffff; --panel: #f6f8fa; --text: #1f2328; --muted: #59636e;
+    --muted-2: #4b5563; --line: #d1d9e0; --line-strong: #b7c0c9; --line-hover: #8892a0;
+    --field: #f6f8fa; --field-alt: #eef1f4; --link: #0969da; --ok: #1a7f37;
+    --warn: #9a6700; --danger: #cf222e; --danger-text: #a40e26;
+    --shadow: rgb(31 35 40 / 16%);
+    --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
+    --input: #1c1c1c3d;
   }
 
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
@@ -531,6 +569,8 @@ INDEX_HTML: Final = """<!doctype html>
   /* ---- 左栏 ---- */
   .rail { min-width: 0; min-height: 0; display: flex; flex-direction: column;
     background: var(--bg); border-right: 1px solid var(--line); }
+  /* U07：页脚钉在左栏底部（`.crail-body` 抢走剩余高度，页脚 `flex:none`）。 */
+  .crail { position: relative; }
   .crail-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 8px 10px; }
   .rail-brand { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px;
     min-height: 56px; flex: none; }
@@ -1163,6 +1203,126 @@ INDEX_HTML: Final = """<!doctype html>
   #main-pane:not([data-view="none"]) #workbench { display: none; }
   #workbench > main { padding: 18px 22px 24px; border: none; border-radius: 0;
     background: transparent; box-shadow: none; }
+
+  /* =====================================================================
+     U07 · 设置弹窗 + 左栏页脚（原型 #settings-modal，P:806–849 与 P:881–886 逐值）。
+     颜色只取上面那两套 token：原型的 `--bg`/`--border`/`--fg-muted`/`--bg-muted`/
+     `--bg-emphasis`/`--success` 在本页对应的名字是 `--bg`/`--line`/`--muted`/`--bg-muted`/
+     `--bg-emphasis`/`--ok`（U01b 那段已把前两个别名接到既有 token 上）。
+     两个**新增**控件（规格 §2 D2）：`.st-input`（与 `.st-select` 同一只盒子）与 `.st-pre`
+     （只读 charter 文本）——没有它们，"五个真设置"里模型与记忆两格只能造假。
+     ===================================================================== */
+  /* ---- 左栏页脚（P:881–886）：本机身份 / 连接应用（M5 禁用）/ 设置齿轮 ---- */
+  .crail-foot { display: flex; align-items: center; gap: 8px; padding: 10px;
+    border-top: 1px solid var(--line); flex: none; }
+  .crail-me { display: flex; align-items: center; gap: 6px; padding: 2px 6px;
+    border-radius: 999px; color: var(--muted); background: none; border: none;
+    font: inherit; cursor: default; }
+  .me-av { width: 26px; height: 26px; border-radius: 50%; background: var(--text);
+    color: var(--bg); display: grid; place-items: center; font-size: 11px; font-weight: 600;
+    flex: none; }
+  .me-t { font-size: 12px; }
+  .crail-connect { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--line); background: none; font: inherit;
+    font-size: 11.5px; color: var(--muted); margin-left: auto; }
+  .crail-connect:hover:not(:disabled) { background: var(--bg-muted); color: var(--text); }
+  /* Q13：没有帧的入口**禁用 + M5 标签**，不是一个点了没反应的按钮（D29 禁止占位话术）。 */
+  .crail-connect:disabled { opacity: .55; cursor: not-allowed; }
+  .crail-connect .m5 { padding: 0 6px; font-size: 10px; line-height: 16px;
+    border: 1px solid var(--line); border-radius: 999px; }
+  /* ---- 面板（P:806）：232px + 1fr / 1040×700 / 20px 圆角 / 居中（.modal 给的） ---- */
+  .st-panel { position: relative; width: 1040px; max-width: calc(100vw - 40px); height: 700px;
+    max-height: calc(100vh - 60px); display: grid; grid-template-columns: 232px minmax(0, 1fr);
+    overflow: hidden; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 20px; box-shadow: 0 24px 60px rgb(0 0 0 / 35%);
+    /* U07-S02 的裁决（规格 §8 D-a）：原型 `.st-panel` 没有动画，四个创建弹窗有；本刀让设置
+       面板与它们同一套语言（popIn .2s / 关闭 popOut .14s），一个面板语言胜过两套。 */
+    animation: popIn .2s cubic-bezier(.2,.8,.2,1) both; }
+  .modal.closing .st-panel { animation: popOut .14s cubic-bezier(.2,.8,.2,1) both; }
+  .st-nav { display: flex; flex-direction: column; gap: 1px; padding: 14px 10px;
+    background: var(--bg-muted); border-right: 1px solid var(--line); overflow: auto; }
+  .st-nav-h { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); padding: 4px 10px 10px; }
+  .st-nav-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px;
+    border-radius: 9px; font: inherit; font-size: 13px; color: var(--text); text-align: left;
+    white-space: nowrap; background: none; border: none; cursor: pointer; }
+  .st-nav-item svg { color: var(--muted); flex: none; }
+  .st-nav-item:hover { background: var(--line); }
+  .st-nav-item.on { background: var(--bg); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
+  .st-nav-item.on svg { color: var(--text); }
+  .st-nav-item:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  .st-nav-foot { margin-top: auto; padding: 10px; font-size: 11px; color: var(--muted); }
+  .st-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .st-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 26px 14px;
+    border-bottom: 1px solid var(--field); }
+  .st-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .st-head p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .st-x { margin-left: auto; width: 28px; height: 28px; border-radius: 999px;
+    display: grid; place-items: center; color: var(--muted); font-size: 13px; background: none;
+    border: none; cursor: pointer; font: inherit; }
+  .st-x:hover { background: var(--bg-muted); color: var(--text); }
+  .st-panes { flex: 1; overflow: auto; padding: 18px 26px 26px; }
+  .st-pane { display: none; }
+  .st-pane.on { display: block; }
+  .st-sec { margin-bottom: 20px; }
+  .st-sec-h { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 2px 8px; }
+  .st-card { border: 1px solid var(--line); border-radius: 14px; background: var(--bg);
+    overflow: hidden; }
+  .st-row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-height: 52px; }
+  .st-row + .st-row { border-top: 1px solid var(--field); }
+  .st-lab { min-width: 0; flex: 1; font-size: 13px; line-height: 19px; }
+  .st-sub { font-size: 11.5px; line-height: 16px; color: var(--muted); margin-top: 2px; }
+  .st-seg { display: inline-flex; background: var(--bg-muted); border-radius: 999px;
+    padding: 3px; gap: 2px; flex: none; }
+  .st-seg button { height: 26px; padding: 0 12px; border-radius: 999px; font: inherit;
+    font-size: 12px; color: var(--muted); white-space: nowrap; background: none; border: none;
+    cursor: pointer; }
+  .st-seg button:hover:not(:disabled) { color: var(--text); }
+  .st-seg button.on { background: var(--bg); color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%); font-weight: 500; }
+  .st-seg button:disabled { opacity: .5; cursor: not-allowed; }
+  .st-switch { position: relative; display: inline-flex; width: 40px; height: 24px; flex: none;
+    cursor: pointer; }
+  .st-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .st-switch i { position: absolute; inset: 0; border-radius: 999px;
+    background: var(--bg-emphasis); transition: background .15s ease; }
+  .st-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px;
+    height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+    transition: transform .15s ease; }
+  .st-switch input:checked + i { background: var(--text); }
+  .st-switch input:checked + i::after { transform: translateX(16px); background: var(--bg); }
+  /* M5 开关：真正的 disabled（Tab 也跳过），开关本身停在原型里那个关的位置。 */
+  .st-switch.disabled { cursor: not-allowed; opacity: .55; }
+  .st-select { height: 30px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; padding: 0 10px;
+    min-width: 180px; }
+  .st-input { height: 30px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; padding: 0 10px;
+    min-width: 180px; }
+  .st-input:focus { outline: none; border-color: var(--link); }
+  .st-select:focus-visible, .st-btn:focus-visible, .st-seg button:focus-visible,
+  .st-switch input:focus-visible + i { outline: 2px solid var(--link); outline-offset: 2px; }
+  .st-btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg-emphasis); font: inherit; font-size: 12px; color: var(--text); flex: none;
+    cursor: pointer; }
+  .st-btn:hover:not(:disabled) { background: var(--bg-muted); }
+  .st-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .st-tag { font-size: 11px; line-height: 17px; padding: 1px 8px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted); flex: none; }
+  .st-tag.ok { color: var(--ok); border-color: var(--ok); }
+  .st-tag.m5 { letter-spacing: .04em; }
+  .st-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px;
+    color: var(--muted); white-space: nowrap; max-width: 46%; overflow: hidden;
+    text-overflow: ellipsis; }
+  .st-pre { margin: 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; line-height: 17px;
+    white-space: pre-wrap; max-height: 220px; overflow: auto; color: var(--text); }
+  .st-pre[hidden] { display: none; }
+  .st-note { margin: 0; padding: 8px 26px 14px; font-size: 11.5px; color: var(--muted);
+    border-top: 1px solid var(--field); }
+  .st-note[hidden] { display: none; }
+  .st-note[data-tone="error"] { color: var(--danger-text); }
+  .st-empty { padding: 18px 16px; color: var(--muted); font-size: 12.5px; line-height: 20px; }
 </style>
 </head>
 <body class="shell" id="app">
@@ -1224,6 +1384,35 @@ INDEX_HTML: Final = """<!doctype html>
       <p class="rail-empty" id="rail-repos-empty">还没有绑定仓库。</p>
       <p class="rail-error" id="rail-repos-error" role="alert"></p>
     </section>
+  </div>
+  <!-- U07 · 左栏页脚（原型 P:1078–1085）。三件东西：本机身份 / 连接应用 / 设置齿轮。
+       **设置只有这一个入口**（U07-S21）：全局设置是这个对话框，不是 Bot 页里的 tab。
+       `连接应用` 没有帧（规格 §7.7）→ 真 disabled + M5 标签，不是"点了弹占位提示"（D29）。
+       本机身份显示内核的真实身份（loopback-only → `local`），不抄原型的 fixture 名字。 -->
+  <div class="crail-foot" id="rail-foot">
+    <button class="crail-me" id="rail-me" type="button" title="本机用户"
+            aria-label="本机用户：local"><span class="me-av">本</span><span
+              class="me-t">local</span></button>
+    <button class="crail-connect" id="rail-connect" type="button" disabled
+            aria-disabled="true" title="连接应用属于 M5"><svg width="13" height="13"
+              viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                d="M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2
+                  2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0
+                  0-4.95-4.95l-1.25 1.25Z"/><path
+                d="M8.225 12.725a.75.75 0 0 0-1.06-1.06l-1.25 1.25a2 2 0 1 1-2.83-2.83l2.5-2.5a2
+                  2 0 0 1 2.83 0 .75.75 0 0 0 1.06-1.06 3.5 3.5 0 0 0-4.95 0l-2.5 2.5a3.5 3.5 0 0
+                  0 4.95 4.95l1.25-1.25Z"/></svg>连接应用<span class="m5">M5</span></button>
+    <button class="crail-ibtn" id="open-settings" type="button" title="设置" aria-label="设置"
+            aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-modal"><svg
+              width="15" height="15" viewBox="0 0 16 16" fill="currentColor"
+              aria-hidden="true"><path
+                d="M8 0a1.75 1.75 0 0 1 1.75 1.75v.3c.48.13.94.32 1.36.56l.21-.21a1.75 1.75 0 0 1
+                  2.47 2.47l-.21.21c.24.42.43.88.56 1.36h.3a1.75 1.75 0 0 1 0 3.5h-.3c-.13.48-.32.94
+                  -.56 1.36l.21.21a1.75 1.75 0 0 1-2.47 2.47l-.21-.21c-.42.24-.88.43-1.36.56v.3a1.75
+                  1.75 0 0 1-3.5 0v-.3a6.3 6.3 0 0 1-1.36-.56l-.21.21a1.75 1.75 0 0 1-2.47-2.47l.21
+                  -.21a6.3 6.3 0 0 1-.56-1.36h-.3a1.75 1.75 0 0 1 0-3.5h.3c.13-.48.32-.94.56-1.36
+                  l-.21-.21a1.75 1.75 0 0 1 2.47-2.47l.21.21c.42-.24.88-.43 1.36-.56v-.3A1.75 1.75 0
+                  0 1 8 0Zm0 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg></button>
   </div>
 </aside>
 <div class="main" id="main-pane" data-view="none">
@@ -1829,6 +2018,351 @@ INDEX_HTML: Final = """<!doctype html>
     <div class="nb-foot">
       <button class="rkb-pillbtn" type="button" data-close-repo>取消</button>
       <button class="rkb-pillbtn primary" id="repo-create" type="button">添加</button>
+    </div>
+  </div>
+</div>
+<!-- =====================================================================
+     U07 · 设置弹窗（原型 #settings-modal，P:1946–2061）。左侧 7 项导航 + 右侧 7 个面板。
+     结构、类名、文案、几何全部抄原型；**行为**按 §17 Q13 裁决分两类：
+       五个真设置（外观 / 模型·提供商 / 审批模式 / 仓库评审策略 / 记忆·工作区）接线；
+       其余控件真 `disabled` + `M5` 标签（永不静默、永不占位 toast）。
+     节点上的 `data-wired="settings"` 之类标记是给浏览器验收用的**合同**：验收脚本枚举
+     `.st-pane` 里每个控件，凡没有 data-wired 的必须 disabled 且它的行里有 `.st-tag` M5。
+     ===================================================================== -->
+<div class="modal" id="settings-modal" hidden>
+  <div class="modal-mask" data-close-settings></div>
+  <div class="st-panel" role="dialog" aria-modal="true" aria-labelledby="st-title">
+    <aside class="st-nav" id="st-nav" aria-label="设置分区">
+      <div class="st-nav-h">设置</div>
+      <button class="st-nav-item on" type="button" data-st="general" data-title="通用"
+              data-desc="账户、外观和聊天偏好。"><svg width="15" height="15" viewBox="0 0 16 16"
+                fill="currentColor" aria-hidden="true"><path
+                  d="M8 0a1.75 1.75 0 0 1 1.75 1.75v.3c.48.13.94.32 1.36.56l.21-.21a1.75 1.75 0 0
+                    1 2.47 2.47l-.21.21c.24.42.43.88.56 1.36h.3a1.75 1.75 0 0 1 0 3.5h-.3c-.13.48
+                    -.32.94-.56 1.36l.21.21a1.75 1.75 0 0 1-2.47 2.47l-.21-.21c-.42.24-.88.43-1.36
+                    .56v.3a1.75 1.75 0 0 1-3.5 0v-.3a6.3 6.3 0 0 1-1.36-.56l-.21.21a1.75 1.75 0 0
+                    1-2.47-2.47l.21-.21a6.3 6.3 0 0 1-.56-1.36h-.3a1.75 1.75 0 0 1 0-3.5h.3c.13
+                    -.48.32-.94.56-1.36l-.21-.21a1.75 1.75 0 0 1 2.47-2.47l.21.21c.42-.24.88-.43
+                    1.36-.56v-.3A1.75 1.75 0 0 1 8 0Zm0 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0
+                    0-7Z"/></svg>通用</button>
+      <button class="st-nav-item" type="button" data-st="model" data-title="模型"
+              data-desc="你的 Bot 使用哪些模型与通道。"><svg width="15" height="15"
+                viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                  d="M4.75 0h6.5A2.75 2.75 0 0 1 14 2.75v10.5A2.75 2.75 0 0 1 11.25 16h-6.5A2.75
+                    2.75 0 0 1 2 13.25V2.75A2.75 2.75 0 0 1 4.75 0Zm0 1.5c-.69 0-1.25.56-1.25
+                    1.25v10.5c0 .69.56 1.25 1.25 1.25h6.5c.69 0 1.25-.56 1.25-1.25V2.75c0-.69-.56
+                     -1.25-1.25-1.25Z
+                    M5.5 4h5v1.5h-5Zm0 3h5v1.5h-5Zm0 3h3v1.5h-3Z"/></svg>模型</button>
+      <button class="st-nav-item" type="button" data-st="approval" data-title="审批"
+              data-desc="Bot 何时在行动前先征求你的确认。"><svg width="15" height="15"
+                viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                  d="M7.467.133a1.748 1.748 0 0 1 1.066 0l5.25 1.68A1.75 1.75 0 0 1 15 3.48V7c0
+                    1.566-.32 3.182-1.303 4.682-.983 1.498-2.585 2.813-5.032 3.855a1.7 1.7 0 0
+                    1-1.33 0c-2.447-1.042-4.049-2.357-5.032-3.855C1.32 10.182 1 8.566 1 7V3.48a1.75
+                    1.75 0 0 1 1.217-1.667Z"/></svg>审批</button>
+      <button class="st-nav-item" type="button" data-st="repo" data-title="仓库"
+              data-desc="绑定的仓库、默认评审策略和上游。"><svg width="15" height="15"
+                viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                  d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0
+                    0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07
+                    1.26 5.55 1 5 1H1.75Z"/></svg>仓库</button>
+      <button class="st-nav-item" type="button" data-st="memory" data-title="记忆"
+              data-desc="你的 Bot 在会话之间记住的内容。"><svg width="15" height="15"
+                viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                  d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM4.5 11.5a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0
+                    0-1.5Zm0-3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5Zm0-3a.75.75 0 0 0 0 1.5h7a.75
+                    .75 0 0 0 0-1.5Z"/></svg>记忆</button>
+      <button class="st-nav-item" type="button" data-st="workspace" data-title="工作区"
+              data-desc="Bot 的电脑：git worktree 的位置与上限。"><svg width="15" height="15"
+                viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+                  d="M2.75 1A2.75 2.75 0 0 0 0 3.75v7.5A2.75 2.75 0 0 0 2.75 14h4.5v-2.5H2.25a.75.75
+                    0 0 1-.75-.75v-7c0-.69.56-1.25 1.25-1.25h10.5c.69 0 1.25.56 1.25 1.25v7a.75.75 0
+                    0 1-.75.75H8.75V14h4.5A2.75 2.75 0 0 0 16 11.25v-7.5A2.75 2.75 0 0 0 13.25
+                    1ZM5 15.25a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0
+                    1-.75-.75Z"/></svg>工作区</button>
+      <button class="st-nav-item" type="button" data-st="update" data-title="更新"
+              data-desc="版本与发布通道。"><svg width="15" height="15" viewBox="0 0 16 16"
+                fill="currentColor" aria-hidden="true"><path
+                  d="M8 1.5a6.5 6.5 0 1 1-6.29 8.13.75.75 0 1 1 1.45-.38A5 5 0 1 0 3.5
+                    8v-1.5H2a.75.75 0 0 1 0-1.5h3.5v3.5H4A.75.75 0 0 1 3.25 8h.75A6.5 6.5 0 0 1 8
+                    1.5Z"/></svg>更新</button>
+      <div class="st-nav-foot" id="st-nav-foot">Postel Studio · 0.2.0</div>
+    </aside>
+    <div class="st-body">
+      <div class="st-head">
+        <div><h2 id="st-title">通用</h2><p id="st-desc">账户、外观和聊天偏好。</p></div>
+        <button class="st-x" type="button" data-close-settings title="关闭"
+                aria-label="关闭">✕</button>
+      </div>
+      <div class="st-panes" id="st-panes">
+        <!-- ============ 通用 ============ -->
+        <section class="st-pane on" data-stpane="general" aria-label="通用">
+          <div class="st-sec"><div class="st-sec-h">本机账户</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">本机身份
+                  <div class="st-sub" id="st-identity">local · 仅本机回环，没有远端账户。</div>
+                </div>
+                <button class="st-btn" type="button" disabled aria-disabled="true"
+                        title="编辑本机账户属于 M5">编辑<span class="st-tag m5">M5</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">偏好设置</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">外观</div>
+                <div class="st-seg" id="st-theme" role="group" aria-label="外观">
+                  <button type="button" data-theme-choice="system">系统</button>
+                  <button type="button" data-theme-choice="light">浅色</button>
+                  <button type="button" data-theme-choice="dark">深色</button>
+                </div>
+              </div>
+              <div class="st-row"><div class="st-lab">侧栏密度
+                  <div class="st-sub">密度会改变左栏行高（Q13：属于 M5）。</div></div>
+                <div class="st-seg" id="st-density" role="group" aria-label="侧栏密度">
+                  <button type="button" disabled aria-disabled="true"
+                          title="侧栏密度属于 M5（Q13）">舒适</button>
+                  <button type="button" disabled aria-disabled="true"
+                          title="侧栏密度属于 M5（Q13）">紧凑</button>
+                </div><span class="st-tag m5">M5</span>
+              </div>
+              <div class="st-row"><div class="st-lab">语言</div>
+                <span class="st-mono" id="st-locale">简体中文</span><span
+                  class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">时区</div>
+                <span class="st-mono" id="st-timezone">Asia/Shanghai</span><span
+                  class="st-tag m5">M5</span></div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">聊天</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">按 Enter 发送</div>
+                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
+                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">流式回复</div>
+                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
+                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">显示工具活动</div>
+                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
+                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">自动加载网络图片</div>
+                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                  <input type="checkbox" disabled aria-disabled="true"><i></i></label>
+                <span class="st-tag m5">M5</span></div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">安全</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">仅本地回环
+                  <div class="st-sub">内核只绑定 127.0.0.1，不开放远程访问。</div>
+                </div><span class="st-tag ok">已启用</span>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">数据</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">导出 / 导入
+                  <div class="st-sub">本地数据打包与恢复，M5 落地。</div>
+                </div><span class="st-tag m5">M5</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <!-- ============ 模型 ============ -->
+        <section class="st-pane" data-stpane="model" aria-label="模型">
+          <div class="st-sec"><div class="st-sec-h">提供商</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">当前提供商
+                  <div class="st-sub" id="st-provider-sub">用户密钥；原生运行时直接调用，
+                    权限门禁仍在执行前生效。</div>
+                </div>
+                <span class="st-tag" id="st-provider-tag">读取中…</span>
+              </div>
+              <div class="st-row">
+                <div class="st-lab">提供商
+                  <div class="st-sub">内核存储的是你的声明；组合不对时，这一跑会在开始前以
+                    ADAPTER_UNAVAILABLE 失败，不会编一个模型。</div>
+                </div>
+                <input class="st-input" type="text" id="st-provider" data-wired="settings"
+                       maxlength="64" spellcheck="false" autocomplete="off"
+                       placeholder="provider（如 openai_chat）" aria-label="提供商">
+              </div>
+              <div class="st-row">
+                <div class="st-lab">模型提供商
+                  <div class="st-sub">本地模型 / 其他 OpenAI 兼容端点（M5）。</div>
+                </div>
+                <button class="st-btn" type="button" disabled aria-disabled="true"
+                        title="添加模型提供商属于 M5">添加<span class="st-tag m5">M5</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">主模型</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">主模型
+                  <div class="st-sub" id="st-model-sub">新的一跑使用这个模型。</div>
+                </div>
+                <input class="st-input" type="text" id="st-model" data-wired="settings"
+                       maxlength="128" spellcheck="false" autocomplete="off"
+                       placeholder="model id" aria-label="主模型">
+              </div>
+              <div class="st-row">
+                <div class="st-lab">备用模型
+                  <div class="st-sub">主通道不可用时按顺序回退（M5）。</div>
+                </div>
+                <button class="st-btn" type="button" disabled aria-disabled="true"
+                        title="备用模型属于 M5">添加<span class="st-tag m5">M5</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">已登记</div>
+            <div class="st-card" id="st-model-list"><div class="st-empty" id="st-model-empty">
+              内核没有登记任何模型（配置里没有 provider 表）。可以直接在上面填；
+              填错时一跑就失败，不会编。</div></div>
+          </div>
+        </section>
+        <!-- ============ 审批 ============ -->
+        <section class="st-pane" data-stpane="approval" aria-label="审批">
+          <div class="st-sec"><div class="st-sec-h">模式</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">审批模式
+                  <div class="st-sub">自动：符合任务的动作直接执行，越界或不可逆时询问。</div>
+                </div>
+                <div class="st-seg" id="st-approval" role="group" aria-label="审批模式">
+                  <button type="button" data-approval="never"
+                          data-wired="settings">从不询问</button>
+                  <button type="button" data-approval="auto"
+                          data-wired="settings">自动</button>
+                  <button type="button" data-approval="ask"
+                          data-wired="settings">询问</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">规则</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">受保护路径
+                  <div class="st-sub">.github/、AGENTS.md、安全与权限模块。</div>
+                </div><span class="st-tag">永远询问</span>
+              </div>
+              <div class="st-row"><div class="st-lab">添加规则</div>
+                <button class="st-btn" type="button" disabled aria-disabled="true"
+                        title="自定义审批规则属于 M5">添加<span
+                          class="st-tag m5">M5</span></button></div>
+            </div>
+          </div>
+        </section>
+        <!-- ============ 仓库 ============ -->
+        <section class="st-pane" data-stpane="repo" aria-label="仓库">
+          <div class="st-sec"><div class="st-sec-h">仓库</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">已绑定</div>
+                <span class="st-mono" id="st-repo-count">0 个</span></div>
+              <div class="st-row"><div class="st-lab">main 集成者</div>
+                <span class="st-mono">Maintainer</span></div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">默认评审策略</div>
+            <div class="st-card" id="st-repo-policies">
+              <div class="st-empty" id="st-repo-empty">还没有绑定仓库。在左栏「仓库」区绑定一个
+                之后，可以在这里改它的评审策略。</div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">上游</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">upstream
+                  <div class="st-sub">只读展示；同步与 PR 是 M5。</div>
+                </div><span class="st-tag">未配置</span>
+              </div>
+              <div class="st-row"><div class="st-lab">fork 源</div>
+                <span class="st-mono">postel-studio/postel-studio</span></div>
+            </div>
+          </div>
+        </section>
+        <!-- ============ 记忆 ============ -->
+        <section class="st-pane" data-stpane="memory" aria-label="记忆">
+          <div class="st-sec"><div class="st-sec-h">共享记忆</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">charter.md
+                  <div class="st-sub" id="st-memory-sub">所有 Bot 读取并更新自己的 charter
+                    （每个 Bot 一份）。</div>
+                </div>
+                <button class="st-btn" type="button" id="st-charter-open" data-wired="charter"
+                        disabled aria-disabled="true"
+                        title="选中一个 Bot 之后可以打开它的 charter">打开</button>
+              </div>
+            </div>
+            <pre class="st-pre" id="st-charter-text" hidden></pre>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">上下文</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">charter 注入</div>
+                <span class="st-tag ok" id="st-inject-tag">已启用</span></div>
+              <div class="st-row"><div class="st-lab">预算</div>
+                <span class="st-mono" id="st-budget">— / 64 KiB</span></div>
+            </div>
+          </div>
+        </section>
+        <!-- ============ 工作区 ============ -->
+        <section class="st-pane" data-stpane="workspace" aria-label="工作区">
+          <div class="st-sec"><div class="st-sec-h">工作区</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">状态根</div>
+                <span class="st-mono" id="st-state-root">%%STATE_ROOT%%</span></div>
+              <div class="st-row"><div class="st-lab">每个 Bot</div>
+                <span class="st-mono">1 个 worktree</span></div>
+              <div class="st-row"><div class="st-lab">当前工作区
+                  <div class="st-sub">来自 worktree.list（已绑定的仓库里真的有目录的那些）。</div>
+                </div><span class="st-mono" id="st-worktree-count">— 个</span></div>
+              <div class="st-row"><div class="st-lab">checkout 上限
+                  <div class="st-sub">工作流 + 修复分支；回收需要干净。</div>
+                </div><span class="st-tag m5">M5</span></div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">回收</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">受控 reset
+                  <div class="st-sub">用户主工作区永不被 reset。</div>
+                </div><span class="st-tag ok">仅 Bot 工作区</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <!-- ============ 更新 ============ -->
+        <section class="st-pane" data-stpane="update" aria-label="更新">
+          <div class="st-sec"><div class="st-sec-h">版本</div>
+            <div class="st-card">
+              <div class="st-row"><div class="st-lab">当前版本</div>
+                <span class="st-mono" id="st-version">%%VERSION%% · M4</span></div>
+              <div class="st-row"><div class="st-lab">发布通道</div>
+                <span class="st-mono">本地构建</span></div>
+            </div>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">更新</div>
+            <div class="st-card">
+              <div class="st-row">
+                <div class="st-lab">检查更新
+                  <div class="st-sub">自动更新属于 M5。</div>
+                </div>
+                <button class="st-btn" type="button" disabled aria-disabled="true"
+                        title="自动更新属于 M5">已是最新</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <p class="st-note" id="st-note" role="status" aria-live="polite" hidden></p>
     </div>
   </div>
 </div>
@@ -4990,6 +5524,8 @@ INDEX_HTML: Final = """<!doctype html>
       if (diffEl.dataset.state === "idle") { diffState.textContent = DIFF_HINT; }
       loadRepos();
       loadRail();   // U01a：连上/重连 → 左栏三段一起重取（规格 D6）
+      // U07：设置的唯一真值是服务端（settings.get）；连上就取一次，断连时下面会清成未知。
+      loadSettings();
       return;
     }
     resetRail();    // U01a：断连 → 三段清空并回「已断开：…未知」，绝不显示空列表
@@ -5022,6 +5558,12 @@ INDEX_HTML: Final = """<!doctype html>
     resetInbox("idle", INBOX_HINT);           // S12：收件箱也属于上一次连接
     resetContext("idle", state === "disconnected"
       ? "已断开：上下文未知" : "正在连接内核…");  // S17：上下文清单也属于上一次连接
+    // U07：设置属于**上一次**连接——不保留、也不假装保存过。面板重开时再取。
+    settingsWritable = false;
+    currentSettings = null;
+    setSettingsBusy(false);
+    setSettingsNote(state === "disconnected" ? "已断开：设置未知" : "正在连接内核…",
+      state === "disconnected" ? "error" : "");
   }
 
   // 可读中文错误（07 §1.3 按码映射；表外的码给通用文案，不把服务端 message 贴到页面上）
@@ -6625,6 +7167,584 @@ INDEX_HTML: Final = """<!doctype html>
   });
   charterPermission.addEventListener("change", submitPermissionChange);
   // 断连期间**不自动重连**（禁止事项：不得静默重试而不改 UI 状态），只如实显示「已断开」。
+  // =========================================================================
+  // U07 · 设置弹窗（规格 docs/design/issues/U07-settings.md §2）
+  //
+  // 四条纪律（改之前先读规格）：
+  //   1. **五个真设置各走各的帧**：provider/model + 审批模式 → settings.set；每个仓库的评审策略
+  //      → repo.update；记忆/工作区是**读**（bot.list / memory.charter.get /
+  //      memory.context.preview / worktree.list）。外观只存 localStorage（服务端没有这个键，
+  //      规格 §7.1 已上报）——**不编造**一个服务端键。
+  //   2. **服务端是唯一事实**：settings.set / repo.update 的应答整份替换 currentSettings /
+  //      那一行，失败就按码把错误写进 #st-note 并回滚成服务端值（不做乐观分叉）。
+  //   3. **M5 一律真 disabled**：没有 data-wired 的控件都带 `disabled`；它们没有 handler，
+  //      Tab 也跳过（浏览器验收 U07-S18/S22 逐个数）。
+  //   4. **主题只有一个出口**：`localStorage["postel.theme"]`（只存模式 system/light/dark）→
+  //      `html[data-theme]`（解析后的 dark/light）。`system` 挂 matchMedia 的 change 监听，
+  //      OS 一翻立刻重画（Q14），不是只在加载时解析一次。
+  // =========================================================================
+  var THEME_KEY = "postel.theme";
+  var THEME_MODES = ["system", "light", "dark"];
+  var REPO_POLICY_MAX = 20;          // 规格 §2 D3：每行一次 repo.get，超过 20 个只显示前 20 个
+  var settingsModal = document.getElementById("settings-modal");
+  var openSettingsBtn = document.getElementById("open-settings");
+  var stNav = document.getElementById("st-nav");
+  var stTitle = document.getElementById("st-title");
+  var stDesc = document.getElementById("st-desc");
+  var stNote = document.getElementById("st-note");
+  var stTheme = document.getElementById("st-theme");
+  var stApproval = document.getElementById("st-approval");
+  var stProvider = document.getElementById("st-provider");
+  var stModel = document.getElementById("st-model");
+  var stProviderTag = document.getElementById("st-provider-tag");
+  var stProviderSub = document.getElementById("st-provider-sub");
+  var stModelSub = document.getElementById("st-model-sub");
+  var stModelList = document.getElementById("st-model-list");
+  var stModelEmpty = document.getElementById("st-model-empty");
+  var stRepoCount = document.getElementById("st-repo-count");
+  var stRepoPolicies = document.getElementById("st-repo-policies");
+  var stRepoEmpty = document.getElementById("st-repo-empty");
+  var stCharterOpen = document.getElementById("st-charter-open");
+  var stCharterText = document.getElementById("st-charter-text");
+  var stMemorySub = document.getElementById("st-memory-sub");
+  var stBudget = document.getElementById("st-budget");
+  var stWorktreeCount = document.getElementById("st-worktree-count");
+  var stVersion = document.getElementById("st-version");
+  var stNavFoot = document.getElementById("st-nav-foot");
+  var metaVersion = "0.2.0";
+  (function () {
+    // 版本号只有一个来源：内核渲染页面时注入的 meta（页面里不写死第二个版本）。
+    var el = document.querySelector('meta[name="postel-version"]');
+    if (el && el.content) { metaVersion = el.content; }
+  }());
+  var currentSettings = null;        // settings.get 的最近一次应答（服务端真值）
+  var settingsWritable = false;      // 连上且拿到过一次 settings.get 才允许写
+  var settingsSaving = false;        // 一次只发一个写帧
+  var settingsToken = 0;             // 只认最后一次 settings.get 的回包（重连 / 连点）
+  var memoryBotId = null;            // 记忆面板作用的 Bot（跟左栏选择走）
+  var charterLoadedFor = null;       // 已经打开过的 botId：切面板不重复请求
+  var themeMode = "dark";
+
+  // ---- 主题（U07-S09/S10） ----
+  function systemPrefersDark() {
+    try { return window.matchMedia("(prefers-color-scheme: dark)").matches; }
+    catch (e) { return true; }
+  }
+
+  function resolvedTheme(mode) {
+    if (mode === "system") { return systemPrefersDark() ? "dark" : "light"; }
+    return mode === "light" ? "light" : "dark";
+  }
+
+  // `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。
+  function applyTheme(mode) {
+    var chosen = THEME_MODES.indexOf(mode) >= 0 ? mode : "dark";
+    themeMode = chosen;
+    document.documentElement.setAttribute("data-theme", resolvedTheme(chosen));
+    try { window.localStorage.setItem(THEME_KEY, chosen); }
+    catch (e) { /* 存储不可用：本页仍按 chosen 生效，不抛 */ }
+    if (stTheme) {
+      var buttons = stTheme.querySelectorAll("[data-theme-choice]");
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].classList.toggle("on", buttons[i].dataset.themeChoice === chosen);
+      }
+    }
+  }
+
+  function readStoredTheme() {
+    try {
+      var stored = window.localStorage.getItem(THEME_KEY);
+      if (stored === "dark" || stored === "light" || stored === "system") { return stored; }
+    } catch (e) { /* 读不到就按缺省 */ }
+    return "dark";   // 原型的缺省是深色（P:2 data-theme="dark"）
+  }
+
+  // Q14：`system` 必须**活着**跟 OS 走。监听挂在 matchMedia 上，每次 change 都重新解析；
+  // 当前模式不是 system 时它什么也不做（显式选择不该被 OS 抢走）。
+  (function bindSystemTheme() {
+    var query;
+    try { query = window.matchMedia("(prefers-color-scheme: dark)"); }
+    catch (e) { return; }
+    if (!query) { return; }
+    var onChange = function () {
+      if (themeMode === "system") {
+        document.documentElement.setAttribute("data-theme", resolvedTheme("system"));
+      }
+    };
+    if (query.addEventListener) { query.addEventListener("change", onChange); }
+    else if (query.addListener) { query.addListener(onChange); }
+  }());
+
+  applyTheme(readStoredTheme());
+  if (stTheme) {
+    stTheme.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-theme-choice]") : null;
+      if (!btn) { return; }
+      applyTheme(btn.dataset.themeChoice);
+    });
+  }
+
+  // ---- 提示行（成功 / 保存中 / 失败 / 断连）----
+  function setSettingsNote(text, tone) {
+    if (!stNote) { return; }
+    if (!text) {
+      stNote.textContent = "";
+      stNote.hidden = true;
+      delete stNote.dataset.tone;
+      return;
+    }
+    stNote.textContent = String(text);       // 只进 textContent（文案来自注入的码表）
+    stNote.hidden = false;
+    if (tone === "error") { stNote.dataset.tone = "error"; } else { delete stNote.dataset.tone; }
+  }
+
+  function settingsErrorText(code) { return errorText(String(code || "INTERNAL")); }
+
+  // ---- 每个真控件的可写性（断连 / 保存中 / 还没拿到服务端值 → 全禁用）----
+  function setSettingsBusy(busy) {
+    settingsSaving = busy;
+    var ok = settingsWritable && !busy;
+    if (stProvider) { stProvider.disabled = !ok; }
+    if (stModel) { stModel.disabled = !ok; }
+    if (stApproval) {
+      var segs = stApproval.querySelectorAll("button");
+      for (var i = 0; i < segs.length; i++) { segs[i].disabled = !ok; }
+    }
+    if (stRepoPolicies) {
+      var rows = stRepoPolicies.querySelectorAll("button");
+      for (var j = 0; j < rows.length; j++) {
+        // M5 一行都没有按钮；这里只碰真控件（评审策略段）。
+        if (rows[j].dataset.wired === "repo.update") { rows[j].disabled = !ok; }
+      }
+    }
+    if (stCharterOpen) { stCharterOpen.disabled = !(ok && memoryBotId); }
+  }
+
+  // ---- 把服务端值摊到控件上（每次 settings.get / settings.set 的应答都走这一条）----
+  function renderSettings() {
+    var settings = currentSettings || {};
+    var provider = settings.defaultProvider || "";
+    var model = settings.defaultModel || "";
+    var mode = settings.defaultApprovalMode || "ask";
+    if (stProvider) { stProvider.value = provider; }
+    if (stModel) { stModel.value = model; }
+    if (stProviderTag) {
+      stProviderTag.textContent = provider !== "" ? "已配置" : "未配置";
+      stProviderTag.className = provider !== "" ? "st-tag ok" : "st-tag";
+    }
+    if (stProviderSub) {
+      stProviderSub.textContent = provider
+        ? "内核会在这一跑的规格里用它；权限门禁仍在执行前生效。"
+        : "还没有配置提供商。组合不对时那一跑会失败（ADAPTER_UNAVAILABLE），不会编一个模型。";
+    }
+    if (stModelSub) {
+      stModelSub.textContent = model
+        ? "新的一跑使用这个模型（改完立刻对新的一跑生效）。"
+        : "还没有配置模型。";
+    }
+    if (stApproval) {
+      var segs = stApproval.querySelectorAll("[data-approval]");
+      for (var i = 0; i < segs.length; i++) {
+        var on = segs[i].dataset.approval === mode;
+        segs[i].classList.toggle("on", on);
+        segs[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      stApproval.setAttribute("data-mode", mode);
+    }
+    if (stVersion) { stVersion.textContent = metaVersion + " · M4"; }
+    if (stNavFoot) { stNavFoot.textContent = "Postel Studio · " + metaVersion; }
+    setSettingsBusy(settingsSaving);
+  }
+
+  // ---- 读：settings.get（连上就跑一次；应答是唯一的真值）----
+  function loadSettings() {
+    var token = ++settingsToken;
+    settingsWritable = false;
+    setSettingsBusy(settingsSaving);
+    request("settings.get", {}, function (err, data) {
+      if (token !== settingsToken) { return; }
+      if (err) {
+        currentSettings = null;
+        setSettingsNote("读取设置失败：" + settingsErrorText(err), "error");
+        return;
+      }
+      currentSettings = data && typeof data === "object" ? data : {};
+      settingsWritable = true;
+      setSettingsNote("");
+      renderSettings();
+      loadSettingsRepos();
+      loadModelDescriptors();
+      loadMemoryPane();
+      loadWorkspacePane();
+    });
+  }
+
+  // ---- 写：settings.set（一次一个；失败按码报错并回滚成服务端值）----
+  function saveSettings(patch) {
+    if (!settingsWritable || settingsSaving) { return; }
+    setSettingsBusy(true);
+    setSettingsNote("设置保存中…");
+    request("settings.set", patch, function (err, data) {
+      if (err) {
+        setSettingsBusy(false);
+        setSettingsNote("保存失败：" + settingsErrorText(err), "error");
+        renderSettings();     // 回滚：控件回到服务端真值
+        return;
+      }
+      currentSettings = data && typeof data === "object" ? data : currentSettings;
+      setSettingsBusy(false);
+      setSettingsNote("已保存。");
+      renderSettings();
+    });
+  }
+
+  if (stProvider) {
+    stProvider.addEventListener("change", function () {
+      var value = String(stProvider.value || "").trim();
+      if (!value) {
+        setSettingsNote("提供商不能是空字符串（要清空请直接改 settings.json）。", "error");
+        renderSettings();
+        return;
+      }
+      saveSettings({ defaultProvider: value });
+    });
+  }
+  if (stModel) {
+    stModel.addEventListener("change", function () {
+      var value = String(stModel.value || "").trim();
+      if (!value) {
+        setSettingsNote("模型 id 不能是空字符串（要清空请直接改 settings.json）。", "error");
+        renderSettings();
+        return;
+      }
+      saveSettings({ defaultModel: value });
+    });
+  }
+  if (stApproval) {
+    stApproval.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-approval]") : null;
+      if (!btn || btn.disabled) { return; }
+      saveSettings({ defaultApprovalMode: btn.dataset.approval });
+    });
+  }
+
+  // ---- 模型面板：`model.list` 有登记就列出来（点一下写入 provider+model）----
+  function loadModelDescriptors() {
+    request("model.list", {}, function (err, data) {
+      if (err) { return; }    // 读不到不影响手填；不把"读失败"伪装成"没有模型"
+      var rows = Array.isArray(data) ? data : [];
+      if (!rows.length) {
+        if (stModelEmpty) { stModelEmpty.hidden = false; }
+        return;
+      }
+      if (stModelEmpty) { stModelEmpty.hidden = true; }
+      if (!stModelList) { return; }
+      var existing = stModelList.querySelectorAll(".st-row");
+      for (var i = 0; i < existing.length; i++) { existing[i].parentNode.removeChild(existing[i]); }
+      for (var k = 0; k < rows.length; k++) {
+        var row = document.createElement("div");
+        row.className = "st-row";
+        var lab = document.createElement("div");
+        lab.className = "st-lab";
+        lab.textContent = String(rows[k].modelId || "");
+        var sub = document.createElement("div");
+        sub.className = "st-sub";
+        sub.textContent = "provider " + String(rows[k].provider || "") +
+          " · 上下文 " + String(rows[k].maxContext || "?");
+        lab.appendChild(sub);
+        row.appendChild(lab);
+        var use = document.createElement("button");
+        use.className = "st-btn";
+        use.type = "button";
+        use.textContent = "使用";
+        use.dataset.wired = "settings";
+        (function (providerId, modelId) {
+          use.addEventListener("click", function () {
+            saveSettings({ defaultProvider: String(providerId), defaultModel: String(modelId) });
+          });
+        }(rows[k].provider, rows[k].modelId));
+        row.appendChild(use);
+        stModelList.appendChild(row);
+      }
+      setSettingsBusy(settingsSaving);
+    });
+  }
+
+  // ---- 仓库面板：repo.list 给个数，每个仓库一行评审策略（repo.get 拿当前值）----
+  function renderRepoPolicies(repos) {
+    if (!stRepoPolicies) { return; }
+    stRepoPolicies.textContent = "";
+    if (!repos.length) {
+      if (stRepoEmpty) { stRepoPolicies.appendChild(stRepoEmpty); stRepoEmpty.hidden = false; }
+      return;
+    }
+    var shown = repos.slice(0, REPO_POLICY_MAX);
+    for (var i = 0; i < shown.length; i++) {
+      var repo = shown[i];
+      var row = document.createElement("div");
+      row.className = "st-row";
+      row.dataset.stRepoRow = String(repo.repoId || "");
+      var lab = document.createElement("div");
+      lab.className = "st-lab";
+      lab.textContent = String(repo.name || "（未命名仓库）");
+      var sub = document.createElement("div");
+      sub.className = "st-sub";
+      sub.textContent = "评审策略（每仓库一份）";
+      lab.appendChild(sub);
+      row.appendChild(lab);
+      var seg = document.createElement("div");
+      seg.className = "st-seg";
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "评审策略");
+      var policies = ["manual", "assisted", "auto"];
+      for (var k = 0; k < policies.length; k++) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = policies[k];
+        btn.dataset.repoPolicy = policies[k];
+        btn.dataset.wired = "repo.update";
+        (function (repoId, policy) {
+          btn.addEventListener("click", function () { saveRepoPolicy(repoId, policy); });
+        }(String(repo.repoId || ""), policies[k]));
+        seg.appendChild(btn);
+      }
+      row.appendChild(seg);
+      stRepoPolicies.appendChild(row);
+      loadRepoPolicy(String(repo.repoId || ""), seg);
+    }
+    if (repos.length > shown.length) {
+      var more = document.createElement("div");
+      more.className = "st-empty";
+      more.textContent = "只显示前 " + REPO_POLICY_MAX + " 个仓库（共 " + repos.length + " 个）。";
+      stRepoPolicies.appendChild(more);
+    }
+    setSettingsBusy(settingsSaving);
+  }
+
+  function loadRepoPolicy(repoId, seg) {
+    if (!repoId) { return; }
+    request("repo.get", { repoId: repoId }, function (err, data) {
+      if (err || !data) { return; }
+      var current = String(data.reviewPolicy || "");
+      var buttons = seg.querySelectorAll("[data-repo-policy]");
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].classList.toggle("on", buttons[i].dataset.repoPolicy === current);
+      }
+    });
+  }
+
+  function saveRepoPolicy(repoId, policy) {
+    if (!repoId || !settingsWritable || settingsSaving) { return; }
+    setSettingsBusy(true);
+    setSettingsNote("保存中…");
+    request("repo.update", { repoId: repoId, reviewPolicy: policy }, function (err, data) {
+      if (err) {
+        setSettingsBusy(false);
+        setSettingsNote("保存失败：" + settingsErrorText(err), "error");
+        return;
+      }
+      setSettingsBusy(false);
+      setSettingsNote("已保存。");
+      var row = stRepoPolicies
+        ? stRepoPolicies.querySelector('[data-st-repo-row="' + repoId + '"]') : null;
+      if (row && data) {
+        var buttons = row.querySelectorAll("[data-repo-policy]");
+        for (var i = 0; i < buttons.length; i++) {
+          buttons[i].classList.toggle("on",
+            buttons[i].dataset.repoPolicy === String(data.reviewPolicy || policy));
+        }
+      }
+    });
+  }
+
+  function loadSettingsRepos() {
+    request("repo.list", {}, function (err, data) {
+      if (err) {
+        if (stRepoCount) { stRepoCount.textContent = "读取失败"; }
+        return;
+      }
+      var repos = Array.isArray(data) ? data : [];
+      if (stRepoCount) { stRepoCount.textContent = repos.length + " 个"; }
+      renderRepoPolicies(repos);
+      loadWorktreeCount(repos);
+    });
+  }
+
+  // ---- 记忆面板：charter（读） + 注入预算（memory.context.preview）----
+  function loadMemoryPane() {
+    if (stCharterText) { stCharterText.hidden = true; stCharterText.textContent = ""; }
+    charterLoadedFor = null;
+    memoryBotId = null;
+    // 左栏选中的 Bot 优先；否则取名册第一个 —— 都是真数据，没有就诚实说"还没有 Bot"。
+    var candidate = null;
+    if (selection && selection.kind === "bot") {
+      for (var i = 0; i < railBots.length; i++) {
+        if (String(railBots[i].botId) === String(selection.id)) { candidate = railBots[i]; break; }
+      }
+    }
+    if (!candidate && railBots.length) { candidate = railBots[0]; }
+    if (!candidate) {
+      if (stMemorySub) {
+        stMemorySub.textContent =
+          "还没有 Bot。新建一个 Bot 之后，这里显示它的 charter 与注入预算。";
+      }
+      if (stBudget) { stBudget.textContent = "— / 64 KiB"; }
+      if (stCharterOpen) { stCharterOpen.disabled = true; }
+      return;
+    }
+    memoryBotId = String(candidate.botId || "");
+    var botName = String(candidate.name || "");
+    if (stMemorySub) {
+      stMemorySub.textContent = "所有 Bot 读取并更新自己的 charter；当前显示 " +
+        botName + " 的那一份。";
+    }
+    if (stCharterOpen) { stCharterOpen.disabled = !settingsWritable; }
+    request("memory.context.preview", { botId: memoryBotId }, function (err, data) {
+      if (err || !data) {
+        // 预览失败不影响 charter 的打开；预算宁可显示 "—" 也不编一个数
+        if (stBudget) { stBudget.textContent = "— / 64 KiB"; }
+        return;
+      }
+      if (stBudget) {
+        var total = Number(data.totalBytes || 0);
+        stBudget.textContent = (total / 1024).toFixed(1) + " / 64 KiB";
+      }
+    });
+  }
+
+  function openCharter() {
+    if (!memoryBotId || !stCharterText) { return; }
+    if (charterLoadedFor === memoryBotId) { stCharterText.hidden = !stCharterText.hidden; return; }
+    request("memory.charter.get", { botId: memoryBotId }, function (err, data) {
+      if (err) {
+        setSettingsNote("打开 charter 失败：" + settingsErrorText(err), "error");
+        return;
+      }
+      // charter 是用户可编辑文本 = **不可信**：只进 textContent（全页零 HTML 注入纪律）。
+      stCharterText.textContent = data && typeof data.content === "string" ? data.content : "";
+      stCharterText.hidden = false;
+      charterLoadedFor = memoryBotId;
+    });
+  }
+
+  if (stCharterOpen) { stCharterOpen.addEventListener("click", openCharter); }
+
+  // ---- 工作区面板：状态根是内核渲染时注入的绝对路径；工作区个数来自 worktree.list ----
+  function loadWorkspacePane() {
+    loadWorktreeCount(railRepos);
+  }
+
+  function loadWorktreeCount(repos) {
+    if (!stWorktreeCount) { return; }
+    var list = Array.isArray(repos) ? repos : [];
+    if (!list.length) { stWorktreeCount.textContent = "0 个"; return; }
+    var total = 0;
+    var pending = list.length;
+    for (var i = 0; i < list.length; i++) {
+      (function (repoId) {
+        request("worktree.list", { repoId: repoId }, function (err, data) {
+          pending -= 1;
+          if (!err) { total += Array.isArray(data) ? data.length : 0; }
+          if (pending === 0) { stWorktreeCount.textContent = total + " 个"; }
+        });
+      }(String(list[i].repoId || "")));
+    }
+  }
+
+  // ---- 导航（U07-S03/S04）：切 `.st-pane.on`，标题/说明取 data-title / data-desc ----
+  function showSettingsPane(name) {
+    var items = stNav ? stNav.querySelectorAll(".st-nav-item") : [];
+    var panes = document.querySelectorAll("#settings-modal .st-pane");
+    var target = null;
+    for (var i = 0; i < items.length; i++) {
+      var on = items[i].dataset.st === name;
+      items[i].classList.toggle("on", on);
+      items[i].setAttribute("aria-current", on ? "true" : "false");
+      if (on) { target = items[i]; }
+    }
+    for (var k = 0; k < panes.length; k++) {
+      panes[k].classList.toggle("on", panes[k].dataset.stpane === name);
+    }
+    if (target) {
+      stTitle.textContent = target.dataset.title || "";
+      stDesc.textContent = target.dataset.desc || "";
+    }
+    // 记忆 / 工作区 / 仓库每次进入都重取（内核事实会变；charter 只重取"换了一个 Bot"的情形）
+    if (name === "memory") { loadMemoryPane(); }
+    if (name === "workspace") { loadWorkspacePane(); }
+    if (name === "repo") { loadSettingsRepos(); }
+  }
+
+  if (stNav) {
+    stNav.addEventListener("click", function (ev) {
+      var item = ev.target && ev.target.closest ? ev.target.closest(".st-nav-item") : null;
+      if (!item) { return; }
+      showSettingsPane(String(item.dataset.st || "general"));
+    });
+  }
+
+  // ---- 开关（U07-S01/S20）：遮罩 / ✕ / Escape 三条关闭路径，焦点回入口 ----
+  function openSettings() {
+    if (!settingsModal || !settingsModal.hidden) { return; }
+    openDialog(settingsModal, null);
+    if (openSettingsBtn) { openSettingsBtn.setAttribute("aria-expanded", "true"); }
+    setSettingsNote("");
+    showSettingsPane("general");
+    loadSettings();
+    var first = stNav ? stNav.querySelector(".st-nav-item.on") : null;
+    setTimeout(function () {
+      if (!settingsModal || settingsModal.hidden) { return; }
+      if (first) { first.focus(); }
+    }, 30);
+  }
+
+  function closeSettings(restoreFocus) {
+    if (!settingsModal || settingsModal.hidden) { return; }
+    if (openSettingsBtn) { openSettingsBtn.setAttribute("aria-expanded", "false"); }
+    closeDialog(settingsModal, restoreFocus !== false);
+  }
+
+  if (openSettingsBtn) { openSettingsBtn.addEventListener("click", openSettings); }
+  document.addEventListener("click", function (ev) {
+    var target = ev.target;
+    var closer = target && target.closest ? target.closest("[data-close-settings]") : null;
+    if (closer) { closeSettings(true); }
+  });
+  // Escape / Tab 陷阱只作用于**开着的**设置面板（原型把 Escape 接在 document 上，那会顺手
+  // 关掉别的弹窗；这里加一层"面板开着才管"的守卫）。禁用控件不在陷阱的可聚焦集合里，
+  // 所以键盘用户 Tab 不过它们（U07-S18 的浏览器断言按这个数）。
+  document.addEventListener("keydown", function (ev) {
+    if (!settingsModal || settingsModal.hidden || settingsModal.classList.contains("closing")) {
+      return;
+    }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeSettings(true);
+      return;
+    }
+    if (ev.key !== "Tab") { return; }
+    var panel = settingsModal.querySelector(".st-panel");
+    if (!panel) { return; }
+    // 只算**可见**的可聚焦节点：非活动面板是 display:none，它们的控件虽然不在 Tab 序里，
+    // 却仍能被 querySelectorAll 选中——不放掉这一层，`last` 会落在一个看不见的按钮上，
+    // 夹取就永远不触发，焦点反而从面板里溜出去（浏览器验收 B7 当场抓到的）。
+    var all = panel.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]),'
+      + ' textarea:not([disabled]), [tabindex="0"]');
+    var nodes = [];
+    for (var n = 0; n < all.length; n++) {
+      if (all[n].getClientRects().length > 0) { nodes.push(all[n]); }
+    }
+    if (!nodes.length) { return; }
+    var first = nodes[0];
+    var last = nodes[nodes.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    }
+  });
+
   connect(metaTicket ? metaTicket.content : "");
 }());
 </script>

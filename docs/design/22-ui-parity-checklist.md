@@ -104,10 +104,10 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 47 | 0 | 36 | 11 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 10 | 0 | 7 | 3 |
-| U07 | settings dialog, theme, persistence | 24 | 24 | 0 | 22 | 2 |
+| U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **160** | **100** | **176** | **75** |
+| **Total** | | **260** | **137** | **123** | **176** | **75** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -656,30 +656,30 @@ Source: `#settings-modal` (`P:1946–2061`), `.st-*` CSS (`P:806–849`), theme 
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U07-S01 | dialog | `#open-settings` (rail footer, `P:1081`) opens `#settings-modal`; it is a two-column panel `232px + 1fr`, `1040×700`, `max-width:calc(100vw-40px)`, `max-height:calc(100vh-60px)`, radius `20px`, centred (`P:806`). | `dom:u07_settings.mjs#open` | todo | |
-| U07-S02 | animation | Settings panel uses the same `.modal` mask (`rgba(0,0,0,.5)`, `fadeIn .18s`) but **no `popIn`** — `.st-panel` carries no animation rule (`P:806` vs `P:992`). Either match the dialogs or record the exception. | `css:u_motion.mjs#settings-enter` | todo | gap |
-| U07-S03 | view | Left nav has exactly 7 items: `通用`, `模型`, `审批`, `仓库`, `记忆`, `工作区`, `更新`, each with an inline Octicon, plus a footer `Postel Studio · 0.2.0` (`P:1949–1958`). | `dom:u07_settings.mjs#nav` | todo | |
-| U07-S04 | interaction | Selecting a nav item swaps `.st-pane.on`, updates `#st-title` and `#st-desc` from `data-title` / `data-desc`, and moves `.on` to the nav item (`P:2367–2380`). | `dom:u07_settings.mjs#pane-switch` | todo | |
-| U07-S05 | view | Shared settings rows: `.st-row` `min-height:52px`, `padding:12px 16px`, label 13px/19px with `.st-sub` 11.5px muted, control right-aligned; `.st-card` radius `14px`; `.st-sec-h` 12px/600 muted (`P:823–830`). | `css:u_tokens.mjs#settings-rows` | todo | |
-| U07-S06 | view | Segmented control `.st-seg`: pill track `--bg-muted`, `padding:3px`, `gap:2px`; active segment `--bg` with `0 1px 2px rgba(0,0,0,.12)` and 500 weight; heights `26px`, font 12px (`P:831–834`). | `css:u_tokens.mjs#st-seg` | todo | |
-| U07-S07 | view | Switch `.st-switch`: 40×24 track, 20px knob at `2px`, knob translate `16px` when checked, track `--bg-emphasis → --fg`, knob `#fff → --bg`, both over `.15s ease` (`P:835–840`). | `css:u_motion.mjs#switch` | todo | |
-| U07-S08 | view | `通用` pane: 本机账户 card (编辑), 偏好设置 (外观 segmented, 侧栏密度 舒适/紧凑, 语言 select 简体中文, 时区 select Asia/Shanghai), 聊天 (4 switches: 按 Enter 发送, 流式回复, 显示工具活动, 自动加载网络图片), 安全 (仅本地回环 `已启用` tag), 数据 (导出/导入 `M5` tag) (`P:1964–1992`). | `dom:u07_settings.mjs#general` | todo | |
-| U07-S09 | dialog | Theme control: 系统 / 浅色 / 深色 writes `document.documentElement.dataset.theme`, persists to `localStorage["postel.theme"]`, and `system` follows `prefers-color-scheme` live (not just at load) (`P:2072–2080`, `applyTheme` writes `dataset.theme` at `P:2077`). | `dom:u07_theme.mjs#theme` | todo | |
-| U07-S10 | state | Theme persists across reload and across pages; first paint uses the stored value (no flash of the wrong theme). | `run:u07_theme.mjs#persist` | todo | |
-| U07-S11 | state | Both themes pass contrast: body text ≥ 4.5:1, 11px metadata ≥ 4.5:1, focus rings ≥ 3:1 — measured on the rendered settings dialog in both themes (S18 §5). | `css:u_tokens.mjs#contrast` | todo | spec-derived |
-| U07-S12 | view | `模型` pane: 主模型 card (`DeepSeek V4.1 Flash`, 备用模型 添加), 提供商 card (`DeepSeek 已连接`, 模型提供商 添加) (`P:1993–2003`). | `dom:u07_settings.mjs#model` | todo | |
-| U07-S13 | view | `审批` pane: 审批模式 segmented `从不询问 / 自动 / 询问` with 自动 `.on`, 规则 card (`受保护路径 永远询问`, 添加规则 添加) (`P:2004–2014`). | `dom:u07_settings.mjs#approval` | todo | |
-| U07-S14 | view | `仓库` pane: 已绑定 count, 默认评审策略 segmented `manual / assisted / auto` with assisted `.on`, main 集成者, 上游 card (`upstream 未配置`, `fork 源 postel-studio/postel-studio`) (`P:2015–2025`). | `dom:u07_settings.mjs#repo` | todo | |
-| U07-S15 | view | `记忆` pane: MEMORY.md 打开, charter 注入 `已启用`, 预算 `12.4 / 64 KiB` (`P:2026–2036`). | `dom:u07_settings.mjs#memory` | todo | |
-| U07-S16 | view | `工作区` pane: 状态根 `~/.postel`, 每个 Bot `1 个 worktree`, checkout 上限 `2 个`, 受控 reset `仅 Bot 工作区` (`P:2037–2047`). | `dom:u07_settings.mjs#workspace` | todo | |
-| U07-S17 | view | `更新` pane: 当前版本 `0.2.0 · M3`, 发布通道 `本地构建`, 检查更新 disabled `已是最新` (`P:2048–2057`). | `dom:u07_settings.mjs#update` | todo | |
-| U07-S18 | interaction | Every control that looks interactive is either wired or explicitly disabled with a reason: `st-seg` buttons outside the theme row, `st-btn` (编辑 / 添加 / 打开), and the switches have **no handlers in the prototype**; the product must wire the ones §1.1 requires (model/provider, approvals, repositories, memory/workspace, appearance) and disable the rest with `M5` copy. | `dom:u07_settings.mjs#wired-or-disabled` | todo | gap |
-| U07-S19 | state | Settings persist server-side (not just localStorage): appearance, density, language, timezone, chat prefs, approval mode, review policy, provider config — reload returns the saved values (doc 15 U07: "settings persist"). | `run:u07_settings.mjs#persist` | todo | spec-derived |
-| U07-S20 | interaction | `Escape` closes settings; the mask closes it; `✕` closes it; focus returns to `#open-settings` (`P:2081–2089`). | `dom:u07_settings.mjs#close` | todo | |
-| U07-S21 | state | Settings is reachable from the rail footer only (one entry). The prototype also shows `#settings` right-panel tab inside the Bot page (U02) — the two must not diverge: the Bot-scoped tab is bot settings, the global dialog is app settings, and each row says which it is. | `dom:u07_settings.mjs#two-surfaces` | todo | question |
-| U07-S22 | view | 侧栏密度 (舒适/紧凑) actually changes the rail row padding and row height (or the control is `disabled` with an M5 tag). Currently decorative. | `dom:u07_settings.mjs#density` | todo | dormant |
-| U07-S23 | view | 语言 and 时区 selects: if only 简体中文 / Asia/Shanghai exist, they render as read-only values (`.st-mono`) rather than a select with one option; i18n is out of scope (§1.2). | `dom:u07_settings.mjs#single-option` | todo | question |
-| U07-S24 | view | 导出 / 导入 row stays a `M5` tag with the honest copy `本地数据打包与恢复，M5 落地。` — no fake button (`P:1989`). | `dom:u07_settings.mjs#m5-tag` | todo | |
+| U07-S01 | dialog | `#open-settings` (rail footer, `P:1081`) opens `#settings-modal`; it is a two-column panel `232px + 1fr`, `1040×700`, `max-width:calc(100vw-40px)`, `max-height:calc(100vh-60px)`, radius `20px`, centred (`P:806`). | `dom:u07_settings.mjs#U07-S01` | done | |
+| U07-S02 | animation | Settings panel uses the same `.modal` mask (`rgba(0,0,0,.5)`, `fadeIn .18s`) but **no `popIn`** — `.st-panel` carries no animation rule (`P:806` vs `P:992`). Either match the dialogs or record the exception. | `css:u07_settings.mjs#U07-S02` | done | gap |
+| U07-S03 | view | Left nav has exactly 7 items: `通用`, `模型`, `审批`, `仓库`, `记忆`, `工作区`, `更新`, each with an inline Octicon, plus a footer `Postel Studio · 0.2.0` (`P:1949–1958`). | `dom:u07_settings.mjs#U07-S03` | done | |
+| U07-S04 | interaction | Selecting a nav item swaps `.st-pane.on`, updates `#st-title` and `#st-desc` from `data-title` / `data-desc`, and moves `.on` to the nav item (`P:2367–2380`). | `dom:u07_settings.mjs#U07-S04` | done | |
+| U07-S05 | view | Shared settings rows: `.st-row` `min-height:52px`, `padding:12px 16px`, label 13px/19px with `.st-sub` 11.5px muted, control right-aligned; `.st-card` radius `14px`; `.st-sec-h` 12px/600 muted (`P:823–830`). | `css:u07_settings.mjs#U07-S05` | done | |
+| U07-S06 | view | Segmented control `.st-seg`: pill track `--bg-muted`, `padding:3px`, `gap:2px`; active segment `--bg` with `0 1px 2px rgba(0,0,0,.12)` and 500 weight; heights `26px`, font 12px (`P:831–834`). | `css:u07_settings.mjs#U07-S06` | done | |
+| U07-S07 | view | Switch `.st-switch`: 40×24 track, 20px knob at `2px`, knob translate `16px` when checked, track `--bg-emphasis → --fg`, knob `#fff → --bg`, both over `.15s ease` (`P:835–840`). | `css:u07_settings.mjs#U07-S07` | done | |
+| U07-S08 | view | `通用` pane: 本机账户 card (编辑), 偏好设置 (外观 segmented, 侧栏密度 舒适/紧凑, 语言 select 简体中文, 时区 select Asia/Shanghai), 聊天 (4 switches: 按 Enter 发送, 流式回复, 显示工具活动, 自动加载网络图片), 安全 (仅本地回环 `已启用` tag), 数据 (导出/导入 `M5` tag) (`P:1964–1992`). | `dom:u07_settings.mjs#U07-S08` | done | |
+| U07-S09 | dialog | Theme control: 系统 / 浅色 / 深色 writes `document.documentElement.dataset.theme`, persists to `localStorage["postel.theme"]`, and `system` follows `prefers-color-scheme` live (not just at load) (`P:2072–2080`, `applyTheme` writes `dataset.theme` at `P:2077`). | `dom:u07_settings.mjs#U07-S09` | done | |
+| U07-S10 | state | Theme persists across reload and across pages; first paint uses the stored value (no flash of the wrong theme). | `dom:u07_settings.mjs#U07-S10` | done | |
+| U07-S11 | state | Both themes pass contrast: body text ≥ 4.5:1, 11px metadata ≥ 4.5:1, focus rings ≥ 3:1 — measured on the rendered settings dialog in both themes (S18 §5). | `css:u07_settings.mjs#U07-S11` | done | spec-derived |
+| U07-S12 | view | `模型` pane: 主模型 card (`DeepSeek V4.1 Flash`, 备用模型 添加), 提供商 card (`DeepSeek 已连接`, 模型提供商 添加) (`P:1993–2003`). | `dom:u07_settings.mjs#U07-S12` | done | |
+| U07-S13 | view | `审批` pane: 审批模式 segmented `从不询问 / 自动 / 询问` with 自动 `.on`, 规则 card (`受保护路径 永远询问`, 添加规则 添加) (`P:2004–2014`). | `dom:u07_settings.mjs#U07-S13` | done | |
+| U07-S14 | view | `仓库` pane: 已绑定 count, 默认评审策略 segmented `manual / assisted / auto` with assisted `.on`, main 集成者, 上游 card (`upstream 未配置`, `fork 源 postel-studio/postel-studio`) (`P:2015–2025`). | `dom:u07_settings.mjs#U07-S14` | done | |
+| U07-S15 | view | `记忆` pane: MEMORY.md 打开, charter 注入 `已启用`, 预算 `12.4 / 64 KiB` (`P:2026–2036`). | `dom:u07_settings.mjs#U07-S15` | done | |
+| U07-S16 | view | `工作区` pane: 状态根 `~/.postel`, 每个 Bot `1 个 worktree`, checkout 上限 `2 个`, 受控 reset `仅 Bot 工作区` (`P:2037–2047`). | `dom:u07_settings.mjs#U07-S16` | done | |
+| U07-S17 | view | `更新` pane: 当前版本 `0.2.0 · M3`, 发布通道 `本地构建`, 检查更新 disabled `已是最新` (`P:2048–2057`). | `dom:u07_settings.mjs#U07-S17` | done | |
+| U07-S18 | interaction | Every control that looks interactive is either wired or explicitly disabled with a reason: `st-seg` buttons outside the theme row, `st-btn` (编辑 / 添加 / 打开), and the switches have **no handlers in the prototype**; the product must wire the ones §1.1 requires (model/provider, approvals, repositories, memory/workspace, appearance) and disable the rest with `M5` copy. | `dom:u07_settings.mjs#U07-S18` | done | gap |
+| U07-S19 | state | Settings persist server-side (not just localStorage): appearance, density, language, timezone, chat prefs, approval mode, review policy, provider config — reload returns the saved values (doc 15 U07: "settings persist"). | `run:u07_settings.mjs#U07-S19` | todo | spec-derived |
+| U07-S20 | interaction | `Escape` closes settings; the mask closes it; `✕` closes it; focus returns to `#open-settings` (`P:2081–2089`). | `dom:u07_settings.mjs#U07-S20` | done | |
+| U07-S21 | state | Settings is reachable from the rail footer only (one entry). The prototype also shows `#settings` right-panel tab inside the Bot page (U02) — the two must not diverge: the Bot-scoped tab is bot settings, the global dialog is app settings, and each row says which it is. | `dom:u07_settings.mjs#U07-S21` | done | question |
+| U07-S22 | view | 侧栏密度 (舒适/紧凑) actually changes the rail row padding and row height (or the control is `disabled` with an M5 tag). Currently decorative. | `dom:u07_settings.mjs#U07-S22` | done | dormant |
+| U07-S23 | view | 语言 and 时区 selects: if only 简体中文 / Asia/Shanghai exist, they render as read-only values (`.st-mono`) rather than a select with one option; i18n is out of scope (§1.2). | `dom:u07_settings.mjs#U07-S23` | done | question |
+| U07-S24 | view | 导出 / 导入 row stays a `M5` tag with the honest copy `本地数据打包与恢复，M5 落地。` — no fake button (`P:1989`). | `dom:u07_settings.mjs#U07-S24` | done | |
 
 ---
 
@@ -900,6 +900,7 @@ user; until ruled, the default in the last column applies.
 | Q21 | "群聊" rail entry | Groups are selected with `data-group`; the group's member list is hardcoded to `['Builder','Reviewer']` in the click handler (`P:2539`) | Member list must come from the group's stored members | **done** in U02: members come from `group.list.memberIds`, names/colours per Bot (U02-S25, `u02_chat.mjs#U02-S25`) |
 | Q22 | Bot status truth | `selectRailBot` derives status text from the **name** (`Builder`→运行中, `Reviewer`→等待评审), not from data | Status must come from the turn/submission state, never from a name match | **done** in U02: `STATUS_TEXT` is keyed by run state; no name branch in the page (U02-S18, `u02_chat.mjs#U02-S18`) |
 | Q23 | dead CSS | ~125 of the stylesheet's classes have no DOM node and no JS reference (two UI generations in one file) | Port only live classes; keep the rest out of the product bundle. Is a `_dormant.css` reference file acceptable, or must the dead half be deleted outright? | Port live only; reference file for the rest; §3 row |
+| Q24 | settings persistence | `settings.json` only stores `defaultProvider` / `defaultModel` / `defaultApprovalMode` (`07 §4.14.1`, D04 D17); the prototype's 外观 / 侧栏密度 / 语言 / 时区 / 聊天偏好 have **no server key**, and the dashboard's `defaultApprovalMode` is not read by a run (`runs.py` takes `bot.approval_mode`) | U07-S19 as written asks for nine server-persisted surfaces. Add the keys (a D-slice contract change) or accept the split? | Split, ruled by Q13: provider/model + approval mode + per-repo review policy persist server-side; appearance persists in `localStorage` like the prototype; the rest are `M5`-disabled. U07-S19 stays `todo` until a D-slice adds the keys. |
 
 ---
 

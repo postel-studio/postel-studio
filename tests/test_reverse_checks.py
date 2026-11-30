@@ -1709,6 +1709,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_cancel_losing_the_claim_still_stops_the_worker", file="test_dispatch"),
         "C04 #2：`_cancel_requested` 只在 worker 里被读、不再被执行（取消静默丢失）",
     ),
+    # ---- U07 #1：保存设置必须**穿过帧**（spec §6；checklist U07-S19）----
+    # 注入把 `settings.set` 换成纯本地赋值：屏幕上看着"存上了"，设置面板一刷新就回到旧值，
+    # 内核里的 `settings.json` 一个字节都没动，新的一跑也不会用新的 provider/model。
+    # 目标测试断言的正是"唯一出口是 settings.set + 应答替换真值 + 失败回滚"这三点。
+    (
+        "postel_studio/web/assets.py",
+        '    request("settings.set", patch, function (err, data) {',
+        "    var err = null, data = patch;  // 注入：不再发帧，只改本地对象\n"
+        "    settingsSaving = false;",
+        _target_test("test_page_saves_through_settings_set", file="test_u07_settings"),
+        "U07 #1：保存不再走 settings.set（本地赋值冒充持久化）",
+    ),
+    # ---- U07 #2：M5 项必须**真 disabled**，不是"看着像能点"（spec §6；清单 U07-S18/S22）----
+    # 注入把侧栏密度两个按钮的 `disabled` 摘掉、只留 M5 标签：控件仍然"长得像能选"，
+    # 但点了没有任何效果——这正是 D29 / Q13 明令禁止的"沉默无效"。
+    (
+        "postel_studio/web/assets.py",
+        '                  <button type="button" disabled aria-disabled="true"\n'
+        '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
+        '                  <button type="button" aria-disabled="true"\n'
+        '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
+        _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
+        "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
+    ),
 )
 
 
