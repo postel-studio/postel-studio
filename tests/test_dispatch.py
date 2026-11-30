@@ -157,14 +157,68 @@ class FakeAcquirer:
         self.root = root
         self.gate = gate
         self.calls: list[dict[str, object]] = []
+        self.entered = threading.Event()  # C04：worker 已进到这一步（gate 之外的可观测点）
 
     def acquire(self, params: dict[str, object]) -> dict[str, object]:
+        self.entered.set()
         if self.gate is not None:
             assert self.gate.wait(timeout=30), "gate 30 秒没人放行（测试卡死了）"
         path = self.root / f"wt-{len(self.calls)}"
         path.mkdir(parents=True, exist_ok=True)
         self.calls.append({"params": params, "path": str(path)})
         return {"path": str(path), "reused": False}
+
+
+class GatedCandidateMaker(NoCandidateMaker):
+    """C04：在「已认领」与「建会话」之间加一道闸门。
+
+    `_run` 的顺序是 `queued→running` → `snapshot_base` → 建会话，所以这个回调正是
+    「worker 已经认领、但还没跑」的那一格（不需要给生产代码加任何测试专用钩子）。
+    """
+
+    def __init__(self) -> None:
+        self.claimed = threading.Event()  # worker 完成 queued→running 之后置位
+        self.resume = threading.Event()  # 测试放行（不用 sleep 猜时序）
+        self.snapshot_calls = 0
+
+    def snapshot_base(self, worktree_path: str) -> str:
+        self.snapshot_calls += 1
+        self.claimed.set()
+        assert self.resume.wait(timeout=30), "闸门 30 秒没人放行（测试卡死了）"
+        return super().snapshot_base(worktree_path)
+
+
+class ClaimRacingTaskStore(TaskStore):
+    """C04：把 `cancel` 的「读行」与「迁移」撕开，让 worker 在中间认领。
+
+    这正是线上那一格的形状：`cancel` 读到 `queued` → worker `queued→running` →
+    `cancel` 的 `transition(cancelled)` 落在 `running` 行上。`TaskStore` 是状态机的唯一写
+    入口，测试里换成它的子类就是**测试侧**的接缝，生产代码不需要第二个入口。
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.armed = threading.Event()  # cancel 已读到 queued、正要迁移
+        self.claim_done: threading.Event | None = None  # 由用例指向 GatedCandidateMaker.claimed
+        self._released = False
+
+    def transition(
+        self,
+        task_id: str,
+        to_state: str,
+        *,
+        error_code: str | None = None,
+        candidate_id: str | None = None,
+    ) -> Task | None:
+        current = self.get(task_id)
+        if to_state == "cancelled" and current is not None and current.state == "queued":
+            self.armed.set()
+            assert self.claim_done is not None, "用例没把 claim_done 接上"
+            assert self.claim_done.wait(timeout=30), "worker 30 秒内没认领"
+            self._released = True
+        return super().transition(
+            task_id, to_state, error_code=error_code, candidate_id=candidate_id
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +263,7 @@ def orchestrator(
     def make(
         factory: Callable[[run_spec.RunSpec], object] | None = None,
         acquirer: FakeAcquirer | None = None,
+        candidates: object | None = None,
     ) -> Orchestrator:
         if acquirer is None:
             acquirer = FakeAcquirer(tmp_path / "worktrees")
@@ -219,7 +274,7 @@ def orchestrator(
             tasks,
             leases,
             acquirer,
-            NoCandidateMaker(),
+            NoCandidateMaker() if candidates is None else candidates,  # type: ignore[arg-type]
             EventHub(),
             session_factory=factory,  # type: ignore[arg-type]
         )
@@ -505,15 +560,130 @@ def test_cancel_queued_aborts_without_side_effects(
     stores,
     tmp_path: Path,
 ) -> None:
-    """queued 直接取消：迁移成功、worker（这里根本没起）无副作用。"""
+    """queued 直接取消：迁移成功、worker 没建会话、没有候选、没有活跃租约（D10）。
+
+    C04：这条用例原来靠「dispatch 之后立刻 cancel」的时序，worker 一旦在两步之间认领了行
+    就会红（`/tmp/v05-check-all.log` 里唯一一次失败）。现在用 `FakeAcquirer.gate` 把 worker
+    **按住在取工作区这一步**，时序由闸门决定，不由机器快慢决定。
+    """
     _repo_id, bot_id = bind()
-    _repos, _bots, tasks, _leases = stores
-    orch = orchestrator()
+    _repos, _bots, tasks, leases = stores
+    gate = threading.Event()
+    acquirer = FakeAcquirer(tmp_path / "worktrees", gate=gate)
+    candidates = GatedCandidateMaker()
+    sessions: list[FakeSession] = []
+    orch = orchestrator(factory=make_factory(sessions), acquirer=acquirer, candidates=candidates)
+
     data = _dispatch_ok(orch, bot_id)
-    payload = orch.cancel({"taskId": data["taskId"]})
-    assert payload["state"] == "cancelled"
-    final = tasks.get(str(data["taskId"]))
+    task_id = str(data["taskId"])
+    # 前提：worker 已经在 acquire 里停住（不睡也不猜——闸门就是"它到这一步了"的证据）
+    assert acquirer.entered.wait(timeout=30), "worker 没进到取工作区"
+    payload = orch.cancel({"taskId": task_id})
+    assert payload["state"] == "cancelled", payload
+
+    gate.set()  # 放行 worker：它醒来时行已是终态，必须原样退出
+    assert orch.wait_idle(timeout=30), "worker 必须退出"
+    final = tasks.get(task_id)
     assert final is not None and final.state == "cancelled"
+    assert final.started_at is None, "queued→cancelled 不该写 started_at"
+    assert candidates.snapshot_calls == 0, "被取消的 worker 不许走到建会话"
+    assert sessions == [], "取消赢了的路径不许建会话（D10：零副作用）"
+    assert leases.active_for_task(task_id) is None, "租约必须已经被 worker 的 finally 释放"
+
+
+def test_cancel_after_a_claim_takes_the_running_path(
+    orchestrator: Callable[..., Orchestrator],
+    bind: Callable[..., tuple[str, str]],
+    stores,
+) -> None:
+    """C04 窗口 A：worker 已认领、会话还没建好时取消 → 应答 `running`，任务仍然到 `cancelled`。
+
+    线上那次 flake 就是这一格：`cancel` 读到 `running`（D10 的 running 分支），如实回
+    `running`；取消经 `_cancel_requested` 送达，worker 建好会话后先 `cancel()` 再 `prompt()`。
+    """
+    _repo_id, bot_id = bind()
+    _repos, _bots, tasks, leases = stores
+    candidates = GatedCandidateMaker()
+    sessions: list[FakeSession] = []
+    orch = orchestrator(factory=make_factory(sessions), candidates=candidates)
+
+    data = _dispatch_ok(orch, bot_id)
+    task_id = str(data["taskId"])
+    assert candidates.claimed.wait(timeout=30), "worker 没认领到行"
+    task_row = tasks.get(task_id)
+    assert task_row is not None and task_row.state == "running"
+
+    payload = orch.cancel({"taskId": task_id})
+    assert payload["state"] == "running", "D10：running 路径的应答就是行本身（取消是异步的）"
+
+    candidates.resume.set()
+    assert orch.wait_idle(timeout=30), "worker 必须退出"
+    final = tasks.get(task_id)
+    assert final is not None and final.state == "cancelled"
+    assert sessions and sessions[0].cancelled, "会话取消必须真的送到（D10 的窗口收口）"
+    assert leases.active_for_task(task_id) is None
+
+
+def test_cancel_losing_the_claim_still_stops_the_worker(
+    bind: Callable[..., tuple[str, str]],
+    stores,
+    tmp_path: Path,
+) -> None:
+    """C04 窗口 B（D1）：`cancel` 读到 queued、worker 在两步之间认领 → 取消仍必须送达。
+
+    迁移是原子的（`UPDATE … WHERE state=<from>`），但这不代表「调用方读到的那一格」没变。
+    worker 抢在 `transition(cancelled)` 之前认领，那条迁移就会走合法边 `running → cancelled`
+    成功——于是应答 `cancelled`、行也终态，却**没有任何人告诉 worker 停下**，它会把整个
+    prompt 跑完（旧代码实测：取消应答之后工作区里多出文件）。
+
+    修法只看行自己的证据：`started_at` 只在 `queued→running` 写，非空即"迁移前已被认领"。
+    """
+    _repo_id, bot_id = bind()
+    _repos, bots, _tasks, leases = stores
+    racing = ClaimRacingTaskStore()
+    candidates = GatedCandidateMaker()
+    racing.claim_done = candidates.claimed
+    sessions: list[FakeSession] = []
+    orch = Orchestrator(
+        bots,
+        racing,
+        leases,
+        FakeAcquirer(tmp_path / "worktrees"),
+        candidates,
+        EventHub(),
+        session_factory=make_factory(sessions),  # type: ignore[arg-type]
+    )
+    try:
+        data = _dispatch_ok(orch, bot_id)
+        task_id = str(data["taskId"])
+        payload: dict[str, object] = {}
+
+        def do_cancel() -> None:
+            payload.update(orch.cancel({"taskId": task_id}))
+
+        cancel_thread = threading.Thread(target=do_cancel, name="cancel-c04")
+        cancel_thread.start()
+        assert racing.armed.wait(timeout=30), "cancel 没走到迁移（前提没成立）"
+        # 现在 cancel 停在「读到 queued」与「迁移」之间，让 worker 认领并停在建会话之前
+        assert candidates.claimed.wait(timeout=30), "worker 没认领"
+        # 让 cancel 一路跑完（迁移 → 投递）再放行 worker：这样「会话还没建好」是**确定**的，
+        # 取消只能经 `_cancel_requested` 这一格送达。若先放行 worker，它会先抢 `_sessions_lock`
+        # 注册会话，cancel 于是改走 session.cancel()——那是另一条投递路径，反向注入 C04 #2
+        # 就抓不住它了（CI 实测：先放行时注入 #2 仍是绿的）。
+        cancel_thread.join(timeout=30)
+        assert not cancel_thread.is_alive(), "cancel 没有返回"
+        candidates.resume.set()
+
+        assert payload["state"] == "cancelled", payload
+        assert orch.wait_idle(timeout=30), "worker 必须退出"
+        final = racing.get(task_id)
+        assert final is not None and final.state == "cancelled"
+        assert final.started_at is not None, "前提：worker 确实认领过（否则测的是另一格）"
+        assert sessions and sessions[0].cancelled, "认领之后取消必须送到会话（D1）"
+        assert candidates.snapshot_calls == 1, "worker 是在认领之后被停下的（不是靠没认领逃过去）"
+        assert leases.active_for_task(task_id) is None, "终态之后租约必须释放"
+    finally:
+        racing.close()
 
 
 def test_cancel_running_sends_session_cancel(

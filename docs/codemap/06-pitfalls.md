@@ -1891,3 +1891,47 @@ CSS 没有规则理会，两块图标于是同时画出来（截图里按钮里�
 
 **正解**：页面另立 `RUN_ERROR_TEXT`（只服务 run 终态），表外码显示「错误码 X」而不是假装认识它。
 反向断言：`test_u02_chat.py` 检查 `provider_network` **不在** `errors.ERROR_TEXT` 里。
+
+## 并发与取消（C04 首次出现）
+
+### T79 ❌ 迁移是「一次 CAS」不等于「你读到的那一格没变」：`task.cancel` 会答应取消、而 worker 照样把 prompt 跑完（C04 已修）
+
+**现象**：`Orchestrator.cancel` 先 `_require_task()` 读行，再 `TaskStore.transition(cancelled)`。
+`transition` 确实是一条 `UPDATE … WHERE state = <读到的值>`，看起来"输了竞态就回 `None`"。
+但读与写之间 worker 可以执行 `queued → running`，于是那条 UPDATE 命中的是 `running` 行——
+而 `running → cancelled` **是合法边**，迁移于是**成功**。结果：应答 `cancelled`、行变终态、
+`transition` 没有任何一处返回 `None`，而 worker 早已过了自己的那次认领，**没有任何人告诉它停下**。
+它建会话、把整个 prompt 跑完；`_finish` 最后输掉竞态、回读已终态的行，谎就圆满了。实测
+（barrier 复现，非 sleep）：取消应答 `cancelled` 之后，工作区里多出一个文件、`session.cancel()`
+从未被调用。
+
+**为什么容易踩**：`transition` 的 docstring 与 D6 都在说"竞态输家拿 `None`"，读起来像是"cancel
+与 worker 只会有一个赢"。实际上 `None` 只覆盖"行在**写的那一刻**不是我读到的那个非终态"以及
+"目标是终态"两类；`running → cancelled` 是**允许**的边，所以这一类竞态根本不产生 `None`。
+同一形状在别处也成立：任何"先读状态、再按状态选一条路径"的调用方，都要问一句「这条迁移会不会
+因为我读到的状态变了而**换了一条合法边**、从而悄悄成功」。
+
+**正解（C04）**：不要新增列，也不要新增 store API——行自己带着证据。`started_at` 只在
+`queued → running` 写（`TaskStore.transition`），所以"迁移后是 `cancelled` 且 `started_at` 非空"
+**就是**"迁移前已被认领"。queued 分支据此把取消投给会话（`_request_session_cancel`），与
+running 分支共用同一个投递点：会话存在就 `session.cancel()`，不存在就记 `_cancel_requested`，
+两步都在 `_sessions_lock` 里——与 worker 的「登记会话 + 读记号」互斥，因此不存在"双方都以为
+对方会做"的窗口（这就是 D10 的 pre-session 窗口为什么必须和它同一把锁）。
+
+**别再踩**（三条通用）：
+
+- **"原子迁移"只保护写，不保护你的读。** 先读状态、再按状态分支的路径，要么把状态作为
+  迁移的前置条件传进去（`from_state` CAS，本刀记为命名缺口），要么用行里的**副作用列**
+  （这里是 `started_at`）证明"读完之后它确实变过"。
+- **取消/中止类动作要投递，不要只记账。** 把行改成终态**不是**停止工作；工作线程在另一条
+  路径上，只有显式的取消通道（这里是 `_cancel_requested` + `session.cancel()`）才会停它。
+- **flaky 测试先问「前提是时序吗」。** 这条测试红了 1/2313 次，而它守的两半里有一半是假绿：
+  "queued 取消"在真实机器上根本不能靠 dispatch 之后立刻 cancel 复现。修法不是重跑，而是用
+  已有的两个接缝（`WorktreeAcquirer` / `CandidateMaker`）把 worker 按在确定的格子上——
+  顺带就暴露了上面那个真 bug。
+- **闸门要一次只放一个人，否则"确定"只在你的机器上成立。** 第一版回归测试把 worker 的闸门
+  与 cancel 线程**同时**放行，然后断言"取消经 `_cancel_requested` 送达"。这在本地是绿的、
+  在 CI 上却让反向注入 #2 变绿：worker 若先抢到 `_sessions_lock` 注册了会话，cancel 就改走
+  `session.cancel()` 这条**另一条**投递路径，注入 #2 打不到它。闸门的纪律是「**先让被测者
+  走完，再放行另一方**」：`cancel_thread.join()` 之后才 `resume.set()`，"会话还没建好"才是
+  确定的格子。用 interleaving 做断言时，**两个线程各自被谁按着**要写清楚，不能靠调度运气。

@@ -287,9 +287,15 @@ queued ──worker──▶ running ──stopReason──▶ succeeded | faile
 
 | 任务状态 | `task.cancel` 做什么 | 返回 |
 |---|---|---|
-| `queued` | 直接迁移到 `cancelled`，worker 稍后醒来发现终态就退出（**零副作用**） | `cancelled` 载荷 |
+| `queued` | 直接迁移到 `cancelled`，worker 稍后醒来发现终态就退出（**零副作用**）。**C04**：若迁移**之前** worker 已认领过这一行（`started_at` 非空——它是 `queued→running` 唯一的写入方），迁移走的是合法边 `running → cancelled`，此时还**必须**把取消投给会话，否则行终态了而 agent 仍在跑；投递与否不改变应答 | `cancelled` 载荷 |
 | `running` | 调 `AgentSession.cancel()`：置标志 + 经 `loop.call_soon_threadsafe` 把 `LoopRuntime.abort(run_id)` 投回该 run 的事件循环；迁移**交给** `prompt()` 的应答（`run.cancelled` → `stopReason: "cancelled"`） | `running` 载荷（取消是异步完成的） |
 | 终态 | 不做任何事 | `INVALID_PARAMS`「任务已结束，不能再取消」 |
+
+> **C04 的语义边界**：`cancelled` 应答保证的是「任务终态 + worker 已被通知停下」，**不是**
+> 「工作区一个字节都没动过」。已经越过 `queued→running` 的 worker 可能已经建了工作区、
+> 插过又释放了租约；停在 prompt 里的那次运行按 D10 的既有口径在一个 turn 内收尾。所以
+> 「零副作用」只属于**真的**在认领之前被取消的那一格——测试用 barrier 把它固定住，而不是
+> 靠 dispatch 之后立刻 cancel 的时序去赌（[C04](issues/C04-cancel-race.md) §2/§3）。
 
 > **A01 之后**：取消不再跨进程（没有 `session/cancel` 通知可发），也不再有不走事件循环的
 > 历史的 `AcpTimeoutError`/`AcpProtocolError` 分支。实现在 `runner.NativeSession.cancel`

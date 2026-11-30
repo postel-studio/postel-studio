@@ -183,6 +183,13 @@ interrupted  ← 进程重启时，原 running 被标记（不是 succeeded！�
 > 唯一的实话是 `failed` + 稳定码。**没有**这条边时 `_finish(task_id, "failed", code)` 会
 > 回读到未变的 `queued` 行并当作"结束"（`transition` 的 `None` 语义），任务永远悬着、
 > `tasks_active_per_bot` 永远占着，下一次派活只能是 `BUSY`。[C03](issues/C03-lease-reclaim.md)
+>
+> **C04 落地注记**：`queued → cancelled` 的"零副作用"只对**真的**在认领之前取消的那一格成立。
+> `running → cancelled` 是**合法边**，所以当 `cancel` 先读到 `queued`、worker 在它的迁移之前
+> 认领时，那次 `transition(cancelled)` 会走 `running → cancelled` 并**成功**（不返回 `None`）：
+> 行变终态、应答 `cancelled`，而 worker 早已过了自己的认领。判据在行里——`started_at` 只在
+> `queued → running` 写，非空即"迁移前已被认领"，此时取消必须投给会话。这不改变任何迁移边与
+> 列，只改变 `cancel` 在成功后还要做什么（[C04](issues/C04-cancel-race.md) D1）。
 
 ### 3.2 Candidate
 
