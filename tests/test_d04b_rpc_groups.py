@@ -810,3 +810,102 @@ def test_submission_integrate_refuses_unknown_ids_and_bad_params(env: Env) -> No
         )
         == frames.INVALID_PARAMS
     )
+
+
+# ---------------------------------------------------------------------------
+# AC1/AC5/AC9/AC10 · the same methods over a real WebSocket (real kernel, real git)
+# ---------------------------------------------------------------------------
+
+
+def test_d04b_methods_are_reachable_over_the_real_kernel(state_home: Path, tmp_path: Path) -> None:
+    """Every new method answers over the wire with real data (no `UNKNOWN_METHOD`, no stub)."""
+    import asyncio
+    import json
+
+    import websockets
+    from websockets.asyncio.client import ClientConnection
+
+    from postel_studio.api.protocol_store import SettingsStore
+    from postel_studio.domain.protocol import Settings
+    from tests.gateway_util import decode_frame, frame_error_code, frame_result, in_process_kernel
+
+    SettingsStore().write(Settings(default_provider="openai_chat", default_model="test-model"))
+    repo = tmp_path / "wire"
+    repo.mkdir()
+    _git("init", "-q", "--initial-branch=main", cwd=repo)
+    (repo / "README.md").write_text("base\n", encoding="utf-8")
+    _git("add", "-A", cwd=repo)
+    _git("commit", "-q", "-m", "base", cwd=repo)
+
+    async def call(
+        ws: ClientConnection, request_id: str, method: str, params: dict[str, object]
+    ) -> dict[str, object]:
+        await ws.send(
+            json.dumps({"type": "req", "id": request_id, "method": method, "params": params})
+        )
+        while True:
+            frame = decode_frame(await ws.recv())
+            if frame.get("type") == "res" and frame.get("id") == request_id:
+                return frame
+
+    async def data(
+        ws: ClientConnection, request_id: str, method: str, params: dict[str, object]
+    ) -> dict[str, object]:
+        return _dict(frame_result(await call(ws, request_id, method, params))["data"])
+
+    async def scenario(kernel: object, ticket: str, ws_path: str) -> dict[str, object]:
+        async with websockets.connect(kernel.ws_url(ticket, path=ws_path)) as ws:  # type: ignore[attr-defined]
+            bound = await data(ws, "b1", "repo.bind", {"path": str(repo)})
+            repo_id = str(bound["repoId"])
+            roster = await data(ws, "b2", "bot.create", {"name": "wirebot", "repoId": repo_id})
+            bot_id = str(roster["botId"])
+            thread = await data(ws, "t1", "thread.create", {"kind": "bot", "botId": bot_id})
+            thread_id = str(thread["threadId"])
+            workstream = await data(
+                ws, "w1", "workstream.allocate", {"repoId": repo_id, "botId": bot_id}
+            )
+            await data(ws, "w2", "worktree.acquire", {"repoId": repo_id, "botId": bot_id})
+            return {
+                "repoId": repo_id,
+                "botId": bot_id,
+                "threadId": thread_id,
+                "workstream": workstream,
+                "detail": await data(
+                    ws, "w3", "worktree.get", {"repoId": repo_id, "botId": bot_id}
+                ),
+                "workstreams": frame_result(
+                    await call(ws, "w4", "workstream.list", {"repoId": repo_id})
+                )["data"],
+                "events": await data(ws, "e1", "thread.events", {"threadId": thread_id}),
+                "submissions": await data(ws, "s1", "submission.list", {"repoId": repo_id}),
+                "reset": await data(
+                    ws, "w5", "worktree.reset", {"repoId": repo_id, "botId": bot_id}
+                ),
+                "bad": await call(ws, "x1", "worktree.remove", {"repoId": repo_id}),
+            }
+
+    with in_process_kernel("/gateway/d04b") as kernel:
+        ticket, ws_path = kernel.fetch_page()
+        out = asyncio.run(scenario(kernel, ticket, ws_path))
+
+    workstream = _dict(out["workstream"])
+    assert workstream["created"] is True and workstream["state"] == "active"
+    assert workstream["repoId"] == out["repoId"] and workstream["botId"] == out["botId"]
+    detail = _dict(out["detail"])
+    # S7's `worktree.acquire` is git-only (it writes no M4 `worktrees` row — D04b §9 Q7), so the
+    # **row** is honestly `absent` while the checkout it just created is listed by `checkouts`.
+    # That is exactly the distinction D4 exists for: `get` reports the lifecycle row *and* git.
+    assert detail["state"] == "absent" and detail["worktreeId"] is None
+    checkouts = _list(detail["checkouts"])
+    assert checkouts and checkouts[0]["tracked"] is True
+    listed = _list(out["workstreams"])
+    assert [row["workstreamId"] for row in listed] == [workstream["workstreamId"]]
+    events = _dict(out["events"])
+    assert events["events"] == [] and events["nextAfter"] == 0  # no message sent: an empty page
+    submissions = _dict(out["submissions"])
+    assert submissions["submissions"] == [] and _dict(submissions["counts"])["open"] == 0
+    # No M4 row → reset is an idempotent no-op, not an error.
+    reset = _dict(out["reset"])
+    assert reset["reset"] is False and reset["discardedFiles"] == 0
+    # A method nobody implemented still refuses honestly.
+    assert frame_error_code(_dict(out["bad"])) == "UNKNOWN_METHOD"

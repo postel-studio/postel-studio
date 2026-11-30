@@ -12,6 +12,12 @@
 |---|---|---|
 | `frames.py` 的 `MAX_FRAME_BYTES` | `02b §5`、`05 §3.1`、`test_gateway.py::test_oversized_frame_closes_the_connection` | 协议文档与实现对不上 |
 | 帧错误码常量 | `07-api-contract §1.3` 表 | 客户端按码分支会失配 |
+| `thread.events` 的条目键集 / 投影表（`api/protocol_events.py`） | D04b D1、`07 §4.14.3`、`tests/test_d04b_events_tools.py::test_event_entry_shape_is_frozen`、反向注入 D04b #1 | 刷新后卡片重建不出来；或投影里出现**落库 payload 里没有**的字段（合成的 `messageId` 就是这一类） |
+| `ToolDoneEvent.output` 与 `frame_output()`（`runtime/events.py` / `domain/protocol.py`） | doc 16 §2（additive-only）、`tests/test_runtime_events.py`、D04b 反向注入 #3 | 帧撞上 1 MiB 包络；或被截断的工具输出看起来是完整的（diff 卡画半个补丁） |
+| `worktree.reset` 的事实分类顺序（leased → dirty → clean） | D04b D5、`tests/test_d04b_rpc_groups.py`、反向注入 D04b #4 | 租约被占被报成「有未提交改动」→ 用户去确认丢弃一个正在被 run 写的工作区 |
+| `submission.integrate` 的拒绝形状（结果 vs 错误帧） | D04b D9/Q2、`07 §4.14.3`、`test_submission_integrate_refusal_is_a_result_with_blockers` | 拒绝时丢 `blockers`/`nextStep` → worker 不知道该 rebase 还是该找人工（06 T84） |
+| `bot.create` 的审批模式来源（继承 `settings.defaultApprovalMode`） | D04b D10、`tests/test_d04b_events_tools.py::test_bot_create_inherits_the_approval_default` | 设置里的默认审批模式只存不用（U07 §7.2 的原缺陷） |
+| `SETTINGS_KEYS` / `Settings.to_payload()` | `07 §4.14.3`、`tests/test_rpc_caps_errors.py`、`tests/test_u07_settings.py`（落盘键集断言）、D04b D11 | 设置文件多/少一个键 → 面板按旧形状渲染；或 `theme` 变成 `"system"` 缺省而丢掉「没选过」这一态 |
 | `dispatch()` 的方法表 | `07-api-contract §2`、`test_gateway.py::test_unknown_method_*` | 未登记方法 / 反例失效 |
 | `TicketRegistry` 的 TTL 或语义 | `05-security §1.1.1`、`test_ticket_is_single_use` | 安全声明与实现不符 |
 | `gateway_path()` 的派生方式 | `test_ws_path_survives_restart_and_differs_per_state_root` | 旧页面跨重启失效（D7 的初衷） |
