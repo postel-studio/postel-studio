@@ -232,6 +232,16 @@ node tools/acceptance/u04_repo.mjs              # real Chrome + real kernel; SKI
 bash scripts/check.sh all                       # once, on the final tree
 ```
 
+Observed on the final tree (`feat/u04-repo-views`):
+
+| Artefact | Result |
+|---|---|
+| `u04_repo.mjs` | **58/58 CHECK**, 11 screenshots archived to `docs/design/shots/u04/` |
+| `tests/test_u04_repo_views.py` | 17 passed (text contract, redaction, real WS frames, missing-frame proof) |
+| `u00_coverage.mjs` | 8/8 checks; `--selftest` 8/8 seeded violations caught |
+| `bash scripts/check.sh all` | lint / format / types / test / docs / layers / codemap / secrets all green |
+| reverse injections | `test_reverse_checks.py` U04 #1/#2/#3 red on their target tests; the rest of the table unchanged |
+
 Screenshots land in `docs/design/shots/u04/` (Code, PRs, Issues/Actions/Projects, Security, three
 Insights subpages, 1280×800 Code, disconnected banner).
 
