@@ -82,6 +82,7 @@
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
 | L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 553 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 473 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**） |
+| L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 586 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 95 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |

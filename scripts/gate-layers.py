@@ -485,6 +485,22 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # V03：workstreams 行的写边界（自有文件，不动 db.py）。与 db.py 同为 L0：只碰 SQLite 与
+    # **纯** domain。与 V02 的差别：Protocol/值类型在 `domain/workstreams.py`（L0），所以这里
+    # 连 gitops 的值模块也不许 import——storage 的上界是纯 domain，没有 V02 那种 peer 例外。
+    "storage/workstream_store.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
+    ),
     # R06：运行时持久化的唯一 IO 实现（v8 的 sessions/messages/events/runs/usage 表 + JSONL
     # transcript）。允许 import 纯 runtime 类型；上层、框架、网络、子进程一律禁止。
     "storage/run_store.py": _RUNTIME_STORE_FORBIDDEN,
@@ -534,6 +550,21 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.gitops",
         "postel_studio.storage",
         "postel_studio.remote",
+    ),
+    # V03：workstream 词汇 + 分支策略 + 行值类型（纯）。与 models.py / state.py 同为 L0：
+    # 不碰 SQLite、路径、子进程或任何上层——分支名与状态机的每个判定都要能在一行断言里验证。
+    # 它被 storage/workstream_store.py 与 workstream_service.py 向下引用，自己不反向 import。
+    "domain/workstreams.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
     ),
     # S17：上下文注入的只读装配层（L0，可用 storage/paths 与 domain/models，
     # 但绝不许碰 api / web / gitops / agent —— 它是被上层调用的叶子）。
@@ -943,6 +974,30 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "socket",
         "urllib",
         "http",
+    ),
+    # V03：workstream 服务（allocate/abandon/查询/freshness）。与 V01 的 repo_service 同款
+    # L3 纪律：只向下（domain/ + storage/ + gitops/ + V02 的 AcquireRequest 值类型），
+    # 不碰 api/web（D04b 才接帧）、框架、子进程或网络——git 只经 gitops 的只读外壳。
+    "workstream_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "postel_studio.gitops.worktrees",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+        "httpx",
+        "requests",
+        "aiohttp",
     ),
     # S19：`doctor` 的编排层（CLI 面，不经 WS）。与 L3 的 handler 同一款纪律：只向下
     # （storage/ + gitops/ + agent/ + logging），不碰 api/web——它不许借用任何 handler 的判定，
