@@ -305,12 +305,43 @@ Appended to `tests/test_reverse_checks.py` (`INJECTIONS`); every historical entr
 
 ## 8. Executable evidence
 
-Filled in by the final commit of this branch (09 §3.4: numbers are pasted from the command that
-produced them, never remembered).
+C07 replaced pasted gate tails with a re-runnable digest (`scripts/evidence.py`), so this slice cites
+one command instead of numbers that a rebase invalidates. Registry: `scripts/evidence/d04b.toml`.
 
 ```text
-# (filled in the final commit: the four test commands, the reverse suite, the gate tail)
+$ uv run python scripts/evidence.py d04b
+evidence · d04b — deferred RPC groups, thread.events, tool output and settings consumers
+spec: docs/design/issues/D04b-rpc-groups.md
+registry: scripts/evidence/d04b.toml
+
+[1/4] events-tools-tests — PASS
+      15 passed in <t>
+[2/4] rpc-groups-tests — PASS
+      23 passed in <t>
+[3/4] reverse-injection — PASS
+      4 passed in <t>
+[4/4] code-registry — PASS
+      49 passed in <t>
+
+digest sha256:64b8faa7350c422c · commands 4 · failed 0
 ```
+
+The four commands are: the slice's two acceptance files (real runtime / real R04 tools / real
+`git.diff` / real V02–V05 services / real SQLite / one real WebSocket kernel), the four reverse
+injections by name (`-k D04b`), and the three-way code reconciliation (`tests/test_states.py`, which
+proves the three new codes are in 07 §1.3 **and** `ERROR_TEXT` **and** the source's code constants).
+
+Full gate on the final rebased tree (`bash scripts/check.sh all`, once):
+
+```text
+$ bash scripts/check.sh all
+2515 passed, 1 skipped in 304.15s (0:05:04)
+Required test coverage of 60.0% reached. Total coverage: 89.17%
+质量门禁全部通过
+```
+
+(`docs` / `layers` / `codemap` / `secrets` all green in the same run; `116` modules registered in the
+layer gate, `139` markdown files and `162` inline line references checked by the docs gate.)
 
 ## 9. Open questions
 
