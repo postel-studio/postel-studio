@@ -235,7 +235,106 @@ by the evidence commit at the end of this branch, per 09 §3.4 — numbers only 
 - `03-modules/security.md` — `strip_url_userinfo` / `redact_url` in the symbol table + the new ruling.
 - `03-modules/sync.md` — `scrub_remote_url` now delegates (D3/D4).
 - `03-modules/logging.md` — the last step is the shared strip; its own shape set stays.
-- `03-modules/diagnostics.md`, `repository.md`, `protocol.md`, `repo-service.md`,
-  `storage-backup.md`, `github.md` — the one-line change each, where the page names the surface.
-- `02-layers.md` — the four new downward edges (`security.redact` → domain/protocol, logging,
-  api/repository, diagnostics) in the allowed-edge table; `03-modules/README.md` line counts.
+- `03-modules/diagnostics.md`, `repository.md`, `protocol.md`, `github.md` — the one-line change
+  each, where the page names the surface (plus the symbol-line numbers that moved).
+- `02-layers.md` — the new downward edges (`security.redact.*` ← domain/protocol, logging,
+  api/repository, diagnostics, sync_service, git_credentials, remote/github/*) in the allowed-edge
+  table; `03-modules/README.md` line counts.
+- `01-overview.md` / `04-capabilities.md` — `protocol.py` line references moved by the docstring
+  added in this PR; corrected (the gate caught all of them).
+- Not touched, because nothing changed there: `repo-service.md` / `storage-backup.md` / `sync.md`'s
+  behaviour sections beyond the delegation note. `repo_service.py` and `storage/backup.py` have **no
+  code change** — inventory rows 9 and 14 record them as already safe / no site.
+
+## 9. Evidence (pasted, not remembered — 09 §3.4)
+
+### 9.1 Green-after, same probe as §6 (`/tmp/c05_probe.py`, final commit)
+
+```text
+[safe] 1b security.redact.redact_url(URL): redact_url()='https://github.com/o/r.git'
+[safe] 2 adapter error detail: message="GitHub refused this request (403): fatal: unable to access 'https://github.com/o/r.git'"
+[safe] 3 sync_service.remote_url(): remote_url()='https://github.com/o/r.git'
+[safe] 3b sync FetchResult.remote_url: state=unreachable remote_url='https://github.com/o/r.git'
+[safe] 4 diagnostics line: detail='openai_chat/deepseek-chat（https://api.example.invalid/v1）凭据已配置'
+[safe] 5 backup manifest: vault_refs=('<invalid reference>',) manifest_has_secret=False
+[safe] 6 kernel log line: log='2026-11-30 18:21:36,725 INFO postel_studio.sync sync failed for https://github.com/o/r.git'
+[safe] 6b logging.redact directly: redact()='x https://github.com/o/r.git y'
+[safe] 7 protocol.repo_payload originUrl: originUrl='https://github.com/o/r.git'
+[safe] 7b legacy repo.bind payload originUrl: originUrl='https://github.com/o/r.git'
+[safe] 8 frame error message_safe: message_safe()='failed to fetch https:/<路径>'
+```
+
+Site 1 (`redact`) still prints LEAK on purpose: it is the *gap*, not a surface — D1 keeps it
+shape-only, and §1's `contains_secret()=False` is the contract that stays true.
+
+### 9.2 Reverse injection (09 §2.1) — replacing the strip with plain `redact` turns it red
+
+```text
+$ REVERSE_SHOW_RED=1 uv run pytest --no-cov -q -s tests/test_reverse_checks.py -k C05
+--- injected: C05 #1：redact_url 退回纯 redact（URL userinfo 密码重新出现在每一处出口） ---
+___________________ test_redact_url_drops_userinfo_outright ____________________
+>       assert cleaned == "https://github.com/o/r.git"
+E       AssertionError: assert 'https://alic...b.com/o/r.git' == 'https://github.com/o/r.git'
+E         - https://github.com/o/r.git
+E         + https://alice:s3cret@github.com/o/r.git
+1 failed in 0.12s
+```
+
+`C05 #2` is the same injection against `test_adapter_error_detail_never_carries_the_userinfo` and
+goes red on the surface assertion (`text = "GitHub refused this request (403): fatal: unable to
+access 'https://alice:s3cret@github.com/o/r.git'"`), which proves the *call site* really goes
+through the helper — a helper that works but is never wired up would leave #2 green.
+
+### 9.3 `bash scripts/check.sh all` (tail)
+
+```text
+=== lint ===   All checks passed!            ✅ lint
+=== format ===                             ✅ format
+=== types ===                              ✅ types
+=== test ===   2415 passed, 1 skipped in 295.75s
+               Required test coverage of 60.0% reached. Total coverage: 88.92%   ✅ test
+=== docs ===   ✅ 文档门禁通过（md 文件 131 / 内联行号 131 / 内联行号跳过 1 / 模块符号行 1511 /
+               模块符号跳过 258 / 符号行 18 / 行数表 100 / 链接 824 / 页面 id 1）
+=== layers === ✅ 层依赖门禁通过（112 个模块，112 条登记）
+=== codemap == ✅ 代码与代码地图同时改动
+=== secrets == ✅ secrets
+质量门禁全部通过
+```
+
+### 9.4 Diffstat (`git diff --stat origin/main...HEAD`)
+
+```text
+ 26 files changed, 1148 insertions(+), 147 deletions(-)
+  docs/codemap/01-overview.md                        |   8 +-
+  docs/codemap/02-layers.md                          |   8 +-
+  docs/codemap/03-modules/README.md                  |  18 +-
+  docs/codemap/03-modules/diagnostics.md             |  48 +-
+  docs/codemap/03-modules/github.md                  |  12 +-
+  docs/codemap/03-modules/logging.md                 |  22 +-
+  docs/codemap/03-modules/protocol.md                |   4 +-
+  docs/codemap/03-modules/repository.md              |  26 +-
+  docs/codemap/03-modules/security.md                |  31 +-
+  docs/codemap/03-modules/sync.md                    |  34 +-
+  docs/codemap/04-capabilities.md                    |   2 +-
+  docs/codemap/05-change-impact.md                   |   4 +-
+  docs/codemap/06-pitfalls.md                        |  37 +-
+  docs/design/issues/C05-url-redaction.md            | 241 ++++
+  src/postel_studio/api/repository.py                |   7 +-
+  src/postel_studio/diagnostics.py                   |   6 +-
+  src/postel_studio/domain/protocol.py               |  16 +-
+  src/postel_studio/logging.py                       |  17 +-
+  src/postel_studio/remote/github/errors.py          |  21 +-
+  src/postel_studio/remote/github/git_credentials.py |   8 +-
+  src/postel_studio/remote/github/service.py         |  16 +-
+  src/postel_studio/security/__init__.py             |  14 +-
+  src/postel_studio/security/redact.py               |  63 +-
+  src/postel_studio/sync_service.py                  |  49 +-
+  tests/test_reverse_checks.py                       |  32 +-
+  tests/test_url_redaction.py                        | 551 ++++++++
+```
+
+Note on the codemap edits: the doc gate caught **77** stale `| symbol | line |` rows and inline
+`file.py:NNN` references in five pages, all of them pre-existing drift that this PR's small code
+edits pushed over the edge. They are corrected mechanically (recomputed from the source) rather
+than by guessing — a gate-red branch is not "already broken", and leaving it red would hide the
+next real drift.
