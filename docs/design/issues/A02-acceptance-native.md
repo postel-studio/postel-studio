@@ -112,6 +112,16 @@ scope and out of its mandate. A02 keeps M3 honest by dispatching the denial step
 Bot (`reviewer`) and records the gap here and in §7 rather than papering over it in the assertion.
 The step also proves the gap's shape: it is a *lease* leak, not a *gate* problem.
 
+**D8b — "the task says `running`" is not "the run reached the provider".**
+`Orchestrator._run` transitions `queued→running` **before** it assembles the context and calls
+`session.prompt()`. A `task.cancel` that lands in that window hits A01 D6's "cancelled before prompt"
+branch: the task correctly ends `cancelled`, but **no provider turn ever happened**, so the run's event
+stream is empty. Both the acceptance (`accept_m1` `R2`) and `tests/test_accept_native.py` therefore wait
+for the fake provider to actually be asked (`accept_common.wait_provider_turn`) before cancelling — the
+assertion "the cancel happened during streaming" needs the streaming to have started, and asserting it
+without waiting is the *test* racing the orchestrator, not a product defect. (Found the honest way: CI
+failed once with `types[-1]` → `IndexError` on the rebased tree; the local run had won the race.)
+
 **D9 — Failures are injectable, so the failure path itself is testable.**
 Each script accepts `POSTEL_ACCEPT_FAULT=<step name>`: the named step then fails with
 `注入的故障（POSTEL_ACCEPT_FAULT=…）`. That is how `M1 FAILED（1 处）` / `M2 FAILED at <step>` /
@@ -150,7 +160,7 @@ system. The states that exist now:
 | A02-A1 | `tests/test_accept_m1.py::test_accept_m1_script_runs_to_green`, `::test_accept_m1_runs_without_any_credential`, `::test_accept_m1_never_touches_real_home`; `tests/test_accept_native.py::test_offline_env_removes_every_real_credential` |
 | A02-A2 | `tests/test_accept_m1.py::test_accept_m1_streams_and_writes_in_the_worktree`; `tests/test_accept_native.py::test_launcher_runs_a_planned_task_offline` (the event stream shape is asserted on the trace) |
 | A02-A3 | `tests/test_accept_m2.py::test_accept_m2_script_runs_to_green`, `::test_accept_m2_runs_without_any_credential`, `::test_accept_m2_step_failure_names_step_and_exits_nonzero`, `::test_accept_m2_cleanup_contract_in_script`, `::test_accept_m2_output_contract_in_script` |
-| A02-A4 | `tests/test_accept_m3.py::test_accept_m3_script_runs_to_green`, `::test_accept_m3_recovery_and_denial_details`, `::test_accept_m3_output_contract_in_script`, `::test_accept_m3_step_failure_names_step_and_exits_nonzero`; `tests/test_accept_native.py::test_cancelled_run_ends_the_task_cancelled` |
+| A02-A4 | `tests/test_accept_m3.py::test_accept_m3_script_runs_to_green`, `::test_accept_m3_recovery_and_denial_details`, `::test_accept_m3_output_contract_in_script`, `::test_accept_m3_step_failure_names_step_and_exits_nonzero`; `tests/test_accept_native.py::test_cancelled_run_ends_the_task_cancelled` (waits for the provider turn first — D8b) |
 | A02-A5 | `tests/test_accept_native.py::test_real_model_step_is_skipped_with_a_reason`, `::test_real_model_step_fails_when_opted_in_without_credentials`, `::test_real_model_step_runs_when_opted_in_with_credentials`, `::test_skip_report_names_every_skipped_item`, `::test_report_skips_prints_nothing_when_nothing_was_skipped` |
 | A02-A6 | `tests/test_accept_m1.py::test_no_acp_surface_in_the_acceptance_scripts`, `tests/test_accept_m2.py::test_accept_m2_output_contract_in_script`, `tests/test_accept_m3.py::test_accept_m3_output_contract_in_script` |
 | A02-A7 | `tests/test_reverse_checks.py::test_injected_defect_turns_the_target_test_red` (`A02 #1`, `A02 #2`) |

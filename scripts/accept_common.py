@@ -355,6 +355,25 @@ def runs(trace: Sequence[Mapping[str, Any]], *, run_id: str | None = None) -> li
     return found
 
 
+async def wait_provider_turn(
+    trace_path: Path, rule: str, *, timeout: float = 30.0
+) -> dict[str, Any]:
+    """等**假 provider 真的被问到**（`rule` 那一条轮次已落进 trace）。
+
+    「任务已经 `running`」不等于「运行已经进了 provider」：编排器先迁移状态、再装配上下文、
+    最后才调 `session.prompt()`。在这个窗口里 `task.cancel` 会命中 A01 D6 的「prompt 之前就取消」
+    分支——那是**正确**的产品行为（任务如实变 `cancelled`，而且一次模型都没问），但事件流是空的，
+    所以「取消发生在流式读取中」这类断言必须先把窗口等掉，否则就是**测试**在赛跑
+    （CI 上实测丢过一次：`types[-1]` IndexError）。
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for turn in provider_turns(read_trace(trace_path), rule=rule):
+            return turn
+        await asyncio.sleep(0.02)
+    raise RuntimeError(f"假 provider 在 {timeout}s 内没有被问到（rule={rule!r}）：{trace_path}")
+
+
 def provider_turns(
     trace: Sequence[Mapping[str, Any]], *, rule: str | None = None
 ) -> list[dict[str, Any]]:

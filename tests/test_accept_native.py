@@ -189,6 +189,9 @@ def test_cancelled_run_ends_the_task_cancelled(tmp_path: Path) -> None:
                 )
                 task_id = str(dispatched["taskId"])
                 await common.wait_state(client, task_id, ("running",))
+                # 先等假 provider 真的被问到：`running` 早于 `session.prompt()`，
+                # 在那个窗口里取消会命中「prompt 之前就取消」分支（事件流为空）。
+                await common.wait_provider_turn(trace, "@@hold@@")
                 await client.call("task.cancel", {"taskId": task_id})
                 task = await common.wait_terminal(client, task_id)
                 assert task.get("state") == "cancelled", task
@@ -201,6 +204,7 @@ def test_cancelled_run_ends_the_task_cancelled(tmp_path: Path) -> None:
     runs = common.runs(common.read_trace(trace), run_id=task_id)
     assert runs, "trace 里没有这次运行"
     types = common.event_types(runs[-1])
+    assert types, f"这次运行的事件流是空的（取消发生在 prompt 之前？）：{runs[-1]}"
     assert types[-1] == "run.cancelled", types
     assert runs[-1].get("stopReason") == "cancelled", runs[-1]
     # 取消之后不许再问模型一次（R07：abort 立即收口）

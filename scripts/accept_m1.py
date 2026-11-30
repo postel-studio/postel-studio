@@ -315,6 +315,10 @@ async def r2_stop(runner: Runner, client: common.Frames, trace: Path, bot_id: st
     task_id = str(dispatched["taskId"])
     running = await common.wait_state(client, task_id, ("running",))
     assert running.get("state") == "running", running
+    # 「running」不等于「已经进了 provider」：编排器先迁移状态、再装配上下文、最后才开跑。
+    # 在这个窗口里取消会命中 A01 D6 的「prompt 之前取消」分支（任务照样 cancelled，但事件流是
+    # 空的），所以先等 hold 轮次落进 trace，取消才真的发生在**流式读取中**（R07 的 abort 路径）。
+    await common.wait_provider_turn(trace, "@@hold@@")
     cancelled = await client.call("task.cancel", {"taskId": task_id})
     assert isinstance(cancelled, dict), cancelled
     task = await common.wait_terminal(client, task_id)
