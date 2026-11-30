@@ -291,11 +291,11 @@ through the helper — a helper that works but is never wired up would leave #2 
 === lint ===   All checks passed!            ✅ lint
 === format ===                             ✅ format
 === types ===                              ✅ types
-=== test ===   2415 passed, 1 skipped in 295.75s
-               Required test coverage of 60.0% reached. Total coverage: 88.92%   ✅ test
-=== docs ===   ✅ 文档门禁通过（md 文件 131 / 内联行号 131 / 内联行号跳过 1 / 模块符号行 1511 /
-               模块符号跳过 258 / 符号行 18 / 行数表 100 / 链接 824 / 页面 id 1）
-=== layers === ✅ 层依赖门禁通过（112 个模块，112 条登记）
+=== test ===   2441 passed, 1 skipped in 298.62s
+               Required test coverage of 60.0% reached. Total coverage: 88.95%   ✅ test
+=== docs ===   ✅ 文档门禁通过（md 文件 133 / 内联行号 140 / 内联行号跳过 1 / 模块符号行 1519 /
+               模块符号跳过 258 / 符号行 18 / 行数表 101 / 链接 832 / 页面 id 1）
+=== layers === ✅ 层依赖门禁通过（113 个模块，113 条登记）
 === codemap == ✅ 代码与代码地图同时改动
 === secrets == ✅ secrets
 质量门禁全部通过
@@ -304,7 +304,7 @@ through the helper — a helper that works but is never wired up would leave #2 
 ### 9.4 Diffstat (`git diff --stat origin/main...HEAD`)
 
 ```text
- 26 files changed, 1148 insertions(+), 147 deletions(-)
+ 26 files changed, 1250 insertions(+), 147 deletions(-)
   docs/codemap/01-overview.md                        |   8 +-
   docs/codemap/02-layers.md                          |   8 +-
   docs/codemap/03-modules/README.md                  |  18 +-
@@ -317,8 +317,8 @@ through the helper — a helper that works but is never wired up would leave #2 
   docs/codemap/03-modules/sync.md                    |  34 +-
   docs/codemap/04-capabilities.md                    |   2 +-
   docs/codemap/05-change-impact.md                   |   4 +-
-  docs/codemap/06-pitfalls.md                        |  37 +-
-  docs/design/issues/C05-url-redaction.md            | 241 ++++
+  docs/codemap/06-pitfalls.md                        |  40 +-
+  docs/design/issues/C05-url-redaction.md            | 340 ++++
   src/postel_studio/api/repository.py                |   7 +-
   src/postel_studio/diagnostics.py                   |   6 +-
   src/postel_studio/domain/protocol.py               |  16 +-
