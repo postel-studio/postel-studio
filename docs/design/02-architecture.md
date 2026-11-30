@@ -1,8 +1,13 @@
 # 02 · 架构
 
-> 状态：讨论定稿 v1 · 2026-11-26
+> 状态：讨论定稿 v1 · 2026-11-26（§1/§2/§3/§6 于 A03 更新为**原生 runtime**）
 > 上游：[01-requirements.md](01-requirements.md)
 > 通信契约见 [02b-protocol.md](02b-protocol.md)
+>
+> **A03 说明**：本文原稿把「内核 ↔ Agent」定为 ACP over stdio（外接 `opencode acp` 子进程）。
+> A01 删除了那条线：现在一次任务在**本进程内**由 `runtime/loop.py` 的 `LoopRuntime` 执行，
+> 装配在 `runner.py`（组合根）。历史裁决见 [A01](issues/A01-acp-removal.md) 与
+> [12 §D16](12-rakazo-borrowing.md)；本文 §1/§2/§3/§6 已按现状改写。
 
 ---
 
@@ -14,19 +19,26 @@
 └───────────────┬────────────────────────────────┘
                 │ WebSocket（gateway）
 ┌───────────────▼────────────────────────────────┐
-│ 编排内核（常驻进程）                              │
-│  · 仓库 / worktree / 候选变更 / 收件箱 / 权限     │
-│  · 通用 ACP 通道                                │
-│  · 记忆空间（仓库外）                             │
-└───┬───────────────────────────┬────────────────┘
-    │ ACP over stdio            │ socket
-┌───▼──────────────┐   ┌────────▼─────────────┐
-│ OpenCode（外部）  │   │ Node PI 运行时        │
-│ opencode acp      │   │ pi-coding-agent SDK  │
-└──────────────────┘   └──────────────────────┘
+│ 编排内核（常驻进程，单进程）                        │
+│  · 仓库 / worktree / 候选变更 / 收件箱 / 权限      │
+│  · 原生 runtime：LoopRuntime + provider 适配器     │
+│    + ToolRegistry + 审批闸（同进程、同 worktree）  │
+│  · 记忆空间（仓库外）                              │
+└──────────────────┬─────────────────────────────┘
+                   │ HTTPS（只有 provider 出网：runtime/openai_chat.py）
+┌──────────────────▼─────────────────────────────┐
+│ 模型 provider（OpenAI Chat Completions 兼容端点）  │
+│ https://api.deepseek.com 等                      │
+└────────────────────────────────────────────────┘
 ```
 
-**为什么内核必须常驻独立进程**：若 GUI 持有 worktree 与 Agent 子进程，窗口一关 Bot 就死，「常驻」不成立。GUI 只是内核的一个客户端；将来 CLI / 远程客户端接同一套接口。
+**为什么内核必须常驻独立进程**：GUI 只是内核的一个客户端，窗口一关 Bot 不能死。agent 虽然不再是
+外部子进程（A01 之后 runtime 跑在内核里），这条仍然成立——GUI 关闭时任务、worktree 租约、事件流
+都得继续；将来 CLI / 远程客户端接同一套接口。
+
+> **没有 agent 子进程**：没有可拉起的 `opencode acp`，也没有握手。任务 = 一次 `RunSpec` →
+> `NativeSession` → `LoopRuntime` run；工具在 `ToolRegistry` 里执行，审批由
+> `RuleApprovalGate`/`InMemoryApprovalPark` 裁决（见 [runner 模块页](../codemap/03-modules/runner.md)）。
 
 ## 2. 模块划分（Cordis 风格）
 
@@ -36,10 +48,10 @@
 |---|---|---|---|
 | `repo` | `repo.bind`, `repo.list`, `repo.branches` | 本地仓库绑定与 git 只读访问 | git |
 | `worktree` | `worktree.acquire`, `worktree.release`, `worktree.list` | 每 Bot 一个常驻 worktree + 串行队列 | repo |
-| `agent` | `agent.register`, `agent.capabilities`, `agent.run` | 接入通道登记与统一运行时接口 | — |
-| `agent-acp` | （注册进 `agent`） | ACP stdio 通道：拉起、握手、会话、取消 | agent |
-| `agent-pi` | （注册进 `agent`） | Node PI 运行时代理 | agent |
-| `task` | `task.dispatch`, `task.cancel`, `task.status` | 派活、状态机、触发源去重 | agent, worktree |
+| `agent` | `agent.list`, `agent.capabilities` | 通道可见性：一条 `native` 通道，答案来自配置（**不起进程**） | runner |
+| `runtime` | （进程内，无 RPC） | 原生 runtime：turn loop / 工具 / 审批 / 会话与 transcript | 无（纯，依赖全部注入） |
+| `runner` | （进程内，无 RPC） | 组合根：per-run 装配 provider / `ToolRegistry` / 审批闸 / 审计 | runtime |
+| `task` | `task.dispatch`, `task.cancel`, `task.status` | 派活、状态机、触发源去重 | runner, worktree |
 | `candidate` | `candidate.propose`, `candidate.push`, `candidate.review` | 候选变更与渐进出口 | worktree, repo |
 | `memory` | `memory.charter`, `memory.experience`, `memory.injectContext` | 记忆四层与上下文注入 | — |
 | `permission` | `permission.check` | 权限分级判定 | memory, candidate |
@@ -49,25 +61,31 @@
 
 - 模块之间只通过 Service 调用，不直接 import 彼此内部。
 - 每个注册项持有 disposer，卸载模块时回收全部副作用。
-- `agent` 的统一接口是**唯一**的接入抽象；内核不得出现 `if kind == "acp"` 这类分支。
+- `agent` 的接口是**唯一**的接入抽象；内核不得出现 `if kind == "<某产品>"` 这类分支。
+  原生 runtime 只有一条 provider 实现（`openai_chat`）：新增 provider 改
+  `runner.SUPPORTED_PROVIDERS` + `build_provider`，不是往网关里加 if。
 
 ## 3. 统一 Bot 运行时接口
 
-两条通道（ACP、PI）对内核暴露同一形状：
+原生 runtime 对内核暴露的形状（权威定义在 doc [16 §1](16-runtime-design.md)，代码在
+`runtime/contract.py` / `runtime/events.py`）：
 
 ```
-run(task) -> event stream:
-    started(taskId)
-    tool_call(name, args, blocked?)     # 权限闸门的判定点
-    message(delta)
-    turn_end(turnId, outcome)
-    finished(diff | nothing, error?)
-cancel(taskId)
-capabilities() -> { flags: {...}, unsupported: [...] }
+run(RunRequest) -> AsyncIterator[AgentRuntimeEvent]:
+    run.started / turn.started
+    text.delta / thinking.delta / text.done
+    tool.started / tool.done(state=ok|error|denied)   # 审批闸门的判定点
+    ask / usage / checkpoint / subagent
+    run.done(reason) | run.error(code)                # 恰好一个终态
+abort(run_id) -> None                                 # 跨线程投递，不杀进程
 ```
 
-- `capabilities()` **必须来自运行时真实响应**（ACP 的 `initialize` 结果、PI 的实际注册），不得在配置里硬编码。
-- 缺失能力必须显式出现在 `unsupported`，编排据此降级（例如不支持 fork 就改用上下文移交），而不是假装支持。
+- 能力位**必须来自真实配置**（`runner.NATIVE_CAPABILITIES` + `runtime/registry.py` 的
+  `ModelDescriptor.capabilities`），不得在页面或网关里硬编码。
+- 缺失能力必须显式出现在 `unsupported`，编排据此降级（例如 provider 不支持并行工具调用就串行发），
+  而不是假装支持。
+- kernel 与 runtime 之间只有 `run_spec.py` 的纯词汇（`RunSpec` / `RunOutcome` / `AgentSession` /
+  `SessionFactory`）：orchestrator 不认识 provider，也不认识任何 agent 产品名。
 
 ## 4. 工作区隔离
 
@@ -95,19 +113,23 @@ capabilities() -> { flags: {...}, unsupported: [...] }
 
 ## 6. 接入层
 
-### 6.1 ACP 通道
+### 6.1 原生 runtime（A01 之后唯一的一条）
 
-- 拉起任意 stdio ACP 命令（`command` + 字面参数列表，**不展开 shell 表达式**）。
-- 生命周期：`initialize` → `session/new` → `prompt` → `session/cancel` → `session/close`。
-- 能力以 `initialize` 响应为准。
+- **没有可拉起的 Agent 命令**：`agent/`（stdio JSON-RPC 客户端、握手、通道登记）已在 A01 删除。
+- 一次 run 的装配在 `runner.py`：provider（`ProviderConfig.from_env` → `build_provider`）+
+  `ToolRegistry`（root 到这次 run 的 worktree）+ `RuleApprovalGate`/`InMemoryApprovalPark` +
+  `RunAudit`，然后交给 `LoopRuntime`。
+- 终止语义：`run.done(reason="stop")` → `end_turn`；`max_turns`/`max_tokens`/`wall_clock` →
+  `failed`+`INTERNAL`；`run.cancelled` → `cancelled`；`run.error` → `failed` + 07 §1.3 的既有码。
+- provider 只支持 OpenAI Chat Completions 兼容协议（`runtime/openai_chat.py`，唯一的网络适配器）；
+  Anthropic Messages / OpenAI Responses 仍是登记缺口（doc 16 §4）。
 
-### 6.2 PI 运行时（路线 A）
+### 6.2 外接 Agent（历史路线，未落地）
 
-- `@earendil-works/pi-coding-agent` 以库形式嵌入 Node 侧进程（**钉死版本**）。
-- 二次开发落点：`ExtensionAPI` 的 `registerTool` / `registerMcpServer` / `registerProvider` / `setActiveTools` / `appendEntry`。
-- **权限闸门落在 `tool_call` 事件的阻断上**，不靠 Prompt 约束（Pi 无默认 bash 沙箱）。
-- Node 进程与内核之间走 socket，复用 gateway 设计。
-- 已知待验证：`execute` 的真实调用签名、`tool_call` 阻断的实际生效路径。**验证通过前不得在文档中宣称已支持。**
+- 原稿的两条外接通道——ACP stdio（`opencode acp`）与 Node PI 运行时（`pi-coding-agent` SDK）——
+  都没有进入产品路径：ACP 线在 A01 被删除（[A01](issues/A01-acp-removal.md)），PI 线从未实现。
+- 记录保留的原因：将来若要做「注册表式外接 Agent」，它必须重新走一遍**权限闸门在 `tool_call`
+  处阻断**的验证；验证通过前不得在文档或 UI 里宣称已支持（01 §6.2 的原则不变）。
 
 ## 7. 数据落盘
 
@@ -132,5 +154,6 @@ capabilities() -> { flags: {...}, unsupported: [...] }
 |---|---|
 | Pi 上游变动 | 包已迁移 scope，API 面可能再变；必须钉版本并保留升级闸门 |
 | 双运行时 | Node + 内核两套语言，构建与调试复杂度上升 |
-| ACP 语义缺失 | 无「提交」语义，产出边界必须由内核兜底 |
+| Agent 产出边界 | 模型只会「写完文件」，没有「我要提交了」的语义；提交与候选边界仍必须由内核兜底（原生 runtime 下这条不变，见 01 §6.5） |
+| 单 provider | 只接了 OpenAI Chat Completions 兼容协议；换生态要新增适配器（doc 16 §4） |
 | 拦截有效性 | `tool_call` 阻断需实测；无效则 PI 不得获得写权限 |

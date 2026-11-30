@@ -5,7 +5,11 @@
 > 给 Bot 派活、审它的候选 diff 并批准；带崩溃恢复、执行前的越权拦截（`git push` 根本不会跑）、
 > 可见的上下文注入、可读的空态/错误态，以及只读的 `postel-studio doctor`。
 > 一条命令验收：`uv run python scripts/accept_m3.py`（M1/M2 见 `scripts/accept_m1.py` /
-> `accept_m2.py`；M3 需要 `opencode` + deepseek 凭据，缺了会说 `SKIP M3`，绝不假装通过）。
+> `accept_m2.py`）。
+> **注意（ACP 时代的验收器）**：M2/M3 这两个脚本仍按 ACP 时代的前置条件写：需要 `opencode`
+> 可执行文件 + deepseek 凭据，缺了会说 `SKIP M3`、绝不假装通过；A02 正把它们改写到原生
+> runtime + 假 provider（之后不再需要任何外部程序）。
+> 产品路径里没有 `opencode`：派活由进程内的原生 runtime 执行。
 > 切片总数为 20（见 [任务拆解](docs/design/04-task-breakdown.md)）。
 
 不是又一个 AI IDE，也不是又一个 Git 客户端，而是 **Agent 时代的 Git 工作台**：

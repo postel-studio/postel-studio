@@ -44,8 +44,8 @@
 | `NOT_SUPPORTED` | 400 | 第一版不支持（如 L3/L4；S5 起也用于「仓库含非 UTF-8 的 ref 名」） | 否 |
 | `WORKTREE_CONFLICT` | 409 | 工作区目录被占用 / 里面有未提交的改动 / 分支被别的 worktree 占着（S7 新增） | 人工处理后可 |
 | `ALREADY_EXISTS` | 409 | 要创建的东西已经存在（S8 新增：同一个仓库里已有同名 Bot） | 换个名字后可 |
-| `ADAPTER_UNAVAILABLE` | 503 | Agent 命令不存在/起不来 | 可 |
-| `ADAPTER_TIMEOUT` | 504 | 握手超时 | 可 |
+| `ADAPTER_UNAVAILABLE` | 503 | 模型适配器不可用：缺适配器、缺凭据，或 provider 传输失败（A01 之后不再指「Agent 命令起不来」） | 可 |
+| `ADAPTER_TIMEOUT` | 504 | 历史码（ACP 握手的 30 秒上限）。A01 删除 ACP 后本帧不再产生它；留在表里是因为码是稳定契约 | 可 |
 | `CONTEXT_CONFLICT` | 409 | 规范冲突，阻断任务 | 人工解决后 |
 | `SCOPE_VIOLATION` | 409 | 会话越界（切分支/越界写） | 人工评估后 |
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
@@ -69,7 +69,7 @@
 
 ### 1.4 命名
 
-`<模块>.<动作>`。**禁止**方法名含具体 Agent 名（`opencode.*` 是错的）。
+`<模块>.<动作>`。**禁止**方法名含具体 Agent 的实现名（`<agent-product>.run` 这类是错的：通道是接缝，不是产品）。
 
 ---
 
@@ -258,13 +258,17 @@ queued ──worker──▶ running ──stopReason──▶ succeeded | faile
 改动**——候选变更从磁盘看，S11 的事）、`cancelled` → `cancelled`、其余一律 `failed` +
 `INTERNAL`。
 
-取消的两条路径形状不同（实测 ACP 语义）：
+取消的两条路径形状不同（原生 runtime 之后仍是这样，只是投递机制变了）：
 
 | 任务状态 | `task.cancel` 做什么 | 返回 |
 |---|---|---|
 | `queued` | 直接迁移到 `cancelled`，worker 稍后醒来发现终态就退出（**零副作用**） | `cancelled` 载荷 |
-| `running` | 给会话发 `session/cancel` 通知；迁移**交给** prompt 的应答（实测 ~0.3s 内带 `stopReason: "cancelled"` 回来） | `running` 载荷（取消是异步完成的） |
+| `running` | 调 `AgentSession.cancel()`：置标志 + 经 `loop.call_soon_threadsafe` 把 `LoopRuntime.abort(run_id)` 投回该 run 的事件循环；迁移**交给** `prompt()` 的应答（`run.cancelled` → `stopReason: "cancelled"`） | `running` 载荷（取消是异步完成的） |
 | 终态 | 不做任何事 | `INVALID_PARAMS`「任务已结束，不能再取消」 |
+
+> **A01 之后**：取消不再跨进程（没有 `session/cancel` 通知可发），也不再有不走事件循环的
+> 历史的 `AcpTimeoutError`/`AcpProtocolError` 分支。实现在 `runner.NativeSession.cancel`
+> （跨线程投递）与 `run_spec.AgentSession`（接缝）。
 
 错误码（S10 的完整表）：
 
@@ -275,7 +279,7 @@ queued ──worker──▶ running ──stopReason──▶ succeeded | faile
 | `baseRef` 不合法（`ref_name_ok` 的六条形状） | `INVALID_PARAMS` |
 | Bot 是 L0 | `PERMISSION_DENIED`（**判定先于一切执行**，D4） |
 | 该 Bot 已有活跃任务（queued/running） | `BUSY`（数据级兜底：`tasks_active_per_bot` 部分唯一索引） |
-| Agent 命令不可用 / 超时 / 协议错 | `ADAPTER_UNAVAILABLE` / `ADAPTER_TIMEOUT` / `INTERNAL`（落 `failed` + `errorCode`，不回帧——任务已经发生了） |
+| 模型 provider 不可用 / 传输失败 / 其它 provider 错误 | `ADAPTER_UNAVAILABLE`（缺适配器、缺凭据、`provider_network`）/ `INTERNAL`（其余）（落 `failed` + `errorCode`，不回帧——任务已经发生了） |
 | 未知 `stopReason` | `failed` + `INTERNAL`（fail-closed，不猜） |
 
 > **设计取舍**：`BUSY` 而不是自动排队。自动排队会让调用方无法知道何时真正开始；
@@ -580,76 +584,73 @@ schema v7 删除（#38 / 06 U17②）；`memory.charter.set`（S22）尚未实�
 2. **`bot.create` 不检查仓库路径是否还在**：它只写状态根、不读 git（S8 D9）。仓库回到原路径
    时 `repo_id` 不变，这一行就能重新用。
 
-### 4.11 `agent.list` / `agent.capabilities`（S9：内核认识哪条通道、真的握手一次）
+### 4.11 `agent.list` / `agent.capabilities`（S9 起；A01 起由**原生 runtime**回答）
 
-`agent.list` **不启动进程**：它只读登记表并回答「可执行文件在不在 `PATH` 上」。真正的握手是
-`agent.capabilities`，它起一个子进程、发一次 `initialize`、读一行、把进程回收（S9 D4）。
+> **现行为（A01 之后）**：没有子进程、没有握手、没有 `POSTEL_ACP_COMMAND`。这两个帧名与载荷
+> 字段是 S9 定下的页面契约，A01 把答案换成了进程内的原生 runtime（[A01 D7](issues/A01-acp-removal.md)）。
+> 实现：`api/agents.py` 的 `AgentsService`（配置来自 `runner.ProviderConfig`）。
+
+`agent.list` 与 `agent.capabilities` 都**不起进程、不联网**：前者回答登记了几条通道，后者回答
+配置的 provider/model 能力与版本。耗时是一次函数调用的真实耗时（微秒级），因此**没有超时码**。
 
 ```json
 {"type":"req","id":"c13","method":"agent.list","params":{}}
 {"type":"res","id":"c13","ok":true,"result":{"seq":13,"data":[
-  {"agentKind":"acp-stdio","command":["opencode","acp"],"available":true}]}}
+  {"agentKind":"native","command":[],"available":true}]}}
 ```
 
 ```json
-{"type":"req","id":"c14","method":"agent.capabilities","params":{"agentKind":"acp-stdio"}}
+{"type":"req","id":"c14","method":"agent.capabilities","params":{"agentKind":"native"}}
 {"type":"res","id":"c14","ok":true,"result":{"seq":14,"data":{
-  "agentKind":"acp-stdio","available":true,"protocolVersion":1,
-  "agentName":"OpenCode","agentVersion":"1.19.6",
-  "flags":["loadSession","mcp.http","mcp.sse","prompt.embeddedContext","prompt.image",
-           "session.close","session.fork","session.list","session.resume"],
-  "unsupported":[],"elapsedMs":705}}}
+  "agentKind":"native","available":true,"protocolVersion":"native/1",
+  "agentName":"Postel native runtime","agentVersion":"0.2.0",
+  "flags":["streaming","tools","approvals"],
+  "unsupported":[],"elapsedMs":0}}}
 ```
 
 `agent.list` 的条目：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `agentKind` | string | 通道 id，描述**传输**不描述产品（S9 D1） |
-| `command` | string[] | 字面命令数组；可被进程级的 `POSTEL_ACP_COMMAND` 覆盖（D2） |
-| `available` | bool | `shutil.which` 的静态结果，**不代表**握手会成功 |
+| `agentKind` | string | 通道 id，恒为 `native`（描述**接缝**不描述产品，S9 D1 的原话仍然成立） |
+| `command` | string[] | 恒为 `[]`：原生 runtime 不是可执行文件，没有命令可拉起 |
+| `available` | bool | `runner.ProviderConfig.available`：**配置事实**（provider 受支持 + model + base URL + 凭据齐），不是「装没装某个程序」 |
 
 `agent.capabilities` 的载荷：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `agentKind` / `available` | string / bool | 成功时 `available` 恒为 `true` |
-| `protocolVersion` | int | 顶层字段，来自应答 |
-| `agentName` / `agentVersion` | string \| null | 来自 `agentInfo`；Agent 不给就是 `null` |
-| `flags` | string[] | **从 `agentCapabilities` 算出来的**，已排序（D3） |
-| `unsupported` | string[] | S9 恒为 `[]`（参数里没有「请求某能力」的入口） |
-| `elapsedMs` | int | 本次握手的墙钟耗时 |
-
-`flags` 的命名规则（D3，实现见 `agent/acp_client.py` 的 `flatten_capabilities`）：
-
-| 应答形状 | flag |
-|---|---|
-| `{"loadSession": true}` | `loadSession` |
-| `{"mcpCapabilities": {"http": true}}` | `mcp.http` |
-| `{"sessionCapabilities": {"close": {}}}` | `session.close` ← **空对象也表示支持** |
-| `{"x": false}` 或键不存在 | 不产出 |
+| `protocolVersion` | string | `"native/1"`（**不是**协商出来的协议号：本接缝不跨进程，没有可协商的对端） |
+| `agentName` / `agentVersion` | string | `"Postel native runtime"` + 内核版本（`postel_studio.__version__`） |
+| `flags` | string[] | 由**配置**派生：`streaming` 恒有；`tools` 来自 `runner.NATIVE_CAPABILITIES`；配了 model 才有 `approvals` |
+| `unsupported` | string[] | 恒为 `[]`（参数里没有「请求某能力」的入口） |
+| `elapsedMs` | int | 这次调用的真实耗时（不握手，所以是 0 或个位数） |
 
 错误码：
 
 | 情形 | 码 |
 |---|---|
-| `agentKind` 缺失 / 非字符串 / 空 / 未登记 | `INVALID_PARAMS` |
-| `target` 非 null（S9 保留字） | `NOT_SUPPORTED` |
-| 命令不存在、不可执行、没应答就退出 | `ADAPTER_UNAVAILABLE` |
-| 30 秒内没有匹配 `id` 的应答 | `ADAPTER_TIMEOUT` |
-| 应答不是合法 `initialize` 结果（没有 `protocolVersion`） | `INTERNAL` |
-| `POSTEL_ACP_COMMAND` 不是合法的非空字符串数组 | `ADAPTER_UNAVAILABLE`（**不回退默认**） |
+| `agentKind` 缺失 / 非字符串 / 空 / 不是 `native` | `INVALID_PARAMS` |
+| `target` 非 null（S9 保留字：帧里指定可执行文件） | `NOT_SUPPORTED`（原生 runtime 下这条门更要守） |
+| 没有可用的模型凭据 | `ADAPTER_UNAVAILABLE`（页面已有文案，可重试） |
 
 三条如实说明：
 
-1. **能力值来自 Agent，不来自内核**：`flags` 是应答的摊平结果，不是白名单。Agent 升级后
-   同一个方法可能回不同的 `flags`，这是设计意图，不是不稳定。
-2. **`agent.list` 的 `available` 会撒谎一次**：它说「文件在」，但握手仍可能超时或协议不兼容。
-   页面必须在点了检测之后才说「可用」。
-3. **`bot.agentKind` 仍不可写**：S9 没有选通道的 UI，`bot.create` 继续拒绝非 null 的
-   `agentKind`（U18，到期 S10）。
+1. **`ADAPTER_TIMEOUT` 不再是本面板的答案。** 没有对端就没有「等应答超时」；这个码留在
+   §1.3 表里是因为它是稳定契约（历史客户端仍可能按它渲染），但本帧不再产生它。
+2. **`agent.list` 的 `available` 仍然只是配置事实。** 凭据齐也可能被对端拒绝（401/429），
+   那是**一次 run** 的失败（`failed` + `ADAPTER_UNAVAILABLE`/`INTERNAL`），不是检测面板能预言的。
+3. **`bot.agentKind` 仍不可写**：没有选通道的 UI，`bot.create` 继续拒绝非 null 的 `agentKind`
+   （U18，S10 已裁决缺省通道；原生下只有一条通道，选择器仍然没有用户路径）。
 
----
+### 4.11a 历史：S9 的 ACP 握手（已删除，A01）
+
+A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 `initialize`、读一行、把进程回收」，
+载荷是 `agentKind: "acp-stdio"` + `command: ["opencode","acp"]` + 摊平出来的 `flags`，错误码里有
+历史码 `ADAPTER_TIMEOUT`（30 秒）与 `POSTEL_ACP_COMMAND` 的 fail-closed。这段记录保留在
+[S9 规格](issues/S9-agent-detect.md) 与 [A01 §6](issues/A01-acp-removal.md) 里：契约的**形状**
+（两个帧、字段名）没变，变的是答案来自谁。
 
 ### 4.12 `candidate.list`（S11：任务成功后的一条候选详情）
 

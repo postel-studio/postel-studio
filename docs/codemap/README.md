@@ -39,6 +39,8 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ storage-db.md     └ storage/db.py（state.db）
    │     ├─ paths.md          └ storage/paths.py（状态根/文件 IO）
    │     ├─ memory.md         └ memory/inject.py（S17 上下文注入，只读）
+   │     ├─ run-spec.md       └ run_spec.py（A01 纯接缝：`RunSpec`/`RunOutcome`/`SessionFactory`，无 IO）
+   │     ├─ runner.md         └ runner.py（A01 原生 runtime 组合根：provider/策略/工具/审批/审计装配）
    │     ├─ runtime.md        └ runtime/（R01–R03 契约/事件/provider/loop + R04 工具子包 + R05 审批判定/parking：两条显式 IO 边界）
    │     ├─ sessions.md       └ runtime/{store,transcript,compaction,session}.py + storage/run_store.py（R06 会话/transcript/压缩/续跑：四个纯模块 + 唯一 IO 边界）
    │     ├─ scheduler.md      └ scheduler/ + storage/run_queue.py（R08 单进程 run 调度：claim/状态机/重启恢复/取消/恢复）
@@ -79,6 +81,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `gitops/` | ✅ 完整 | S3 新增；只读探测 + 子进程外壳 |
 | `domain/` | ✅ 完整 | S3 新增；无 IO，纯函数 |
 | `memory/` | ✅ 完整 | S17 新增；只读上下文注入，不复制 AGENTS.md |
+| `run_spec.py` + `runner.py` | ✅ 完整 | A01 新增；`run_spec` 是 kernel⇄runtime 的纯接缝（无 IO），`runner` 是原生 runtime 的组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`、跨线程取消）。**没有 agent 子进程**：ACP 客户端随 `agent/` 一起删除 |
 | `runtime/` | ✅ 完整 | R01–R03 新增；契约/事件/provider 接缝/turn loop（纯）+ 唯一网络适配器 `openai_chat.py`；R04 加 `tools/` 子包（第二个显式 IO 边界：worktree confinement + 六个原生工具 + 审计接缝）；R05 加 `approvals.py`（纯：never/auto/ask + 有序规则 + ask parking + 可持久化决策；解析器/store 注入） |
 | `scheduler/` + `storage/run_queue.py` | ✅ 完整 | R08 新增；单进程 run 调度（事务 claim、七状态机、restart→interrupted + 审计原因、每种状态 cancel、resume from checkpoint、BUSY 双锁）；SQL 只在 `storage/run_queue.py`，调度策略不碰 `sqlite3` |
 | `remote/` | ✅ 完整 | G01 新增（M3 车道 B）；PRP seam：类型/接口/错误/分页 + 假适配器，**无 IO**；G06 加离线本地 git 适配器（`remote/local.py`，唯一的 `git` 子进程例外，另外六个文件仍无 IO）；G02 的真适配器在 `remote/github/`（网络只在该子包）；G07 的跨适配器 conformance 在 `tests/conformance/`（测试层，无源文件/层边） |

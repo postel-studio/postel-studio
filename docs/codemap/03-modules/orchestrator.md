@@ -6,7 +6,7 @@
 
 `02-architecture §2` 的 `task` Service：派活、状态机、去重。它不能是普通 L3 handler，因为
 它**活得比一帧久**——dispatch 的应答是毫秒级的"已排队"，真正的工作发生在 worker 线程里
-（S10 D1/D2，也是 U19 的收口：ACP 调用从此不在事件循环上）。
+（S10 D1/D2，也是 U19 的收口：当时的 ACP 调用从此不在事件循环上——A01 之后连子进程都没了，历史记录）。
 
 ## 结构
 
@@ -25,11 +25,11 @@
 
 ### A01：会话接缝从 ACP 换成原生 runtime
 
-`SessionFactory` / `SessionOutcome` / `audit_tool_calls`（ACP 的 `tool_call_update` 词汇）随
+`SessionFactory` / `SessionOutcome` / `audit_tool_calls`（历史：ACP 的 `tool_call_update` 词汇）随
 `agent/` 一起删除。现在 `_run` 只做四件事：构造 `run_spec.RunSpec`（工作区、提示词、存储的
 provider/model、权限、审批模式）→ 调注入的 `SessionFactory` → `session.prompt()` 拿
 `RunOutcome`（`end_turn`/`cancelled`/`error` 的闭集）→ 迁移终态。工具调用的审计不再由编排器
-拼 ACP update，而是 runtime 的 `AuditSink`（`runner.RunAudit`）在工具执行/被拒时写
+拼历史的 ACP update，而是 runtime 的 `AuditSink`（`runner.RunAudit`）在工具执行/被拒时写
 `source=runtime` 的行（A01 D7）。`audit.list` 仍读同一份 `audit.jsonl`。
 
 ## 两条容易改坏的红线

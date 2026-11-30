@@ -17,6 +17,10 @@ breakdown and the dependency DAG. It supersedes the fork plan in [13](13-rakazo-
 5. Comment markers and deleted-Bot handling follow [14](14-agent-comment-markers.md).
 6. This plan is the "what to build in which order"; each slice still gets its own issue + DoD.
 
+> **A03 note (2026-11-30):** every "ACP is deleted / removed" line below is a **plan step**, and
+> A01 (`e03152c`) executed it — read those lines as the plan's own wording plus the status notes
+> added in §3.3 and §4 E2, not as a description of an ACP path that still runs.
+
 ---
 
 ## 1. Definition: what 70–80% means
@@ -121,9 +125,14 @@ PRP is a **normalised domain protocol**, not a mirror of the GitHub API:
    protocol compatibility only where it is still a documented surface (none planned).
 3. Rewrite M2/M3 acceptance scripts to drive the native runtime; replace fake ACP with the fake model
    provider fixture.
-4. Remove dead docs/codemap entries; grep gate must be clean (`rg -i '\bacp\b' src tests tools docs`
+4. Remove dead docs/codemap entries; grep gate must be clean (`grep -ri '\bacp\b' src tests tools docs`
    shows only historical design notes).
 5. Reverse checks: a test proves no ACP import and that a session cannot be created through it.
+
+**Status (2026-11-30):** 1 and 2 are done by A01 (`e03152c`); 3 is A02 (in flight); 4 and 5 are
+A03, which is this document's own sweep — it closes the doc half of 4 and leaves the code half to
+A02 (`scripts/accept_*.py`, `tools/acceptance/`). The re-runnable form of 4 lives in the
+[A03 spec §4](issues/A03-acp-doc-sweep.md).
 
 ### 3.4 Data model (schema v8+)
 
@@ -194,7 +203,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 |---|---|---|---|
 | A01 | Remove ACP client/session factory; route to native runtime | R03, R05 | app still starts; no ACP import in runtime path |
 | A02 | Rewrite M2/M3 tests + acceptance onto fake provider | A01 | acceptance suites green; reverse checks updated |
-| A03 | Docs/codemap sweep for ACP | A01 | grep shows only historical notes; docs/codemap green |
+| A03 | Docs/codemap sweep for ACP | A01 | grep shows only historical notes; docs/codemap green — **done 2026-11-30**: only dated records (banner-marked), the `acp-legacy` data value and the A02-owned harness still match ([A03](issues/A03-acp-doc-sweep.md) §4) |
 
 ### E3 — Data and protocol
 
@@ -533,7 +542,7 @@ runtime → chat UI → browser acceptance; remote/repo can run in parallel but 
 - [ ] mentions serialize to markers; GitHub body has no visible marker and no `@Bot`
 - [ ] deleted Bot renders tombstone; unknown marker degrades without losing text
 - [ ] native runtime: fake + real provider; tools in worktree; approval gate; interrupt; usage
-- [ ] `rg -i '\bacp\b' src` empty; M2/M3 acceptance on native runtime
+- [ ] `grep -ri '\bacp\b' src` empty; M2/M3 acceptance on native runtime (A01 did `src`; A02 owes the acceptance rewrite; docs are A03's [re-runnable grep](issues/A03-acp-doc-sweep.md#4-re-runnable-acceptance-commands))
 - [ ] local full loop: dispatch → worktree → artifact → submission → review → integrate main
 - [ ] remote: comments/PR created; real tree/README/commits/PR/issues pages
 - [ ] repo tabs: Code/PRs/Issues/Actions/Projects/Security/Insights honest states

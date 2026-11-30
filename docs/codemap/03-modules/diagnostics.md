@@ -31,7 +31,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | `_orphan_worktree_dirs(repo_ids)` | 319 | `worktrees/` 下不属于任何仓库的目录（只读目录名） | `check_repos` |
 | `check_repos()` | 330 | 绑定路径还在不在 / `.git` 是不是文件（链接工作区或子模块）/ 有没有孤儿目录；**被锁 → warn** | `CHECKS` |
 | `check_git()` | 399 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
-| `check_agent()` | 449 | 登记通道的可执行文件在不在 `PATH`（不握手） | `CHECKS` |
+| `check_agent()` | 449 | `runner.ProviderConfig.from_env()` 是否配齐 provider/model/base URL/凭据（A01 起：**不起进程**，也不再探测 `opencode`） | `CHECKS` |
 | `check_logs()` | 492 | `logs/` 在不在、写不写得动、多大（状态根不在时不承诺「会建」） | `CHECKS` |
 | `check_env()` | 528 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
 | `CHECKS` | 547 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
@@ -112,8 +112,9 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 
 ### 为什么 Agent 只做静态探测
 
-`agent.capabilities` 是 30 秒超时、会起第三方进程的路径（S9 D4）。`doctor` 要秒回，
-而且「没装」与「装了但握手失败」是两件事，自检只说前者。要握手请去页面上的 Agent 卡片。
+`doctor` 要秒回，而且「没配置」与「配了但调用被拒」是两件事，自检只说前者。
+**A01 之后**这条更容易守：没有 agent 子进程可起，`agent` 检查只读 `ProviderConfig.from_env()`
+（三个环境变量名 + 是否配齐）；按「检测」看能力仍去页面上的 Agent 卡片。
 
 ### 为什么单项异常只标 FAIL
 

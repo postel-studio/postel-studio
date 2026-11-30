@@ -1,9 +1,13 @@
 # 03 · UI 规格
 
-> 状态：讨论定稿 v1 · 2026-11-26
+> 状态：讨论定稿 v1 · 2026-11-26（§4.5 的 agent 面板于 A03 按原生 runtime 更新）
 > 原型：[prototype/postel-studio-proto-v2.html](prototype/postel-studio-proto-v2.html)
 > 截图：`shots/v2/`
 > 上游：[01-requirements.md](01-requirements.md)
+>
+> **A03 说明**：§4.5 原是 S9 的 ACP 握手面板。A01 删除了 ACP 子进程，帧名与 DOM id 不变，
+> 但答案来自进程内的原生 runtime（`api/agents.py`）。页面上的「握手（最多 30 秒）」文案仍是
+> A01 之前的遗留，由 U lane 收尾（见 [A01 §7](issues/A01-acp-removal.md)）。
 
 ---
 
@@ -177,21 +181,23 @@ Insights（v2）——11 个子页，含真实空态：
 | 状态 | 何时 | 用户看到 |
 |---|---|---|
 | `idle` | 页面加载 / 断连 | 提示「点「检测 Agent」看本机有没有可用的 Agent」；断连时「已断开：Agent 状态未知」 |
-| `loading` | 已发 `agent.list` / `agent.capabilities` 等回包 | 「正在读取通道…」/「正在握手（最多 30 秒）…」，按钮禁用 |
-| `ready` | 握手成功 | 通道 id、`Agent：<名字> <版本>`、`protocolVersion`、耗时、能力清单（`<ul>`，已排序） |
+| `loading` | 已发 `agent.list` / `agent.capabilities` 等回包 | 「正在读取通道…」，按钮禁用（**A03**：原生 runtime 的回答是一次本地函数调用，`loading` 通常只有一帧；S9 的「正在握手（最多 30 秒）…」文案已不准确，待 U lane 收尾） |
+| `ready` | 两个帧都答成功 | 通道 id（`native`）、`Agent：Postel native runtime <内核版本>`、`protocolVersion: native/1`、耗时、能力清单（`<ul>`，已排序） |
 | `error` | 任何失败 | 按**码**映射的一行错误；按钮变「重试」且**保持可点** |
 
 **错误文案是面板自己的**（S9 D10）。全局 `ERROR_TEXT` 里 `ADAPTER_UNAVAILABLE` 说的是
-「内核找不到 git 命令」——那是 S3 的绑定场景，这里必须换成：
+「内核找不到 Git 或 Agent 命令」——那是 S3 的绑定场景，这里必须换成：
 
 | 码 | 文案 |
 |---|---|
-| `ADAPTER_UNAVAILABLE` | 本机没有可用的 Agent 命令（未安装或不在 PATH 上） |
-| `ADAPTER_TIMEOUT` | Agent 握手超时（30 秒），可以重试 |
-| `NOT_SUPPORTED` | 第一版不支持这个参数 |
+| `ADAPTER_UNAVAILABLE` | 原生 runtime 没有可用的模型凭据（配置 `POSTEL_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` 后重试） |
+| `NOT_SUPPORTED` | 第一版不支持这个参数（帧里不能指定可执行文件） |
 | 其它 | 全局表的值，或「检测失败」 |
 
-**DOM 契约**（id 即契约，`tests/test_acp_detect.py` 与 `s9_agent.mjs` 都按它断言）：
+> **A03**：`ADAPTER_TIMEOUT` 不再是本面板的答案——A01 删掉 ACP 子进程后没有「等对端应答」
+> 这回事（帧一旦回，就是结果）。该码留在 07 §1.3 是因为码是稳定契约。
+
+**DOM 契约**（id 即契约，`tests/test_agents_native.py` 与 `tools/acceptance/s9_agent.mjs` 都按它断言）：
 
 `#agent` · `#agent-title` · `#agent-state` · `#agent-detect` · `#agent-error` ·
 `#agent-detail` · `#agent-kind` · `#agent-version` · `#agent-protocol` · `#agent-elapsed` ·
@@ -199,10 +205,10 @@ Insights（v2）——11 个子页，含真实空态：
 
 **其他交互约束**：
 
-- 检测是**显式动作**：页面加载不自动握手（起进程的事不该偷偷发生），也没有 `Enter` 快捷方式；
+- 检测是**显式动作**：页面加载不自动请求（A03：它现在只是一次本地读配置，但「不偷偷发生」这条界面纪律不变），也没有 `Enter` 快捷方式；
 - 没有第二个「重试」按钮：`error` 态下同一个按钮就是重试入口（两个入口 = 两条会分叉的代码路径，
   见 `06 T41`）；
-- 版本号、能力名都是 Agent 报的字符串：一律 `textContent`，全页零 `innerHTML`；
+- 版本号、能力名都是内核报的字符串（A03：不再来自外部 Agent 的应答）：一律 `textContent`，全页零 `innerHTML`；
 - 断连回 `idle` 并清空能力清单，**不**留着上一次的结果装新鲜；重连后要重新点检测。
 
 ### 4.6 派活卡片（产品区 · S10）
@@ -243,7 +249,8 @@ Insights（v2）——11 个子页，含真实空态：
   回 `idle` 并清 taskId——任务属于上一次连接，内核重启后它的 worker 已经不在了；
 - taskId 与 prompt 都是用户数据：`textContent`，零 `innerHTML`；
 - 取消在 `running` 态是**异步**的：点了之后状态行提示「正在取消…」，真正的
-  `cancelled` 由 `task.updated` 事件送到（ACP 实测 ~0.3s，UI 不假装它已完成）。
+  `cancelled` 由 `task.updated` 事件送到（取消要等当前 turn 收尾：`runner.NativeSession.cancel()`
+  投递 `LoopRuntime.abort(run_id)`，运行中的工具不会被砍断；UI 不假装它已完成）。
 
 
 ### 4.7 候选详情卡（产品区 · S11）

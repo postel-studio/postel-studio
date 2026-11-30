@@ -1,5 +1,11 @@
 # S10 · Dispatch: one sentence in, a status light turns green, the worktree really changed
 
+> **A03 历史标记（2026-11-30）**：本规格是当时切片的**决策与实测记录**，其中出现的 ACP /
+> `opencode acp` / 握手 / `POSTEL_ACP_COMMAND` 都是**当时**的路径。A01 已删除 ACP
+> 客户端与会话工厂（现在派活走进程内的原生 runtime：`runner.py` + `runtime/loop.py`），
+> 因此下文不能再被当作现状读。现行契约：[07 §4.11](../07-api-contract.md)、
+> [02-architecture §6.1](../02-architecture.md)；删除记录：[A01](A01-acp-removal.md)。
+
 - **Milestone** M2 · **Estimate** 4h · **Depends on** S7,S8,S9 · **Priority** P0
 - **User path**: select a Bot → type one sentence → click 派活 → status grey→green → the worktree contains a new file
 

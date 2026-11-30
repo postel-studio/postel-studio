@@ -1,5 +1,11 @@
 # S14 · M2 验收：派活到批准的完整路径
 
+> **A03 历史标记（2026-11-30）**：本规格是当时切片的**决策与实测记录**，其中出现的 ACP /
+> `opencode acp` / 握手 / `POSTEL_ACP_COMMAND` 都是**当时**的路径。A01 已删除 ACP
+> 客户端与会话工厂（现在派活走进程内的原生 runtime：`runner.py` + `runtime/loop.py`），
+> 因此下文不能再被当作现状读。现行契约：[07 §4.11](../07-api-contract.md)、
+> [02-architecture §6.1](../02-architecture.md)；删除记录：[A01](A01-acp-removal.md)。
+
 - **里程碑** M2 · **预计** 4h · **依赖** S10,S11,S12,S13 · **优先级** P1
 - **用户路径**：一条命令跑完 → 输出各步结果 → 全程真实 Agent、真实仓库
 

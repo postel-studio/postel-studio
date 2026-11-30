@@ -236,17 +236,21 @@
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
 | 安全 | 帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，S9 D5 在原生下更该守）；本模块只读 `ProviderConfig.available`，**不读 secret** |
 | 错误码 | `ADAPTER_UNAVAILABLE`（未配置凭据）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增**；`ADAPTER_TIMEOUT` 不再是本面板的答案 |
-| 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP） |
+| 由谁守住 | `tests/test_agents_native.py`（载荷/缺凭据/非法 agentKind/target）+ `tests/test_a01_no_acp.py`（boot 后 `sys.modules` 无 ACP 模块） |
 | ⚠️ UI 行为 | `node tools/acceptance/s9_agent.mjs` 仍会跑（A01 不改页面），但页面文案「握手（最多 30 秒）」已不准确——记录为 U lane 的收尾项（A01 spec §7） |
 | 未做 | 不建会话、不发 prompt；`bot.agentKind` 仍不可写；检测结果不落库（D12） |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14）
 
+> **A03 现状标注**：这个脚本仍属 **ACP 时代**（它需要 `opencode` + deepseek 凭据，并把
+> `OPENCODE_CONFIG_CONTENT` 注进子进程）。A01 之后内核里没有 ACP 线了，但脚本的**驱动方式**
+> 还是旧的——A02 负责把它改写到原生 runtime + 假 provider。产品路径本身不需要 `opencode`。
+
 | | |
 |---|---|
-| 验收入口 | `uv run python scripts/accept_m2.py`：真内核子进程 + 真 WS + 真 opencode（deepseek 付费模型），十步 `✓ <step> (<sec>s)`；成功 `M2 OK (10/10 steps)`，失败 `M2 FAILED at <step>` + 非零退出 |
+| 验收入口 | `uv run python scripts/accept_m2.py`（**ACP 时代验收器**，A02 改写中）：真内核子进程 + 真 WS + 真 opencode（deepseek 付费模型），十步 `✓ <step> (<sec>s)`；成功 `M2 OK (10/10 steps)`，失败 `M2 FAILED at <step>` + 非零退出 |
 | 十步 | 建临时仓库 → `repo.bind` → `bot.create` → `worktree.acquire` → `agent.capabilities` → `task.dispatch` → `task.status` 等终态 → `candidate.list` 见候选 → `repo.diff(base=baseSha,head=headSha)` 非空 → `candidate.approve` 后复读 `reviewState == approved` |
-| 凭据（D3） | 真实 opencode.db 以 `sqlite3.Connection.backup`（源 `mode=ro`）**快照**进临时目录；`XDG_DATA_HOME` 指向快照、`OPENCODE_CONFIG_CONTENT` 选 `deepseek/deepseek-flash`；只读 `integration_id`/`active`，**从不读 key 值**；真实库不被写 |
+| 凭据（D3，ACP 时代） | 真实 opencode.db 以 `sqlite3.Connection.backup`（源 `mode=ro`）**快照**进临时目录；`XDG_DATA_HOME` 指向快照、`OPENCODE_CONFIG_CONTENT` 选 `deepseek/deepseek-flash`；只读 `integration_id`/`active`，**从不读 key 值**；真实库不被写 |
 | SKIP（D4） | 没装 opencode / 快照里没有 active deepseek → `SKIP M2: …` + exit 0，绝不输出 `M2 OK`；其它异常一律真失败 |
 | 清理（D6） | `worktree.release` + 内核 SIGTERM→SIGKILL + 删临时目录；验证无残留进程与目录，失败计入 `M2 FAILED at 清理` |
 | 由谁守住 | `tests/test_accept_m2.py`：子进程真跑（绿 / 单步失败 / SKIP / 不碰真实 HOME / 清理）；`scripts/accept_m2.py` 每步自带断言（框架不会替它验证语义） |

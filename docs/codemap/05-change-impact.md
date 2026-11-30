@@ -118,6 +118,7 @@
 | `runner.NativeSession` 的终态映射 / 取消路径 | A01 D5/D6、`tests/test_runner.py`（事件流、park 超时、cancel-before-prompt）、`tests/test_dispatch.py`（cancelled/failed 码） | 未知终态被当成功 / 取消后 worker 挂住 / provider 错误被吞成 `succeeded` |
 | `runner.RunAudit` 的审计行形状（`source="runtime"`） | A01 D7、`tests/test_runner.py`（执行/拒绝/文件失败）、`orchestrator.audit_list` + `audit.jsonl` 的读法 | `audit.list` 从此永远为空（S16 的面悄悄失效）/ 审计写失败把 run 杀掉 |
 | `api/agents.py` 的 `agentKind` / 载荷字段 | A01 D7、`tests/test_agents_native.py`、页面 `renderAgent()` 读的键（`agentName`/`agentVersion`/`flags`…） | 页面面板显示空白或报错；新增错误码（07 §1.3 不许扩） |
+| **`docs/` 里仍有人把 ACP 写成活路径（A03 已扫）**：改 `agent.list`/`agent.capabilities` 的载荷、`runner.ProviderConfig`、或任何「派活怎么跑」的描述时 | A03 spec §4 的三条可重跑 grep（散文/日期化记录/被删模块页）、`07 §4.11` 与 `api/agents.py` 的对读、`docs/codemap/03-modules/runner.md` | **文档把读者引向不存在的代码**：按旧文去实现一次 ACP 握手 / 去找 `agent/` 包 / 相信 30 秒超时；`gate-docs.py` 只查链接与行号，**查不出「说的对不对」**（06 T64） |
 
 ---
 

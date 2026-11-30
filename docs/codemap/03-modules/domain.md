@@ -17,7 +17,7 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | 文件 | 行数 | 内容 |
 |---|---|---|
 | `__init__.py` | 5 | 包标记 + 本层"无 IO"的声明 |
-| `permission.py` | 77 | S16：权限级别 → opencode 规则（纯函数，无法识别 → `None` fail-closed） |
+| `permission.py` | 77 | ⚠️ **退役（A01 之后无调用方）**：S16 的「权限级别 → opencode 规则」纯翻译层。原生 runtime 的权限真值表在 `runner.policy_for` + `runtime/approvals.py`（见 [runner](runner.md)）；本文件只剩历史与潜在复用价值 |
 | `state.py` | 370 | D04a：全局 Bot id / 路径 token / `BotIdentity` / review+permission 写闭集 / provider 读时映射（纯函数） |
 | `models.py` | 477 | `Repo` / `Bot` / `normalize_origin` / `repo_id*` / `origin_hash` / `bot_name_ok` / `bot_id` / `ref_name_ok`（S7）/ `Permission`（S8）/ `ulid` / `prompt_ok` / `Task` / `WorktreeLease` / 任务状态机（S10）/ 审核状态机（S13） |
 
@@ -64,7 +64,13 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `candidate_branch(bot_name, task_id)` | 421 | **S11**：候选分支名；ULID **随机尾部 8 位**（前缀同毫秒会撞） | `candidates.py` |
 | `Candidate` | 440 | **S11** frozen dataclass：`candidate_id` / `repo_id` / `task_id` / `bot_name` / `branch` / `base_sha` / `head_sha` / `review_state` / `reject_reason` / `created_at` | `storage/db.py`、`candidates.py`、`orchestrator.py` |
 
-### S16 · `permission.py`（纯翻译层）
+### S16 · `permission.py`（纯翻译层 —— **A01 之后退役**）
+
+> **A03 标注**：本模块翻译的是 opencode v2 的 `permissions` 规则。A01 删掉 ACP 之后没有
+> 消费方：真正的执行前阻断由 R05 的 `RuleApprovalGate`（表驱动策略在 `runner.policy_for`）
+> 完成。保留文件是因为删它属于 `src/` 改动（要连带改 `gate-layers.py`、测试与索引），
+> 留给一个清理切片；**不要再往这里加规则**——新规则加到 `runner.policy_for`。
+
 
 > 上表是 `models.py` 的四列表；本表是**另一个文件**，列数不同，故另起一节。
 
