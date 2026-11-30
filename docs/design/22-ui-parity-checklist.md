@@ -37,6 +37,7 @@ Six columns, always in this order.
 | `shot:` | side-by-side screenshot diff of the real app against the frozen prototype | `shot:1440x900/dark/rail` → `docs/design/shots/parity/1440x900/dark/rail.png` |
 | `css:` | computed-style assertion (token/metric) in one shared script | `css:u_tokens.mjs#--rail` |
 | `run:` | whole script must exit 0 (behavioural sequence, not a single assertion) | `run:u01b_drag.mjs` |
+| `test:` | pytest that asserts the exact page fragment / real frame (text contract; it does **not** prove DOM behaviour) | `test:tests/test_rail_shell.py#test_page_rail_focus_ring` |
 
 Rules for `shot:` rows: both viewports (`1440x900`, `1280x800`) and both themes (`dark`, `light`)
 unless the row names one; the diff is the prototype rendered in the same browser, same DPR, same
@@ -95,8 +96,8 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 
 | Slice | Scope | Rows | `todo` | `done` | Prototype-derived | `spec-derived` |
 |---|---|---|---|---|---|---|
-| U00 | the checklist itself (meta) | 9 | 9 | 0 | — | — |
-| U01a | rail sections, folders, collapse, selection, keyboard, rail tokens | 39 | 39 | 0 | 32 | 7 |
+| U00 | the checklist itself (meta) | 9 | 0 | 9 | — | — |
+| U01a | rail sections, folders, collapse, selection, keyboard, rail tokens | 39 | 24 | 15 | 32 | 7 |
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 1 | 39 | 30 | 10 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 12 | 0 | 0 | 12 |
@@ -106,7 +107,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U07 | settings dialog, theme, persistence | 24 | 24 | 0 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **184** | **76** | **176** | **75** |
+| **Total** | | **260** | **160** | **100** | **176** | **75** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -262,15 +263,15 @@ and that its status column is honest.
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U00-S01 | interaction | Every surface in §2.1 maps to ≥1 row: the script extracts `#id` / `.class` anchors from the frozen prototype and fails on a surface with no row citing it. | `run:u00_coverage.mjs` | todo | |
-| U00-S02 | animation | Every `transition:`/`animation:` declaration in §2.3 (32 rows of the motion table) is cited by ≥1 row. New declarations in the prototype fail the check until a row exists. | `run:u00_coverage.mjs#motion-coverage` | todo | |
-| U00-S03 | interaction | Every `P:<n>` citation in this file resolves `1 ≤ n ≤ 2813`, and the cited line is non-empty (no drifting quotes). | `run:u00_coverage.mjs#cite-range` | todo | |
-| U00-S04 | token | §1 summary counts equal the actual row count per slice, per status, parsed from the tables below. | `run:u00_coverage.mjs#counts` | todo | |
-| U00-S05 | interaction | Every row has an ID matching `^U\\d{2}[ab]?-[ST]\\d{2}$` (e.g. `U01a-S07`, `U02-T03`), a non-empty proof, and a status in `{todo, done, n/a}`. | `run:u00_coverage.mjs#row-shape` | todo | |
-| U00-S06 | interaction | Every row's slice value is one of `U00 U01a U01b U02 … U09`, and matches the ID prefix. | `dom:u00_coverage.mjs#slice-prefix` | todo | |
-| U00-S07 | interaction | Every dormant/dead code from §3 carries a verdict (`delete` / `implement` / `question`) in a row. | `run:u00_coverage.mjs#dormant-verdicts` | todo | |
-| U00-S08 | interaction | This document is linked from the design index and the codemap index, and `bash scripts/check.sh docs` is green. | `run:scripts/check.sh docs` | todo | |
-| U00-S09 | interaction | Id reachability: every `getElementById('X')` in the shipped frontend has a matching `id="X"` in the served page, and no CSS `#id` selector targets a missing id (the docs gate already does this for `web/assets.py`; the UI must keep it true across the split). Measured baseline: 83 ids, 59 reads, 2 misses (`collapse`, `#side-toggle`). | `run:u00_coverage.mjs#id-reachability` | todo | |
+| U00-S01 | interaction | Every surface in §2.1 maps to ≥1 row: the script extracts `#id` / `.class` anchors from the frozen prototype and fails on a surface with no row citing it. | `run:u00_coverage.mjs#surface-coverage` | done | |
+| U00-S02 | animation | Every `transition:`/`animation:` declaration in §2.3 (32 rows of the motion table) is cited by ≥1 row. New declarations in the prototype fail the check until a row exists. | `run:u00_coverage.mjs#motion-coverage` | done | |
+| U00-S03 | interaction | Every `P:<n>` citation in this file resolves `1 ≤ n ≤ 2813`, and the cited line is non-empty (no drifting quotes). | `run:u00_coverage.mjs#cite-range` | done | |
+| U00-S04 | token | §1 summary counts equal the actual row count per slice, per status, parsed from the tables below. | `run:u00_coverage.mjs#counts` | done | |
+| U00-S05 | interaction | Every row has an ID matching `^U\\d{2}[ab]?-[ST]\\d{2}$` (e.g. `U01a-S07`, `U02-T03`), a non-empty proof, and a status in `{todo, done, n/a}`. | `run:u00_coverage.mjs#row-shape` | done | |
+| U00-S06 | interaction | Every row's slice value is one of `U00 U01a U01b U02 … U09`, and matches the ID prefix. | `run:u00_coverage.mjs#slice-prefix` | done | |
+| U00-S07 | interaction | Every dormant/dead code from §3 carries a verdict (`delete` / `implement` / `question`) in a row. | `run:u00_coverage.mjs#dormant-verdicts` | done | |
+| U00-S08 | interaction | This document is linked from the design index and the codemap index, and `bash scripts/check.sh docs` is green. | `run:scripts/check.sh docs` | done | |
+| U00-S09 | interaction | Id reachability: every `getElementById('X')` in the shipped frontend has a matching `id="X"` in the served page, and no CSS `#id` selector targets a missing id (the docs gate already does this for `web/assets.py`; the UI must keep it true across the split). Measured baseline: 83 ids, 59 reads, 2 misses (`collapse`, `#side-toggle`). | `run:u00_coverage.mjs#id-reachability` | done | |
 
 ---
 
@@ -283,60 +284,60 @@ Source: `.crail` (`P:857–886`), section markup (`P:1018–1087`), folder CSS (
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U01a-S01 | view | Rail occupies `300px` (`:root{--rail:300px}` at `P:856`, `.crail{width:var(--rail)}` at `P:857`; the `252px` at `P:14` is overridden); `.crail` is one grid column; the rail never scrolls as a whole. | `css:u_tokens.mjs#rail-width` | todo | |
-| U01a-S02 | view | Three sections in this order: **Bots**, **群聊**, **仓库** — `.crail-sec` labels at `P:1034`, `P:1063`, `P:1071`, styled at `P:863` (11px/600/`letter-spacing:.05em`/`--fg-muted`, `padding:10px 8px 4px`). | `dom:u01a_rail.mjs#section-order` | todo | |
-| U01a-S03 | view | Bots and 群聊 headers each carry a trailing `.csec-add` `+` (`#new-bot`, `#new-group-inline`); 仓库 has none. Both are `<button>` with `title`; `#new-bot` also has `aria-label="新建 Bot"`. | `dom:u01a_rail.mjs#section-adds` | todo | |
-| U01a-S04 | view | Each Bot folder renders `.folder-h` (`.caret` ▾, `.fn` name, `.fcnt` count) and a `.folder-body` containing `.cbot` rows; folder count = number of direct `.cbot` children. | `dom:u01a_folders.mjs#folder-anatomy` | todo | |
-| U01a-S05 | view | Creating a Bot into a folder and moving a Bot out both update `.fcnt` without reload (`updateFolderCounts`, `P:2755–2760`). | `run:u01a_folders.mjs#count-live` | todo | |
-| U01a-S06 | view | Every Bot row (`.cbot`) shows: blob avatar 32×32, name 13.5px/19px/500, snippet 11.5px/16px muted, right column with time 10.5px faint + status dot 7px. | `css:u_tokens.mjs#cbot-anatomy` | todo | |
-| U01a-S07 | state | Status dot colours: `run` → `--rk-working` (`#0E9F5A` dark / `#10AB61` light), `wait` → `--rk-warning`, `idle` → `--rk-faint` (`P:517`). Status is never colour-only: the snippet text says the state. | `dom:u01a_rail.mjs#status-dots` | todo | |
-| U01a-S08 | view | Group row (`.cgroup`) shows two stacked 24×24 avatars at offsets `left:0/top:0` and `left:14px/top:8px` inside a 40×32 `.gav` (`P:877–880`). | `css:u_tokens.mjs#group-avatars` | todo | |
-| U01a-S09 | view | Repo row (`.crepo`) shows the same stacked avatar treatment plus a `.cnt` pill on the right (`P:940`) when the repo has pending items; repos with 0 pending show no pill. | `dom:u01a_rail.mjs#repo-pill` | todo | |
-| U01a-S10 | view | Rail footer (`P:1081–1085`): local user chip 26px circle + label, `连接应用` pill (28px, 11.5px), settings icon button; separated by a top border `--border`; pinned to the bottom (`.crail-foot`, `flex:none`). | `dom:u01a_rail.mjs#rail-foot` | todo | |
-| U01a-S11 | view | Rail top row (`P:1019–1024`): search, notifications, `+` in that order, each 32×32 circular `.crail-ibtn` with `title`; `+` has `id="new-menu"`. | `dom:u01a_rail.mjs#rail-top` | todo | |
-| U01a-S12 | view | Only the middle region scrolls (`.crail-body`, `overflow:auto`); the top row and the footer stay put at 1280×800 and 1440×900. | `shot:1440x900/dark/rail` | todo | |
-| U01a-S13 | view | Rail renders real data: every Bot, group and repo row comes from a protocol method, never from the prototype's mock list. Zero rows ⇒ the empty states of U01a-S19, not a blank region. | `dom:u01a_rail.mjs#real-data` | todo | spec-derived |
-| U01a-S14 | state | Long names truncate with `text-overflow:ellipsis` on name and snippet without breaking row height (`.nm`, `.snip`, `P:873–874`); a 200-character Bot name is the fixture. | `dom:u01a_rail.mjs#long-name` | todo | |
+| U01a-S01 | view | Rail occupies `300px` (`:root{--rail:300px}` at `P:856`, `.crail{width:var(--rail)}` at `P:857`; the `252px` at `P:14` is overridden); `.crail` is one grid column; the rail never scrolls as a whole. | `dom:u01a_shell.mjs#A14` | done | weaker: 轨道宽度已实测；「整条左栏不滚」只有 `.crail-body{overflow:auto}` 在页面里，没有单独的计算断言 |
+| U01a-S02 | view | Three sections in this order: **Bots**, **群聊**, **仓库** — `.crail-sec` labels at `P:1034`, `P:1063`, `P:1071`, styled at `P:863` (11px/600/`letter-spacing:.05em`/`--fg-muted`, `padding:10px 8px 4px`). | `dom:u01a_shell.mjs#A1` | done | weaker: 顺序已证；`.crail-sec` 的字体值未断言，且页面多一条 `text-transform:uppercase`（§7 F3） |
+| U01a-S03 | view | Bots and 群聊 headers each carry a trailing `.csec-add` `+` (`#new-bot`, `#new-group-inline`); 仓库 has none. Both are `<button>` with `title`; `#new-bot` also has `aria-label="新建 Bot"`. | `dom:u01a_shell.mjs#section-adds` | todo | no proof: 页面没有分段 `+`（唯一的创建入口是全局 `#new-menu`），`#new-bot` / `#new-group-inline` 不存在 |
+| U01a-S04 | view | Each Bot folder renders `.folder-h` (`.caret` ▾, `.fn` name, `.fcnt` count) and a `.folder-body` containing `.cbot` rows; folder count = number of direct `.cbot` children. | `dom:u01a_shell.mjs#A2` | done | |
+| U01a-S05 | view | Creating a Bot into a folder and moving a Bot out both update `.fcnt` without reload (`updateFolderCounts`, `P:2755–2760`). | `run:u01a_folders.mjs#count-live` | todo | no proof: `bot.create` 没有 `folderId`，「建进分组」不可达；「移出分组」由 `u01b_shell.mjs#S02` 证明，但不是这一行 |
+| U01a-S06 | view | Every Bot row (`.cbot`) shows: blob avatar 32×32, name 13.5px/19px/500, snippet 11.5px/16px muted, right column with time 10.5px faint + status dot 7px. | `css:u_tokens.mjs#cbot-anatomy` | todo | no proof: 状态点与时间按 U01a I1 有意省略；`#A14` 只证了省略号与行高 |
+| U01a-S07 | state | Status dot colours: `run` → `--rk-working` (`#0E9F5A` dark / `#10AB61` light), `wait` → `--rk-warning`, `idle` → `--rk-faint` (`P:517`). Status is never colour-only: the snippet text says the state. | `dom:u01a_rail.mjs#status-dots` | todo | no proof: 左栏没有状态点；状态文本在对话胶囊里，属 U02-S18 |
+| U01a-S08 | view | Group row (`.cgroup`) shows two stacked 24×24 avatars at offsets `left:0/top:0` and `left:14px/top:8px` inside a 40×32 `.gav` (`P:877–880`). | `css:u_tokens.mjs#group-avatars` | todo | no proof: 声明逐字在页面里，但 `css:u_tokens.mjs` 不存在（U09 的共享 token 脚本） |
+| U01a-S09 | view | Repo row (`.crepo`) shows the same stacked avatar treatment plus a `.cnt` pill on the right (`P:940`) when the repo has pending items; repos with 0 pending show no pill. | `dom:u01a_shell.mjs#repo-pill` | todo | no proof: `.cnt` 按 U01a I2 省略（`repo.list` 无计数）；计数归 U06 |
+| U01a-S10 | view | Rail footer (`P:1081–1085`): local user chip 26px circle + label, `连接应用` pill (28px, 11.5px), settings icon button; separated by a top border `--border`; pinned to the bottom (`.crail-foot`, `flex:none`). | `dom:u01a_shell.mjs#rail-foot` | todo | no proof: 页面没有左栏页脚（没有 `#open-settings`），品牌块是分段上方唯一的 chrome |
+| U01a-S11 | view | Rail top row (`P:1019–1024`): search, notifications, `+` in that order, each 32×32 circular `.crail-ibtn` with `title`; `+` has `id="new-menu"`. | `dom:u01a_shell.mjs#rail-top` | todo | no proof: 顶行只有品牌 + `#new-menu`；搜索与通知控件不存在 |
+| U01a-S12 | view | Only the middle region scrolls (`.crail-body`, `overflow:auto`); the top row and the footer stay put at 1280×800 and 1440×900. | `shot:1440x900/dark/rail` | todo | no proof: `docs/design/shots/u01a/01-rail-dark.png` 是应用截图，不是这一行要的原型对照 diff（`shots/parity/` 属 U09-S05）；且页脚不存在 |
+| U01a-S13 | view | Rail renders real data: every Bot, group and repo row comes from a protocol method, never from the prototype's mock list. Zero rows ⇒ the empty states of U01a-S19, not a blank region. | `dom:u01a_shell.mjs#A1` | done | spec-derived |
+| U01a-S14 | state | Long names truncate with `text-overflow:ellipsis` on name and snippet without breaking row height (`.nm`, `.snip`, `P:873–874`); a 200-character Bot name is the fixture. | `dom:u01a_shell.mjs#A14` | done | |
 
 ### 5.2 Collapse and selection
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U01a-S15 | interaction | Clicking `.folder-h` toggles `.bot-folder.closed`; the body's `max-height` goes `900px → 0` and `opacity 1 → .55`; the caret rotates `-90deg` (`P:962–967`). | `dom:u01a_folders.mjs#collapse` | todo | |
-| U01a-S16 | animation | Collapse runs `max-height .22s cubic-bezier(.2,.8,.2,1), opacity .18s ease` and the caret `transform var(--tr)` = `200ms cubic-bezier(.25,.46,.45,.94)` (`P:962`, `P:965`, `P:14`). | `css:u_motion.mjs#folder-collapse` | todo | |
-| U01a-S17 | interaction | Collapsed state persists across reload (doc 15 U01a: "collapse persists") — server-side or `localStorage`, and restoring it must not animate on first paint. | `run:u01a_folders.mjs#collapse-persist` | todo | spec-derived |
-| U01a-S18 | interaction | Exactly one rail row carries `.sel` at a time; selecting a Bot deselects any group/repo (`P:2388` clears `.cbot,.cgroup`; `P:2411` clears `.cbot,.cgroup,.crepo`). Selected row background is `--sel`. | `dom:u01a_rail.mjs#single-selection` | todo | |
-| U01a-S19 | state | Empty states, one per section, honest and distinct: no Bots (offers 新建 Bot), no groups (offers 新建群聊), no repos (offers 添加仓库). Copy must not claim "no data" when the truth is "not loaded". | `dom:u01a_rail.mjs#empty-sections` | todo | spec-derived |
-| U01a-S20 | state | Loading state: the rail shows a skeleton/indeterminate row set, and never an empty state while a request is in flight (distinguish *loading* from *empty* — doc 11 §7.3 "must not lie"). | `dom:u01a_rail.mjs#loading` | todo | spec-derived |
-| U01a-S21 | state | Disconnected state: kernel unreachable shows an explicit banner/row ("内核不可达" + reason + retry) on the rail, and the rest of the rail keeps its last known rows (does not blank). | `dom:u01a_rail.mjs#disconnected` | todo | spec-derived |
-| U01a-S22 | interaction | Selection survives a reload and re-selects the same conversation; the URL/route reflects it so a reload deep-links correctly. | `run:u01a_rail.mjs#selection-persist` | todo | spec-derived |
-| U01a-S23 | state | Collapsed rail (`--rail-min:64px`, `P:54`) — **prototype has the CSS but no control** (`#collapse` is absent; `P:2066` guards on null). Verdict: either add the toggle (rail collapse is a real feature) or delete the rules. See Q2. | `dom:u01a_rail.mjs#rail-collapse` | todo | dormant |
+| U01a-S15 | interaction | Clicking `.folder-h` toggles `.bot-folder.closed`; the body's `max-height` goes `900px → 0` and `opacity 1 → .55`; the caret rotates `-90deg` (`P:962–967`). | `dom:u01a_shell.mjs#A3` | done | |
+| U01a-S16 | animation | Collapse runs `max-height .22s cubic-bezier(.2,.8,.2,1), opacity .18s ease` and the caret `transform var(--tr)` = `200ms cubic-bezier(.25,.46,.45,.94)` (`P:962`, `P:965`, `P:14`). | `dom:u01a_shell.mjs#A3` | done | |
+| U01a-S17 | interaction | Collapsed state persists across reload (doc 15 U01a: "collapse persists") — server-side or `localStorage`, and restoring it must not animate on first paint. | `dom:u01a_shell.mjs#A4` | done | spec-derived; weaker: 跨刷新已证，「首帧不动画」未断言 |
+| U01a-S18 | interaction | Exactly one rail row carries `.sel` at a time; selecting a Bot deselects any group/repo (`P:2388` clears `.cbot,.cgroup`; `P:2411` clears `.cbot,.cgroup,.crepo`). Selected row background is `--sel`. | `dom:u01a_shell.mjs#A5` | done | |
+| U01a-S19 | state | Empty states, one per section, honest and distinct: no Bots (offers 新建 Bot), no groups (offers 新建群聊), no repos (offers 添加仓库). Copy must not claim "no data" when the truth is "not loaded". | `dom:u01a_rail.mjs#empty-sections` | todo | spec-derived; no proof: 三段空态文案已证（`#A10`），但没有分段空态提供各自的「新建」动作（那是 U01a-S03 缺的东西） |
+| U01a-S20 | state | Loading state: the rail shows a skeleton/indeterminate row set, and never an empty state while a request is in flight (distinguish *loading* from *empty* — doc 11 §7.3 "must not lie"). | `test:tests/test_rail_shell.py#test_page_rail_states_are_css_driven` | done | spec-derived; weaker: 初始 `loading` 与五态显隐已断言；形态是文本行「正在加载…」，不是骨架（行允许 indeterminate） |
+| U01a-S21 | state | Disconnected state: kernel unreachable shows an explicit banner/row ("内核不可达" + reason + retry) on the rail, and the rest of the rail keeps its last known rows (does not blank). | `dom:u01a_rail.mjs#disconnected` | todo | spec-derived; no proof: 页面按设计**清空**旧行且没有重试控件（`#A11` 证的是反面），与这一行冲突，待裁决（U00b 规格 §8 Q1） |
+| U01a-S22 | interaction | Selection survives a reload and re-selects the same conversation; the URL/route reflects it so a reload deep-links correctly. | `run:u01a_rail.mjs#selection-persist` | todo | spec-derived; no proof: 没有 `?bot=` / `?group=` 深链（只有 `?side=hidden`），刷新回到空视图 |
+| U01a-S23 | state | Collapsed rail (`--rail-min:64px`, `P:54`) — **prototype has the CSS but no control** (`#collapse` is absent; `P:2066` guards on null). Verdict: either add the toggle (rail collapse is a real feature) or delete the rules. See Q2. | `dom:u01a_rail.mjs#rail-collapse` | todo | dormant: 页面既没有开关也没有 `--rail-min` 规则；Q2 仍未裁决（实现或删除） |
 
 ### 5.3 Keyboard and interaction affordances
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U01a-S24 | interaction | Every rail row is a `<button>` (native focusability); Tab order equals visual DOM order: top icons → section `+` → folders → rows → footer. No `tabindex>0`. | `dom:u01a_keyboard.mjs#tab-order` | todo | |
-| U01a-S25 | interaction | Enter and Space activate a focused row exactly once (no double-fire, no scroll on Space). | `dom:u01a_keyboard.mjs#enter-space` | todo | |
-| U01a-S26 | interaction | Focus is visible: a `:focus-visible` ring of at least 2px in `--link`/`--fg`, offset ≥1px, on every interactive element, in both themes, ≥3:1 against the adjacent background. **The prototype defines no focus ring at all** (`:focus` rules exist only for text inputs, `P:583/664/761/779/909`). | `css:u_tokens.mjs#focus-ring` | todo | spec-derived |
-| U01a-S27 | interaction | Icon-only buttons expose an accessible name (`title` and/or `aria-label`): `#new-bot` has both (`P:1034`); search/notification/`+`/settings have `title` only — must gain `aria-label`. | `dom:u01a_keyboard.mjs#accessible-names` | todo | gap |
-| U01a-S28 | animation | Row hover background transitions in `140ms ease` (`.cbot,.cgroup,.crepo{transition:background .14s ease}`, `P:998`); the section `+` hover is `140ms` (`P:864–865`, no transition declared — inherits none). | `css:u_motion.mjs#row-hover` | todo | |
-| U01a-S29 | animation | `.crail-ibtn:active` scales to `.92` over `140ms` (`P:1001–1002`); `.chat-float:active` scales to `.94` over `150ms` (`P:999–1000`). | `css:u_motion.mjs#press-scale` | todo | |
-| U01a-S30 | interaction | Rail selects by pointer *and* keyboard; pointer selection must not require a double click, and a drag must not also fire a click (see U01b-S11). | `run:u01a_rail.mjs#click-not-drag` | todo | |
-| U01a-S31 | interaction | `prefers-reduced-motion: reduce` reduces every animation/transition to `.01ms` (`P:1008–1010`); the rail must still change state, just without motion. | `css:u_motion.mjs#reduced-motion` | todo | |
-| U01a-S32 | state | Both themes render the rail: `[data-theme="dark"]` is the default (`P:2`), `[data-theme="light"]` must keep ≥4.5:1 for 11px `.crail-sec` labels (`P:863`) and 10.5px timestamps (`P:876`). | `css:u_tokens.mjs#rail-contrast` | todo | |
+| U01a-S24 | interaction | Every rail row is a `<button>` (native focusability); Tab order equals visual DOM order: top icons → section `+` → folders → rows → footer. No `tabindex>0`. | `dom:u01a_keyboard.mjs#tab-order` | todo | no proof: 原生 button 与方向键已证，但没有脚本走 Tab 顺序；这一行点名的页脚步骤也不存在 |
+| U01a-S25 | interaction | Enter and Space activate a focused row exactly once (no double-fire, no scroll on Space). | `dom:u01a_shell.mjs#A8` | done | |
+| U01a-S26 | interaction | Focus is visible: a `:focus-visible` ring of at least 2px in `--link`/`--fg`, offset ≥1px, on every interactive element, in both themes, ≥3:1 against the adjacent background. **The prototype defines no focus ring at all** (`:focus` rules exist only for text inputs, `P:583/664/761/779/909`). | `dom:u01a_shell.mjs#A9` | done | spec-derived; weaker: 宽度/样式/`:focus-visible` 已实测，3:1 对比度未测（U07-S11 负责实测对比度） |
+| U01a-S27 | interaction | Icon-only buttons expose an accessible name (`title` and/or `aria-label`): `#new-bot` has both (`P:1034`); search/notification/`+`/settings have `title` only — must gain `aria-label`. | `dom:u01a_keyboard.mjs#accessible-names` | todo | gap; no proof: 搜索/通知/设置三个控件不存在；只有 `#new-menu` 同时带 `title` 与 `aria-label` |
+| U01a-S28 | animation | Row hover background transitions in `140ms ease` (`.cbot,.cgroup,.crepo{transition:background .14s ease}`, `P:998`); the section `+` hover is `140ms` (`P:864–865`, no transition declared — inherits none). | `css:u_motion.mjs#row-hover` | todo | gap; no proof: `.cbot/.cgroup/.crepo` 在页面里**没有** `transition:background`，hover 是硬切（真偏差，§7 F2） |
+| U01a-S29 | animation | `.crail-ibtn:active` scales to `.92` over `140ms` (`P:1001–1002`); `.chat-float:active` scales to `.94` over `150ms` (`P:999–1000`). | `css:u_motion.mjs#press-scale` | todo | no proof: 声明在页面里（`.crail-ibtn:active`、`.side-toggle:active`），但没有计算样式断言；`u_motion.mjs` 不存在 |
+| U01a-S30 | interaction | Rail selects by pointer *and* keyboard; pointer selection must not require a double click, and a drag must not also fire a click (see U01b-S11). | `dom:u01b_shell.mjs#S11` | done | |
+| U01a-S31 | interaction | `prefers-reduced-motion: reduce` reduces every animation/transition to `.01ms` (`P:1008–1010`); the rail must still change state, just without motion. | `css:u_motion.mjs#reduced-motion` | todo | no proof: 全局 `@media` 规则存在且被文本断言，但没有在 `reduce` 下跑过左栏（属 U09-S07） |
+| U01a-S32 | state | Both themes render the rail: `[data-theme="dark"]` is the default (`P:2`), `[data-theme="light"]` must keep ≥4.5:1 for 11px `.crail-sec` labels (`P:863`) and 10.5px timestamps (`P:876`). | `css:u_tokens.mjs#rail-contrast` | todo | no proof: 两套主题已证（`#A13`），但 4.5:1 只在 M3 面板上测过（`s18_states.mjs`），左栏未测；时间戳不存在（I1） |
 
 ### 5.4 Rail tokens
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U01a-T01 | token | `.crail` background `--bg` (`#0A0A0A` dark / `#FFFFFF` light), right border `1px solid var(--border)` (`P:857`, `P:53–55`). | `css:u_tokens.mjs#rail-surface` | todo | |
-| U01a-T02 | token | Rail row radius `12px`, padding `8px`, gap `10px` (`P:867`); list gap `2px` (`P:866`); folder header radius `8px`, padding `6px 8px` (`P:963`). | `css:u_tokens.mjs#rail-radii` | todo | |
-| U01a-T03 | token | Blob avatar geometry: `border-radius:54% 46% 48% 52% / 50% 56% 44% 50%`, eyes `3.5×5.5px` radius `999px`, colour from `--av` (`P:522–525`); 10 named shapes `.sh1`–`.sh10` (`P:797–805`) selectable in the new-Bot dialog. | `css:u_tokens.mjs#blob-avatar` | todo | |
-| U01a-T04 | token | Section label: `11px`, `600`, `letter-spacing:.05em`, `--fg-muted`, `padding:10px 8px 4px` (`P:863`). Row name `13.5px/19px/500`; snippet `11.5px/16px`; time `10.5px` (`P:873–876`). | `css:u_tokens.mjs#rail-type` | todo | |
-| U01a-T05 | token | `--input` is referenced (`P:664`, `P:791`) but **never defined**; the two rules that use it are invalid. Fix: define it in both themes (`dark #F5F5F538`, `light #1C1C1C3D` — the values `--rk-input` already uses at `P:480/490`) or delete the usages. | `css:u_tokens.mjs#input-token` | todo | gap |
-| U01a-T06 | token | Font stack: `--cjk:"Noto Sans SC",var(--font)` applied to `body` (`P:46`), overridden to `var(--font)` for the shell (`P:618`); mono `--mono` for ids/`code` (`P:13`). No page may fall back to a different family. | `css:u_tokens.mjs#font-stack` | todo | |
-| U01a-T07 | token | Control states: `.btn` height `32px`, radius `var(--r-md)` 10px, 13px/500; hover `--btn-hover`; press `scale(.97)`; `.rkb-pillbtn` height `28px`, radius 999px; `.st-btn` height `30px`, radius 8px, disabled `opacity:.5`; `#rkb-send:disabled` `opacity:.35`, `cursor:default` (`P:620–626`, `P:535–538`, `P:842–847`, `P:743`). | `css:u_tokens.mjs#button-states` | todo | |
+| U01a-T01 | token | `.crail` background `--bg` (`#0A0A0A` dark / `#FFFFFF` light), right border `1px solid var(--border)` (`P:857`, `P:53–55`). | `test:tests/test_rail_shell.py#test_page_rail_uses_tokens_only` | done | |
+| U01a-T02 | token | Rail row radius `12px`, padding `8px`, gap `10px` (`P:867`); list gap `2px` (`P:866`); folder header radius `8px`, padding `6px 8px` (`P:963`). | `css:u_tokens.mjs#rail-radii` | todo | no proof: 半径/内距/间距逐字在页面里，但没有任何断言读它们 |
+| U01a-T03 | token | Blob avatar geometry: `border-radius:54% 46% 48% 52% / 50% 56% 44% 50%`, eyes `3.5×5.5px` radius `999px`, colour from `--av` (`P:522–525`); 10 named shapes `.sh1`–`.sh10` (`P:797–805`) selectable in the new-Bot dialog. | `css:u_tokens.mjs#blob-avatar` | todo | no proof: 头像几何（`54% 46% …`、眼睛 `3.5×5.5px`）没有断言；`.sh1`–`.sh10` 只在 U01b 的新建弹窗里被断言 |
+| U01a-T04 | token | Section label: `11px`, `600`, `letter-spacing:.05em`, `--fg-muted`, `padding:10px 8px 4px` (`P:863`). Row name `13.5px/19px/500`; snippet `11.5px/16px`; time `10.5px` (`P:873–876`). | `css:u_tokens.mjs#rail-type` | todo | no proof: 字号/字重/字距逐字在页面里，但无断言；时间戳元素不存在（I1） |
+| U01a-T05 | token | `--input` is referenced (`P:664`, `P:791`) but **never defined**; the two rules that use it are invalid. Fix: define it in both themes (`dark #F5F5F538`, `light #1C1C1C3D` — the values `--rk-input` already uses at `P:480/490`) or delete the usages. | `test:tests/test_u01b_shell.py#test_page_defines_the_input_token` | done | gap |
+| U01a-T06 | token | Font stack: `--cjk:"Noto Sans SC",var(--font)` applied to `body` (`P:46`), overridden to `var(--font)` for the shell (`P:618`); mono `--mono` for ids/`code` (`P:13`). No page may fall back to a different family. | `css:u_tokens.mjs#font-stack` | todo | no proof: 页面**没有**定义 `--font` / `--cjk` / `--mono`，`body` 用的是字面字体栈（真偏差，§7 F4） |
+| U01a-T07 | token | Control states: `.btn` height `32px`, radius `var(--r-md)` 10px, 13px/500; hover `--btn-hover`; press `scale(.97)`; `.rkb-pillbtn` height `28px`, radius 999px; `.st-btn` height `30px`, radius 8px, disabled `opacity:.5`; `#rkb-send:disabled` `opacity:.35`, `cursor:default` (`P:620–626`, `P:535–538`, `P:842–847`, `P:743`). | `css:u_tokens.mjs#button-states` | todo | no proof: 只有 `#rkc-send:disabled{opacity:.35}` 被断言（U02 的测试）；`.btn` / `.st-btn` 尚不存在（U05/U07），`.rkb-pillbtn` 的状态无断言 |
 
 ---
 
@@ -395,7 +396,7 @@ Source: drag CSS (`P:981–984`), drag JS (`P:2704–2806`), menu (`P:931–935`
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U01b-S31 | interaction | The panel toggle (`.side-toggle`, the `chat-float` button at `P:1092`) adds `.side-hidden` to `.app`, which sets `#chat-view .rkb{grid-template-columns:minmax(0,1fr) 0px}` — the chat column **grows** by the panel's 344px (`P:748`, `P:890`). Assert the chat column's measured width increases by ≥340px. | `dom:u01b_shell.mjs#U01b-S31` | done | |
+| U01b-S31 | interaction | The panel toggle (`.side-toggle`, the `chat-float` button at `P:1096`) adds `.side-hidden` to `.app`, which sets `#chat-view .rkb{grid-template-columns:minmax(0,1fr) 0px}` — the chat column **grows** by the panel's 344px (`P:748`, `P:890`). Assert the chat column's measured width increases by ≥340px. | `dom:u01b_shell.mjs#U01b-S31` | done | |
 | U01b-S32 | animation | The stretch animates `grid-template-columns .22s cubic-bezier(.2,.8,.2,1)`; the panel's content fades `opacity .16s ease` and becomes `pointer-events:none` (`P:890–891`, `P:749–751`). Toggling is reversible and does not reflow the rail. | `css:u01b_shell.mjs#U01b-S32` | done | |
 | U01b-S33 | interaction | On the Code page the same toggle removes the About sidebar and widens the content to one column (`P:752–753`); the toggle's `on` class and `title` (`收起右侧栏` / `展开右侧栏`) stay in sync (`syncSideToggles`, `P:2349–2364`). | `dom:u01b_shell.mjs#U01b-S33` | done | |
 | U01b-S34 | interaction | The collapsed state persists per surface (Bot chat vs Code) across reload; `?side=hidden` is the demo hook (`P:2363`). | `dom:u01b_shell.mjs#U01b-S34` | done | spec-derived |

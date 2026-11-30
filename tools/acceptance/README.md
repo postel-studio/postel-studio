@@ -51,6 +51,8 @@ npm install -g puppeteer-core          # 或任意能让 node 解析到它的位
 
 ```bash
 bash scripts/check.sh                  # 先保证代码是绿的（门禁全过再跑验收）
+node tools/acceptance/u00_coverage.mjs # U00：对等清单自身的 8 项覆盖率门禁（只要 node，
+                                       #      U09 的第一道门——清单/原型/页面对不上时先在这里红）
 node tools/acceptance/s3_bind.mjs      # S3：绑定仓库 → 左栏出现
 node tools/acceptance/s4_branches.mjs  # S4：点仓库行 → 主区出现分支列表
 node tools/acceptance/s5_diff.mjs      # S5：点分支行 → 主区出现统计 + 着色 diff
@@ -233,6 +235,43 @@ git 的事实**（页面说"路径是 X"，脚本就去 `existsSync(X)` 并 `git
 
 脚本还会打印状态根下 `bots/` 的真实内容，截图与内核日志落在
 `/tmp/postel-s8-acceptance-XXXX/`。
+
+## U00 · 对等清单覆盖率门禁（`u00_coverage.mjs`）—— **U09 的第一道门**
+
+`docs/design/22-ui-parity-checklist.md` 是 D29 的验收门禁（260 行）。这个脚本是那份清单
+自己的门禁：清单里每条 `U00-*` 元行的 Proof 都写着 `run:u00_coverage.mjs#…`，而在此之前
+那个文件不存在——「清单覆盖了原型」只是文档里的一句话，不能变红。
+
+**它不需要 Chrome、不需要内核、不需要 puppeteer-core**，只要 node ≥ 18。所以它可以比
+`u09_all.mjs` 更早跑：清单/原型/页面三者对不上时，先在这里红，不用等浏览器。
+
+```bash
+node tools/acceptance/u00_coverage.mjs            # 八项检查，全过才 exit 0
+node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违规，逐个必须变红
+```
+
+| 输出行（`CHECK <name>`） | 守的是什么 | 规格 |
+|---|---|---|
+| `surface-coverage` | §2.1 的 24 个 surface 每个都被 ≥1 行引用（锚点或 `P:` 区间） | U00-S01 |
+| `motion-coverage` | 原型里每条 `transition:`/`animation:`/`@keyframes` 与 JS 的 FLIP 都被 §2.3 覆盖，且覆盖条目引用的行 id 存在 | U00-S02 |
+| `cite-range` | 每个 `P:<n>` 在 `1..2813` 内、首行非空、区间不倒序 | U00-S03 |
+| `counts` | §1 汇总表（含 `**Total**`）与表格里实际的行数/状态数逐格相等 | U00-S04 |
+| `row-shape` | 260 行的 id 形状 / surface 词表 / proof 前缀 / status 词表 / id 不重复 / `n/a` 要写理由 | U00-S05 |
+| `slice-prefix` | 行 id 前缀 = 它所在 `## N. Uxx` 小节 | U00-S06 |
+| `dormant-verdicts` | §3 每条死代码都有裁决，裁决里引用的行 id 存在，`implement` 必须点出实现它的行 | U00-S07 |
+| `id-reachability` | 被服务页面 `getElementById` / CSS `#id` 与 `id=` 零漏；冻结原型只许漏文档登记的 2 处（`collapse`、`#side-toggle`） | U00-S09 |
+
+退出码：`0` = 八项全过（或冻结原型缺失 → 依赖它的三项打印 `SKIP …` 并 exit 0，理由同本文件
+§退出码）；`1` = 有检查红（逐条打印肇事行）；`2` = 用法错误 / 清单或页面文件缺失。
+
+**`--selftest` 是门禁的一部分，不是演示**：它复制清单/原型/页面到临时目录，先断言基线
+8/8 绿，再为每项检查种**恰好一个**违规，要求**只有那一项**变红。基线不绿、某个种子没被抓住、
+或种子连带把别的检查弄红，都会 exit 1——一个没被反向验证过的检查只是装饰品
+（[06 T23/T30](../../docs/codemap/06-pitfalls.md)）。
+
+**它不覆盖什么**：清单里「What must be true」的文字是否**说得对**（那是 review 的事）；
+`shot:` 行的像素对照（`u09_shots.mjs`）；`dom:` 行引用的脚本是否真的通过（`u09_all.mjs`）。
+它只回答「清单自己没有漂」：覆盖、引用、计数、形状、前缀、裁决、id 可达。
 
 ## U01b · 壳的后半边：拖拽 / `+` 菜单 / 创建弹窗 / 右栏收起 / toast（`u01b_shell.mjs`）
 

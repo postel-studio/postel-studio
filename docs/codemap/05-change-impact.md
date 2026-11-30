@@ -41,7 +41,7 @@
 | 新增依赖 | `pyproject.toml` + `uv.lock` + **CI 的 `uv sync --frozen`** | CI 装不上 |
 | `runtime/{store,transcript,compaction,session}.py` / `storage/run_store.py`（R06） | [R06 规格](../design/issues/R06-sessions.md) 的 D1–D14、`tests/test_runtime_run_store.py` / `test_runtime_sessions.py` / `test_runtime_transcript.py` / `test_runtime_compaction.py`、`tests/test_runtime_purity.py`、`scripts/gate-layers.py` 的 `_RUNTIME_STORE_FORBIDDEN` | 把 IO 漏进纯模块 / 给 v8 表加列 / JSONL 行格式漂移 → 「重载 == 存储」与「重启续跑」静默失真 |
 | `checkpoint` 的新旧判定（`_is_newer`） | `tests/test_runtime_sessions.py::test_restart_resumes_from_the_last_checkpoint`、`tests/test_runtime_run_store.py` 的 checkpoint 材料化用例、06 T62 | 用墙钟比较会让重启后的锚点倒退，续跑把新消息全排除 |
-| `scripts/check.sh` 的门禁项 | `CONTRIBUTING.md` 门禁表、`.github/workflows/ci.yml` | 本地与 CI 分叉 |
+| `docs/design/22-ui-parity-checklist.md` 的行表 / §1 汇总 / §2.1 清单 / §2.3 动效表 / §3 死代码表 | `tools/acceptance/u00_coverage.mjs`（八项覆盖率检查 + `--selftest`）、[U00b 规格](../design/issues/U00b-checklist-coverage.md) §5 | 清单漂成「不能失败的门禁」：行数/状态与 §1 对不上、新原型 surface 没有行、新动效声明没人认领、`P:` 引用漂到空行、死代码没裁决——这些都不会让 ruff/pytest 变红，只会让 D29 的验收说假话 |
 | `scripts/gate-codemap.sh` 的判定范围 | 它自己的 `tests/test_gate_codemap.py`、CONTRIBUTING 门禁表 | 门禁悄悄放行（见 06 §门禁） |
 | `scripts/gate-docs.py` 的判定范围（链接/行内 `file.py:NNN`/表格符号↔行/模块页符号表/页面 id） | 它自己的 `tests/test_gate_docs.py`、CONTRIBUTING 门禁表、本页门禁表 | 文档里的行号悄悄漂到空行 / 标点行 / 别的符号上，代码地图变成假地图（#35） |
 | `scripts/check-spec-first.py` 认的 slice 前缀（`S` + wave-1 的 `R/G/D/V/U/Q`，大小写不敏感）与**计划修正后缀**（`D04a` 的 `[0-9]+[a-z]?`） | 它自己的 `tests/test_spec_first.py`、[09 §1.1](../design/09-slice-dod.md)、各切片规格文件命名 | 新前缀/后缀的分支「规格明明在第一个 commit」却被判违规（R01、D04a 各实测一次）；或放宽时把「第一个 commit 不是规格」一起放行（后缀用例专门守着这一半） |

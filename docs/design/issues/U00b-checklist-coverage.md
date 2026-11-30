@@ -44,9 +44,9 @@ Out of scope, and where it lands:
 
 | Not here | Why, and where it lands |
 |---|---|
-| Flipping `U01b` / `U02` rows to `done` | They are already `done`; this slice only fixes what is stale (U00, U01a) and builds the checker. |
+| Re-deriving the `U01b` / `U02` rows against their artefacts | They are already `done` and were flipped by the slices that shipped them; this slice only fixes what is stale (U00, U01a) and builds the checker. |
 | Building `u_tokens.mjs` / `u_motion.mjs` (the shared computed-style harness) | U09. 24 `U01a-*` rows stay `todo` **because** that harness does not exist yet, even where the CSS already ships (§7 F1). |
-| Fixing the product deviations the backfill surfaced (missing `.cnull` footer, missing row hover transition, `text-transform:uppercase`, absent `--font`/`--mono` tokens) | `src/` is out of scope for a docs slice. Each is recorded in §7 and handed to the owning slice / §17. |
+| Fixing the product deviations the backfill surfaced (missing rail footer, missing row hover transition, `text-transform:uppercase`, absent `--font` / `--mono` tokens) | `src/` is out of scope for a docs slice. Each is recorded in §7 F2–F6 and handed to the owning slice / §8. |
 | Enforcing "no `todo` rows" | That is `U09-S03`, the end-of-M4 gate. This slice deliberately leaves 160 rows `todo` — an honest gate is red. |
 | Registering the checker in `scripts/check.sh` | It needs node **and** the frozen prototype; `check.sh` is Python-only and must stay runnable without a browser checkout. README documents it as U09's first gate. |
 
@@ -99,8 +99,10 @@ self-test in §6, and prints the offending row on failure.
 
 `SKIP` on a missing prototype is deliberate: a checkout without the frozen baseline cannot run the
 surface/motion/cite checks, and the repo's acceptance-script convention is "skip with a reason, exit
-0" (`tools/acceptance/README.md` §退出码). Every *other* missing input is a hard failure, because a
-silently-skipped check is a gate that cannot fail.
+0" (`tools/acceptance/README.md` §退出码). `id-reachability` then validates the served page only and
+says so in its summary, rather than pretending §3.1's prototype baseline was recomputed. Every
+*other* missing input is a hard failure, because a silently-skipped check is a gate that cannot
+fail.
 
 ### D4 · The self-test is part of the gate, not a demo
 
@@ -192,7 +194,7 @@ drift apart.
 | U01a-S18 | exactly one `.sel`; selecting a Bot clears group/repo | done | `dom:u01a_shell.mjs#A5`–`A7` CHECK 21/23/28 (unique `.sel` per kind) |
 | U01a-S19 | empty states per section, honest and distinct, each offering its create action | todo | CHECK 39–40 prove the three honest copies (「还没有 …」, not 「已断开」) but no empty state offers 新建 Bot / 新建群聊 / 添加仓库 — that is `U01a-S03`'s missing affordance |
 | U01a-S20 | loading state, never an empty state while a request is in flight | done | `test:test_rail_shell.py::test_page_rail_states_are_css_driven` (five states, CSS-driven) + `test:test_rail_shell.py::test_page_has_the_rail_section_contract` (initial `data-state="loading"`). The affordance is a text line `正在加载…`, not a skeleton (row permits "indeterminate") |
-| U01a-S21 | disconnected: banner with reason + retry, rail keeps last rows | todo | `dom:u01a_shell.mjs#A11` proves the *opposite* of the last clause on purpose: rows are cleared («不拿旧数据装新鲜»), and there is no retry control. Needs a §17 ruling |
+| U01a-S21 | disconnected: banner with reason + retry, rail keeps last rows | todo | `dom:u01a_shell.mjs#A11` proves the *opposite* of the last clause on purpose: rows are cleared («不拿旧数据装新鲜»), and there is no retry control. Needs a ruling (§8 Q1) |
 | U01a-S22 | selection survives reload and deep-links | todo | no `?bot=`/`?group=` deep link in the page (only `?side=hidden`); reload returns to the empty view |
 | U01a-S23 | collapsed rail (`--rail-min:64px`) — dormant, needs a verdict | todo | dormant and still unresolved (Q2): no toggle in the page, no `--rail-min` rule; neither implemented nor deleted |
 
