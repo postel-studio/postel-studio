@@ -335,7 +335,7 @@ Full gate on the final rebased tree (`bash scripts/check.sh all`, once):
 
 ```text
 $ bash scripts/check.sh all
-2515 passed, 1 skipped in 304.15s (0:05:04)
+2527 passed, 1 skipped in 107.99s (0:01:47)
 Required test coverage of 60.0% reached. Total coverage: 89.17%
 质量门禁全部通过
 ```
