@@ -2095,3 +2095,43 @@ verbosity 是**累减**的：`-q -q` = `-qq`，`-qq` 下它连最后的 `N passe
 但将来若真要把 sha 放进错误文案，得先决定它值不值得——这正是 `logging.redact` 保留自己那份
 形态集合的理由（C05 D3）：日志的读者要 sha，帧的读者不该看到别人的路径。方向可以不同，
 **理由必须写下来**，否则下一个人只会看到一行"多余的脱敏"然后删掉它。
+## 协议扩展（D04b 首次出现）
+
+### T87 ⚠️ 把「拒绝」当错误帧发出去，动作数据就丢了（D04b 实测）
+
+**现象**：`submission.integrate` 的拒绝（main 已动 / 不能 ff / 受保护路径 / 作者即评审）如果
+用 `FrameError` 回，客户端只收到 `{code, message}`（07 §1.2 的包络没有 data 槽），于是
+`blockers`、`matchedPaths`、`nextStep` 全没了——而 doc 19 §5 恰恰要求 worker 据此 rebase 并开
+新的一轮。用户看到"集成失败"，却不知道下一步做什么。
+
+**为什么容易踩**：错误包络是**全局**契约，"失败就该用错误码"在语法上完全说得通；而"这个失败
+是可操作的状态、不是异常"是**领域**判断，只有读 service 的返回值类型
+（`IntegrationOutcome.blockers` / `next_step`）才看得出来。
+
+**正解**：拒绝走 `ok:true` + `integrated:false` + `refusalCode:"INTEGRATION_BLOCKED"` + 数据
+（D04b D9 / spec §9 Q2）。错误帧只留给"世界不对劲"（未知提交、仓库不可用、回滚无法证明）。
+同样的形状在 V05 的 service 里本来就有——`IntegrationOutcome` 把拒绝与成功做成了同一个类型，
+帧层照着它的形状发就对了。**别**给 07 §1.2 加 data 槽来"顺便修好它"：那会动每一帧的形状。
+
+### T88 ⚠️ 同一件事的两种「脏」定义会让两处拒绝说不同的话（D04b 实测）
+
+**现象**：`worktree.reset` 要判断"这个检出有未提交的改动吗"。最自然的写法是顺手跑一次
+`git status --porcelain` 并解析——但那正是 S7 的 `gitops.worktrees.is_dirty` 在做的事。两份
+解析会在边界上分叉（未跟踪文件算不算、`status` 非零退出算什么），于是同一个工作区在
+`worktree.release` 眼里是脏的、在 `worktree.reset` 眼里是干净的。
+
+**正解**：复用 `gitops.worktrees.is_dirty`（D04b 的 `_is_dirty` 只多做两件事：路径为空/目录
+不在时返回 `False`，因为"没有东西可丢"不等于"脏"）。**别**在 handler 里再写一次 git 调用：
+handler 层一次 `git` 都不该跑，脏的定义只有一份。
+
+### T89 ⚠️ 帧上限与运行上限是两个数，只截一个会让"截断"看不见（D04b 实测）
+
+**现象**：`agent.tool.done` 的 `output` 有两条上限——run 的
+`limits.max_tool_output_bytes`（≤ 1 MiB，R03 的 loop 截）与帧的 64 KiB（D04b 截）。
+只做前者，一帧可能撞上 02b §5 的 1 MiB 包络；只做后者，loop 已经截掉的尾巴在帧里看起来
+是"完整的"——客户端会把半个补丁当成整个补丁显示。
+
+**正解**：`domain.protocol.frame_output()` 一次回答两件事：按帧上限切、并且
+`truncated = 切了 or 已经带截断标记`。live 路径与 `thread.events` 的重放路径都调它同一个函数
+（D04b 反向注入 #3 把 live 那半拆掉，目标测试立刻红）。**别**给两条路径各写一份截断逻辑：
+重放与实时必须逐字节一致，否则刷新前后两张卡长得不一样。

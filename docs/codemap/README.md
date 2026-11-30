@@ -55,6 +55,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ integration.md     └ integration_service.py + storage/integration_store.py + domain/integration.py + gitops/branch_advance.py（V05 ff-only 集成：八条 gate、CAS 前进 main、失败回滚、释放工作区）
    │     ├─ sync.md            └ sync_service.py + gitops/sync.py + domain/sync.py + remote/github/git_credentials.py（V06 远端同步：fetch/push、分叉/远端已删/凭证状态、永不 force）
    │     ├─ protocol.md      └ api/protocol_*.py + api/runs.py + api/repo_rpc.py + api/remote_rpc.py（D04 RPC 核心：方法/事件/caps/错误码）
+   │     ├─ repo-rpc.md      └ api/protocol_events.py + api/worktree_rpc.py + api/submission_rpc.py（D04b：worktree/workstream/submission/review + thread.events）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置
@@ -99,7 +100,8 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
 | `scripts/check.sh` | ✅ 简短 | 门禁入口（`fast` / `all` / 单项 / `build`），规则见 [05 §门禁](05-change-impact.md#门禁) |
 | `scripts/evidence.py` + `scripts/evidence/*.toml` | ✅ 简短 | 切片证据的可复跑入口（C07）：跑声明好的命令、打印归一化摘要 + digest；改它必须重跑 `--selftest`，见 [05 §证据](05-change-impact.md#证据scriptsevidencepyc07) |
 | `scripts/gate-codemap.sh` + `scripts/hooks/pre-commit` | ✅ 简短 | 本目录的**强制执行者**；改它必须同时跑 `tests/test_gate_codemap.py` |
-| D04 协议核心 | ✅ 完整 | bots/folders/groups/threads/runs/repos/remote/settings 的帧方法 + 事件 topic + caps + 两个新码；`worktree.get/reset`、workstream/submission/review 是 D04b（**故意未注册**） |
+| D04 协议核心 | ✅ 完整 | bots/folders/groups/threads/runs/repos/remote/settings 的帧方法 + 事件 topic + caps + 两个新码 |
+| D04b 仓库域 | ✅ 完整 | `thread.events`、`worktree.get/reset`（+ `acquire{purpose:fix}`）、`workstream.*`、`submission.*`、`review.*`、`submission.integrate`；三个新码 `WORKTREE_BUSY/DIRTY/LIMIT`；`agent.tool.done.output`；`settings.theme` 与 `defaultApprovalMode` 的消费者（见 [repo-rpc](03-modules/repo-rpc.md)） |
 | **尚未存在**：订阅流式输出、设置表 | ⛔ 无 | SQLite / git 已在 S3 出现；ACP 在 A01 被删除（`run_spec`/`runner` 取代）；**任务调度在 R08 已落地**；**新模块必须同时新增本目录对应条目** |
 
 ## 维护规则（合并前的硬要求）

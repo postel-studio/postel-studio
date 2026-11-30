@@ -151,13 +151,21 @@ class ToolUpdatedEvent(RuntimeEvent):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ToolDoneEvent(RuntimeEvent):
-    """``tool.done``: a tool call reached a terminal state."""
+    """``tool.done``: a tool call reached a terminal state.
+
+    D04b extended this event **additively** with ``output`` (default ``""``): the executor's
+    ``ToolResult.content`` — the text the model is fed back — which the frame layer puts on
+    ``agent.tool.done`` so a reloaded client can render a real diff card instead of inventing a
+    patch (U02 §8.3). Every pre-D04b construction and every additive-only consumer keeps working;
+    the store row and the frame carry the same text.
+    """
 
     EVENT_TYPE: ClassVar[str] = "tool.done"
     call_id: str
     name: str
     state: ToolState
     result: dict[str, Any] | None = None
+    output: str = ""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

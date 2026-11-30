@@ -95,20 +95,19 @@ def _providers() -> gateway.Providers:
 
 
 def test_deferred_method_groups_are_unknown_method() -> None:
+    """D04b registered the four deferred groups, so what is left must still refuse honestly."""
     providers = _providers()
     deferred = [
-        # `worktree.acquire/list/release` are S7's and stay registered; D04b adds get/reset.
-        "worktree.get",
-        "worktree.reset",
-        "workstream.list",
-        "workstream.allocate",
-        "submission.list",
-        "submission.create",
-        "submission.diff",
-        "review.start",
-        "review.comment",
-        "review.decide",
-        "submission.integrate",
+        # Registered since D04b (they were deferred by D04): the absence check moved to
+        # `tests/test_d04b_rpc_groups.py`, which asserts each one reaches its handler.
+        "worktree.remove",
+        "worktree.rebase",
+        "workstream.rebase",
+        "submission.resubmit",
+        "submission.abandon",
+        "review.revert",
+        "session.transcript",
+        "session.compact",
         "task.list",
         "system.echo.x",
     ]
@@ -145,12 +144,21 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "defaultProvider": None,
         "defaultModel": None,
         "defaultApprovalMode": "ask",
+        "theme": None,
     }
     assert service.set({"defaultProvider": "openai_chat", "defaultModel": "m1"}) == {
         "defaultProvider": "openai_chat",
         "defaultModel": "m1",
         "defaultApprovalMode": "ask",
+        "theme": None,
     }
+    # D04b D11: the one appearance key the kernel owns; `null` clears it, the set is closed.
+    assert service.set({"theme": "light"})["theme"] == "light"
+    assert service.get({})["theme"] == "light"
+    assert service.set({"theme": None})["theme"] is None
+    with pytest.raises(frames.FrameError) as bad_theme:
+        service.set({"theme": "purple"})
+    assert bad_theme.value.code == "INVALID_PARAMS"
     assert service.get({})["defaultModel"] == "m1"
     merged = service.set({"defaultApprovalMode": "never"})
     assert merged["defaultApprovalMode"] == "never"

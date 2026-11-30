@@ -137,11 +137,22 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
     parsed = protocol.settings_from_mapping({"defaultProvider": " ", "defaultApprovalMode": "x"})
     assert parsed.default_provider is None
     assert parsed.default_approval_mode == "ask"
+    # D04b D11: `theme` is the fourth (and only new) key. `None` = "the user never chose", which the
+    # dialog distinguishes from an explicit `system`; a stored garbage value degrades to `None`.
     assert parsed.to_payload() == {
         "defaultProvider": None,
         "defaultModel": None,
         "defaultApprovalMode": "ask",
+        "theme": None,
     }
+    assert protocol.settings_from_mapping({"theme": "purple"}).theme is None
+    assert protocol.settings_from_mapping({"theme": "light"}).theme == "light"
+    merged_theme = protocol.merge_settings(parsed, {"theme": "system"})
+    assert merged_theme.theme == "system"
+    assert protocol.merge_settings(merged_theme, {"theme": None}).theme is None
+    with pytest.raises(protocol.ProtocolError) as caught_theme:
+        protocol.merge_settings(parsed, {"theme": "LIGHT"})
+    assert caught_theme.value.code == "INVALID_PARAMS"
     merged = protocol.merge_settings(
         parsed, {"defaultProvider": "openai_chat", "defaultModel": "m1"}
     )
@@ -154,6 +165,8 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
         {"defaultProvider": ""},
         {"defaultModel": 3},
         {"defaultApprovalMode": "sometimes"},
+        {"theme": "auto"},
+        {"theme": 7},
     ):
         with pytest.raises(protocol.ProtocolError) as caught:
             protocol.merge_settings(merged, bad)

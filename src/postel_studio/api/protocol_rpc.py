@@ -16,7 +16,7 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from typing import Final, Protocol
 
-from postel_studio.api import frames
+from postel_studio.api import frames, protocol_events
 from postel_studio.api.protocol_errors import guarded
 from postel_studio.api.protocol_payload import (
     folder_payload,
@@ -84,12 +84,14 @@ class BotsService:
         repos: RepoStore,
         legacy: LegacyBotApi,
         *,
+        settings: SettingsStore,
         cancel_for_bot: Callable[[str], list[str]] | None = None,
     ) -> None:
         self._store = store
         self._bots = bots
         self._repos = repos
         self._legacy = legacy
+        self._settings = settings
         # Composition root's "stop this Bot's in-flight work" (M3 task + D04 run cancellation).
         # Injected: a handler module must not import the orchestrator (same discipline as S10 D13).
         self._cancel_for_bot = cancel_for_bot
@@ -120,7 +122,12 @@ class BotsService:
             raise _fail(REPO_NOT_BOUND, MSG_REPO_NOT_BOUND)
         if folder_id is not None and self._store.get_folder(folder_id) is None:
             raise _fail(INVALID_PARAMS, MSG_FOLDER_NOT_FOUND)
-        approval_mode = protocol.ensure_approval_mode(params) or "ask"
+        # D04b D10: `defaultApprovalMode` finally has a consumer. `bots.approval_mode` is NOT NULL
+        # with a closed CHECK, so "the Bot has none" cannot exist; the honest inheritance point is
+        # creation. An explicit `approvalMode` still wins over the app default.
+        approval_mode = (
+            protocol.ensure_approval_mode(params) or self._default_approval_mode() or "ask"
+        )
         color = protocol.optional_text(params, "color", max_chars=32)
         avatar_seed = protocol.optional_text(params, "avatarSeed", max_chars=64)
         provider = protocol.optional_text(params, "provider", max_chars=64)
@@ -204,6 +211,17 @@ class BotsService:
             "deletedAt": deleted_at,
             "cancelledTaskIds": cancelled,
         }
+
+    def _default_approval_mode(self) -> str | None:
+        """The app-wide approval default a new Bot inherits (D04b D10).
+
+        The settings file is the other half of `settings.get`; a corrupt/absent file already
+        degrades to `DEFAULT_SETTINGS` in the store, so this read cannot fail either.
+        """
+        try:
+            return self._settings.read().default_approval_mode
+        except OSError:  # pragma: no cover - atomic_write's failure mode, not a user state
+            return None
 
     def _require_bot(self, params: Mapping[str, object], *, include_deleted: bool) -> BotIdentity:
         bot_id = protocol.require_id(params, "botId")
@@ -469,6 +487,27 @@ class ThreadsService:
         next_after = rows[-1].seq if rows else after_seq
         return {
             "messages": [message_payload(row) for row in rows],
+            "hasMore": has_more,
+            "nextAfter": next_after,
+        }
+
+    def events(self, params: dict[str, object]) -> dict[str, object]:
+        """`thread.events {threadId, afterSeq?, limit?}` (D04b D1): a thread's persisted events.
+
+        A reload must restore **tool cards** as well as messages, and the only honest source for a
+        card is the event the executor persisted before publishing it (D19 rule 1). This read does
+        not synthesize anything: `payload` is the stored object verbatim and `topic`/`frame` are a
+        projection of it (`protocol_events`), `null` for event types that were never published.
+        """
+        thread = self._require(params)
+        limit = protocol.page_size(params)
+        after_seq = _optional_seq(params, "afterSeq") or 0
+        rows, has_more = self._store.list_events_page(
+            thread.thread_id, after_seq=after_seq, limit=limit
+        )
+        next_after = rows[-1].seq if rows else after_seq
+        return {
+            "events": [protocol_events.event_entry(row) for row in rows],
             "hasMore": has_more,
             "nextAfter": next_after,
         }

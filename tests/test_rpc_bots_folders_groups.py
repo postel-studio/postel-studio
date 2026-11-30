@@ -141,6 +141,7 @@ def test_bot_delete_cancels_the_bots_active_work(state_home: Path) -> None:
             environment.bots,
             environment.repos,
             environment.legacy_bots,
+            settings=environment.settings,
             cancel_for_bot=cancel_for_bot,
         )
         bot_id = service.create({"name": "builder"})["botId"]

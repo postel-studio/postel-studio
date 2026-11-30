@@ -255,6 +255,36 @@ The table above is the full M4 surface; D04 ships its **core** and the rest is d
   persistence, `approval.resolved`, `waiting_approval ↔ running`). The gate itself stays R05's;
   D04 adds no approval rule and no decision shortcut.
 
+#### Amendment (D04b, 2026-11-30): the deferred groups ship, and the schema stays v10
+
+D04b registers the four groups this section left deferred (`worktree.get/reset`,
+`workstream.*`, `submission.*`, `review.*`) plus the events read frame
+([D04b spec](issues/D04b-rpc-groups.md); payloads in
+[07 §4.14.3](07-api-contract.md#4143-d04b-追加deferred-四组--threadevents--两个-settings-消费者全部为新增行)).
+**No migration.** Every row the new methods read or write already exists in v10:
+
+| Method group | Tables read/written (all v9/v10) |
+|---|---|
+| `thread.events` | `events` (read only) |
+| `worktree.get/reset`, `acquire{purpose:"fix"}` | `worktrees` (V02's store) + `workstreams` (read) + git's own registry for the fix checkout |
+| `workstream.*` | `workstreams`, plus `repos`/`bots` (read) |
+| `submission.*`, `review.*` | `submissions`, `review_rounds`, `review_comments`, `review_decisions`, `audit_log` (the round ledger) |
+| `submission.integrate` | `audit_log` (the integration ledger) + `submissions`/`workstreams` state |
+
+Two questions D02/V02 left for this slice, answered **without** a new version:
+
+- **V02 Q1 (does the second/fix checkout need a `purpose`/`workstream_id` column?)** — **No.** The
+  fix checkout is derivable from git's linked-worktree registry (V02's `checkouts()`), which is what
+  `worktree.get` returns; a column would duplicate a fact git already owns and would need a backfill
+  for every existing checkout. `worktrees.UNIQUE(repo_id, bot_id)` therefore stays the row key.
+- **V04 Q3 (no per-round `head_sha` column)** — unchanged: the round head stays in `audit_log`, and
+  `submission.get`/`submission.diff` mark it as derived (`RoundRecord.head_sha` may be `None`, and
+  the diff then answers `available:false` + a fixed `reason` rather than guessing).
+
+So the final M4 schema version remains **10** (§6.1), and the next slice that genuinely needs a
+column appends v11 with the same discipline (its own transaction, a previous-version backup first, a
+re-entrant postcondition, one `audit_log` report).
+
 ## 6. Migration plan (v7 → v8)
 
 1. Backup `state.db` to `state.db.v7.bak` (checksum + size recorded in audit).

@@ -193,6 +193,7 @@ _SESSION_COLUMNS: Final = (
     "session_id, thread_id, bot_id, state, transcript_path, last_checkpoint_json,"
     " created_at, updated_at"
 )
+_EVENT_COLUMNS: Final = "event_id, thread_id, seq, run_id, type, payload_json, created_at"
 
 #: `bots` columns `bot.update` may write. **Never** `bot_id`/`name` (rename goes through
 #: `BotStore.rename` so its global-collision rule stays the single implementation).
@@ -350,6 +351,33 @@ def _row_session(row: sqlite3.Row) -> SessionRow:
         last_checkpoint=checkpoint,
         created_at=float(raw_created),
         updated_at=float(raw_updated),
+    )
+
+
+def _row_event(row: sqlite3.Row) -> EventRow:
+    """One `events` row → the typed value, payload parsed **verbatim** (D04b D1).
+
+    A payload that is not a JSON object is returned as `{}`: an event exists, its body was not an
+    object, and inventing keys for it would be synthesis. The row itself is never dropped.
+    """
+    payload: dict[str, object] = {}
+    raw_payload = row["payload_json"]
+    if isinstance(raw_payload, str):
+        try:
+            decoded = json.loads(raw_payload)
+        except json.JSONDecodeError:
+            decoded = None
+        if isinstance(decoded, dict):
+            payload = decoded
+    raw_run = row["run_id"]
+    return EventRow(
+        event_id=str(row["event_id"]),
+        thread_id=str(row["thread_id"]),
+        seq=int(row["seq"]),
+        run_id=raw_run if isinstance(raw_run, str) else None,
+        type=str(row["type"]),
+        payload=payload,
+        created_at=float(row["created_at"]),
     )
 
 
@@ -880,32 +908,26 @@ class ProtocolStore:
 
     def list_events(self, thread_id: str, *, after_seq: int = 0) -> list[EventRow]:
         """Read a thread's persisted events (used by tests and R06's replay)."""
+        page, _ = self.list_events_page(thread_id, after_seq=after_seq, limit=2**31 - 1)
+        return page
+
+    def list_events_page(
+        self, thread_id: str, *, after_seq: int, limit: int
+    ) -> tuple[list[EventRow], bool]:
+        """Forward page over `events` (D04b `thread.events`): `seq > after_seq`, ascending.
+
+        Same contract as :meth:`list_messages_after`: the caller asks for `limit` and learns whether
+        more rows exist. The rows are the **persisted** ones — this read never synthesizes an event,
+        and a page reads exactly what the executor wrote before publishing (D19 rule 1).
+        """
         with self._lock:
             rows = self._conn.execute(
-                "SELECT event_id, thread_id, seq, run_id, type, payload_json, created_at"
-                " FROM events WHERE thread_id = ? AND seq > ? ORDER BY seq",
-                (thread_id, after_seq),
+                f"SELECT {_EVENT_COLUMNS} FROM events"
+                " WHERE thread_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+                (thread_id, after_seq, limit + 1),
             ).fetchall()
-        out: list[EventRow] = []
-        for row in rows:
-            raw = row["payload_json"]
-            parsed: dict[str, object] = {}
-            if isinstance(raw, str):
-                decoded = json.loads(raw)
-                if isinstance(decoded, dict):
-                    parsed = decoded
-            out.append(
-                EventRow(
-                    event_id=str(row["event_id"]),
-                    thread_id=str(row["thread_id"]),
-                    seq=int(row["seq"]),
-                    run_id=str(row["run_id"]) if isinstance(row["run_id"], str) else None,
-                    type=str(row["type"]),
-                    payload=parsed,
-                    created_at=float(row["created_at"]),
-                )
-            )
-        return out
+        has_more = len(rows) > limit
+        return [_row_event(row) for row in rows[:limit]], has_more
 
     # -- approvals / tool calls ----------------------------------------------------------------
     def insert_approval(

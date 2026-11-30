@@ -244,7 +244,7 @@ def test_unknown_method_is_unknown_method_not_subscribe(kernel: Kernel):
         async with websockets.connect(kernel.ws_url(ticket)) as ws:
             for i, method in enumerate(
                 [
-                    "worktree.reset",  # D04 实现了 bot.delete；worktree.* 留到 D04b
+                    "worktree.remove",  # D04b 实现了 worktree.reset；换一个仍未实现的
                     "task.list",  # S10：task.dispatch/status/cancel 已是真方法，换 S11 的
                     "memory.charter.set",  # S9：agent.list 已变成真方法，换一个还没实现的（S22）
                     "candidate.push",  # S13：approve/reject 已实现，push 属 S16

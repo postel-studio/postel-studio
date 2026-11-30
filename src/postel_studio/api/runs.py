@@ -539,7 +539,11 @@ class RunsService:
                         },
                     )
                 elif isinstance(event, ToolUpdatedEvent):
-                    output, _ = protocol.bounded_bytes(event.output)
+                    # Same frame cap as `tool.done` (D04b D2): progress text is not exempt from
+                    # the 1 MiB envelope just because it is partial.
+                    output, _ = protocol.bounded_bytes(
+                        event.output, protocol.TOOL_OUTPUT_FRAME_MAX_BYTES
+                    )
                     self._publish(
                         "agent.tool.updated",
                         {
@@ -557,8 +561,13 @@ class RunsService:
                         call_id=event.call_id,
                         state=event.state,
                         result=event.result,
-                        output_bytes=len(str(event.result).encode("utf-8")) if event.result else 0,
+                        output_bytes=len(event.output.encode("utf-8")),
                     )
+                    # D04b D2: the tool's real text output travels with the terminal event, capped
+                    # for the frame (02b §5's 1 MiB envelope) and marked when cut. Without it a
+                    # reloaded (or live) diff card has nothing to draw but a fabricated patch
+                    # (U02 §7 D-i / §8.3).
+                    output, truncated = protocol.frame_output(event.output)
                     self._publish(
                         "agent.tool.done",
                         {
@@ -568,6 +577,8 @@ class RunsService:
                             "name": event.name,
                             "state": event.state,
                             "result": event.result,
+                            "output": output,
+                            "outputTruncated": truncated,
                         },
                     )
                 elif isinstance(event, AskEvent):

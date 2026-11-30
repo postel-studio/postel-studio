@@ -51,6 +51,9 @@
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
 | `RUN_BUSY` | 429 | 该 Bot 已有活跃 run（会话回答中）；D04 新增，与 `BUSY` 分开是因为 UI 文案不同 | 稍后 |
 | `INTEGRATION_BLOCKED` | 409 | 集成被 gate 拒绝（V05 新增）：提交不是 `accepted` / `main` 已动 / 不能 ff / 受保护路径 / 作者即评审。**可行动的原因在 `blockers`**（`MAIN_MOVED` / `NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / …），它们是策略数据不是错误码 | rebase + 新轮次 / 人工评审后可 |
+| `WORKTREE_BUSY` | 429 | 该 Bot 的工作区租约被一个 run 持有（D04b 新增；doc 19 §1 的名字）：`worktree.acquire` / `worktree.reset` 在租约未释放时拒绝，什么都不写 | 等 run 结束或先释放后可 |
+| `WORKTREE_DIRTY` | 409 | 工作区有未提交改动而调用方没给 `confirm:true`（D04b 新增；doc 19 §1 的显式 reset）：丢弃前必须明说要丢，盘上的字节不动 | 加 `confirm:true`（先 checkpoint）后可 |
+| `WORKTREE_LIMIT` | 429 | 超过 doc 19 §1 的检出上限（D04b 新增）：一个 workstream 最多 2 个检出（主 + 一个 fix），再要一个就是它 | 先清理 `worktrees_root` 下多余的 fix 检出 |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 
@@ -828,6 +831,105 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 每个运行时事件**先落 `events` 表（线程内 `seq` 严格递增）再发布**；`evt.seq` 仍是 02b 的连接级
 计数器，两者不同。`thread.subscribe` 把本连接的订阅替换为该会话的 topic 集合
 （`thread.message.*` / `run.*` / `agent.tool.*` / `approval.*` / `workspace.updated`）。
+
+### 4.14.3 D04b 追加：deferred 四组 + `thread.events` + 两个 settings 消费者（全部为新增行）
+
+> 本节的正文由 D04b 追加；§1–§4、§4.14.1（除下方两行**追加说明**）与 §4.14.2 的原文未改动。
+> 命名与包络沿用 §1，字段 `camelCase`，数据模型层仍是 `snake_case`。错误码只用 §1.3 表内的
+> （D04b 只新增 `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT`，见 §1.3 表）。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| threads | `thread.events` | `threadId, afterSeq?, limit?` | `{events, hasMore, nextAfter}` |
+| worktrees | `worktree.get` | `repoId, botId` | `worktreeDetail` |
+| | `worktree.reset` | `repoId, botId, confirm, task?` | `{repoId, botId, reset, discardedFiles, discardedDiffSha256, wipCommit}` |
+| | `worktree.acquire`（**同一方法新增一个参数**） | `repoId, botId, baseRef?, purpose?`(`main`/`fix`) | `main` → S7 的 `worktree`（原样）；`fix` → `{repoId, botId, purpose, path, branch, baseSha, index}` |
+| workstreams | `workstream.list` | `repoId` **或** `botId`（恰好一个） | `workstream[]` |
+| | `workstream.get` | `workstreamId` | `workstream` |
+| | `workstream.allocate` | `repoId, botId, workstreamId?` | `workstream` + `{created, branchExisted}` |
+| | `workstream.abandon` | `workstreamId` | `workstream` + `{changed}` |
+| submissions | `submission.list` | `repoId, state?, limit?` | `{submissions, counts}` |
+| | `submission.get` | `submissionId` | `{submission, rounds, comments, stat, policy, integration}` |
+| | `submission.create` | `workstreamId, title, body?` | `submission` + `{round, stat, squashed}` |
+| | `submission.diff` | `submissionId, roundNo?, maxBytes?` | `{submissionId, roundNo, baseSha, headSha, stat, patch, truncated, available, reason}` |
+| review | `review.start` | `submissionId, reviewerBotId?` | `submission` |
+| | `review.comment` | `submissionId, body, authorKind, roundNo?, path?, line?, botId?, severity?` | `comment` + `{roundNo}` |
+| | `review.decide` | `submissionId, decision, decidedBy, body?` | `submission` + `{round, decision, decidedBy}` |
+| integration | `submission.integrate` | `submissionId, integratedBy, expectedMainSha?` | `integrationOutcome` |
+
+`event`（`thread.events` 的条目）：`seq, type, runId, topic, payload, frame, createdAt`。`payload`
+是 `events` 行里那份对象**原样**（`snake_case`，doc 16 §2 的事件字典）；`topic`/`frame` 是
+live 订阅者当时看到的那一帧（`run.started` / `agent.tool.started|updated|done` /
+`approval.requested` / 三个终态 → `run.updated`），其余事件类型两者都是 `null`。`text.delta` /
+`text.done` **有** topic 但**不**投影：它们的 live 载荷带执行器现场铸的 `messageId`，事件里没有
+（猜一个比缺一条更糟）；消息本身从 `thread.messages` / `thread.read` 读。
+
+`worktreeDetail`：`repoId, botId, worktreeId, path, branch, baseSha, state, leaseRunId, createdAt,
+updatedAt, dirty, checkouts[{path, branch, headSha, tracked, name}]`。没有行时 `state:"absent"`、
+`worktreeId:null`（**不是**错误）；`state` 是 doc 18 的闭集 `absent|ready|dirty|leased|released`。
+注意它与 §2.8 的 `worktree`（S7 的七字段 git 派生载荷）**不是**同一形状，两个问题两个形状
+（"本内核在这个仓库有哪些检出" vs "这个 Bot 的工作区处于 M4 生命周期哪一格"）。
+
+`workstream`：`workstreamId, repoId, botId, branch, baseSha, state, createdAt, updatedAt,
+freshness{defaultBranch, headSha, mainMoved, mainAdvanced, checked}`。`checked:false` 时两个布尔量
+**没有意义**（git 答不上来），客户端不得据此显示「main 已动」。
+
+`submission`：`submissionId, repoId, workstreamId, botId, title, body, state, headSha, baseSha,
+createdAt, updatedAt`（`state ∈ open|in_review|changes_requested|accepted|merged|rejected|abandoned`）。
+`round`：`roundId, roundNo, state, reviewerBotId, startedAt, finishedAt, decision, headSha, baseSha`。
+`comment`：`commentId, roundId, path, line, body, authorKind, botId, severity, createdAt`。
+`stat`：`{filesChanged, insertions, deletions}`（快照，不是实时读）。`counts` 是**未过滤**的
+per-state 计数（U06 的四个数不能与行对不上）。`policy`：
+`{configured, effective, autoAllowed, reviewerBotId, gates[{name, ok, detail}], blockers[{code,
+detail}]}`（V04 的 `AutoAcceptance`）。`integration`：V05 台账行或 `null`。
+
+`integrationOutcome`：`integrated, submissionId, repoId, workstreamId, integrationSha, mainBefore,
+mainAfter, blockers[{code, detail}], matchedPaths, nextStep, refusalCode, reconciled,
+worktreeReleased, worktreeDirty, gates[{name, ok, detail}]`。**拒绝也是 `ok` 应答**：
+`integrated:false` + `refusalCode:"INTEGRATION_BLOCKED"`，`blockers` 里的 `MAIN_MOVED` /
+`NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / `REVIEWER_IS_WORKER` 等是**策略数据不是错误码**
+（V05 D4/Q1），`nextStep` 是下一步动作。理由：§1.2 的错误包络没有 data 槽，把它当错误帧发就丢了
+这三个字段（D04b D9）。
+
+#### 对既有行的追加说明（不改原行语义）
+
+- `settings`：载荷从三个键变成**四个**，新增 `theme`（`system|light|dark|null`；`null` = 没选过，
+  与「选了跟随系统」不同）。`defaultApprovalMode` 有了消费者：`bot.create` 不带 `approvalMode`
+  时继承它（`bots.approval_mode` 是 `NOT NULL` + 闭集 CHECK，不存在"Bot 没有值"这种状态，所以
+  继承点是创建时而不是 `runs._spec_for` 的兜底）。
+- `agent.tool.done`：载荷新增 `output`（工具的真实文本输出 = `ToolResult.content`）与
+  `outputTruncated`。`output` 按 **64 KiB** 截断（`TOOL_OUTPUT_FRAME_MAX_BYTES`）并追加
+  `TRUNCATION_MARKER`；`outputTruncated` 同时覆盖"loop 的 1 MiB 上限截过"与"帧上限截过"两件事
+  （`domain.protocol.frame_output`）。`result`/`state`/`callId` 不变。
+- **没有新 topic**：V02–V05 的 doc 19 §7 事件名（`submission.created` / `workspace.reset` / …）
+  **没有**进 §4.14.2 的表，也没有进 `frames.KNOWN_TOPICS`——订阅白名单里没有的名字发布了也没人
+  收得到。动作结果走应答载荷（D04b D12）。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `thread.events`：`threadId` 缺失/形状错、`afterSeq` 负数/布尔/字符串、`limit` 越界 | `INVALID_PARAMS` |
+| `worktree.get`：`repoId` 缺失 → `INVALID_PARAMS`；查不到 → `REPO_NOT_BOUND`；`botId` 缺失/不存在/已删除 → `INVALID_PARAMS` | 同左 |
+| `worktree.reset`：行被租约持有 | `WORKTREE_BUSY`（**D04b 新增**） |
+| `worktree.reset`：检出脏且 `confirm` 不是 `true` | `WORKTREE_DIRTY`（**D04b 新增**） |
+| `worktree.reset`：检出干净且 `confirm` 不是 `true`；`confirm` 不是布尔 | `INVALID_PARAMS` |
+| `worktree.acquire {purpose:"fix"}`：已有 fix 检出 | `WORKTREE_LIMIT`（**D04b 新增**） |
+| `worktree.acquire {purpose:"fix"}`：Bot 在该仓库没有 active 工作流；`purpose` 不在闭集 | `INVALID_PARAMS` |
+| `workstream.*`：V03 的 `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_BASE_REF` / `WORKTREE_CONFLICT` / `BUSY` 原样转发；`list` 两个 scope 都给或都不给 | 同左 / `INVALID_PARAMS` |
+| `submission.*` / `review.*`：V04 的 `INVALID_PARAMS` / `WORKTREE_CONFLICT` / `BUSY` 原样转发；`state`/`decision` 不在闭集、`decidedBy` 为空 | 同左 / `INVALID_PARAMS` |
+| `submission.integrate`：gate 拒绝（含 `MAIN_MOVED` / 不能 ff / 受保护路径 / 作者即评审 / 已合并） | **不是错误帧**：`ok` + `integrated:false` + `refusalCode:"INTEGRATION_BLOCKED"` |
+| `submission.integrate`：未知提交 / 不可用仓库 / git 缺失 / 回滚无法证明 | `INVALID_PARAMS` / `REPO_NOT_BOUND` / `ADAPTER_UNAVAILABLE` / `INTERNAL` |
+
+#### caps（D04b 追加）
+
+`thread.events` 的 `limit` 同 §4.14.1（≤ 100，越界报错不夹紧）；单条 tool 输出的**帧**载荷
+≤ 64 KiB（截断带标记）；`submission.diff` 的 `patch` 默认 ≤ 8 MiB（`gitops.DIFF_MAX_BYTES`），
+`maxBytes` 越界或非正整数是 `INVALID_PARAMS`（不夹紧）。
+
+---
 
 ## 5. 兼容与演进
 

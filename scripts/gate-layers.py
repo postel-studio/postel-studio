@@ -978,6 +978,70 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "starlette",
         "uvicorn",
     ),
+    # D04b：`events` 行的帧投影（读路径的唯一映射）。纯函数：只认识行类型、`domain.protocol`
+    # 的 caps 与 frames 的码，不碰 store 的其它方法、不认识 git/网络/框架。
+    "api/protocol_events.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.runtime",
+        "postel_studio.gitops",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # D04b：worktree/workstream 的 handler。L3 纪律：只向下（V02 的 provider 值类型、V03 的
+    # service、domain/storage/frames）；不 import 同层其它 handler（含 S7 的 `worktrees.py` —
+    # 它经注入的 legacy 口调用），不碰 web/框架。`gitops.worktrees` 放行是因为 dirty 判定只有
+    # 一个实现（S7 用的同一个 `is_dirty`），本模块不自己跑 git。
+    "api/worktree_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # D04b：submission/review/integrate 的 handler。与 worktree_rpc 同款 L3 纪律：V04/V05 的
+    # service 由 app 注入，git 只经 service（本模块不 import gitops），不碰 web/框架/同层 handler。
+    "api/submission_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.api.worktree_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
     # 纯/近纯小工具：把 domain 的带码拒绝翻成帧错误（只认识 frames + domain.protocol）。
     "api/protocol_errors.py": (
         "postel_studio.api.app",

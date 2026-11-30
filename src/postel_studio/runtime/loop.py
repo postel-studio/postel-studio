@@ -466,7 +466,9 @@ class LoopRuntime:
                                 name=call.name,
                                 input={},
                             )
-                            yield _tool_done(request, call, "error", {"error": result.content})
+                            yield _tool_done(
+                                request, call, "error", {"error": result.content}, result.content
+                            )
                             continue
                         effect = await self._approval(request, tool_call)
                         if effect == "require_approval" and tool_call.name in run_allows:
@@ -519,7 +521,9 @@ class LoopRuntime:
                             # answers the call.
                             result = ToolResult(content=DENIED_MESSAGE, state="error")
                             results.append((call, result))
-                            yield _tool_done(request, call, "denied", {"error": result.content})
+                            yield _tool_done(
+                                request, call, "denied", {"error": result.content}, result.content
+                            )
                             continue
                         yield ToolStartedEvent(
                             run_id=request.run_id,
@@ -539,6 +543,7 @@ class LoopRuntime:
                             call,
                             result.state,
                             None if result.result is None else dict(result.result),
+                            result.content,
                         )
                 except _AbortedError:
                     # R07 A1: the interrupted call gets no tool.done and the batch is not fed back
@@ -931,8 +936,15 @@ def _tool_done(
     call: AssembledToolCall,
     state: ToolState,
     result: dict[str, Any] | None,
+    output: str = "",
 ) -> ToolDoneEvent:
-    """One call's terminal tool event (``ok`` / ``error`` / ``denied``), from its assembled call."""
+    """One call's terminal tool event (``ok`` / ``error`` / ``denied``), from its assembled call.
+
+    ``output`` is the executor's ``ToolResult.content`` (D04b): the tool's real text output travels
+    with the terminal event, so the frame layer and the persisted row both carry it. Refusal paths
+    (invalid arguments / denied by the gate) pass their static message, which is also what a client
+    shows; the empty default keeps every pre-D04b call site valid.
+    """
     return ToolDoneEvent(
         run_id=request.run_id,
         thread_id=request.thread_id,
@@ -940,6 +952,7 @@ def _tool_done(
         name=call.name,
         state=state,
         result=result,
+        output=output,
     )
 
 

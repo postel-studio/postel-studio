@@ -34,8 +34,16 @@ from postel_studio.api.remote_rpc import RemoteAccountsService, RemoteService
 from postel_studio.api.repo_rpc import RepoRpc
 from postel_studio.api.repository import RepositoryService
 from postel_studio.api.runs import RunFactory, RunsService
+from postel_studio.api.submission_rpc import (
+    IntegrationRpc,
+    NoMaintainerRoster,
+    SubmissionRpc,
+)
+from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
+from postel_studio.gitops.worktree_provider import WorktreeProvider
+from postel_studio.integration_service import IntegrationService
 from postel_studio.orchestrator import EventHub, Orchestrator
 from postel_studio.remote.github import ACCOUNT_FILE, GITHUB_DIR, GitHubService
 from postel_studio.remote.github.service import open_github_service
@@ -53,9 +61,15 @@ from postel_studio.storage.db import (
     RepoStore,
     TaskStore,
 )
-from postel_studio.storage.paths import state_root
+from postel_studio.storage.integration_store import IntegrationStore
+from postel_studio.storage.paths import state_root, worktrees_root
 from postel_studio.storage.repo_bindings import RepoBindingStore
+from postel_studio.storage.submission_store import SubmissionStore
+from postel_studio.storage.workstream_store import WorkstreamStore
+from postel_studio.storage.worktree_store import WorktreeStore
+from postel_studio.submission_service import SubmissionService
 from postel_studio.web.assets import render_index
+from postel_studio.workstream_service import WorkstreamService
 
 API_VERSION: Final = "1"
 
@@ -169,13 +183,53 @@ def create_app(
         cancelled.extend(runs.cancel_for_bot(bot_id))
         return cancelled
 
-    d04_bots = BotsService(protocol_store, bot_store, store, bots, cancel_for_bot=cancel_bot_work)
+    d04_bots = BotsService(
+        protocol_store,
+        bot_store,
+        store,
+        bots,
+        settings=settings_store,
+        cancel_for_bot=cancel_bot_work,
+    )
     folders = FoldersService(protocol_store)
     groups = GroupsService(protocol_store, bot_store)
     threads = ThreadsService(protocol_store, bot_store, store)
     models = ModelsService(provider_registry or ProviderRegistry.from_mappings([]))
     settings = SettingsService(settings_store)
     d04_repos = RepoRpc(repo_read, repositories)
+    # ---- D04b: the M4 repo domain (V02–V05). Four stores, four services, three handlers. The
+    # services own every rule (worktree lifecycle, workstream allocation, the submission/round state
+    # machine, the eight integration gates); these handlers only map params ↔ ports and payloads.
+    # `emit` is deliberately **not** wired to the hub: the doc-19 §7 event names are not registered
+    # WS topics, so publishing them would be a dead surface (spec D12) — outcomes travel in the
+    # response. A later slice that registers the topics passes the hub adapter into these same
+    # constructors without touching the handlers.
+    worktree_store = WorktreeStore()
+    workstream_store = WorkstreamStore()
+    submission_store = SubmissionStore()
+    integration_store = IntegrationStore()
+    worktree_provider = WorktreeProvider(worktree_store, worktrees_root=worktrees_root())
+    workstream_service = WorkstreamService(workstream_store, store, worktrees=worktree_store)
+    submission_service = SubmissionService(
+        submission_store,
+        workstreams=workstream_store,
+        worktrees=worktree_store,
+        repos=store,
+        bindings=binding_store,
+        reviewers=NoMaintainerRoster(),
+    )
+    integration_service = IntegrationService(
+        integration_store,
+        submissions=submission_store,
+        workstreams=workstream_store,
+        repos=store,
+        bindings=binding_store,
+        worktrees=worktree_provider,
+    )
+    worktree_rpc = WorktreeRpc(worktree_provider, worktrees, store, bot_store, workstream_service)
+    workstream_rpc = WorkstreamRpc(workstream_service, store)
+    submission_rpc = SubmissionRpc(submission_service, integration_service)
+    integration_rpc = IntegrationRpc(integration_service)
     remote_accounts = RemoteAccountsService(
         remote_accounts_store, protocol_store, account_service, hub
     )
@@ -197,6 +251,10 @@ def create_app(
             protocol_store,
             binding_store,
             remote_accounts_store,
+            worktree_store,
+            workstream_store,
+            submission_store,
+            integration_store,
         ):
             with contextlib.suppress(Exception):
                 item.close()
@@ -249,7 +307,7 @@ def create_app(
             bot_set_permission=bots.set_permission,  # S8
             memory_charter_get=bots.charter_get,  # S6
             memory_context_preview=bots.context_preview,  # S17
-            worktree_acquire=worktrees.acquire,  # S7
+            worktree_acquire=worktree_rpc.acquire,  # S7 + D04b's `purpose:"fix"`
             worktree_list=worktrees.list,  # S7
             worktree_release=worktrees.release,  # S7
             agent_list=agents.list,  # S9
@@ -306,6 +364,22 @@ def create_app(
             remote_pr_get=remote.pr_get,
             remote_pr_create=remote.pr_create,
             remote_comment_post=remote.comment_post,
+            # ---- D04b: the groups D04 deferred + the persisted-events read frame. ----
+            thread_events=threads.events,
+            worktree_get=worktree_rpc.get,
+            worktree_reset=worktree_rpc.reset,
+            workstream_list=workstream_rpc.list,
+            workstream_get=workstream_rpc.get,
+            workstream_allocate=workstream_rpc.allocate,
+            workstream_abandon=workstream_rpc.abandon,
+            submission_list=submission_rpc.list,
+            submission_get=submission_rpc.get,
+            submission_create=submission_rpc.create,
+            submission_diff=submission_rpc.diff,
+            review_start=submission_rpc.start,
+            review_comment=submission_rpc.comment,
+            review_decide=submission_rpc.decide,
+            submission_integrate=integration_rpc.integrate,
         ),
         hub=hub,  # S10 D11：subscribe / evt 泵的数据源
     )

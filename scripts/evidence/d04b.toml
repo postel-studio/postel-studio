@@ -1,0 +1,23 @@
+slice = "D04b"
+title = "deferred RPC groups, thread.events, tool output and settings consumers"
+spec = "docs/design/issues/D04b-rpc-groups.md"
+
+# 正向 1：events 读帧 / 工具输出 / 两个 settings 消费者（真 runtime、真 R04 工具、真 git.diff）
+[[command]]
+id = "events-tools-tests"
+argv = ["uv", "run", "pytest", "tests/test_d04b_events_tools.py", "--no-cov"]
+
+# 正向 2：四个方法组（真 git、真 SQLite、真 V02–V05 service + 一条真 WebSocket 内核）
+[[command]]
+id = "rpc-groups-tests"
+argv = ["uv", "run", "pytest", "tests/test_d04b_rpc_groups.py", "--no-cov"]
+
+# 反向：四条注入（合成 payload / 占位空页 / 不截断 / 错误的码）各自的目标用例必须变红
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "D04b", "--no-cov"]
+
+# 契约：07 §1.3 表 = ERROR_TEXT = 源码里的码常量（三个新码必须三处齐）
+[[command]]
+id = "code-registry"
+argv = ["uv", "run", "pytest", "tests/test_states.py", "--no-cov"]
