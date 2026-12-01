@@ -41,8 +41,14 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final, cast
+from typing import Final, Protocol, cast
 
+from postel_studio.domain.providers import (
+    PROVIDER_PROTOCOLS,
+    ProviderAvailability,
+    ProviderUnavailableError,
+    ResolvedProvider,
+)
 from postel_studio.domain.state import provider_for_new_run
 from postel_studio.run_spec import (
     CANCELLED,
@@ -95,8 +101,10 @@ API_KEY_FALLBACKS: Final[tuple[str, ...]] = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY
 DEFAULT_PROVIDER: Final = "openai_chat"
 DEFAULT_MODEL: Final = "deepseek-chat"
 DEFAULT_BASE_URL: Final = "https://api.deepseek.com"
-#: The only adapter this slice wires (R02 §7 named the other two as gaps).
-SUPPORTED_PROVIDERS: Final[frozenset[str]] = frozenset({"openai_chat"})
+#: The only adapter this slice wires (R02 §7 named the other two as gaps). The set lives in
+#: `domain.providers` so the D08 registry, the `provider.list` frame and this module share one fact
+#: (a second copy is the drift U11 would render into a dropdown).
+SUPPORTED_PROVIDERS: Final[frozenset[str]] = PROVIDER_PROTOCOLS
 
 #: Per-run hard stops (doc 16 §1/§3). Not Bot settings yet: the settings table is a later slice.
 DEFAULT_LIMITS: Final = Limits(
@@ -205,6 +213,22 @@ def build_provider(model: ModelRef, config: ProviderConfig) -> ModelProvider:
         )
     except ValueError as exc:  # defensive: the adapter validates its config
         raise RunStartError("ADAPTER_UNAVAILABLE", f"provider config rejected: {exc}") from None
+
+
+class ProviderResolver(Protocol):
+    """The D08 seam (implemented by `provider_service.ProviderService`).
+
+    The composition root takes it by injection so `runner.py` never imports the registry: a test
+    can answer with a fixed endpoint, and the app wires the store + vault + settings implementation.
+    """
+
+    def resolve(self, provider_hint: object, model_hint: object) -> ResolvedProvider:
+        """Bot hint → settings default → environment; raises `ProviderUnavailableError`."""
+        ...
+
+    def availability(self) -> ProviderAvailability:
+        """The kernel-level "is a run possible" answer for `doctor` / `agent.list`."""
+        ...
 
 
 # ---------------------------------------------------------------------------
@@ -366,9 +390,16 @@ def _outcome_from_terminal(
     if isinstance(terminal, RunCancelledEvent):
         return RunOutcome(stop_reason=CANCELLED, text=text, events=frozen)
     if isinstance(terminal, RunErrorEvent):
-        # 07 §1.3 is not extended in A01 (A01 D5): a transport failure is "adapter unavailable",
-        # every other provider error is an internal failure. The normalised provider code is logged.
-        code = "ADAPTER_UNAVAILABLE" if terminal.code == "provider_network" else "INTERNAL"
+        # A01 D5 mapped a transport failure to "adapter unavailable" and everything else to
+        # "internal". D08 adds one registered code with a real producer: an auth rejection is
+        # `PROVIDER_AUTH` (D10) — the client's next step is "re-enter the key", not "report a bug".
+        # Every other provider error keeps the old mapping.
+        if terminal.code == "provider_network":
+            code = "ADAPTER_UNAVAILABLE"
+        elif terminal.code == "provider_auth":
+            code = "PROVIDER_AUTH"
+        else:
+            code = "INTERNAL"
         logger.info("run provider error: %s: %s", terminal.code, terminal.message)
         return RunOutcome(stop_reason=ERROR, error_code=code, text=text, events=frozen)
     # No terminal event at all: a broken stream must never look like a finished task.
@@ -389,12 +420,17 @@ class NativeSession:
         spec: RunSpec,
         *,
         config: ProviderConfig | None = None,
+        resolver: ProviderResolver | None = None,
         limits: Limits | None = None,
         approval_timeout_seconds: float = DEFAULT_APPROVAL_TIMEOUT_SECONDS,
         provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
     ) -> None:
         self._spec = spec
         self._config = config if config is not None else ProviderConfig.from_env()
+        # D08 (D5): when the app injects the registry resolver, the run's endpoint/key/model come
+        # from Bot → settings → env. Without it (old tests, embedded use) A01's env-only behaviour
+        # is kept verbatim.
+        self._resolver = resolver
         self._limits = limits if limits is not None else limits_for(spec)
         self._approval_timeout = approval_timeout_seconds
         self._provider_factory = provider_factory or build_provider
@@ -449,8 +485,9 @@ class NativeSession:
         workspace = Path(self._spec.workspace)
         if not workspace.is_dir():
             raise RunStartError("INTERNAL", "the run's worktree is not a directory")
-        model = self._config.model_for_new_run(self._spec)
-        provider = self._provider_factory(model, self._config)
+        resolved, config = self._resolve()
+        model = ModelRef(provider=resolved.protocol, model_id=resolved.model)
+        provider = self._provider_factory(model, config)
         audit = RunAudit(bot_id=self._spec.bot_id, permission=self._spec.permission)
         registry = ToolRegistry(
             workspace,
@@ -471,6 +508,7 @@ class NativeSession:
             limits=self._limits,
             approval_policy=policy_for(self._spec.permission, self._spec.approval_mode),
             workspace=WorkspaceRef(path=str(workspace), branch=""),
+            reasoning_effort=resolved.reasoning_effort,
         )
         events: list[AgentRuntimeEvent] = []
         text_parts: list[str] = []
@@ -490,6 +528,35 @@ class NativeSession:
             self._loop = None
         return _outcome_from_terminal(terminal, text="".join(text_parts), events=events)
 
+    def _resolve(self) -> tuple[ResolvedProvider, ProviderConfig]:
+        """One resolution for this run (D08 D5). Pre-flight failures become `RunStartError`."""
+        if self._resolver is None:
+            model = self._config.model_for_new_run(self._spec)
+            resolved = ResolvedProvider(
+                provider=model.provider,
+                protocol=model.provider,
+                base_url=self._config.base_url,
+                model=model.model_id,
+                api_key=self._config.api_key,
+                source="environment",
+            )
+            return resolved, self._config
+        try:
+            resolved = self._resolver.resolve(self._spec.stored_provider, self._spec.stored_model)
+        except ProviderUnavailableError as exc:
+            raise RunStartError(exc.code, exc.message) from None
+        config = ProviderConfig(
+            provider=resolved.protocol,
+            model=resolved.model,
+            base_url=resolved.base_url,
+            api_key=resolved.api_key,
+        )
+        if not config.available:
+            raise RunStartError(
+                "ADAPTER_UNAVAILABLE", "resolved provider is incomplete (protocol/base/model/key)"
+            )
+        return resolved, config
+
 
 class NativeSessionFactory:
     """The production `SessionFactory` (A01-A4): one :class:`NativeSession` per kernel task.
@@ -502,11 +569,13 @@ class NativeSessionFactory:
         self,
         config: ProviderConfig | None = None,
         *,
+        resolver: ProviderResolver | None = None,
         limits: Limits | None = None,
         approval_timeout_seconds: float = DEFAULT_APPROVAL_TIMEOUT_SECONDS,
         provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
+        self._resolver = resolver
         self._limits = limits
         self._approval_timeout_seconds = approval_timeout_seconds
         self._provider_factory = provider_factory
@@ -520,6 +589,7 @@ class NativeSessionFactory:
         return NativeSession(
             spec,
             config=self._config,
+            resolver=self._resolver,
             limits=self._limits,
             approval_timeout_seconds=self._approval_timeout_seconds,
             provider_factory=self._provider_factory,
@@ -546,6 +616,7 @@ __all__ = [
     "NativeSession",
     "NativeSessionFactory",
     "ProviderConfig",
+    "ProviderResolver",
     "RunAudit",
     "build_provider",
     "limits_for",

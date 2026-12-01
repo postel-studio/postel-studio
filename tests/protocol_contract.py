@@ -88,10 +88,8 @@ UNPROVOKED_TOPICS: Final[dict[str, str]] = {
 #: each with the contract's own reason. The suite fails if one of them suddenly IS observed (a
 #: stale exemption is as bad as a missing producer) and if a code is neither observed nor exempt.
 NO_PRODUCER: Final[dict[str, str]] = {
-    "ADAPTER_TIMEOUT": (
-        "07 §1.3: 「历史码（ACP 握手的 30 秒上限）。A01 删除 ACP 后本帧不再产生它；留在表里"
-        "是因为码是稳定契约」"
-    ),
+    # D08 removed `ADAPTER_TIMEOUT` from this table: `provider.models.probe` is a real producer
+    # (the 10 s `/models` budget), exercised by `test_probe_times_out_with_the_registered_code`.
     "SCOPE_VIOLATION": (
         "07 §1.3 lists it for ACP-era session scope violations; `src/` has no producer left after "
         "A01 (the native runtime aborts a run instead of violating a scope) — checked statically "

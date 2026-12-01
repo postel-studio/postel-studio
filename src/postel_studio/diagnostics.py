@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import socket
@@ -32,6 +33,7 @@ from typing import Final, TextIO
 
 from postel_studio import __version__
 from postel_studio import logging as log_sink
+from postel_studio.domain.protocol import Settings, settings_from_mapping
 from postel_studio.gitops import repo as gitops
 from postel_studio.runner import (
     API_KEY_FALLBACKS,
@@ -42,6 +44,7 @@ from postel_studio.runner import (
     ProviderConfig,
 )
 from postel_studio.security.redact import redact_url
+from postel_studio.security.vault import Vault, VaultError
 from postel_studio.storage import db as state_db
 from postel_studio.storage import paths
 
@@ -455,6 +458,50 @@ def check_agent() -> Check:
     缺凭据是 WARN（内核照起，只有聊天/派活用不了），不是 FAIL。
     """
     config = ProviderConfig.from_env()
+    rows = _read_only_providers()
+    settings = _read_only_settings()
+    if rows:
+        # D08 D6: a vaulted provider is a kernel-level fact even when the env is empty. Prefer the
+        # user's default; otherwise the first registered one (the list is ordered by creation).
+        ordered = sorted(rows, key=lambda row: 0 if row[0] == settings.default_provider else 1)
+        unreadable = 0
+        for provider_id, base_url, key_ref in ordered:
+            state = _vault_key_state(key_ref)
+            if state == "unreadable":
+                unreadable += 1
+                continue
+            if state != "ok":
+                continue
+            model = settings.default_model if provider_id == settings.default_provider else None
+            if model:
+                return Check(
+                    "agent",
+                    "原生 runtime",
+                    OK,
+                    f"{provider_id}/{model}（{redact_url(base_url)}）凭据已配置（本地 vault）",
+                )
+            return Check(
+                "agent",
+                "原生 runtime",
+                WARN,
+                f"模型提供商 {provider_id} 已登记且密钥可读，但还没有选默认模型",
+                "到 设置 → 模型 选一个默认模型（或给每个 Bot 指定模型）",
+            )
+        if config.available:
+            return Check(
+                "agent",
+                "原生 runtime",
+                OK,
+                f"{config.provider}/{config.model}（{redact_url(config.base_url)}）凭据已配置（环境变量）",
+            )
+        state = "unreadable" if unreadable else "missing"
+        return Check(
+            "agent",
+            "原生 runtime",
+            WARN,
+            f"{len(rows)} 个模型提供商已登记，但密钥读不出来（{state}）",
+            "到 设置 → 模型 重新填一次 API 密钥（密钥只存在本地 vault 里）",
+        )
     if config.available:
         # C05: the base URL is user-supplied (`POSTEL_BASE_URL`) and a proxy URL can carry a
         # `user:password@` userinfo. This line goes to the terminal **and** into `logs/doctor.log`,
@@ -473,6 +520,60 @@ def check_agent() -> Check:
         f"未配置模型凭据（{names}）",
         f"设置 {names} 之一；再按需覆盖 {ENV_PROVIDER} / {ENV_MODEL} / {ENV_BASE_URL}",
     )
+
+
+def _read_only_providers() -> list[tuple[str, str, str]]:
+    """`providers` rows from a **read-only** connection (D08 D6; never migrates).
+
+    A pre-v11 database has no `providers` table: `doctor` answers with the environment exactly
+    as before, instead of upgrading a database the user only asked us to inspect (S19 D2).
+    """
+    path = paths.state_db_file()
+    if not path.exists():
+        return []
+    try:
+        with contextlib.closing(_read_only(path)) as conn:
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            if version < state_db.SCHEMA_VERSION:
+                return []
+            tables = {
+                str(row[0])
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            if "providers" not in tables:
+                return []
+            return [
+                (str(row[0]), str(row[1]), str(row[2]))
+                for row in conn.execute(
+                    "SELECT provider_id, base_url, api_key_ref FROM providers"
+                    " ORDER BY created_at, provider_id"
+                )
+            ]
+    except (sqlite3.Error, OSError):
+        # A busy/corrupt database is `check_db`'s finding; the agent check must stay read-only and
+        # silent here rather than report a second, confusing failure.
+        return []
+
+
+def _read_only_settings() -> Settings:
+    """`settings.json` via the pure fail-soft parser (no write, no store construction)."""
+    try:
+        raw = json.loads((paths.state_root() / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raw = {}
+    return settings_from_mapping(raw if isinstance(raw, dict) else {})
+
+
+def _vault_key_state(key_ref: str) -> str:
+    """`ok` / `missing` / `unreadable` — never the value (D3). Never creates a vault."""
+    vault_file = paths.vault_dir() / "vault.json"
+    if not vault_file.exists():
+        return "missing"
+    try:
+        value = Vault(paths.vault_dir()).get(key_ref)
+    except (VaultError, OSError):
+        return "unreadable"
+    return "ok" if value is not None else "missing"
 
 
 # ---------------------------------------------------------------------------

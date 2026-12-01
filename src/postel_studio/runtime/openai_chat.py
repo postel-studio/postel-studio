@@ -248,6 +248,11 @@ def _wire_body(model_id: str, request: ProviderRequest) -> dict[str, Any]:
     if request.tools:
         body["tools"] = _wire_tools(request.tools)
         body["tool_choice"] = "auto"
+    if request.reasoning_effort:
+        # D08 (issue #124): the selected 档位's API value, verbatim. Omitted (not nulled) when no
+        # level is selected: an explicit `null` is a different request than "no field" to some
+        # OpenAI-compatible servers.
+        body["reasoning_effort"] = request.reasoning_effort
     return body
 
 

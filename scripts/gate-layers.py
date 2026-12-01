@@ -584,6 +584,25 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.agent",
         "postel_studio.remote",
     ),
+    # D08：模型提供商的纯词汇（id/URL/推理档位校验、vault ref 派生、解析结果值类型）。
+    # 与 protocol.py 同为 L0：不碰 SQLite、vault 文件、网络或任何上层——每条校验都必须能在一行
+    # 断言里验证，storage 只存字符串、service 只做编排。
+    "domain/providers.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.agent",
+        "postel_studio.remote",
+        "postel_studio.runtime",
+        "postel_studio.security",
+        "sqlite3",
+        "socket",
+        "http",
+        # `urllib.parse` is a pure parser and is allowed; the network halves are not.
+        "urllib.request",
+        "urllib.error",
+    ),
     # V01：仓库域的词汇 + 类型化结果（remote_kind / review_policy / 受保护路径规则）。
     # 与 models.py 同为 L0 纯模块：不许碰 IO（storage）、git 子进程（gitops）或上层。
     "domain/repos.py": (
@@ -829,6 +848,22 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "run_spec.py": _RUN_SPEC_FORBIDDEN,
     # A01：原生 runtime 的组合根（provider 解析、工具/审批/审计装配、会话适配器）。
     "runner.py": _RUNNER_FORBIDDEN,
+    # D08：模型提供商注册表（store + vault + settings 编排、探测、运行期解析）。L2 service：
+    # 向下认识 storage.provider store、security.vault、domain.providers 与 runner.ProviderConfig；
+    # 不认识 api/页面/编排器/候选/诊断，也不 import 网关（被 app 装配）。
+    "provider_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
     # S19：日志落盘（轮转 + 脱敏）。只认标准库：不知道状态根在哪（目录由调用方传进来），
     # 也不许碰任何上层——它是所有层的下游，连 diagnostics 都不许反向指过来。
     "logging.py": (
@@ -1102,6 +1137,26 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.api.runs",
         "postel_studio.api.repo_rpc",
         "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # D08：`provider.*` 的帧处理（参数 ↔ service，载荷）。与 protocol_rpc 同一档：不碰
+    # app/gateway/server、不反向 import 同层 handler；错误翻译只认 D08 的两个拒绝类型。
+    "api/provider_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
         "postel_studio.web",
         "postel_studio.orchestrator",
         "postel_studio.candidates",

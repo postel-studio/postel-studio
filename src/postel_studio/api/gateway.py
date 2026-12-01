@@ -170,6 +170,15 @@ class Providers:
     model_list: Callable[[dict[str, object]], object] = _unregistered_provider
     settings_get: Callable[[dict[str, object]], object] = _unregistered_provider
     settings_set: Callable[[dict[str, object]], object] = _unregistered_provider
+    # D08 (issue #124): the provider registry. Eight methods, one handler each.
+    provider_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_update: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_model_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_model_update: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_model_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    provider_models_probe: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_get: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_tree: Callable[[dict[str, object]], object] = _unregistered_provider
     # ---- D07: the read frames the repo views lacked. Same refusal default as the D04 block:
@@ -341,6 +350,24 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.settings_get(params)
     if method == "settings.set":
         return providers.settings_set(params)
+    # ---- D08 (issue #124): provider/model persistence, vault-backed keys and the model probe.
+    # The protocol dropdown is `provider.list`'s `protocols` field (never a page constant). ----
+    if method == "provider.list":
+        return providers.provider_list(params)
+    if method == "provider.create":
+        return providers.provider_create(params)
+    if method == "provider.update":
+        return providers.provider_update(params)
+    if method == "provider.delete":
+        return providers.provider_delete(params)
+    if method == "provider.model.create":
+        return providers.provider_model_create(params)
+    if method == "provider.model.update":
+        return providers.provider_model_update(params)
+    if method == "provider.model.delete":
+        return providers.provider_model_delete(params)
+    if method == "provider.models.probe":
+        return providers.provider_models_probe(params)
     if method == "repo.get":
         return providers.repo_get(params)
     if method == "repo.tree":

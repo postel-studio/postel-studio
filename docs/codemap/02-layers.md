@@ -421,6 +421,11 @@ graph TD
 | `agents → runner`（A01） | 读 `ProviderConfig` 与能力位（不握手、不联网） | 否 |
 | `runner → run_spec` / `runtime` / `runtime.tools` / `runtime.openai_chat`（A01） | 构造一次 run 的 provider、registry、gate、park、audit，并把事件流折成 `RunOutcome` | 否 |
 | `runner → domain/state`（A01） | D04a `provider_for_new_run`（`acp-legacy` 读时映射） | 否 |
+| `runner → domain/providers`（D08） | `ProviderResolver` 的值类型（`ResolvedProvider` / `ProviderAvailability` / `ProviderUnavailableError`）；解析器本身由 app 注入，runner 不认识 store | 否 |
+| `provider_service → storage.db + security.vault + domain.providers + runner.ProviderConfig`（D08，L2） | 注册表编排：`ProviderStore` 读写、vault 密钥状态、`GET /models` 探针、Bot → 默认 → 环境解析 | 否 |
+| `app → provider_service`（D08） | 构造 `ProviderService`（同一 vault 目录、同一 settings 文件），注入 `NativeSessionFactory` / `NativeRunFactory` / `RunsService` / `AgentsService` | 否 |
+| `app → api/provider_rpc`（D08） | 八个 `provider.*` 帧的薄 handler，经 `Providers` 注入网关 | 否 |
+| `api/runs → runner.ProviderResolver`（D08） | `_spec_for` 的早失败走同一解析器（会话路径与任务路径同序） | 否 |
 | `runner → storage/paths`（A01） | 追加既有 `audit.jsonl` 行（`source="runtime"`） | 否 |
 | `app → native_runs`（U02） | 构造 `NativeRunFactory`（`provider_factory` + 共享的 `InMemoryApprovalPark`），只在没有人注入 `run_factory` 时生效：它是 D04 的 U-D04-2 缺口，见 [U02 规格 §9](../design/issues/U02-chat.md) | 这是**向上**的一条边（L3 → L2 组合根），在 `scripts/gate-layers.py` 的 `api/native_runs.py` 条目里登记了理由 |
 | `agents → frames`（S9） | 抛 `FrameError`（与 repository / bots / worktrees 同款） | 否 |
@@ -470,7 +475,7 @@ graph TD
 | 位置 | 理由 | 是否伪善 |
 |---|---|---|
 | `__init__.py:53` | **懒加载**：CLI 的 `version`/`--help` 不想拖起 fastapi | 正当 |
-| `paths.py:221` | **避免重复定义版本号**：`__version__` 只在包根定义一次；模块级 import 会成环（包根 → server → app → ... → paths） | 正当 |
+| `paths.py:229` | **避免重复定义版本号**：`__version__` 只在包根定义一次；模块级 import 会成环（包根 → server → app → ... → paths） | 正当 |
 | ~~`gateway.py:90`~~ | ~~「避免 import 环」~~ S2 初版。**环是真的，但不该绕开**：用 `Providers` 注入消除 | **已修**（R3） |
 
 **判断标准**：函数内 import 只有在「为了性能/懒加载」或「为了单一事实源」时才正当。
@@ -508,6 +513,9 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `domain/models.py` | `api` / `web` / `gitops` / `storage` |
 | `gitops/repo.py` | `api` / `web` / `storage` / `domain` |
 | `run_spec.py`（A01，L1 纯接缝） | `api` / `web` / `storage` / `gitops` / `orchestrator` / `candidates` / `diagnostics` + 框架 / 子进程 / `sqlite3` / 网络栈（与 runtime 纯文件共用 `_RUNTIME_PURE_FORBIDDEN`） |
+| `domain/providers.py`（D08，L0） | `api` / `web` / `storage` / `security` / `runtime` / `remote` / `gitops` / `agent` + `sqlite3` / `socket` / `http` / `urllib.request` / `urllib.error`；**允许** `urllib.parse`（纯解析） |
+| `provider_service.py`（D08，L2） | `api` / `web` / `orchestrator` / `candidates` / `diagnostics` / `gitops` / `remote` / `agent` + 框架——被 app 装配；网络只到 `urllib.request` 的 `/models` |
+| `api/provider_rpc.py`（D08，L3） | `app` / `gateway` / `server` / `repository` / 同层 handler / `web` / `orchestrator` / `candidates` / `gitops` + 框架 |
 | `runner.py`（A01，L2 组合根） | `api` / `web` / `orchestrator` / `candidates` / `diagnostics` + 框架——被 `api/app.py` 装配，反向即环；**允许** `runtime`（含 `openai_chat`/`tools`）、`domain.state`、`storage.paths` |
 | `api/frames.py`（L1，纯数据变换） | 上面全部 + `fastapi` / `starlette` / `uvicorn` / `websockets` / `subprocess` / `sqlite3` |
 | `api/errors.py`（S18，L1） | 任何上层（`app` / `gateway` / handler / `web` / `storage` / `gitops` / `domain`）与框架——页面靠 `render_index` 注入拿表；**允许**向下 import `security.redact.redact_url`（C08：帧 message 的 URL 规则） |

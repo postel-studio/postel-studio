@@ -11,7 +11,7 @@
   v11**), [05-security](../05-security.md) (vault, red lines), [D01](D01-schema-v8.md) /
   [D02](D02-repo-schema.md) / [D03](D03-bots-remote-schema.md) (the migration discipline copied
   step for step), [D04a](D04a-state-normalization.md) D4 (Bot provider columns), [U07](U07-settings.md)
-  (the panel this slice makes real), [U11](U11-model-panel.md) (the frame consumer).
+  (the panel this slice makes real), U11 (the frame consumer; its spec lands with that branch).
 - **Downstream consumers**: U11 (the 模型 pane). `src/postel_studio/web/` is **not** touched here.
 
 ## 0. Why this slice exists

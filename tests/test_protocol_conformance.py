@@ -32,8 +32,10 @@ import asyncio
 import json
 import os
 import threading
+import time
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -370,6 +372,52 @@ def _seed_candidates(repo: Path, sink: list[dict[str, object]]) -> str:
             loop_thread.join(timeout=5)
             loop.close()
         return repo_id
+
+
+class ProbeServer:
+    """A real `GET /models` endpoint for the conformance scenario (D08 §4.15).
+
+    The probe is required to make a genuine HTTP call; a scripted prober would prove nothing about
+    the shipped path. Two instances are enough: one success, one 401 (so `PROVIDER_AUTH` has a real
+    producer in this suite instead of an exemption).
+    """
+
+    def __init__(self, *, status: int, body: bytes = b'{"data": []}', delay: float = 0.0) -> None:
+        self._status = status
+        self._body = body
+        self._delay = delay
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                server.requests.append(self.path)
+                if server._delay:
+                    time.sleep(server._delay)
+                self.send_response(server._status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(server._body)))
+                self.end_headers()
+                self.wfile.write(server._body)
+
+            def log_message(self, *args: object) -> None:
+                return
+
+        self.requests: list[str] = []
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self._server.server_address[1]}/v1"
+
+    def __enter__(self) -> ProbeServer:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=5.0)
 
 
 @dataclass
@@ -913,6 +961,17 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
     os.environ["POSTEL_PROVIDER"] = "openai_chat"
     os.environ["POSTEL_MODEL"] = "test-model"
     os.environ["POSTEL_BASE_URL"] = "https://example.invalid/v1"
+    # D08: the conformance scenario probes a real endpoint, so the base URLs have to be live before
+    # the kernel handles `provider.models.probe`.
+    probe = ProbeServer(
+        status=200,
+        body=json.dumps(
+            {"data": [{"id": "conformance-model", "owned_by": "conformance"}]}
+        ).encode(),
+    )
+    unauthorized = ProbeServer(status=401)
+    probe.__enter__()
+    unauthorized.__enter__()
     try:
         repo = _make_repo(root / "work" / "repo")
         remote_repo = _make_repo(
@@ -987,6 +1046,8 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
                 "unknownCandidateId": "cand_nope",
                 "unknownApprovalId": "appr_nope",
                 "unknownWorkstreamId": "ws_nope",
+                "probeBaseUrl": probe.base_url,
+                "unauthorizedProbeBaseUrl": unauthorized.base_url,
             }
             yield Fixture(
                 root=root,
@@ -1004,6 +1065,8 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
             for gate in plans.gates:
                 gate.open()
     finally:
+        probe.__exit__(None, None, None)
+        unauthorized.__exit__(None, None, None)
         for name in (
             "POSTEL_API_KEY",
             "POSTEL_PROVIDER",
@@ -1348,10 +1411,31 @@ def test_observed_error_codes_are_all_registered(observation: Observation) -> No
 #: frame closes the connection; the internal failure needs a provider that breaks). The value names
 #: the test that exercises it, and :func:`test_every_documented_code_has_an_exercised_producer`
 #: checks that the named test still exists — so the declaration cannot rot into a comment.
+def test_probe_times_out_with_the_registered_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D08: the probe's own budget is a real `ADAPTER_TIMEOUT` producer (no ACP involved).
+
+    A socket that accepts but never answers, and a 50 ms budget, so the test stays fast while the
+    path it exercises is the shipped `probe_models` (not a stub).
+    """
+    from postel_studio import provider_service
+    from postel_studio.domain.providers import ProviderUnavailableError
+
+    with ProbeServer(status=200, delay=0.3) as slow:
+        monkeypatch.setattr(provider_service, "PROBE_TIMEOUT_SECONDS", 0.05)
+        with pytest.raises(ProviderUnavailableError) as timed_out:
+            provider_service.probe_models(slow.base_url, "placeholder")
+    assert timed_out.value.code == "ADAPTER_TIMEOUT"
+
+
 PRODUCED_ELSEWHERE: Final[dict[str, str]] = {
     "ADAPTER_UNAVAILABLE": "test_frame_level_envelope_rules_and_adapter_unavailable",
     "FRAME_TOO_LARGE": "test_frame_level_envelope_rules_and_adapter_unavailable",
     "INTERNAL": "test_unexpected_failure_becomes_internal_without_leaking_details",
+    # D08: the probe's own 10 s budget is the producer (a real socket that accepts but never
+    # answers); the code is no longer a historical ACP leftover.
+    "ADAPTER_TIMEOUT": "test_probe_times_out_with_the_registered_code",
 }
 
 
@@ -1377,7 +1461,7 @@ def test_every_documented_code_has_an_exercised_producer(observation: Observatio
     # only in the registry and in the front-end's message table, never in a producer.
     literals = code_literals_in_src()
     declarations = {"api/errors.py", "web/assets.py"}
-    for code in ("SCOPE_VIOLATION", "ADAPTER_TIMEOUT"):
+    for code in ("SCOPE_VIOLATION",):
         producers = literals.get(code, set()) - declarations
         assert not producers, f"{code} is declared producer-less but appears in {producers}"
 

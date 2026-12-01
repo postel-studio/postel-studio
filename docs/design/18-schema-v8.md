@@ -310,8 +310,10 @@ remaining M4 schema slices **append new versions** instead of extending `_MIGRAT
 | D01 (merged) | **v8** | §3.1 conversation/runtime tables + `tasks.thread_id` |
 | D02 | **v9** | §2.1 `repos` remote/review columns, §2.3 `candidates → submissions`, §3.2 worktrees/workstreams/submissions/review; backup `<state.db>.v8.bak` |
 | D03 | **v10** | §2.2 `bots` rebuild + tombstones, §3.3 remote/identity tables |
+| D08 | **v11** | model providers + models (`providers` / `provider_models`, issue #124); backup `<state.db>.v10.bak` |
 
-**Final M4 schema version is 10.** Each appended step repeats the same contract as v8: its own
+The M4 wave closed at **v10**; D08 (issue #124, the settings 模型 panel) appends **v11** with the
+same contract. Each appended step repeats the contract of v8: its own
 `BEGIN IMMEDIATE` transaction (function step), a re-entrant postcondition, a previous-version
 backup written first (`.v8.bak` for v9, `.v9.bak` for v10) that is never overwritten, structural
 FK validation plus `PRAGMA foreign_key_check`, and one `audit_log` migration report. Append-only
@@ -319,6 +321,17 @@ means: never rewrite or reorder a merged step, never reuse a version number, and
 DDL or constraints of an older step — a later slice that needs a different shape adds a new step.
 Slice-specific rulings for v9 live in
 [D02-repo-schema](issues/D02-repo-schema.md).
+
+#### Amendment (D08, 2026-12-02): v11 — provider/model persistence
+
+`providers(provider_id PK, display_name, protocol, base_url, api_key_ref, created_at, updated_at)`
+and `provider_models(provider_id FK, model_id, display_name, context_window, max_output_tokens,
+input_types, reasoning, created_at, PK(provider_id, model_id))`. **No plaintext key column exists**:
+`api_key_ref` names an entry in the G02 vault, exactly like `remote_accounts.token_ref`. The step
+only creates tables (no rebuild, no data copy), so it needs no FK suspension; it keeps the v10
+discipline of `.v10.bak` first, `BEGIN IMMEDIATE`, a re-entrant postcondition and one report
+(`schema.migrate.v11`, subject `v10->v11`). Contract:
+[D08-provider-models](issues/D08-provider-models.md).
 
 ### 6.2 Amendment (D05, 2026-11-30): backed up first, restorable through a command, and kept
 

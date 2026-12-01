@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from postel_studio.domain.models import Permission, ref_name_ok
+from postel_studio.domain.providers import REASONING_LEVEL_RE
 from postel_studio.domain.repos import BoundRepo
 from postel_studio.domain.state import BotIdentity
 from postel_studio.security.redact import redact_url
@@ -123,11 +124,13 @@ RUN_TERMINAL: Final[frozenset[str]] = frozenset({"done", "failed", "cancelled", 
 APPROVAL_MODES: Final[frozenset[str]] = frozenset({"never", "auto", "ask"})
 APPROVAL_DECISIONS: Final[frozenset[str]] = frozenset({"allow", "deny"})
 
-#: Settings vocabulary (D04 spec D17; D04b D11 adds `theme` and nothing else). `defaultApprovalMode`
-#: is the same closed set as a Bot's; `theme` is the one **appearance** key that has a real consumer
-#: (the settings dialog), while density/language/timezone stay M5-only because no frame owns them.
+#: Settings vocabulary (D04 spec D17; D04b D11 adds `theme`; D08 adds `defaultReasoning`). Every key
+#: ships with a consumer: `defaultApprovalMode` seeds `bot.create`, `theme` drives the page,
+#: `defaultProvider`/`defaultModel` are the middle level of the D08 resolution order (D5), and
+#: `defaultReasoning` is what D08 maps to the outbound `reasoning_effort` (D7). Density/language/
+#: timezone stay M5-only because no frame owns them.
 SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
-    {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme"}
+    {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme", "defaultReasoning"}
 )
 
 #: The closed set of `theme` values (D04b D11). `None` is "not configured" — a user who never chose
@@ -603,6 +606,8 @@ class Settings:
     default_model: str | None = None
     default_approval_mode: str = "ask"
     theme: str | None = None
+    #: D08 D7: the level selected from a model's `reasoning` mapping. `None` = never selected.
+    default_reasoning: str | None = None
 
     def to_payload(self) -> dict[str, object]:
         """camelCase frame payload."""
@@ -611,6 +616,7 @@ class Settings:
             "defaultModel": self.default_model,
             "defaultApprovalMode": self.default_approval_mode,
             "theme": self.theme,
+            "defaultReasoning": self.default_reasoning,
         }
 
 
@@ -625,6 +631,7 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     model = raw.get("defaultModel")
     mode = raw.get("defaultApprovalMode")
     theme = raw.get("theme")
+    reasoning = raw.get("defaultReasoning")
     return Settings(
         default_provider=provider if isinstance(provider, str) and provider.strip() else None,
         default_model=model if isinstance(model, str) and model.strip() else None,
@@ -634,6 +641,13 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
             else DEFAULT_SETTINGS.default_approval_mode
         ),
         theme=theme if isinstance(theme, str) and theme in THEMES else DEFAULT_SETTINGS.theme,
+        # Fail-soft (this is a read path): an unknown level degrades to "not selected", exactly like
+        # an unknown theme. A hand-edited file must never brick the kernel (D17).
+        default_reasoning=(
+            reasoning
+            if isinstance(reasoning, str) and REASONING_LEVEL_RE.fullmatch(reasoning)
+            else DEFAULT_SETTINGS.default_reasoning
+        ),
     )
 
 
@@ -651,6 +665,7 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
     model = current.default_model
     mode = current.default_approval_mode
     theme = current.theme
+    reasoning = current.default_reasoning
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -680,11 +695,20 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
             theme = raw
         else:
             raise invalid("theme 必须是 system、light、dark 或 null")
+    if "defaultReasoning" in patch:
+        raw = patch["defaultReasoning"]
+        if raw is None:
+            reasoning = None
+        elif isinstance(raw, str) and REASONING_LEVEL_RE.fullmatch(raw):
+            reasoning = raw
+        else:
+            raise invalid("defaultReasoning 必须是档位名（小写开头）或 null")
     return Settings(
         default_provider=provider,
         default_model=model,
         default_approval_mode=mode,
         theme=theme,
+        default_reasoning=reasoning,
     )
 
 

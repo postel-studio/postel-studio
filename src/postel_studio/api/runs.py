@@ -46,8 +46,10 @@ from postel_studio.api.protocol_store import (
 )
 from postel_studio.domain import protocol
 from postel_studio.domain.protocol import RUN_ACTIVE
+from postel_studio.domain.providers import ProviderUnavailableError
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
 from postel_studio.markers import view as markers_view
+from postel_studio.runner import ProviderResolver
 from postel_studio.runtime.approvals import (
     APPROVAL_DECISIONS,
     APPROVAL_SCOPES,
@@ -189,6 +191,7 @@ class RunsService:
         factory: RunFactory | None = None,
         spawn: Callable[[Callable[[], None]], None] | None = None,
         park: InMemoryApprovalPark | None = None,
+        resolver: ProviderResolver | None = None,
     ) -> None:
         self._store = store
         self._bots = bots
@@ -199,6 +202,9 @@ class RunsService:
         # R05's one-shot parking channel: the SAME instance is passed to the loop through
         # `RunSpec.park` and is what `run.approve` decides on (one channel, two directions).
         self._park = park
+        # D08 (D5): the injected registry resolver. `None` keeps D04's settings-then-ValueError
+        # behaviour for embedded use; the app always passes the real one.
+        self._resolver = resolver
         self._active: dict[str, tuple[asyncio.AbstractEventLoop, AgentRuntime]] = {}
         # approval_id -> (run_id, thread_id): the frame layer's view of the park's pending asks.
         self._asks: dict[str, tuple[str, str]] = {}
@@ -797,15 +803,26 @@ class RunsService:
         if bot is None or bot.deleted:
             raise _RunFailureError(INVALID_PARAMS, "Bot 已删除")
         settings = self._settings.read()
-        try:
-            provider, model = provider_for_new_run(
-                bot.provider,
-                bot.model,
-                configured_provider=str(settings.default_provider or ""),
-                configured_model=settings.default_model,
-            )
-        except ValueError:
-            raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER) from None
+        provider: str
+        model: str | None
+        if self._resolver is not None:
+            # D08 D5: Bot → settings default → environment, with the real endpoint behind it. The
+            # old path below is kept for embedded/test use that injects its own factory.
+            try:
+                resolved = self._resolver.resolve(bot.provider, bot.model)
+            except ProviderUnavailableError as exc:
+                raise _RunFailureError(exc.code, exc.message) from None
+            provider, model = resolved.provider, resolved.model
+        else:
+            try:
+                provider, model = provider_for_new_run(
+                    bot.provider,
+                    bot.model,
+                    configured_provider=str(settings.default_provider or ""),
+                    configured_model=settings.default_model,
+                )
+            except ValueError:
+                raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER) from None
         if not model:
             raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_MODEL)
         workspace = ensure_memory_space_for_id(bot.bot_id, bot.name)

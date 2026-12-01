@@ -58,6 +58,9 @@ ERROR_TEXT: Final[dict[str, str]] = {
     "RUN_BUSY": "这个 Bot 正在回答上一条消息，等它结束再发",
     # D04：远程账号需要重新授权。不是"你对这个仓库没权限"——客户端的下一步是重新连接账号。
     "REMOTE_AUTH": "远程账号需要重新授权（令牌缺失、过期或无效）",
+    # D08（issue #124，07 §1.3 同 PR 追加）：模型提供方拒绝了凭据。与 REMOTE_AUTH 分开是因为
+    # 下一步动作不同——这里要去 设置 → 模型 重新填密钥，不是重新连接 GitHub。
+    "PROVIDER_AUTH": "模型提供方拒绝了密钥（缺失、过期或无效）；到 设置 → 模型 重新填一次",
     # V05（07 §1.3 同 PR 追加）：集成被 gate 拒绝。原因在载荷的 blockers 里（MAIN_MOVED /
     # NOT_FAST_FORWARD / PROTECTED_PATH_TOUCHED / …），码只说"这一下没成、别硬来"。
     "INTEGRATION_BLOCKED": (

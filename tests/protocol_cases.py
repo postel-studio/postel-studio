@@ -231,7 +231,49 @@ SESSION = Payload(
     ),
     exact=True,
 )
-SETTINGS = Payload(("defaultProvider", "defaultModel", "defaultApprovalMode", "theme"), exact=True)
+# D08 adds `defaultReasoning`: the fifth settings key, consumed as `reasoning_effort`.
+SETTINGS = Payload(
+    ("defaultProvider", "defaultModel", "defaultApprovalMode", "theme", "defaultReasoning"),
+    exact=True,
+)
+# D08 §4.15: the provider/model payloads. `models` is inline, so the whole list is one frame.
+PROVIDER_MODEL = Payload(
+    (
+        "modelId",
+        "displayName",
+        "contextWindow",
+        "maxOutputTokens",
+        "inputTypes",
+        "reasoning",
+        "createdAt",
+    ),
+    exact=True,
+)
+PROVIDER = Payload(
+    (
+        "providerId",
+        "displayName",
+        "protocol",
+        "baseUrl",
+        "configured",
+        "keyState",
+        "keyDetail",
+        "isCustom",
+        "isDefault",
+        "defaultModel",
+        "modelCount",
+        "models",
+        "createdAt",
+        "updatedAt",
+    ),
+    exact=True,
+    nested={"models": Array(PROVIDER_MODEL)},
+)
+PROVIDER_LIST = Payload(
+    ("providers", "protocols"), exact=True, nested={"providers": Array(PROVIDER)}
+)
+PROBE_MODEL = Payload(("modelId", "displayName", "ownedBy"), exact=True)
+PROBE = Payload(("models", "count", "baseUrl"), exact=True, nested={"models": Array(PROBE_MODEL)})
 MODEL = Payload(
     (
         "provider",
@@ -752,6 +794,68 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     Case("model.list", {}, "§4.14.1", Array(MODEL)),
     Case("agent.list", {}, "§4.11", Array(AGENT_ITEM)),
     Case("agent.capabilities", {"agentKind": "native"}, "§4.11", AGENT_CAPABILITIES),
+    # -- D08 (issue #124): the provider registry over the real HTTP probe ------
+    # The base URL points at the fixture's loopback `/models` server, so `provider.models.probe`
+    # is a genuine GET (the dedicated suite proves the failure paths).
+    Case("provider.list", {}, "§4.15", PROVIDER_LIST),
+    Case(
+        "provider.create",
+        {
+            "providerId": "conformance",
+            "displayName": "Conformance Gateway",
+            "protocol": "openai_chat",
+            "baseUrl": "$probeBaseUrl",
+            "apiKey": "d08-conformance-placeholder",
+        },
+        "§4.15",
+        PROVIDER,
+    ),
+    Case(
+        "provider.update",
+        {"providerId": "conformance", "displayName": "Conformance Gateway 2"},
+        "§4.15",
+        PROVIDER,
+    ),
+    Case(
+        "provider.model.create",
+        {
+            "providerId": "conformance",
+            "modelId": "conformance-model",
+            "displayName": "Conformance Model",
+            "contextWindow": 128_000,
+            "maxOutputTokens": 8_192,
+            "inputTypes": ["text"],
+            "reasoning": [
+                {"level": "off", "apiValue": "none"},
+                {"level": "low", "apiValue": "low"},
+            ],
+        },
+        "§4.15",
+        PROVIDER_MODEL,
+    ),
+    Case(
+        "provider.model.update",
+        {"providerId": "conformance", "modelId": "conformance-model", "maxOutputTokens": 4096},
+        "§4.15",
+        PROVIDER_MODEL,
+    ),
+    Case("provider.models.probe", {"providerId": "conformance"}, "§4.15", PROBE),
+    Case("provider.list", {}, "§4.15", PROVIDER_LIST),
+    Case(
+        "provider.model.delete",
+        {"providerId": "conformance", "modelId": "conformance-model"},
+        "§4.15",
+        Payload(("removed", "providerId", "modelId"), exact=True),
+    ),
+    Case(
+        "provider.delete",
+        {"providerId": "conformance"},
+        "§4.15",
+        Payload(
+            ("removed", "providerId", "modelsRemoved", "vaultCleared", "defaultCleared"),
+            exact=True,
+        ),
+    ),
     # -- workstreams (V03) + the M4 lifecycle the submission path needs ------
     # The workstream is the branch's owner, so it comes first: V07 made `worktree.acquire` route
     # through V02's provider on that branch (D04b D6 amended), which is what makes the nine
@@ -1221,6 +1325,45 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     Refusal("group.get", {"groupId": "$unknownGroupId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("settings.set", {"unknownKey": 1}, "INVALID_PARAMS", "§4.14.3"),
     Refusal("settings.set", {"theme": "purple"}, "INVALID_PARAMS", "§4.14.3"),
+    # D08 §4.15: the provider refusals. `PROVIDER_AUTH` is produced here for real (the fixture's
+    # 401 endpoint), so the registered-code coverage check does not need an exemption for it.
+    Refusal(
+        "provider.create",
+        {
+            "providerId": "BadId",
+            "displayName": "Bad",
+            "protocol": "openai_chat",
+            "baseUrl": "https://example.invalid/v1",
+            "apiKey": "placeholder",
+        },
+        "INVALID_PARAMS",
+        "§4.15",
+    ),
+    Refusal(
+        "provider.create",
+        {
+            "providerId": "unsupported",
+            "displayName": "Unsupported",
+            "protocol": "anthropic_messages",
+            "baseUrl": "https://example.invalid/v1",
+            "apiKey": "placeholder",
+        },
+        "NOT_SUPPORTED",
+        "§4.15",
+    ),
+    Refusal(
+        "provider.model.create",
+        {"providerId": "nope", "modelId": "m1", "displayName": "M1"},
+        "INVALID_PARAMS",
+        "§4.15",
+    ),
+    Refusal("provider.models.probe", {"providerId": "nope"}, "INVALID_PARAMS", "§4.15"),
+    Refusal(
+        "provider.models.probe",
+        {"baseUrl": "$unauthorizedProbeBaseUrl", "apiKey": "placeholder"},
+        "PROVIDER_AUTH",
+        "§4.15",
+    ),
     Refusal("run.status", {"runId": "$unknownRunId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal(
         "run.approve",

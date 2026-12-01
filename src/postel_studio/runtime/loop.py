@@ -669,6 +669,7 @@ class LoopRuntime:
             system_prompt=request.system_prompt,
             messages=tuple(messages),
             tools=request.tools,
+            reasoning_effort=request.reasoning_effort,
         )
         iterator = self._provider.stream(provider_request).__aiter__()
         while True:

@@ -66,7 +66,7 @@ not-found 码**，不是 `ok` + `null`/`false`：
 | `WORKTREE_CONFLICT` | 409 | 工作区目录被占用 / 里面有未提交的改动 / 分支被别的 worktree 占着（S7 新增） | 人工处理后可 |
 | `ALREADY_EXISTS` | 409 | 要创建的东西已经存在（S8 新增：同一个仓库里已有同名 Bot） | 换个名字后可 |
 | `ADAPTER_UNAVAILABLE` | 503 | 模型适配器不可用：缺适配器、缺凭据，或 provider 传输失败（A01 之后不再指「Agent 命令起不来」） | 可 |
-| `ADAPTER_TIMEOUT` | 504 | 历史码（ACP 握手的 30 秒上限）。A01 删除 ACP 后本帧不再产生它；留在表里是因为码是稳定契约 | 可 |
+| `ADAPTER_TIMEOUT` | 504 | 模型适配器超时：ACP 时代指 30 秒握手上限；**D08 起由 `provider.models.probe` 的 10 秒 `/models` 预算真实产生** | 可 |
 | `CONTEXT_CONFLICT` | 409 | 规范冲突，阻断任务 | 人工解决后 |
 | `SCOPE_VIOLATION` | 409 | 会话越界（切分支/越界写） | 人工评估后 |
 | `BUSY` | 429 | 该 Bot 已有任务在跑 | 稍后 |
@@ -76,6 +76,7 @@ not-found 码**，不是 `ok` + `null`/`false`：
 | `WORKTREE_DIRTY` | 409 | 工作区有未提交改动而调用方没给 `confirm:true`（D04b 新增；doc 19 §1 的显式 reset）：丢弃前必须明说要丢，盘上的字节不动 | 加 `confirm:true`（先 checkpoint）后可 |
 | `WORKTREE_LIMIT` | 429 | 超过 doc 19 §1 的检出上限（D04b 新增）：一个 workstream 最多 2 个检出（主 + 一个 fix），再要一个就是它 | 先清理 `worktrees_root` 下多余的 fix 检出 |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
+| `PROVIDER_AUTH` | 401 | 模型提供方拒绝了密钥（探测 `/models` 收到 401/403，或本地 vault 里的密钥解不开）；**D08 新增** | 到 设置 → 模型 重新填一次密钥 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 
 #### 进程启动错误码（非协议帧，由 CLI 输出到 stderr）
@@ -1061,6 +1062,97 @@ origin 仓库（`tasks` 表没有 `repo_id` 列，doc 18 §2.3），没有 origi
 | `audit.list`：`botId` 不是字符串、`afterSeq` 负数/布尔/字符串、`limit` 越界 | `INVALID_PARAMS` |
 | `audit.list`：`repoId` 未绑定 | `REPO_NOT_BOUND` |
 | `audit.list`：审计文件存在但读不出来 | `INTERNAL` |
+
+### 4.15 D08 追加：模型提供商 / 模型（schema v11，issue #124）
+
+> 本节的正文由 D08 追加；§1–§4、§4.14 的原文未改动（§1.3 只**新增**一行 `PROVIDER_AUTH`）。
+> 命名与包络沿用 §1，字段 `camelCase`，数据模型层仍是 `snake_case`。规格与决议见
+> [`D08-provider-models.md`](issues/D08-provider-models.md)。
+
+设置 → 模型 面板的持久化半边：提供商（base URL + 协议 + vault 里的密钥引用）与模型
+（上下文窗口 / 最大输出 / 输入类型 / 推理档位映射）。**密钥永不出现在任何帧里**：读载荷只有
+三个派生状态，永远没有值、掩码或 vault 引用名。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| providers | `provider.list` | — | `{providers: provider[], protocols: string[]}` |
+| | `provider.create` | `providerId, displayName, protocol, baseUrl, apiKey` | `provider` |
+| | `provider.update` | `providerId` + 可选 `displayName` / `protocol` / `baseUrl` / `apiKey` / `clearApiKey` | `provider` |
+| | `provider.delete` | `providerId` | `{removed, providerId, modelsRemoved, vaultCleared, defaultCleared}` |
+| | `provider.model.create` | `providerId, modelId, displayName?, contextWindow?, maxOutputTokens?, inputTypes?, reasoning?` | `providerModel` |
+| | `provider.model.update` | `providerId, modelId` + 同上的可选字段（`reasoning:null` 关闭开关） | `providerModel` |
+| | `provider.model.delete` | `providerId, modelId` | `{removed, providerId, modelId}` |
+| | `provider.models.probe` | `providerId?` 和/或 `baseUrl?` + `apiKey?` | `{models: probeModel[], count, baseUrl}` |
+
+`provider`：`providerId, displayName, protocol, baseUrl, configured, keyState, keyDetail,
+isCustom, isDefault, defaultModel, modelCount, models, createdAt, updatedAt`。
+
+- `protocols` 是**运行时真能说的协议集合**（`runner.SUPPORTED_PROVIDERS` → `domain.providers.
+  PROVIDER_PROTOCOLS`，当前只有 `["openai_chat"]`）。页面下拉只能列它，不许在页面里硬编码第二份。
+- `configured` = "vault 能解出 `api_key_ref`"，不是"行里有个字符串"。`keyState ∈
+  {ok, missing, unreadable}`：`missing` = 没有该条目；`unreadable` = 条目在但解不开（主密钥不对 /
+  信封损坏）。后两者都是 `configured:false`，但 `keyState` 可区分，`keyDetail` 给出错误类名。
+- `isCustom` 当前恒为 `true`（所有 provider 都是用户建的）；`isDefault` = `settings.defaultProvider`
+  等于本行；`defaultModel` 只在本行是默认 provider 时有值。
+- `models` 内联在 provider 里（列表很小，见 §4.15 caps）。
+
+`providerModel`：`modelId, displayName, contextWindow, maxOutputTokens, inputTypes, reasoning,
+createdAt`。`inputTypes` 是非空的 `["text","image"]` 子集且必须含 `text`；`reasoning` 是 `null`
+（推理等级开关关闭）或**有序**的 `[{level, apiValue}]`（默认 `off/low/medium/high`，可增删，
+level 唯一）。`contextWindow` / `maxOutputTokens` 是正整数或 `null`。
+
+`probeModel`：`modelId, displayName, ownedBy`。`provider.models.probe` 真的发
+`GET {baseUrl}/models`（10 秒预算、标准库 `urllib`、`Authorization: Bearer <key>`）：
+**端点返回空列表是成功**（`models:[], count:0`），所有失败都是错误帧，绝不用空列表假装成功。
+
+#### 默认 provider/model 的选择
+
+不新增方法：复用已发布的 `settings.set {defaultProvider, defaultModel}`（U07 的模型面板已经
+在用它），D08 给这两个键加了**中间层消费者**（见下）。`provider.delete` 删掉的若是默认 provider，
+服务端清空 `defaultProvider`/`defaultModel` 并回 `defaultCleared:true`。
+
+#### 运行期解析顺序（D08 D5，会话 run 与 Bot 任务同一套）
+
+1. **Bot 列**（`bots.provider` / `bots.model`，D04a D4；`acp-legacy` 与 `NULL` 不是提示）；
+2. **用户选的默认**（`settings.defaultProvider` / `settings.defaultModel`）；
+3. **环境变量**（`POSTEL_PROVIDER` / `POSTEL_MODEL` / `POSTEL_BASE_URL` / `POSTEL_API_KEY` 与
+   DeepSeek/OpenAI 两个 key 回退）。
+
+命中的提示若是已登记 provider，则协议/base URL 来自行、密钥来自 vault；若是运行时支持的协议名
+（历史 `openai_chat` 写法），则 base URL/key 来自环境。一个解析不了的提示**回落到下一层**；
+三层都不行时 run 在**任何网络调用之前**以 `ADAPTER_UNAVAILABLE` 失败，消息区分"什么都没配"、
+"登记了但密钥读不出来"、"登记了但没选模型"。
+
+`settings` 载荷因此是**五个键**：新增 `defaultReasoning`（`off|low|medium|high` 或 `null`）。
+它按命中模型的 `reasoning` 映射成 `reasoning_effort`，写进出站 Chat Completions 请求体；
+没选档位 / 模型没有映射 / 映射里没有该档位 → 请求里**没有**这个字段（不猜相邻档位）。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `provider.create`：`providerId` 形状不对 / `baseUrl` 不是 http(s) 或带 userinfo / 密钥为空 / `displayName` 为空 | `INVALID_PARAMS` |
+| `provider.create`：`providerId` 已存在 | `ALREADY_EXISTS` |
+| `provider.create` / `provider.update`：协议不在 `protocols` 里 | `NOT_SUPPORTED` |
+| `provider.update` / `provider.delete`：未知 `providerId`；`clearApiKey` 与 `apiKey` 同时给 | `INVALID_PARAMS` |
+| `provider.create`：vault 写入失败（行会回滚） | `INTERNAL` |
+| `provider.model.create`：未知 provider / 数字或 `inputTypes`/`reasoning` 形状不对 | `INVALID_PARAMS` |
+| `provider.model.create`：`(providerId, modelId)` 已存在 | `ALREADY_EXISTS` |
+| `provider.model.update` / `provider.model.delete`：未知模型 | `INVALID_PARAMS` |
+| `provider.models.probe`：既没有 `providerId` 也没有 `baseUrl`+`apiKey`；未知 provider | `INVALID_PARAMS` |
+| `provider.models.probe`：端点 401/403，或 vault 里的密钥解不开 | `PROVIDER_AUTH`（**D08 新增**） |
+| `provider.models.probe`：DNS/TLS/连接失败、非 JSON、4xx（非 401/403）、5xx | `ADAPTER_UNAVAILABLE`（消息带真实状态/原因，不回显响应体） |
+| `provider.models.probe`：超过 10 秒 | `ADAPTER_TIMEOUT` |
+| `provider.models.probe`：协议不在 `protocols` 里 | `NOT_SUPPORTED` |
+
+#### caps（D08 追加）
+
+`displayName` ≤ 120 字符；`baseUrl` ≤ 2048 字符；`modelId` ≤ 200 字符；`reasoning` ≤ 16 个档位，
+每个 `apiValue` ≤ 128 字符；`provider.list` 一次返回全部 provider 与其 model（手填列表，量级小；
+分页的 `provider.model.list` 可作为加法字段后补）。探针响应 ≤ 2 MiB，超出按
+`ADAPTER_UNAVAILABLE` 拒绝（不截断成"零个模型"）。
 
 ---
 
