@@ -89,6 +89,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | [17](#17-interpretations-gaps-and-open-questions) | Interpretations, gaps, open questions (Q1–Q23) | — |
 | [18](#18-change-control-and-maintenance) | Change control | — |
 | [19](#19-references) | References | — |
+| [20](#20-u11--the-model-panel-issue-124) | **U11** — the model panel (appended; see §20's note) | 20 |
 
 ---
 
@@ -104,10 +105,11 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 1 | 46 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 1 | 19 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
-| U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 22 | 2 |
+| U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 21 | 3 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 0 | 12 | — | 12 |
-| **Total** | | **260** | **2** | **256** | **178** | **73** |
+| U11 | model panel: providers, per-model capabilities, real probe (issue #124) | 20 | 0 | 20 | 0 | 20 |
+| **Total** | | **280** | **2** | **276** | **177** | **94** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -673,7 +675,7 @@ Source: `#settings-modal` (`P:1946–2061`), `.st-*` CSS (`P:806–849`), theme 
 | U07-S09 | dialog | Theme control: 系统 / 浅色 / 深色 writes `document.documentElement.dataset.theme`, persists to `localStorage["postel.theme"]`, and `system` follows `prefers-color-scheme` live (not just at load) (`P:2072–2080`, `applyTheme` writes `dataset.theme` at `P:2077`). | `dom:u07_settings.mjs#U07-S09` | done | |
 | U07-S10 | state | Theme persists across reload and across pages; first paint uses the stored value (no flash of the wrong theme). | `dom:u07_settings.mjs#U07-S10` | done | |
 | U07-S11 | state | Both themes pass contrast: body text ≥ 4.5:1, 11px metadata ≥ 4.5:1, focus rings ≥ 3:1 — measured on the rendered settings dialog in both themes (S18 §5). | `css:u07_settings.mjs#U07-S11` | done | spec-derived |
-| U07-S12 | view | `模型` pane: 主模型 card (`DeepSeek V4.1 Flash`, 备用模型 添加), 提供商 card (`DeepSeek 已连接`, 模型提供商 添加) (`P:1993–2003`). | `dom:u07_settings.mjs#U07-S12` | done | |
+| U07-S12 | view | **Row amended by U11.** `模型` 面板归 U11（§20）所有：提供商列表 + 添加/编辑弹窗取代了原型 `P:1993–2003` 的两个自由文本框和两个 `M5`「添加」。U07 只保留它该管的那一半——这个面板存在、可切换、里面每个控件都接线（没有 `M5` 冒充真控件）。面板内容的 20 条断言在 §20。 | `dom:u11_model_panel.mjs#S01` | done | spec-derived |
 | U07-S13 | view | `审批` pane: 审批模式 segmented `从不询问 / 自动 / 询问` with 自动 `.on`, 规则 card (`受保护路径 永远询问`, 添加规则 添加) (`P:2004–2014`). | `dom:u07_settings.mjs#U07-S13` | done | |
 | U07-S14 | view | `仓库` pane: 已绑定 count, 默认评审策略 segmented `manual / assisted / auto` with assisted `.on`, main 集成者, 上游 card (`upstream 未配置`, `fork 源 postel-studio/postel-studio`) (`P:2015–2025`). | `dom:u07_settings.mjs#U07-S14` | done | |
 | U07-S15 | view | `记忆` pane: MEMORY.md 打开, charter 注入 `已启用`, 预算 `12.4 / 64 KiB` (`P:2026–2036`). | `dom:u07_settings.mjs#U07-S15` | done | |
@@ -926,6 +928,44 @@ user; until ruled, the default in the last column applies.
    one thing this document cannot survive, so the gate checks it mechanically.
 
 ---
+
+## 20. U11 — the model panel (issue #124)
+
+> **这一节是追加的（`§18` 第 1 条的 append-only），不是重排。** 门禁的行表解析只认
+> `## <数字>.` 这种标题，所以在 §12（U07 的设置面板）旁边插一节 `12b` 会让这些行走错切片；
+> 而把 §13–§19 整体后移会把别的文档里的 `§17` / `§13` 链接全部变旧。追加在最末尾是唯一
+> 不撒谎的写法——**行 id 的切片前缀才是归属**，节号只是位置。
+
+Source: 四张 **DSH 设置 → 模型页截图**（`prototype/dsh-model-reference/`，用户指定的对齐对象）
++ 它的 `README.md`。**原型里没有 provider 列表**，所以这 20 行全部记 `spec-derived`：它们的
+bar 是「该有的东西有没有、状态有没有出处、失败说不说真话」，**不是**像素对等（DSH 是另一个
+产品，字体/间距/配色都不同）。本仓自己的截图证据在 `docs/design/shots/u11/`。
+
+行结构按参考图分组：`S01–S02` = 图 01（列表），`S03–S11` = 图 02（弹窗与探测），
+`S12–S13` = 图 03/04（模型行与推理档位），`S14–S20` = 跨图的持久化 / 删除 / 键盘 / token。
+
+| ID | Surface | What must be true | Proof | Status | Flag |
+|---|---|---|---|---|---|
+| U11-S01 | view | `模型` 面板是一张**提供商列表**：每行 `显示名称` · 状态圆点 · `自定义` 徽章 · `编辑`/`删除`，数据来自 `provider.list`；没有提供商时是诚实空态（「还没有模型提供商」），不是空白也不是假行。 | `dom:u11_model_panel.mjs#S01` | done | spec-derived |
+| U11-S02 | view | 列表下方是虚线按钮 `＋ 添加模型提供商`（`1px dashed`，圆角 12px）；内核没有 `provider.*` 时它真 `disabled` 并带 `title`，不是「点了没反应」。 | `dom:u11_model_panel.mjs#S02` | done | spec-derived |
+| U11-S03 | dialog | 点虚线按钮打开居中弹窗（`.modal` 遮罩 + `.grp-*` 面板 + 20px 圆角），两个页签 `第三方模型提供商` / `自定义模型 API`；页签**不是死的**——点任一条预填行都会把值填进表单并切到自定义页（参考图 02）。 | `dom:u11_model_panel.mjs#S03` | done | spec-derived |
+| U11-S04 | view | 弹窗五个字段逐字对齐参考图 02：`Provider ID`（placeholder `acme-gateway`）· `显示名称` · `API 协议` · `API 地址`（placeholder `https://gateway.example/v1`）· `API 密钥`（`type=password`），下面 `模型` 区带两个动作。 | `dom:u11_model_panel.mjs#S04` | done | spec-derived |
+| U11-S05 | interaction | `Provider ID` 的形状（小写字母开头 / 只含 `a-z0-9._-` / 最多 47 字符）在客户端先拦：内联错误、弹窗不关、输入不丢；内核的 `ALREADY_EXISTS` 也走同一条行内错误，不弹 toast。 | `dom:u11_model_panel.mjs#S05` | done | spec-derived |
+| U11-S06 | view | **协议下拉只有一份来源**：`<option>` 由 `provider.list.protocols` 建出来（页面里没有第二份清单）；只有一个协议时仍渲染 `<select>` 但真 `disabled` 并说明原因；`protocols` 为空 → 一行错误 + 提交禁用，**不兜默认值**。 | `dom:u11_model_panel.mjs#S06` + `test:tests/test_u11_model_panel.py#test_protocol_options_come_only_from_the_frame` + `test:tests/test_u11_model_panel.py#test_protocols_empty_is_an_error_not_a_default` | done | spec-derived |
+| U11-S07 | state | **API 密钥只写出站**：它只出现在 `provider.create` / `provider.update` / `provider.models.probe` 的请求参数里；页面里没有一处从帧读它（`.apiKey` 不存在）；编辑时密钥框恒空 + 「留空表示不修改」；空值**不发**这个键；整页文本里搜不到用户敲的那串。 | `dom:u11_model_panel.mjs#S07` + `dom:u11_model_panel.mjs#S07b` + `dom:u11_model_panel.mjs#S07c` + `dom:u11_model_panel.mjs#S07d` + `dom:u11_model_panel.mjs#S07e` + `test:tests/test_u11_model_panel.py#test_page_never_reads_api_key_out_of_a_frame` | done | spec-derived |
+| U11-S08 | state | 状态圆点来自**保险库能不能解开这条凭据**（`configured` / `keyState`），不是「这行有个字符串」：`ok` = 绿（`--ok`）、`missing` = 黄（`--warn`）+「缺少密钥」、`unreadable` = 红（`--danger`）+「密钥无法解密，请重输」——后两者必须能区分（一个是没配，一个是配了但打不开）。 | `dom:u11_model_panel.mjs#S08` + `dom:u11_model_panel.mjs#S08b` | done | spec-derived |
+| U11-S09 | view | `模型` 区有两个动作：`＋ 添加模型` 与 `获取可用模型`（参考图 02），都接线。 | `dom:u11_model_panel.mjs#S09` | done | spec-derived |
+| U11-S10 | interaction | `获取可用模型` 真的发 `provider.models.probe`：成功时把返回的模型 id 渲染成**可添加的行**（点一下进表单）；端点正常但返回 0 个模型时说的是「端点正常，但没有返回任何模型」——**是成功的一种**，不是失败也不是空白。 | `dom:u11_model_panel.mjs#S10` + `dom:u11_model_panel.mjs#S10b` + `test:tests/test_u11_model_panel.py#test_zero_models_is_a_success_not_a_failure` | done | spec-derived |
+| U11-S11 | state | 探测失败时把**内核的错误码 + 映射原因**写在弹窗里，并且**一个模型行都不渲染**：失败永远不会被伪装成一个空列表（空列表是「端点正常但没有模型」，是另一种事实）。 | `dom:u11_model_panel.mjs#S11` + `test:tests/test_u11_model_panel.py#test_probe_failure_never_renders_the_success_list` | done | spec-derived |
+| U11-S12 | view | 模型行（参考图 03）收起时：`模型 ID` + `显示名称` 并排 + chevron + 删除；展开后 `上下文窗口` / `最大输出 token 数` / `输入类型`（`文本` / `图片` 两个复选）/ `推理等级` 开关。字段名与 D08 载荷一一对应，不漏一个。 | `dom:u11_model_panel.mjs#S12` + `test:tests/test_u11_model_panel.py#test_model_row_carries_every_capability_field` + `test:tests/test_u11_model_panel.py#test_blank_numbers_are_null_not_zero` | done | spec-derived |
+| U11-S13 | view | `推理等级` 打开后（参考图 04）：`档位` ↔ `API 参数值` 成对行（缺省 `off`→`关闭思考` / `low` / `medium` / `high`），每行一个删除按钮，底部 `＋ 添加档位`；已登记的自定义档位编辑时原样保留、不被下拉改成 `off`；打开却一档都没有时客户端先拦。 | `dom:u11_model_panel.mjs#S13` + `test:tests/test_u11_model_panel.py#test_empty_reasoning_is_blocked_client_side` + `test:tests/test_u11_model_panel.py#test_custom_reasoning_levels_survive_an_edit` | done | spec-derived |
+| U11-S14 | state | 模型的能力四项（上下文窗口 / 最大输出 / 输入类型 / 推理档位）保存后**刷新页面仍在**——面板从帧重画，读的不是内存里的残留。 | `dom:u11_model_panel.mjs#S14` + `dom:u11_model_panel.mjs#S14b` | done | spec-derived |
+| U11-S15 | interaction | `删除` 先展开就地确认条（不用 `window.confirm`）：写明提供商名字、**它的模型个数**（与行上显示的数字一致）、保险库里的密钥会一起删；`取消` 收起确认条且不误删。 | `dom:u11_model_panel.mjs#S15` + `dom:u11_model_panel.mjs#S15b` + `test:tests/test_u11_model_panel.py#test_delete_confirmation_names_provider_and_model_count` | done | spec-derived |
+| U11-S16 | state | 删掉的正好是当前默认提供商时，默认回退到「未设置」，并且**说出来**（用应答里的 `defaultCleared`，不是页面猜的）。 | `dom:u11_model_panel.mjs#S16` + `test:tests/test_u11_model_panel.py#test_default_fallback_is_reported_from_the_frame` | done | spec-derived |
+| U11-S17 | interaction | 键盘：弹窗注册进 U01b/U07 的 `DIALOG_IDS` 机制（`data-close-provider`），`Escape` 只关**最上面那层**（设置面板不被带走、焦点回到面板里），`Tab` 在弹窗内夹取且只算**看得见**的控件（收起的模型行不在 Tab 序里）。 | `dom:u11_model_panel.mjs#S17` + `dom:u11_model_panel.mjs#S17b` + `test:tests/test_u11_model_panel.py#test_dialog_is_registered_in_the_shared_dialog_mechanism` | done | spec-derived |
+| U11-S18 | view | 「默认模型」下拉列出所有已登记模型，选中写 `settings.set {defaultProvider, defaultModel}`（U07 已接的键，没有新增 RPC），「默认」徽章跟着换行；「推理档位」下拉的选项来自**当前默认模型自己的** `reasoning` 表，没选默认模型 / 该模型没有档位时说出来并禁用。 | `dom:u11_model_panel.mjs#S18` + `dom:u11_model_panel.mjs#S18b` + `dom:u11_model_panel.mjs#S18c` | done | spec-derived |
+| U11-S19 | state | 这块面板里**一个 `M5` 都不剩**（接上线了就不该再挂阶段标签）；而内核还没有 `provider.*` 时也不装 `M5`、不画假空列表——只说「这个内核还没有 provider 表（D08）：provider.list 报 UNKNOWN_METHOD」，添加按钮真 `disabled`。两种「没有」是两句不同的话。 | `dom:u11_model_panel.mjs#S19` + `test:tests/test_u11_model_panel.py#test_unknown_method_degrades_honestly_without_m5` + `test:tests/test_u11_model_panel.py#test_pane_has_no_m5_tags_left` | done | spec-derived |
+| U11-S20 | token | 度量沿用本仓 `.st-*` 语言而不是抄 DSH 的像素：提供商行 `min-height:52px` / `padding:12px 16px`，虚线按钮 `1px dashed` + 12px 圆角，三态圆点取 `--ok` / `--warn` / `--danger`（颜色来自 token，不是写死的色值），两套主题下都成立。 | `dom:u11_model_panel.mjs#S20` + `dom:u11_model_panel.mjs#S08b` | done | spec-derived |
 
 ## 19. References
 

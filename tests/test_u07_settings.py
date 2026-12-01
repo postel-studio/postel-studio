@@ -230,19 +230,24 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
     assert "<select" not in general[general.index("偏好设置") : general.index("聊天")]
 
 
-def test_page_model_pane_is_editable_and_m5_siblings_are_disabled() -> None:
-    """**U07-S12**：模型/提供商是真输入框（Q13 要求它们能改），备用模型与添加提供商是 M5。"""
+def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
+    """**U07-S12（U11 修订）**：`模型` 面板归 U11，是「提供商列表 + 弹窗」，不再是两个自由文本框。
+
+    U11（issue #124）把这块整个换掉了，所以这条只保留 U07 该管的那一半：面板存在、可切换、
+    里面每个控件都接线（没有 M5 冒充），面板细节的断言在 `tests/test_u11_model_panel.py`。
+    `st-provider` 这个自由文本 id 必须**不再存在**——它是"用户在页面里手打一个 provider 名字"
+    的那套做法的墓碑；留下它等于还留着那条假路径。
+    """
     markup = _settings_markup(_page())
     model = markup[markup.index('data-stpane="model"') : markup.index('data-stpane="approval"')]
-    assert 'id="st-provider"' in model and 'id="st-model"' in model
-    assert model.count('data-wired="settings"') == 2
-    assert 'id="st-provider" data-wired="settings"' in model
-    assert 'id="st-model" data-wired="settings"' in model
-    assert len(re.findall(r"<button[^>]*\bdisabled\b", model)) == 2  # 两个「添加」
-    assert model.count("M5") >= 2
-    # 原型的两句 sub 文案都在（内核登记为空时面板要能自解释）
-    assert "本地模型 / 其他 OpenAI 兼容端点（M5）。" in model
-    assert "主通道不可用时按顺序回退（M5）。" in model
+    assert re.search(r'id="st-providers"[^>]*data-source="provider\.list"', model)
+    assert re.search(r'id="st-provider-add"[^>]*data-wired="provider"', model)
+    assert re.search(r'id="st-default-model"[^>]*data-wired="settings"', model)
+    # 旧的两个自由文本框与那两个 M5「添加」按钮都该消失了（U11-S19：接上线的控件不挂 M5）
+    assert not re.search(r'id="st-provider"', model)
+    assert not re.search(r'id="st-model"', model)
+    assert "M5" not in model
+    assert "＋ 添加模型提供商" in model
 
 
 def test_page_approval_pane_has_three_real_segments() -> None:
@@ -448,9 +453,14 @@ def test_page_saves_through_settings_set() -> None:
     assert 'currentSettings = data && typeof data === "object" ? data : currentSettings;' in js
     assert 'setSettingsNote("设置保存中…");' in js
     assert 'setSettingsNote("保存失败：" + settingsErrorText(err), "error");' in js
-    # 两个入口（provider / model）与审批都只走 saveSettings，不自己改 currentSettings
-    assert "saveSettings({ defaultProvider: value });" in js
-    assert "saveSettings({ defaultModel: value });" in js
+    # U11 起「两个自由文本框」换成「一个默认模型下拉 + 一个推理档位下拉」；三个入口
+    # （默认模型 / 推理档位 / 审批）与主题仍**只**走 saveSettings，不自己改 currentSettings。
+    assert (
+        "saveSettings({ defaultProvider: entry.providerId, defaultModel: entry.modelId },"
+    ) in js
+    assert "saveSettings({ defaultProvider: null, defaultModel: null }, function (ok) {" in js
+    assert "saveSettings({ defaultReasoning: level });" in js
+    assert "saveSettings({ defaultApprovalMode: btn.dataset.approval });" in js
     assert 'currentSettings = data && typeof data === "object" ? data : {};' in js
     assert js.count("currentSettings = null;") >= 2  # 读失败与断连两个收口都要回"未知"
     # 断连时不许"看起来还能存"：writable 关掉，控件禁用
@@ -629,7 +639,9 @@ def test_corrupt_settings_file_degrades_to_defaults(clean_settings: Path) -> Non
     assert settings.default_provider is None
     assert settings.default_model is None
     assert settings.default_approval_mode == "ask"
-    # 页面侧：默认值渲染成"未配置" + 询问，不是一个错误条
+    # 页面侧：默认值渲染成「未设置」+ 询问，不是一个错误条。
+    # U11 之后「未配置」不再是一个 tag，而是默认模型下拉的空选项 + 那句 sub 文案。
     js = _js(_page())
-    assert 'stProviderTag.textContent = provider !== "" ? "已配置" : "未配置";' in js
+    assert 'var none = pvText("option", "", "未设置");' in js
+    assert "还没选默认模型：选一个之后新的跑才有模型可用。" in js
     assert 'var mode = settings.defaultApprovalMode || "ask";' in js

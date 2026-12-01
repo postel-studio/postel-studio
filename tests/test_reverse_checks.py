@@ -3056,3 +3056,59 @@ def test_d08_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U11 · 模型面板：两条"这段代码最容易被写错、而错法都长得很合理"的不变式
+#
+# 注入的是**真** `assets.py` 的副本（与 U09 同一手法）：页面脚本是字符串，改一行就是改行为，
+# 不需要起内核。目标测试在 `tests/test_u11_model_panel.py`（文本契约层）。
+# ---------------------------------------------------------------------------
+
+_U11_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        '    if (pvKey) { pvKey.value = ""; }\n    if (pvKeyHint) {',
+        '    if (pvKey) { pvKey.value = (provider && provider.apiKey) || ""; }'
+        "\n    if (pvKeyHint) {",
+        _target_test("test_page_never_reads_api_key_out_of_a_frame", file="test_u11_model_panel"),
+        "U11 #1 / 编辑弹窗把密钥回读到页面上（U11-S07 作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "      if (err) { pvProbeFail(err, target || baseUrl); return; }",
+        "      if (err) { pvProbeSuccess({ models: [], count: 0 }); return; }",
+        _target_test(
+            "test_probe_failure_never_renders_the_success_list", file="test_u11_model_panel"
+        ),
+        "U11 #2 / 探测失败被渲染成一个空列表（U11-S11 作废）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U11_INJECTIONS,
+    ids=[item[4] for item in _U11_INJECTIONS],
+)
+def test_u11_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U11 的两条不变式（密钥只写出站 / 探测失败不冒充空列表）各有一条注入证明。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
