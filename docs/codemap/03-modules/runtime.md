@@ -85,12 +85,12 @@ conformance（R09）仍然不在本包。
 | `Usage` | 49 | 一轮的 token 账（`turn.done.usage` 与 `UsageChunk` 共用） | `TurnDoneEvent`、`UsageChunk`、R07 |
 | `RuntimeEvent` | 59 | 基类：`run_id` + `thread_id` 两个字段（D2） | 所有变体 |
 | `type` | 68 | 只读 property：返回 `EVENT_TYPE`（doc 16 §2 的判别字符串） | store / WS / UI 的 pattern match |
-| `RunStartedEvent` … `RunCancelledEvent` | 79–244 | 17 个变体，一个 `type` 字符串一个类；字段与 doc 16 §2 逐项对应（R05 给 `ask` 加了 additive `approval_id`） | 全部下游 |
 | `AskEvent` | 172 | R05：`call_id`/`question`/`tool`/`risk` + **`approval_id`**（默认 `""`，additive）；loop 发出后停车 | U 车道、R05 park |
 | `AgentRuntimeEvent` | 253 | 联合别名（PEP 695 `type`），`isinstance` 可收窄 | `AgentRuntime.run` 的返回、测试 |
 | `EVENT_TYPES` | 276 | **封闭注册表**：`type` → 类；新增变体必须同时改这里、规格和测试 | 编解码、`test_runtime_events` |
 | `event_to_dict` | 297 | 事件 → JSON-native dict（`{"type": …, **fields}`） | R06 落库、WS 帧 |
 | `event_from_dict` | 331 | dict → 事件；未知 `type` 拒绝、未知**字段**忽略（additive-only） | R06 回放、测试 |
+| `RunStartedEvent` … `RunCancelledEvent` | 79–244 | 17 个变体，一个 `type` 字符串一个类；字段与 doc 16 §2 逐项对应（R05 给 `ask` 加了 additive `approval_id`） | 全部下游 |
 
 ### `contract.py`（169 行）
 
@@ -184,7 +184,6 @@ conformance（R09）仍然不在本包。
 | `OpenAIChatProvider._stream` | 145 | POST + 状态/传输错误归一 + SSE 读取；`finally` 关响应 | 自身 |
 | `OpenAIChatProvider._open` | 170 | blocking `urlopen`（在 worker 线程里跑），带 Bearer 头与超时 | `_stream` |
 | `OpenAIChatProvider._read_chunks` | 182 | SSE 行循环：D3 的 finish/usage 不变量、无 finish/空 body 报错 | `_stream` |
-| `_Done` / `_SSE_DONE` | 234 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
 | `_wire_body` | 241 | 归一请求 → Chat Completions body（`stream: true`，有工具才带 tools） | `_stream`、测试 |
 | `_wire_messages` | 254 | system prompt 置顶 + provider-neutral 消息映射（含 `tool_call_id`/`name`/`tool_calls`） | `_wire_body` |
 | `_wire_tools` | 271 | `ToolDescriptor` → OpenAI function schema | `_wire_body` |
@@ -202,6 +201,7 @@ conformance（R09）仍然不在本包。
 | `_safe_token` | 477 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
 | `_json_object_or_none` | 484 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
 | `_read_http_error` | 494 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
+| `_Done` / `_SSE_DONE` | 234 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
 ### `loop.py`（1015 行）
@@ -227,7 +227,7 @@ conformance（R09）仍然不在本包。
 | `_RoundOutcome` | 267 | **R07**：`_stream_round` 把完成的 round 放这里（async generator 不能 return 值） | `_turn_loop`、`_stream_round` |
 | `LoopRuntime` | 274 | **真实 turn loop**：构造注入 provider/executor/gate/park/clock + R07 的 retry/sleep/rand/cost | 组合根、测试 |
 | `LoopRuntime.__init__` | 290 | 只接受注入的依赖；`cost` 是调用方解析好的 `ModelCost`（loop 不查价格） | 组合根、测试 |
-| `LoopRuntime.run` | 312 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
+| `LoopRuntime.run` | 317 | **同步**登记取消 token（防「`run()` 后、首事件前 abort」丢失）并返回迭代器 | 调用方、R08 |
 | `LoopRuntime.abort` | 325 | 置位 flag + 唤醒 in-flight await（R07）；同时 `park.cancel_run` 唤醒 parked ask；未知/已结束 run 是 no-op | 调用方、R07、R05 |
 | `LoopRuntime._drive` | 340 | 转发 `_turn_loop` 的事件；`finally` 里 `park.close_run` + 注销 run 登记 | `run` |
 | `LoopRuntime._turn_loop` | 353 | **算法本体**：limit 检查 → 一轮 streaming（含重试）→ 终态判定/tool 轮；R05 的 ask/park 分支；**唯一** yield 终态的地方 | `_drive` |
@@ -338,7 +338,6 @@ conformance（R09）仍然不在本包。
 |---|---|---|---|
 | `StubTerminal` | 49 | `done` / `error`：stub 的两种正常终止路径（`cancelled` 只由 abort 产生） | `StubRuntime` 构造 |
 | `STUB_ERROR_CODE` | 53 | `provider_invalid`：`run.error` 用的归一码（测试断言它属于 `PROVIDER_ERROR_CODES`） | 测试、R02 的参照 |
-| `STUB_*`（其余常量） | 54–60 | 确定性脚本里的工具名/调用 id/子 Bot 名/文本——测试对着命名事实断言，而不是重敲字面量 | `StubRuntime._script`、测试 |
 | `_cancelled` | 63 | 把「被 abort」翻译成 `RunCancelledEvent(reason="aborted")` 的位置 | `_stream` |
 | `StubRuntime` | 71 | 契约的真实实现：确定性脚本 + 协作式取消 | 测试、R02–R09 |
 | `StubRuntime.__init__` | 74 | 只接受 `terminal=`；无 IO、无依赖注入 | 测试 |
@@ -347,6 +346,7 @@ conformance（R09）仍然不在本包。
 | `StubRuntime._stream` | 94 | async generator：脚本 → 每个事件边界检查 token → 终态事件；`finally` 里注销 token | `run` |
 | `StubRuntime._terminal_event` | 110 | `done` → `run.done(reason="stop")`；`error` → `run.error(code=STUB_ERROR_CODE)` | `_stream` |
 | `StubRuntime._script` | 124 | 规范脚本：**全部值由请求推导**（含 `child_run_id = f"{run_id}.1"`），cap<1 时不出 subagent 对 | `_stream`、确定性测试 |
+| `STUB_*`（其余常量） | 54–60 | 确定性脚本里的工具名/调用 id/子 Bot 名/文本——测试对着命名事实断言，而不是重敲字面量 | `StubRuntime._script`、测试 |
 
 ### `tools/types.py`（126 行）
 

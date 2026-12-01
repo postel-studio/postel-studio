@@ -58,36 +58,30 @@ doc 19 §4 的评审策略以**数据**形式回答「为什么不能自动接�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
+| `SUBMISSION_STATES` | 96 | v9 `submissions.state` CHECK 的七个值 | store 的写前校验 |
+| `SUBMISSION_TRANSITIONS` | 128 | doc 19 §3 的唯一迁移表（`accepted → merged` 只属于 V05） | `submission_transition_ok` |
+| `review_comment_error_code()` | 201 | 评论的可写性（body/author/severity/`line` 需要 `path`/路径必须在仓库内） | service 的 `comment` |
+| `evaluate_review_policy()` | 431 | 四条 gate + 文档化的降级（`auto` → `assisted`/`manual`）+ blocker 列表 | `submission_service._policy_for` |
+| `RoundOpenOutcome` | 615 | `(round, cap_reached, round_no)`：上限拒绝时**什么都没写** | service 的 `resubmit` |
+| `SubmissionStateStore` | 630 | 持久化 Protocol（读 11 + 写 9） | `SubmissionService.__init__` |
 | `INVALID_PARAMS` … `INTERNAL` | 46-53 | 本刀**可能**发出的 07 §1.3 码（不加新码） | store / service / 测试 |
 | `SUBMISSION_ID_PREFIX` / `SUBMISSION_ID_LENGTH` | 60-62 | `sub_` + ULID（与 `ws_`/`wt_`/`cand_` 同一种行前缀） | id 工厂与校验 |
 | `new_submission_id()` / `is_submission_id()` / `normalize_submission_id()` | 69-83 | 生成、形状判定、大小写归一（防两行） | service 的 id 入口 |
-| `SUBMISSION_STATES` | 96 | v9 `submissions.state` CHECK 的七个值 | store 的写前校验 |
 | `SUBMISSION_ACTIVE` / `SUBMISSION_DECIDABLE` / `SUBMISSION_TERMINAL` | 108-114 | 「活跃 = 一 workstream 一条」（D02 部分唯一索引的集合）/ 可决策的两态 / 三个终态 | store / service / U05 |
-| `SUBMISSION_TRANSITIONS` | 128 | doc 19 §3 的唯一迁移表（`accepted → merged` 只属于 V05） | `submission_transition_ok` |
 | `ROUND_CAP` / `ROUNDS_EXCEEDED` | 139-144 | 十轮上限与其原因字符串（**策略数据**，不是 07 码） | store 的上限判定、D04b 的文案 |
 | `submission_transition_ok()` / `round_cap_reached()` | 153-166 | 迁移判定（未知状态 fail closed）/ 「下一轮会超上限吗」 | store 的写前检查 |
 | `REVIEW_AUTHOR_KINDS` / `REVIEW_SEVERITIES` / `BLOCKING` | 177-182 | `review_comments` 的两个闭集（`blocking` 是 V05 唯一会因此拒绝集成的值） | `review_comment_error_code`、V05 |
-| `review_comment_error_code()` | 201 | 评论的可写性（body/author/severity/`line` 需要 `path`/路径必须在仓库内） | service 的 `comment` |
 | `protected_path_matches()` / `protected_paths_touched()` | 301/315 | doc 19 §4 的 glob 匹配（`**`/`*`/`?`，无通配的目录名递归匹配）与「哪些改动路径命中了」 | 策略 gate、V05 |
 | `POLICY_GATES` / `POLICY_BLOCKER_CODES` | 351/337 | 四条 gate 的名字（文档顺序）与封闭的 blocker 码 | `evaluate_review_policy`、U05 |
 | `PolicyGate` / `PolicyBlocker` / `AutoAcceptance` | 363/372/380 | 冻结的求值结果：每条 gate 的 `ok`+`detail`、每个 blocker 的码+细节、`effective`/`auto_allowed` | service 的 `policy`、U05/V05 |
-| `evaluate_review_policy()` | 431 | 四条 gate + 文档化的降级（`auto` → `assisted`/`manual`）+ blocker 列表 | `submission_service._policy_for` |
 | `SubmissionRecord` / `RoundRecord` / `CommentRecord` / `BotRecord` | 535-593 | 四张表（+审计补的 head）的不可变快照 | store / service / D04b |
-| `RoundOpenOutcome` | 615 | `(round, cap_reached, round_no)`：上限拒绝时**什么都没写** | service 的 `resubmit` |
-| `SubmissionStateStore` | 630 | 持久化 Protocol（读 11 + 写 9） | `SubmissionService.__init__` |
 
 ## 符号表（`storage/submission_store.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `_SUBMISSION_COLUMNS` / `_ROUND_COLUMNS` / `_COMMENT_COLUMNS` | 71-78 | doc 18 §3.2 的列清单（读顺序的唯一来源） | 全部 SELECT |
-| `AUDIT_ROUND_STARTED` / `AUDIT_ROUND_CAP_OVERRIDE` / `AUDIT_SUBMISSION_REJECTED` | 85-87 | 三个审计动作名（spec D6/D7） | 台账读写 |
-| `_MSG_*` | 90-100 | 固定文案：不含路径 / 用户输入 / SQL（05 §4.2） | 所有拒绝路径 |
 | `_integrity_code()` | 180 | SQLite 冲突 → 冻结码（`submissions.workstream_id` → `BUSY`） | `insert` / `add_comment` |
 | `SubmissionStore` | 198 | 自有连接 + 锁；四张表的唯一写边界 | service、测试 |
-| `get()` / `list_for_repo()` / `active_for_workstream()` / `bot_facts()` | 237-263 | 读提交、按仓库列、活跃提交、Bot 的三件事 | service 的查询与策略 |
-| `rounds()` / `open_rounds()` / `cap_reached()` / `stats()` | 277-318 | 轮次（含台账 head）、开着的轮次、上限、统计快照 | `policy`/`detail`/`diff`/`resubmit` |
-| `comments()` / `decisions()` / `latest_decision()` | 324-352 | 一轮的评论/决策、最近一次决策（gate 的输入） | `detail` / `policy` |
 | `insert()` | 362 | **`BEGIN IMMEDIATE` 里**预检查 + INSERT 提交与第 1 轮 + 台账 | `submit` |
 | `try_open_round()` | 441 | 在写事务里算轮号：超上限就什么都不写（`cap_reached=True`）；否则开轮 + 提交 → `in_review` | `resubmit` |
 | `reject_for_round_cap()` | 513 | 上限命中：`rejected` + 审计行（`reason=ROUNDS_EXCEEDED`） | `resubmit` |
@@ -96,25 +90,31 @@ doc 19 §4 的评审策略以**数据**形式回答「为什么不能自动接�
 | `decide()` | 620 | 决策行 + 轮次 `decided` + 提交迁移，**同一事务**；非 `open|in_review` / 无开着的轮 → 拒 | `decide` |
 | `add_comment()` | 703 | 只往**开着的轮次**追加评论（按 `round_no` 指定别的轮也必须是开着的） | `comment` |
 | `abandonment()` | 764 | `active → abandoned` + 开着轮次 `abandoned`（条件 UPDATE，幂等） | `abandon` |
+| `_SUBMISSION_COLUMNS` / `_ROUND_COLUMNS` / `_COMMENT_COLUMNS` | 71-78 | doc 18 §3.2 的列清单（读顺序的唯一来源） | 全部 SELECT |
+| `AUDIT_ROUND_STARTED` / `AUDIT_ROUND_CAP_OVERRIDE` / `AUDIT_SUBMISSION_REJECTED` | 85-87 | 三个审计动作名（spec D6/D7） | 台账读写 |
+| `_MSG_*` | 90-100 | 固定文案：不含路径 / 用户输入 / SQL（05 §4.2） | 所有拒绝路径 |
+| `get()` / `list_for_repo()` / `active_for_workstream()` / `bot_facts()` | 237-263 | 读提交、按仓库列、活跃提交、Bot 的三件事 | service 的查询与策略 |
+| `rounds()` / `open_rounds()` / `cap_reached()` / `stats()` | 277-318 | 轮次（含台账 head）、开着的轮次、上限、统计快照 | `policy`/`detail`/`diff`/`resubmit` |
+| `comments()` / `decisions()` / `latest_decision()` | 324-352 | 一轮的评论/决策、最近一次决策（gate 的输入） | `detail` / `policy` |
 | `_write_round_ledger()` / `_audit()` / `_ledger_heads()` / `_ledger_stats()` | 858-970 | 审计台账的写与读（v10 没有 per-round head 列，spec D6） | `rounds`/`stats`/`diff` |
 
 ## 符号表（`submission_service.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
+| `SubmissionServiceError` | 126 | 类型化失败：`code` 是契约 | D04b、测试 |
+| `SubmissionService` | 248 | 门面；注入 store / 五个读面 / clock / emit / id 工厂 | D04b、测试 |
+| `submit()` | 319 | 校验 → 压成一个提交 → 落行 + 开第 1 轮 + 两个事件 | D04b、U06 |
+| `resubmit()` | 523 | 新 head → 第 N+1 轮；上限命中 → `rejected` + `ROUNDS_EXCEEDED`；覆盖需理由 + actor | D04b、U05 |
+| `diff()` | 693 | 全量 `base..head` 或第 N 轮 `previous..head`（走 `gitops`，无第二套实现） | U05 |
 | `_REPO_ID_RE` / `_BOT_ID_MAX_LENGTH` / `COMMIT_SUBJECT` / `DEFAULT_DIFF_BYTES` | 87-94 | 入参形状、squash 的提交信息（内核生成，无用户文案）、patch 字节上限 | 各入口 |
 | `MSG_*` | 98-123 | 常量文案：无路径、无用户串、无 git 本地化输出 | 所有错误 |
-| `SubmissionServiceError` | 126 | 类型化失败：`code` 是契约 | D04b、测试 |
 | `RepoFactsSource` / `RepoPolicySource` / `WorkstreamFactsSource` / `WorktreeFactsSource` / `ReviewerSource` | 139-172 | 五条注入读面（`RepoStore`/`RepoBindingStore`/`WorkstreamStore`/`WorktreeStore` 结构性满足；reviewer 由调用方给） | 构造注入 |
 | `SubmitRequest` / `SubmitResult` / `DecisionResult` / `CommentResult` | 176-205 | 入参与冻结结果 | D04b |
 | `SubmissionDiff` / `SubmissionDetail` | 213/238 | U05 渲染用的 diff（全量 / 每轮增量 / `available=False` 的原因）与一页详情 | U05 / D04b |
-| `SubmissionService` | 248 | 门面；注入 store / 五个读面 / clock / emit / id 工厂 | D04b、测试 |
-| `submit()` | 319 | 校验 → 压成一个提交 → 落行 + 开第 1 轮 + 两个事件 | D04b、U06 |
 | `start_review()` / `comment()` / `decide()` | 395/424/479 | `review.start` / 评论 / 决策（决策前拒绝「workstream 已被 abandon」的情形） | D04b、U05 |
-| `resubmit()` | 523 | 新 head → 第 N+1 轮；上限命中 → `rejected` + `ROUNDS_EXCEEDED`；覆盖需理由 + actor | D04b、U05 |
 | `abandon()` / `abandon_for_workstream()` | 604/622 | 放弃提交（关开着轮次）/ V03 的接入点 | D04b、V03 |
 | `policy()` / `detail()` | 628/303 | 四条 gate + 生效模式 / 一页所需的全部数据 | U05、V05 |
-| `diff()` | 693 | 全量 `base..head` 或第 N 轮 `previous..head`（走 `gitops`，无第二套实现） | U05 |
 | `_policy_for()` / `_maintainer()` / `_changed_paths()` / `_main_head()` | 632-681 | 策略求值要读的四个事实（reviewer 名册、改动路径、main 的 head） | `policy` |
 | `_prepare_head()` / `_prepare_resubmission()` / `_squash()` | 800-842 | 检出校验 + squash（base 是否保留/采纳的判定在 `_prepare_resubmission`） | `submit`/`resubmit` |
 | `_checkout_of()` / `_head_of_checkout()` / `_stat()` / `_is_ancestor()` | 862-897 | 检出目录、HEAD、统计、祖先判定（都经 `gitops`/`gitops.worktrees`） | 三个提交入口 |

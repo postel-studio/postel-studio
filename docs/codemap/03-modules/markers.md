@@ -185,7 +185,6 @@ import。放在这里**不需要放宽任何一条层规则**（U08 规格 D1 �
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `KIND_TEXT` / `KIND_CODE` / `KIND_MENTION` | 50 | 三个段名（模型里的 `kind` 词表） | `_part_payload`、页面 |
 | `GLOBAL_BOT_PREFIX` | 55 | `bot_`：marker 只带 ULID，页面要全局 id | `global_bot_id` |
 | `global_bot_id` | 58 | `01J8…` → `bot_01J8…`（唯一一处加前缀） | 模型、`bot_ids` |
 | `BotLookup` | 63 | 注入式身份缝：一个 id → 一行（**含墓碑**），未知回 `None` | `api/` 的 `_marker_lookup` |
@@ -194,6 +193,7 @@ import。放在这里**不需要放宽任何一条层规则**（U08 规格 D1 �
 | `bot_ids` | 98 | 这条正文需要解析的全局 id（去重、按出现顺序） | 想预取身份的调用方 |
 | `page_models` | 161 | N 条正文 → N 个模型，身份查一次 | `ThreadsService._message_payloads` |
 | `body_model` | 178 | 单条正文的模型（`page_models` 的 n=1） | `RunsService._message_payload`、`message_payload` 的兜底 |
+| `KIND_TEXT` / `KIND_CODE` / `KIND_MENTION` | 50 | 三个段名（模型里的 `kind` 词表） | `_part_payload`、页面 |
 
 **不变式**（`tests/test_markers_view.py` 逐条锁住）：模型里任何 `text`/`code` 都不含标记原文；
 不可信正文**没有** mention 段（所以页面不可能画出 chip）；`mention.trusted` 恒为 `True`；

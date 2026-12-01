@@ -99,11 +99,56 @@ Why these numbers can be trusted:
 Two commands produce everything below; the numbers are **this machine's** (12 logical cores, warm
 page cache, local `tmpfs` state root — §8) and the re-runnable verdict is the evidence digest:
 
+The evidence command, its digest, the slice's commit range and its diffstat are rendered into the
+block below (C07's `evidence.py` + C12's `spec.py render`); the UI harness is run by hand:
+
 ```text
-$ uv run python scripts/evidence.py q03
-digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 $ node tools/acceptance/q03_ui.mjs          # Chrome + puppeteer-core only; SKIPs without them
 ```
+
+<!-- evidence:begin -->
+<!-- 由 `python scripts/spec.py render Q03 --base c5b874b5bd --head 6da3fd4e0` 生成；不要手改（09 §3.4）。 -->
+```text
+$ uv run python scripts/evidence.py q03
+[1/2] backend-latency — PASS
+      CHECK ✓ Q03 T1 thread.send → first thread.message.delta (time to first token), 20 turns (budget <t>)
+      CHECK ✓ Q03 T2 thread.send → run.updated{done} (full short turn), 20 turns (budget <t>)
+      CHECK ✓ Q03 T3 tool round-trip (fs.read + fs.write, two provider rounds), 20 turns (budget <t>)
+      CHECK ✓ Q03 T4 thread.events replay of 200 events, 20 replays (budget <t>)
+      CHECK ✓ Q03 B1 repo.stats on a 1000-commit repository, 10 reads (budget <t>)
+      CHECK ✓ Q03 B2 repo.file of a 1 MiB text file truncated at the shipped 512 KiB cap, 10 reads (budget <t>)
+      CHECK ✓ Q03 B3 audit.list (limit=50) on a 100 000-line audit log, 20 reads (budget <t>)
+[2/2] budget-guard — PASS
+      5 passed in <t>
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
+
+$ git log --oneline c5b874b5bd..6da3fd4e0
+6da3fd4e0 test(perf): Q03 measured turn latency, UI responsiveness and leak budgets (#112)
+90c5619b3 fix(q03): coalesce streaming deltas per animation frame (measured 69ms stall -> 0 long tasks)
+7c7fa59a6 test(q03): measurement harnesses for turn latency, UI responsiveness and memory
+849e9912e docs(q03): performance budget spec with provenance and measurement method
+
+$ git diff --stat c5b874b5bd...6da3fd4e0
+docs/codemap/01-overview.md           |   4 +-
+ docs/codemap/03-modules/README.md     |   2 +-
+ docs/codemap/03-modules/assets.md     | 242 ++++++++---------
+ docs/codemap/04-capabilities.md       |  40 +--
+ docs/codemap/06-pitfalls.md           |  28 ++
+ docs/design/issues/Q03-performance.md | 285 ++++++++++++++++++++
+ scripts/evidence/q03.toml             |  15 ++
+ src/postel_studio/web/assets.py       |  75 +++++-
+ tests/test_perf_budgets.py            | 209 +++++++++++++++
+ tests/test_u02_chat.py                |  13 +-
+ tools/acceptance/q03_budgets.json     | 101 +++++++
+ tools/acceptance/q03_perf.py          | 570 +++++++++++++++++++++++++++++++++++++++
+ tools/acceptance/q03_provider_stub.py | 211 +++++++++++++++
+ tools/acceptance/q03_seed.py          | 293 ++++++++++++++++++++
+ tools/acceptance/q03_ui.mjs           | 789 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 15 files changed, 2722 insertions(+), 155 deletions(-)
+checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
+reverse-injection: 186 entries in tests/test_reverse_checks.py
+```
+<!-- evidence:end -->
 
 Backend rows (`q03_perf.py`, 20 turns / 10–20 reads each, first sample per distribution discarded):
 
@@ -206,10 +251,7 @@ back to reading the file.
 
 ## 5. Regression guard
 
-```text
-$ uv run python scripts/evidence.py q03
-digest sha256:20225d3ad60563e6 · commands 2 · failed 0
-```
+The re-runnable verdict is the evidence digest in §3 (rendered, not pasted).
 
 - **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed, and
   `scripts/evidence/q03.toml` registers it as the `backend-latency` command. Every row prints one

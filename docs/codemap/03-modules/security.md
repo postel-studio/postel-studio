@@ -46,8 +46,6 @@
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `VAULT_VERSION` | 51 | envelope 版本；不认识的版本 = `VaultError`（不猜） | `_read_envelope` |
-| `VAULT_FILE` / `KEY_FILE` | 54 | `vault.json` / `master.key` 文件名（固定契约） | `Vault`、测试 |
-| `KEYRING_SERVICE` / `KEYRING_USERNAME` | 58 | OS keyring 坐标；改名会孤儿化所有已存密钥 | `KeyringKeyProvider` |
 | `KEYRING_ENV` | 62 | `POSTEL_VAULT_KEYRING=0` 关掉 keyring 步骤（headless/容器） | `default_key_providers` |
 | `VaultError` | 76 | 所有 vault 失败的基类；消息里永远没有密钥明文 | 调用方、测试 |
 | `SecretNotFoundError` | 80 | 条目不存在（≠「vault 打不开」） | `Vault.require` |
@@ -59,6 +57,8 @@
 | `resolve_master_key(...)` | 308 | 遍历 providers 返回 `(key, source)`；vault 已存在而无 key → `VaultError` | `Vault.__init__` |
 | `Vault` | 343 | 加密命名密钥存储：`put`/`get`/`require`/`delete`/`names`/`erase`/`key_source` | `remote/github/service.py`、测试 |
 | `write_atomic_private(path, data)` | 534 | 原子 + `0600` + 父目录 `0700` 的私有文件写（vault 与 account.json 共用） | `Vault`、`remote/github/account.py` |
+| `VAULT_FILE` / `KEY_FILE` | 54 | `vault.json` / `master.key` 文件名（固定契约） | `Vault`、测试 |
+| `KEYRING_SERVICE` / `KEYRING_USERNAME` | 58 | OS keyring 坐标；改名会孤儿化所有已存密钥 | `KeyringKeyProvider` |
 
 ## 关键决策与理由
 

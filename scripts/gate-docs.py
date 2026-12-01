@@ -12,6 +12,7 @@
 | S4：`03-modules/README.md` 的行数表要手工维护 | 过期后"地图在撒谎" |
 | 页面：HTML `id` 与 JS `getElementById("…")` 是字符串耦合 | 改 id 不报错，浏览器静默 `null` |
 | #35：行内 `file.py:NNN` 无人校验 | 漂到空行 / 一个 `}` 上，读者按它翻页（新检查） |
+| C12：行内行号不证明「是那一行」 | 修好 76 条、剩 1 条照样绿 → 加符号优先引用（新） |
 
 **刻意不检查的东西**（避免门禁变成伪精确）：
 
@@ -19,7 +20,11 @@
 - 行内引用的**语义**：`a.py:NNN` 落在非空、非标点的真实行上就算过；"这一行是不是你真正
   想引的那段代码"仍靠 review（能机械校验的只有两种关系：表格里「符号 ↔ 行」，以及模块页
   符号表里「符号出现在该行」——后者不区分「定义」与「引用」）；
-- 跨仓库外链是否可达（网络不该进门禁）。
+- 跨仓库外链是否可达（网络不该进门禁）；
+- **符号优先引用的"意图"**：`path.py::symbol` / `path.py:NNN::symbol` 能解析的必须落在真实
+  定义上（展开形式还要求数字**就是**定义行）；解析不了的**跳过并计数**、不失败——本仓库文档里
+  `path.py::name` 早就在当 pytest node id 与方法名用，把它们当硬错误会让门禁误报，而误报的门禁
+  会被绕过（与「同名多份跳过」同一条边界）。
 
 用法：
 
@@ -32,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import sys
 from pathlib import Path
@@ -42,6 +48,13 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 LINE_REF = re.compile(r"L(\d+)(?:-L(\d+))?")
 # 行内代码里的「文件:行号」引用（正文与表格单元格里都有，见 #35）
 INLINE_REF = re.compile(r"`([A-Za-z0-9_./-]+\.(?:py|sh|mjs|ts|tsx)):(\d+)(?:-(\d+))?`")
+# 符号优先的引用（C12）：`path.py::symbol`，或生成的展开形式 `path.py:NNN::symbol`。
+# 与 pytest node id（`tests/test_x.py::test_y`）同形是**有意的**：两者都是「文件里的一个符号」，
+# 能解析的按符号校验，解析不了的跳过（见 docstring 的「刻意不检查的东西」）。
+SYMBOL_REF = re.compile(
+    r"`([A-Za-z0-9_./-]+\.(?:py|sh|mjs|ts|tsx))(?::(\d+)(?:-(\d+))?)?::"
+    r"([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)`"
+)
 # 表格首列的符号名：`run_git(...)` 这种带参数的也认（括号里的内容不参与匹配）
 SYMBOL_CELL = re.compile(r"^`([A-Za-z_][A-Za-z0-9_]*)(?:\([^`]*\))?`$")
 # 只由标点组成的行（`}` / `""",` / `);`）——指向它的行号引用只可能是漂移
@@ -203,19 +216,26 @@ def _outside_fences(path: Path) -> list[tuple[int, str]]:
     return out
 
 
-def _resolve_inline_ref(root: Path, ref: str) -> tuple[Path | None, str]:
+def _resolve_inline_ref(
+    root: Path, ref: str, *, include_tests: bool = False
+) -> tuple[Path | None, str]:
     """把文档里的 `a/b.py` / `b.py` 解析成仓库里的真实文件。
 
     三种写法在现有文档里都出现过：相对仓库根（`scripts/x.sh`、`tests/x.py`）、相对
     `src/postel_studio/`（`gitops/repo.py`）、只写文件名（`assets.py`，取 `src/` 下的唯一
     同名文件）。
     同名多份算**歧义**：跳过并计数，不报错——误报的门禁会被绕过（见本模块 docstring）。
+
+    `include_tests=True` 时 `tests/` 也参与「只写文件名」的兜底：符号优先的引用里
+    `test_bind.py::test_x` 就是 pytest node id，文件在 `tests/` 下。
     """
     for candidate in (root / "src" / "postel_studio" / ref, root / ref):
         if candidate.is_file():
             return candidate, "ok"
     if "/" not in ref:
         matches = sorted((root / "src").rglob(ref))
+        if include_tests and (root / "tests").is_dir():
+            matches = sorted(matches + list((root / "tests").rglob(ref)))
         if len(matches) == 1:
             return matches[0], "ok"
         if len(matches) > 1:
@@ -256,6 +276,104 @@ def check_inline_refs(root: Path, report: Report) -> None:
                     report.fail(where, f"内联行号指向空行：{match.group(0)}")
                 elif PUNCT_ONLY.match(source_line) and len(source_line) <= PUNCT_LINE_MAX:
                     report.fail(where, f"内联行号指向标点行：{match.group(0)} → {source_line!r}")
+
+
+_AST_CACHE: dict[Path, ast.Module | None] = {}
+
+
+def _tree(path: Path) -> ast.Module | None:
+    """按路径缓存 AST；解析不了返回 None（调用方跳过，不在这里报第二次错）。"""
+    if path not in _AST_CACHE:
+        try:
+            _AST_CACHE[path] = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            _AST_CACHE[path] = None
+    return _AST_CACHE[path]
+
+
+def _bound_name(node: ast.stmt) -> str | None:
+    """一个语句引入的顶层名字：def / async def / class / 模块级赋值。"""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return node.name
+    if isinstance(node, ast.Assign):
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                return target.id
+        return None
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        return node.target.id
+    return None
+
+
+def _spans(body: list[ast.stmt], name: str) -> list[tuple[int, int]]:
+    return [
+        (node.lineno, int(getattr(node, "end_lineno", node.lineno)))
+        for node in body
+        if _bound_name(node) == name
+    ]
+
+
+def _symbol_spans(tree: ast.Module, dotted: str) -> list[tuple[int, int]]:
+    """`Gateway._dispatch` 按层走；裸名先看顶层、再看类体内的定义（方法）。
+
+    裸名必须支持：仓库文档里已有的写法就是 `remote/fake.py::post_comment`（一个方法）。
+    返回所有匹配；>1 由调用方当作歧义跳过。
+    """
+    parts = dotted.split(".")
+    body: list[ast.stmt] = list(tree.body)
+    for part in parts[:-1]:
+        node = next((node for node in body if _bound_name(node) == part), None)
+        if node is None:
+            return []
+        body = list(getattr(node, "body", []))
+    found = _spans(body, parts[-1])
+    if found or len(parts) > 1:
+        return found
+    nested: list[tuple[int, int]] = []
+    pending: list[ast.stmt] = list(tree.body)
+    while pending:
+        node = pending.pop(0)
+        if not isinstance(node, ast.ClassDef):
+            continue
+        pending.extend(node.body)
+        nested.extend(_spans(node.body, parts[-1]))
+    return nested
+
+
+def check_symbol_first_refs(root: Path, report: Report) -> None:
+    """`path.py::symbol`（新写法）与 `path.py:NNN::symbol`（生成的展开形式）。
+
+    **能解析的必须落在真实定义上**：符号优先的引用没有行号可漂，它就是"这一行属于谁"的答案。
+    展开形式额外要求 `NNN` **等于**定义行（`docfix refs --expand` 生成的数字，不是人写的）。
+    解析不了的跳过并计数：本仓库文档里 `path.py::name` 早就在当 pytest node id / 方法名用，
+    硬报错会把 600+ 条正确写法变成假阳性（误报的门禁会被绕过）。
+    """
+    for md in markdown_files(root):
+        for line_no, line in _outside_fences(md):
+            for match in SYMBOL_REF.finditer(line):
+                report.count("符号引用")
+                target, status = _resolve_inline_ref(root, match.group(1), include_tests=True)
+                if status != "ok" or target is None:
+                    report.count("符号引用跳过")
+                    continue
+                tree = _tree(target)
+                if tree is None:
+                    report.count("符号引用跳过")
+                    continue
+                spans = _symbol_spans(tree, match.group(4))
+                if len(spans) != 1:
+                    report.count("符号引用跳过")
+                    continue
+                if match.group(2) is None:
+                    continue
+                claimed = int(match.group(2))
+                if claimed != spans[0][0]:
+                    report.fail(
+                        f"{md.relative_to(root)}:{line_no}",
+                        f"展开形式的行号不是定义行：{match.group(0)} 说第 {claimed} 行，"
+                        f"`{match.group(4)}` 定义在第 {spans[0][0]} 行"
+                        f"（用 docfix refs --expand 重生成）",
+                    )
 
 
 def check_symbol_refs(root: Path, report: Report) -> None:
@@ -475,6 +593,7 @@ def run(root: Path) -> int:
         report.count("md 文件")
         check_links(md, report)
     check_inline_refs(root, report)
+    check_symbol_first_refs(root, report)
     check_symbol_refs(root, report)
     check_module_symbol_tables(root, report)
     check_module_table(root, report)

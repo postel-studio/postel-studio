@@ -52,9 +52,9 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `RunState` | 44 | **import 自 R06 的 `runtime/store.py`**（七状态 Literal）；R08 不再保留第二份词表 | 全层 |
 | `ACTIVE_RUN_STATES` | 42 | import 自 R06：`queued/running/waiting_approval`（D01 部分唯一索引判据） | `active()`、BUSY |
 | `TERMINAL_RUN_STATES` | 43 | import 自 R06：四个终态（终态封死） | `finish`/`cancel`/测试 |
+| `RunState` | 44 | **import 自 R06 的 `runtime/store.py`**（七状态 Literal）；R08 不再保留第二份词表 | 全层 |
 | `RUN_STATES` | 64 | `ACTIVE + TERMINAL` = doc 16 §7 顺序的七状态 | 状态校验、测试 |
 | `IN_FLIGHT_RUN_STATES` | 67 | `running/waiting_approval`：重启恢复集合（parked 也算在飞） | `recover_after_restart` |
 | `RUN_TRANSITIONS` | 70 | **冻结的边表**（D2）；终态无出边 | `transition_ok`、所有状态写入 |

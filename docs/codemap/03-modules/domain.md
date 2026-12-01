@@ -26,9 +26,7 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `REPO_ID_LENGTH` | 25 | `12`：06 §2.1 的 id 长度 | `models.repo_id*`、测试 |
-| `_SCP_LIKE` / `_URL_LIKE` | 27-28 | 两种 remote 写法的正则 | `normalize_origin` |
 | `Repo` | 34 | frozen dataclass：`repo_id` / `path` / `origin_url` / `default_branch` / `added_at` / `origin_hash`（**末位、有缺省值**） | `storage/db.py`、`api/repository.py` |
-| `Repo.name`（property） | 49 | 根目录名 = 左栏显示名（`proj/src` 绑成 `proj` 后显示 `proj`） | `api/repository.py:_split` |
 | `normalize_origin(url)` | 56 | URL → 与传输方式无关的 `host/path` | `repo_id_for_origin`、测试 |
 | `repo_id_for_origin(url)` | 93 | `sha256(归一化 URL)[:12]`——**只给 `origin_hash` 用**（S3.5 D2） | `origin_hash` |
 | `repo_id_for_path(path)` | 103 | `sha256(绝对路径)[:12]`——`repo_id` 的**唯一**算法（D1） | `repo_id` |
@@ -36,7 +34,6 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `repo_id(path)` | 127 | **只看路径**（S3 的签名是 `repo_id(path, origin_url)`，已收窄） | `api/repository.py:bind` |
 | `BOT_NAME_RE` | 142 | 06 §2.2 白名单 `^[a-z][a-z0-9-]{0,31}$` | `bot_name_ok`、`storage/paths.py` |
 | `Permission` | 145 | **S8**：四个**可授予**级别（`L0`/`L1`/`L2`/`L2+`）的枚举；`rank` 是它们在 v1 阶梯上的位置 | `api/bots.py`、页面、测试 |
-| `Permission.rank`（property） | 162 | 0..3，只对那四个成员有意义 | `permission_covers` |
 | `_PERMISSION_LADDER` | 170 | 阶梯顺序的**唯一**事实源（`rank` 与 `covers` 都读它） | 本模块 |
 | `UNASSIGNABLE_PERMISSIONS` | 174 | `{"L3","L4"}`：**认识但不可写入**的两个名字（`NOT_SUPPORTED`） | `api/bots.py:_permission` |
 | `BOT_PERMISSION_DEFAULT` | 177 | `Permission.L1`：新建 Bot 的默认级别（05 §2.2；不再是一句字符串） | `api/bots.py:create` |
@@ -45,6 +42,9 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `bot_id(repo_id, name)` | 202 | 复合主键 `{repo_id}/{name}`——**唯一的拼接处**（06 §2.2） | `api/bots.py`、`api/worktrees.py`、测试 |
 | `permission_parse(value)` | 207 | 入站值 → `Permission`；不是那四个就 `None`（**不抛**）。`L3`/`L4` 也走 `None` | `permission_covers`、`api/bots.py:_permission` |
 | `permission_covers(held, needed)` | 223 | 阶梯包含关系（`L2` ⊨ `L1`）；任一端解析不出 → `False`（失败即收紧） | S16 的权限门、测试 |
+| `_SCP_LIKE` / `_URL_LIKE` | 27-28 | 两种 remote 写法的正则 | `normalize_origin` |
+| `Repo.name`（property） | 49 | 根目录名 = 左栏显示名（`proj/src` 绑成 `proj` 后显示 `proj`） | `api/repository.py:_split` |
+| `Permission.rank`（property） | 162 | 0..3，只对那四个成员有意义 | `permission_covers` |
 
 | `REF_NAME_MAX_LENGTH` | 244 | `200`：入站 ref 名的长度上限（S5 D3.1）——**S7 从 `api/repository.py` 搬来** | `ref_name_ok` |
 | `ref_name_ok(value)` | 249 | 入站 ref 名的六条形状（S5 D3.1，**纯判定不抛**）——**S7 搬来** | `api/repository._require_ref`、`api/worktrees._base_ref`、`orchestrator.dispatch`（S10 校验 `baseRef`） |
@@ -77,22 +77,22 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | 符号 | 行 | 做什么 |
 |---|---|---|
 | `Rule` | 17 | `(action, resource, effect)` 规则元组 |
-| `_DENY_PUSH` / `_DENY_PUSH_BARE` / `_DENY_PUSH_C` / `_DENY_PUSH_OPTS` / `_DENY_PUSH_ABS` | 30/31/32/33/34 | 全部 push 形状（含绝对路径 + `-C`、路径变体） deny；**前导通配**允许任意二进制路径/包装器前缀 |
-| `_ALLOW_ORIGIN_PUSH` / `_ALLOW_ORIGIN_PUSH_C` | 37/38 | L2 的 origin 例外（同样前导通配，后匹配优先） |
 | `_DENY_ALL_PUSH` | 40 | 上面五条 deny 的聚合，供 L1/L2 复用 |
 | `rules_for(permission)` | 61 | 级别 → 有序规则；无法识别回 `None`（调用方 fail-closed） |
 | `_effect_of(rules, action, resource)` | 71 | 后匹配优先的判定（测试/审计用） |
+| `_DENY_PUSH` / `_DENY_PUSH_BARE` / `_DENY_PUSH_C` / `_DENY_PUSH_OPTS` / `_DENY_PUSH_ABS` | 30/31/32/33/34 | 全部 push 形状（含绝对路径 + `-C`、路径变体） deny；**前导通配**允许任意二进制路径/包装器前缀 |
+| `_ALLOW_ORIGIN_PUSH` / `_ALLOW_ORIGIN_PUSH_C` | 37/38 | L2 的 origin 例外（同样前导通配，后匹配优先） |
 
 ## 符号表（`domain/state.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `BOT_ID_PREFIX` / `ULID_BODY_LENGTH` / `GLOBAL_BOT_ID_LENGTH` | 47/51/54 | 全局 id 形状常量 | `new_bot_id`、测试 |
 | `StateError(code, message)` | 71 | 写边界异常（带 07 §1.3 码） | `storage/db.py` |
 | `new_bot_id(now_ms=None, randomness=None)` | 84 | 发 `bot_<ULID>`（`models.ulid` 的同一套注入点） | `BotStore.create` |
+| `BotIdentity` | 155 | v10 形状的身份视图（`deleted` property） | `storage/db.py`、D04 |
+| `BOT_ID_PREFIX` / `ULID_BODY_LENGTH` / `GLOBAL_BOT_ID_LENGTH` | 47/51/54 | 全局 id 形状常量 | `new_bot_id`、测试 |
 | `is_global_bot_id(value)` / `legacy_bot_id_parts(value)` / `is_legacy_bot_id(value)` | 93/100/112 | 两种 id 形状的判定与拆解 | 路径、存储、测试 |
 | `bot_path_token(bot_id)` / `marker_bot_ulid(bot_id)` | 115/142 | FS token（坏形状哈希，绝不空段）/ doc 14 marker body | `storage/paths.py`、G05 |
-| `BotIdentity` | 155 | v10 形状的身份视图（`deleted` property） | `storage/db.py`、D04 |
 | `M4_NEW_BOT_PERMISSIONS` / `M4_EDITABLE_PERMISSIONS` / `permission_write_error_code()` / `require_permission()` | 194/197/206/230 | 权限写闭集与 07 §1.3 码 | `BotStore`、D04 |
 | `REVIEW_ROUND_STATES` / `REVIEW_ROUND_TERMINAL` / `REVIEW_ROUND_TRANSITIONS` / `REVIEW_DECISIONS` | 244/247/250/259 | 两个评审闭集 + 迁移表 | `ReviewStore`、V04 |
 | `review_round_transition_ok()` / `review_round_consistency_error_code()` | 272/290 | 迁移判定 + 跨列不变量 | `ReviewStore`、V04 |

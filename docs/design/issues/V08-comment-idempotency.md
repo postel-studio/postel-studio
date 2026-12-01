@@ -242,12 +242,53 @@ not `mallory`) and is not suppressed by a marker quoted in a fence.
 
 ### 9.2 The slice's evidence registry
 
+The registry ([`scripts/evidence/v08.toml`](../../../scripts/evidence/v08.toml)) declares two
+commands; their verdicts and the digest are **rendered** into the block below — the numbers are not
+pasted (C07 / C12). The commit range and diffstat are pinned to this slice's own history.
+
+<!-- evidence:begin -->
+<!-- 由 `python scripts/spec.py render V08 --base d90a874014 --head 10911793c` 生成；不要手改（09 §3.4）。 -->
 ```text
 $ uv run python scripts/evidence.py v08
 [1/2] slice-tests — PASS
+      77 passed in <t>
 [2/2] reverse-injection — PASS
-digest sha256:08027a343ba209d6 · commands 2 · failed 0
+      6 passed in <t>
+digest sha256:c4c9e20a6c5db4e3 · commands 2 · failed 0
+
+$ git log --oneline d90a874014..10911793c
+10911793c docs(v08): green-after evidence, gate tail and diffstat
+27e944a48 fix(remote): comment idempotency keys on the attempt, not the Bot
+ed94f2be9 docs(v08): spec comment idempotency must key on the attempt
+
+$ git diff --stat d90a874014...10911793c
+docs/codemap/03-modules/README.md             |  14 +-
+ docs/codemap/03-modules/github.md             |  22 ++-
+ docs/codemap/03-modules/markers.md            |  45 ++---
+ docs/codemap/03-modules/remote.md             |  25 +--
+ docs/codemap/06-pitfalls.md                   |  30 +++
+ docs/design/14-agent-comment-markers.md       |  30 ++-
+ docs/design/issues/V08-comment-idempotency.md | 319 ++++++++++++++++++++++++++++++
+ scripts/evidence/v08.toml                     |  24 +++
+ src/postel_studio/markers/parser.py           |  15 +-
+ src/postel_studio/markers/serializer.py       |  33 +++-
+ src/postel_studio/markers/tokens.py           |  29 ++-
+ src/postel_studio/remote/adapter.py           |  45 ++++-
+ src/postel_studio/remote/fake.py              |  18 +-
+ src/postel_studio/remote/github/adapter.py    |  30 +--
+ src/postel_studio/remote/types.py             |   6 +-
+ tests/conformance/checks.py                   |  50 +++++
+ tests/conformance/model.py                    |  19 ++
+ tests/conformance/profiles.py                 |  28 +++
+ tests/test_comment_idempotency.py             | 487 ++++++++++++++++++++++++++++++++++++++++++++++
+ tests/test_conformance.py                     |   1 +
+ tests/test_markers.py                         |  40 ++++
+ tests/test_reverse_checks.py                  |  96 ++++++++-
+ 22 files changed, 1323 insertions(+), 83 deletions(-)
+checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
+reverse-injection: 186 entries in tests/test_reverse_checks.py
 ```
+<!-- evidence:end -->
 
 ### 9.3 Reverse injections (09 §2.1)
 
@@ -284,31 +325,8 @@ $ uv run pytest tests/test_reverse_checks.py --no-cov -k "V08 or Q02" -q
 
 ### 9.5 Diffstat
 
-```text
- docs/codemap/03-modules/README.md             |  14 +-
- docs/codemap/03-modules/github.md             |  22 +-
- docs/codemap/03-modules/markers.md            |  45 +--
- docs/codemap/03-modules/remote.md             |  25 +-
- docs/codemap/06-pitfalls.md                   |  30 ++
- docs/design/14-agent-comment-markers.md       |  30 +-
- docs/design/issues/V08-comment-idempotency.md | 232 ++++++++++++
- scripts/evidence/v08.toml                     |  24 ++
- src/postel_studio/markers/parser.py           |  15 +-
- src/postel_studio/markers/serializer.py       |  33 +-
- src/postel_studio/markers/tokens.py           |  29 +-
- src/postel_studio/remote/adapter.py           |  45 ++-
- src/postel_studio/remote/fake.py              |  18 +-
- src/postel_studio/remote/github/adapter.py    |  30 +-
- src/postel_studio/remote/types.py             |   6 +-
- tests/conformance/checks.py                   |  50 +++
- tests/conformance/model.py                    |  19 +
- tests/conformance/profiles.py                 |  28 ++
- tests/test_comment_idempotency.py             | 487 ++++++++++++++++++++++++++
- tests/test_conformance.py                     |   1 +
- tests/test_markers.py                         |  40 +++
- tests/test_reverse_checks.py                  |  96 ++++-
- 22 files changed, 1236 insertions(+), 83 deletions(-)
-```
+The per-file `git diff --stat` for this slice's range is part of the rendered evidence block in
+§9.2 (it used to be pasted here; a second copy would carry the same numbers and go stale on its own).
 
 ## 10. Open questions
 

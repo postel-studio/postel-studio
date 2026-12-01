@@ -159,11 +159,39 @@ needs request/response ordering against events, that is a protocol decision (02b
 Per the C07 evidence convention ([`CONTRIBUTING.md` §证据](../../../CONTRIBUTING.md#证据不贴数字贴命令))
 the *passing* numbers are not pasted here — they are re-derivable:
 
-```bash
+<!-- evidence:begin -->
+<!-- 由 `python scripts/spec.py render C09 --base 7907a25ae0 --head f32c39788` 生成；不要手改（09 §3.4）。 -->
+```text
 $ uv run python scripts/evidence.py c09
-...
+[1/2] stability-runs — PASS
+      sequential flake1 50 passed, 0 failed
+      sequential flake2 50 passed, 0 failed
+      saturated flake1 80 passed, 0 failed
+      saturated flake2 80 passed, 0 failed
+[2/2] full-gate-3x — PASS
+      ✅ full gate round 1 clean
+      ✅ full gate round 2 clean
+      ✅ full gate round 3 clean
+      full gate 3 passed, 0 failed
 digest sha256:de53fbc3d4a4d579 · commands 2 · failed 0
+
+$ git log --oneline 7907a25ae0..f32c39788
+f32c39788 docs(c09): cite the stability digest and register the evidence
+ac83eac1d test(c09): stop two tests from asserting an arrival order they do not own
+24188c74d docs(c09): two pre-existing test races parallel execution surfaced
+
+$ git diff --stat 7907a25ae0...f32c39788
+docs/codemap/06-pitfalls.md          |  40 ++++++++++++
+ docs/design/issues/C09-test-races.md | 192 +++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ scripts/evidence/c09.toml            |  14 ++++
+ scripts/evidence/c09_stability.py    |  99 ++++++++++++++++++++++++++++
+ tests/test_recovery.py               |  14 +++-
+ tests/test_rpc_caps_errors.py        |  19 ++++--
+ 6 files changed, 373 insertions(+), 5 deletions(-)
+checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
+reverse-injection: 186 entries in tests/test_reverse_checks.py
 ```
+<!-- evidence:end -->
 
 The registry ([`scripts/evidence/c09.toml`](../../../scripts/evidence/c09.toml)) declares two
 commands, both driven by [`scripts/evidence/c09_stability.py`](../../../scripts/evidence/c09_stability.py):
