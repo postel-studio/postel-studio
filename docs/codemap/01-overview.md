@@ -157,8 +157,8 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 |---|---|---|---|
 | `MAX_FRAME_BYTES` | 1 MiB | `frames.py:26` | 02b §5 / 05 §3.1 |
 | `MAX_ID_LENGTH` | 128 | `frames.py:27` | 05 §3.1 |
-| `TICKET_TTL_SECONDS` | 60.0 | `gateway.py:43` | 一次性握手票有效期 |
-| `CLOSE_FRAME_INVALID` | 4002 | `gateway.py:45` | 帧层违规的关闭码 |
+| `TICKET_TTL_SECONDS` | 60.0 | `gateway.py:45` | 一次性握手票有效期 |
+| `CLOSE_FRAME_INVALID` | 4002 | `gateway.py:47` | 帧层违规的关闭码 |
 | `GRACE_SECONDS` | 5 | `server.py:57` | uvicorn 优雅关闭上限 |
 | `BUILD_SETTLE_SECONDS` | 0.2 | `server.py:58` | 建设期收到停止信号的等待 |
 | `LISTEN_BACKLOG` | 2048 | `server.py:59` | |
@@ -172,10 +172,12 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:68` | S6 D5：charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py:25` | 06 §2.1 / 07 §4.1 |
 | `PAGE_SIZE_MAX` / `PAGE_SIZE_DEFAULT` | 100 / 50 | `protocol.py:37-38` | D04 caps：页上限；越界报错不夹紧（07 §4.14） |
-| `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:43` | D04 caps：`thread.send` / `remote.comment.post` 正文 |
-| `MENTIONS_MAX` | 10 | `protocol.py:46` | D04 caps：每条消息的 mention 数 |
-| `TOOL_OUTPUT_MAX_BYTES` | 1 MiB | `protocol.py:50` | D04 caps：单次工具输出（超出带标记截断） |
-| `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 1000 / 256 KiB | `protocol.py:54-55` | D04 caps：`repo.tree` / `repo.readme` 截断上限 |
+| `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:44` | D04 caps：`thread.send` / `remote.comment.post` 正文 |
+| `MENTIONS_MAX` | 10 | `protocol.py:47` | D04 caps：每条消息的 mention 数 |
+| `TOOL_OUTPUT_MAX_BYTES` | 1 MiB | `protocol.py:51` | D04 caps：单次工具输出（超出带标记截断） |
+| `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 1000 / 256 KiB | `protocol.py:55-56` | D04 caps：`repo.tree` / `repo.readme` 截断上限 |
+| `FILE_MAX_BYTES` | 512 KiB | `protocol.py:74` | D07 caps：`repo.file` 返回的文本（帧信封 1 MiB 装不下 1 MiB 文本，见 07 §4.14.4） |
+| `STATS_WINDOW_COMMITS` | 200 | `protocol.py:85` | D07 caps：`repo.stats` 的有界遍历；`window` 把这个窗口写进载荷 |
 | `RUN_BUSY` / `REMOTE_AUTH` | 新增错误码 | `errors.py:32-35` | D04 唯一新增的两个码（07 §1.3 同 PR 登记） |
 
 > `HEARTBEAT_INTERVAL_MS + RECONNECT_DELAY_MS < 3000` 是被测试断言的关系

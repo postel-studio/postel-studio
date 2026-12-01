@@ -10,6 +10,12 @@ Two rules make this module small and honest:
   (`RepoService.create_pull_request` / `post_comment`), which capability-gates inside the adapter.
   A local repo's write therefore answers the registered `PERMISSION_DENIED` instead of pretending.
 
+D07 adds `remote.issue.list`: G01's `listIssues` existed from the first adapter release and was
+never exposed as a frame, which is why the repo view's Issues tab could not read anything. It goes
+through V01's service like every other remote read (`RepoService.issues`), so the capability
+gating, the cursor rules and the honest-empty behaviour of a local repository are the shipped ones
+— this module only maps the payload and the caps.
+
 `REMOTE_AUTH` is the one new code here (D14): a **remote** credential problem is not "you lack
 permissions on this repo" (`PERMISSION_DENIED`), and the client's next step is "re-connect the
 account", not "ask the owner for rights". The PRP `auth` kind projects to it in this module only;
@@ -28,6 +34,8 @@ from postel_studio.domain import protocol
 from postel_studio.remote import (
     Comment,
     CreatePullRequestInput,
+    Issue,
+    IssueState,
     MarkerEnvelope,
     Page,
     PullRequest,
@@ -190,6 +198,28 @@ class RemoteService:
             raise project_service_error(exc) from None
         return _pull_request_payload(repo_id, pull)
 
+    def issue_list(self, params: dict[str, object]) -> dict[str, object]:
+        """`remote.issue.list {repoId, state?, cursor?}` — the remote's issues (D07 D3).
+
+        One PRP operation (`listIssues`); a local binding answers the empty page G06 defines
+        (`{issues: [], nextCursor: null}`), which is a *result* — a local checkout really has no
+        issue tracker — not a capability refusal. The capability distinction lives in
+        `repo.get.remoteKind`, which the page already reads.
+        """
+        repo_id = protocol.require_id(params, "repoId")
+        state = protocol.require_issue_state(params)
+        cursor = protocol.optional_text(params, "cursor", max_chars=protocol.CURSOR_MAX_CHARS)
+        try:
+            page = self._service.issues(
+                repo_id, IssueState(state) if state is not None else None, cursor
+            )
+        except RepoServiceError as exc:
+            raise project_service_error(exc) from None
+        return {
+            "issues": [_issue_payload(item) for item in page.items],
+            "nextCursor": page.next_cursor,
+        }
+
     def pr_create(self, params: dict[str, object]) -> dict[str, object]:
         repo_id = protocol.require_id(params, "repoId")
         head = protocol.require_text(params, "head", max_chars=200)
@@ -243,6 +273,13 @@ class RepoServiceLike(Protocol):
 
     def get_pull_request(self, repo_id: str, number: int) -> PullRequest: ...
 
+    def issues(
+        self,
+        repo_id: str,
+        state: IssueState | None = None,
+        cursor: str | None = None,
+    ) -> Page[Issue]: ...
+
     def create_pull_request(self, repo_id: str, params: CreatePullRequestInput) -> PullRequest: ...
 
     def post_comment(
@@ -295,6 +332,24 @@ def _pull_request_payload(repo_id: str, pull: PullRequest) -> dict[str, object]:
         "author": pull.author.login,
         "createdAt": pull.created_at,
         "updatedAt": pull.updated_at,
+    }
+
+
+def _issue_payload(issue: Issue) -> dict[str, object]:
+    """One issue, with the two display caps applied at the boundary (D07 D3).
+
+    `body` is cut with `protocol.TRUNCATION_MARKER` (the marker makes the cut visible, the same
+    convention `agent.tool.done`'s `output` uses) and `labels` keeps the first
+    `ISSUES_LABELS_MAX` — an issue with 300 labels is still an issue, not a different shape.
+    """
+    body, _truncated = protocol.bounded_bytes(issue.body, protocol.ISSUE_BODY_MAX_BYTES)
+    return {
+        "number": issue.number,
+        "title": issue.title,
+        "body": body,
+        "state": issue.state.value,
+        "labels": list(issue.labels[: protocol.ISSUES_LABELS_MAX]),
+        "author": issue.author.login,
     }
 
 

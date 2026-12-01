@@ -575,6 +575,15 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.agent",
         "postel_studio.remote",
     ),
+    # D07：`repo.stats` 的纯算术（git 输出 → 数字）。与 protocol.py 同为 L0：不碰 IO、不上层。
+    "domain/repo_stats.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.agent",
+        "postel_studio.remote",
+    ),
     # V01：仓库域的词汇 + 类型化结果（remote_kind / review_policy / 受保护路径规则）。
     # 与 models.py 同为 L0 纯模块：不许碰 IO（storage）、git 子进程（gitops）或上层。
     "domain/repos.py": (
@@ -1118,6 +1127,50 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.candidates",
         "postel_studio.gitops",
         "postel_studio.storage",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # D07：`task.list` 的 handler——读 `tasks` + `bots` 两张表（经 store），不碰 orchestrator/
+    # 会话/工作区，也不碰框架。它必须能 import `api.app`？不能：装配只在一个方向（app → handler）。
+    "api/task_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # D07：`audit.list` 的 handler——读 audit.jsonl（经 `paths.audit_file`）+ Bot → 仓库 join。
+    # 与 task_rpc 同一档：只向下（domain/store/paths），不碰 app/gateway/orchestrator/gitops。
+    "api/audit_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
         "fastapi",
         "starlette",
         "uvicorn",

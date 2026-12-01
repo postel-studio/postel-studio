@@ -57,6 +57,8 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ sync.md            └ sync_service.py + gitops/sync.py + domain/sync.py + remote/github/git_credentials.py（V06 远端同步：fetch/push、分叉/远端已删/凭证状态、永不 force）
    │     ├─ protocol.md      └ api/protocol_*.py + api/runs.py + api/repo_rpc.py + api/remote_rpc.py（D04 RPC 核心：方法/事件/caps/错误码）
    │     ├─ repo-rpc.md      └ api/protocol_events.py + api/worktree_rpc.py + api/submission_rpc.py（D04b：worktree/workstream/submission/review + thread.events）
+   │     ├─ task-rpc.md      └ api/task_rpc.py（D07：`task.list`——Actions 页的键集分页读）
+   │     ├─ audit-rpc.md     └ api/audit_rpc.py（D07：`audit.list` 的作用域 + `afterSeq` 分页）
    │     ├─ markers.md        └ markers/（G05 标记序列化/解析/信任边界 + 墓碑渲染）
    │     └─ assets.md         └ web/assets.py（页面与前端逻辑）
    ├─ 04-capabilities.md  按用户可见能力反查代码位置

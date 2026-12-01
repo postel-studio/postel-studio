@@ -127,8 +127,8 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 ### 2.4 任务
 
 > **S10 实现了前三行**（`task.dispatch` / `task.cancel` / `task.status`）；S15 加了
-> `task.latest`（单条、只读，供重连恢复中断态）；`task.list` 仍是后续切片（页面只跟
-> 「选中 Bot 的最近一次任务」，不需要全列表）。
+> `task.latest`（单条、只读，供重连恢复中断态）；**D07 补上 `task.list`**（Actions 页要的是
+> 整个仓库的运行列表，单条读不够；键集分页、真实 `tasks` 行、无样例）。
 
 | 方法 | 参数 | 返回 | 状态 |
 |---|---|---|---|
@@ -136,13 +136,13 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 | `task.cancel` | `taskId` | `task` | ✅ §4.3（S10，running 时异步生效） |
 | `task.status` | `taskId` | `task` | ✅ §4.3（S10） |
 | `task.latest` | `botId` | `task` 或 `null` | ✅ S15（D8：重连恢复中断态；只查最近一条，非全列表） |
-| `task.list` | `botId?, state?` | `task[]` | 未实现（`UNKNOWN_METHOD`） |
+| `task.list` | `repoId` **或** `botId`（恰好一个）, `state?`, `cursor?`, `limit?` | `{tasks, nextCursor}` | ✅ §4.14.4（D07） |
 
 ### 2.6 权限审计（S16）
 
 | 方法 | 参数 | 返回 | 说明 |
 |---|---|---|---|
-| `audit.list` | `botId?` | `audit[]` | 只读 `<状态根>/audit.jsonl`；每行 `{at, botId, permission, action, resource, effect, source}`，不含 key / prompt |
+| `audit.list` | `botId?`, `repoId?`, `afterSeq?`, `limit?` | `audit[]` | 只读 `<状态根>/audit.jsonl`；每行 `{at, botId, permission, action, resource, effect, source}` + `seq`（D07 追加的行号，兼作 `afterSeq` 游标），不含 key / prompt |
 
 
 ### 2.5 候选变更
@@ -949,6 +949,91 @@ worktreeReleased, worktreeDirty, gates[{name, ok, detail}]`。**拒绝也是 `ok
 `thread.events` 的 `limit` 同 §4.14.1（≤ 100，越界报错不夹紧）；单条 tool 输出的**帧**载荷
 ≤ 64 KiB（截断带标记）；`submission.diff` 的 `patch` 默认 ≤ 8 MiB（`gitops.DIFF_MAX_BYTES`），
 `maxBytes` 越界或非正整数是 `INVALID_PARAMS`（不夹紧）。
+
+### 4.14.4 D07 追加：仓库视图缺的五个读帧（全部为新增行）
+
+> 本节的正文由 D07 追加；§1–§4、§4.14.1/§4.14.2/§4.14.3 的原文未改动（§2.4 与 §2.6 的两行状态
+> 随本刀更新，见下）。命名与包络沿用 §1，字段 `camelCase`。**没有新错误码**：只用 §1.3 表内
+> 的 `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_REF` / `NOT_SUPPORTED` / `REMOTE_AUTH` /
+> `ADAPTER_UNAVAILABLE` / `INTERNAL`。规格与逐行禁/允表见
+> [D07-read-frames](issues/D07-read-frames.md)。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| repos | `repo.file` | `repoId, ref?, path` | `fileView` |
+| | `repo.stats` | `repoId, ref?` | `stats`（**本地绑定**；GitHub 绑定 → `NOT_SUPPORTED`） |
+| remote | `remote.issue.list` | `repoId, state?`(`open`/`closed`), `cursor?` | `{issues, nextCursor}` |
+| tasks | `task.list` | `repoId` **或** `botId`（恰好一个）, `state?`, `cursor?`, `limit?` | `{tasks, nextCursor}` |
+| audit | `audit.list`（**同一方法新增三个参数**） | `repoId?`, `botId?`, `afterSeq?`, `limit?` | `audit[]`（每行多一个 `seq`） |
+
+`fileView`：`path, ref, size, text, bytes, truncated, binary, encoding`。`path` 是仓库相对路径，
+`ref` 是实际读取的 ref（缺省时是绑定的默认 ref），`size` 是 blob 在**该 ref** 上的字节数
+（适配器答不出时为 `null`），`bytes` 是 `text` 的 UTF-8 字节数，`truncated` 表示在
+`FILE_MAX_BYTES`（1 MiB）处截断，`binary` 表示内容不是 UTF-8 文本（此时 `text` 为空串），
+`encoding` 是 `utf-8` 或 `binary`。**二进制不是错误帧**：这一行是真实存在的文件，页面要能显示
+「二进制，N 字节」。
+
+`stats`：`ref, commits, contributors, firstCommitAt, lastCommitAt,
+window{commits, truncated}, activity[{week, commits}], files[{path, changes, insertions, deletions}],
+filesTruncated, lastTouched{<path>:{sha, author, at}}, lastTouchedTruncated,
+languages[{name, files, bytes}], languagesTruncated`。
+
+- `commits` 是**精确值**（`git rev-list --count`）；其余全部来自一次**有界遍历**
+  （`STATS_WINDOW_COMMITS` = 200 个 commit），`window` 说明这次遍历覆盖了多少、历史是否更长。
+  `contributors` 因此是「窗口内的身份数」——页面必须照这个措辞标注，不许当成全量。
+- `activity` 是 ≤ 52 个自然周桶（周一是桶键，`YYYY-MM-DD`），由每个 commit 的 `%aI` 决定；
+  `files` 是 ≤ 100 行（按 `changes` 降序、path 升序），`changes` 是窗口内改动该文件的 commit 数，
+  `insertions`/`deletions` 是 `--numstat` 求和（二进制触达按 0 计，git 报 `-`）。
+- `lastTouched` 是窗口内每个路径**最后一次**被改的 commit（`sha` 8 位、`author`、`at`），
+  最多 500 个路径、新→旧保留；窗口外的路径**不在表里**（缺失即未知，不拿旧 commit 冒充）。
+- `languages` 由该 ref 的受跟踪文件按扩展名归并（`git ls-tree -r -l`），≤ 12 项、按字节降序；
+  未知扩展名归 `Other`。
+- **GitHub 绑定回 `NOT_SUPPORTED`**：本地检出的 git 不是远端的历史，用同一句「commits」回答
+  另一个问题会撒谎。远端统计需要 G01 没有的贡献者/语言操作。
+
+`issue`：`number, title, body, state, labels, author`。`body` 按 `ISSUE_BODY_MAX_BYTES`（64 KiB）
+截断并带 `TRUNCATION_MARKER`；`labels` 取前 `ISSUES_LABELS_MAX`（50）项；`author` 是登录名
+（与 `pr.author` 同口径）。**本地绑定回空页**（`{issues: [], nextCursor: null}`）：G06 D11 的语义
+是「本地检出真的没有 issue 追踪」，这是结果不是能力拒绝；能力区分看 `repo.get.remoteKind`。
+
+`task`（`task.list` 的行，与 §2.4 的 `task` 同形）：`taskId, repoId, botId, state, prompt,
+baseRef, createdAt, startedAt, endedAt, durationMs, errorCode, candidateId`。`repoId` 是这个 Bot 的
+origin 仓库（`tasks` 表没有 `repo_id` 列，doc 18 §2.3），没有 origin 时为 `null`；`durationMs` 是
+`endedAt - startedAt` 的毫秒数，两端都还没落时是 `null`。
+
+`audit`（`audit.list` 的行）：存储对象**原样** + `seq`。`seq` 是该行在 `<状态根>/audit.jsonl` 里的
+**1 基行号**——文件是 `O_APPEND` 追加的，所以它单调且稳定，这让 `afterSeq` 成为键集游标而不是
+会随新行下移的 offset。`repoId` 按该仓库的 Bot 过滤（含墓碑：已删 Bot 的审计是历史）；
+`botId` 按行自己的 `botId` 过滤；两者同时给时同时生效。行按文件顺序（旧→新）返回，短页即末页。
+
+#### caps（D07 追加）
+
+`repo.file` 的 `text` ≤ **1 MiB**（`FILE_MAX_BYTES`，超出截断并置 `truncated`），`path` ≤ 1024
+字符且必须是仓库相对路径；`repo.stats` 的遍历 `window.commits` ≤ 200、`activity` ≤ 52 周、
+`files` ≤ 100、`lastTouched` ≤ 500 路径、`languages` ≤ 12；`remote.issue.list` 每条 `body` ≤ 64 KiB、
+`labels` ≤ 50、`cursor` ≤ 4096 字符；`task.list` / `audit.list` 的 `limit` ∈ 1..100（缺省 50，
+**越界报错不夹紧**，与 §4.14.1 同一条纪律）。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `repo.file`：`path` 缺失/不是字符串/绝对路径/含 `..`、`.`、反斜杠、控制字符/超长 | `INVALID_PARAMS` |
+| `repo.file`：路径在该 ref 上不存在，或该路径是目录 | `INVALID_PARAMS` |
+| `repo.file`：`ref` 不存在（含空仓库没有任何 ref） | `BAD_REF` |
+| `repo.stats` / `repo.file`：`repoId` 未绑定 | `REPO_NOT_BOUND` |
+| `repo.stats`：`ref` 不存在 | `BAD_REF` |
+| `repo.stats`：GitHub 绑定 | `NOT_SUPPORTED` |
+| `repo.file` / `repo.stats`：git 不可用 / 超时 / 输出非 UTF-8 | `ADAPTER_UNAVAILABLE` / `INTERNAL` / `NOT_SUPPORTED` |
+| `remote.issue.list`：`state` 不在闭集、`cursor` 越界或不属于该查询 | `INVALID_PARAMS` |
+| `remote.issue.list`：`repoId` 未绑定 / 账号未连接或凭据失效 | `REPO_NOT_BOUND` / `REMOTE_AUTH` |
+| `task.list`：`repoId` 与 `botId` 同时给或都不给、`state` 不在闭集、`cursor` 不合法 | `INVALID_PARAMS` |
+| `task.list`：`repoId` 未绑定 / `botId` 不存在 | `REPO_NOT_BOUND` / `INVALID_PARAMS` |
+| `audit.list`：`botId` 不是字符串、`afterSeq` 负数/布尔/字符串、`limit` 越界 | `INVALID_PARAMS` |
+| `audit.list`：`repoId` 未绑定 | `REPO_NOT_BOUND` |
+| `audit.list`：审计文件存在但读不出来 | `INTERNAL` |
 
 ---
 

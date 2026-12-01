@@ -4,7 +4,9 @@
 S4 加了 `repo.branches`，S5 加了 `repo.diff`，S6 加了 `bot.list` / `memory.charter.get`，
 S7 加了 `worktree.acquire` / `worktree.list` / `worktree.release`，S8 加 `bot.create` /
 `bot.set_permission`，S9 加 `agent.list` / `agent.capabilities`，S10 加 `task.dispatch` /
-`task.status` / `task.cancel`（都**只走 WS 帧**，不新开 HTTP 路由）。
+`task.status` / `task.cancel`（都**只走 WS 帧**，不新开 HTTP 路由）。D07 加了四个读帧：
+`repo.file` / `repo.stats` / `remote.issue.list` / `task.list`（`audit.list` 自 S16 起就在，
+D07 只扩了参数与载荷，不新增行）。
 其余一律 `UNKNOWN_METHOD`。`subscribe`（02b §2.3）是**连接级**方法：需要当前连接的队列
 与事件循环，所以在 WS 处理器里特判、不进方法表——S2~S9 没有 hub，它一律 `UNKNOWN_METHOD`
 （旧行为原样保留）。
@@ -129,7 +131,7 @@ class Providers:
     task_dispatch: Callable[[dict[str, object]], dict[str, object]]
     task_status: Callable[[dict[str, object]], dict[str, object]]
     task_latest: Callable[[dict[str, object]], dict[str, object] | None]
-    audit_list: Callable[[dict[str, object]], list[dict[str, object]]]  # S16
+    audit_list: Callable[[dict[str, object]], list[dict[str, object]]]  # S16 (D07: scoped + paged)
     task_cancel: Callable[[dict[str, object]], dict[str, object]]
     candidate_list: Callable[[dict[str, object]], list[dict[str, object]]]
     candidate_approve: Callable[[dict[str, object]], dict[str, object]]
@@ -170,6 +172,13 @@ class Providers:
     settings_set: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_get: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_tree: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- D07: the read frames the repo views lacked. Same refusal default as the D04 block:
+    # an older `Providers(...)` construction keeps working, and an un-injected D07 method answers
+    # a *registered* UNKNOWN_METHOD instead of raising AttributeError.
+    repo_file: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_stats: Callable[[dict[str, object]], object] = _unregistered_provider
+    remote_issue_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    task_list: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_readme: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_commits: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_update: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -260,6 +269,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.task_status(params)
     if method == "task.latest":  # S15：某 Bot 最近一条任务（页面重连恢复中断态）
         return providers.task_latest(params)
+    if method == "task.list":  # D07：repo/bot 作用域的任务列表（Actions 页），键集分页
+        return providers.task_list(params)
     if method == "audit.list":  # S16：权限裁决审计（只读）
         return providers.audit_list(params)
     if method == "task.cancel":  # S10 / 07 §2.2：queued 直接迁移；running 发会话取消
@@ -338,6 +349,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.repo_readme(params)
     if method == "repo.commits":
         return providers.repo_commits(params)
+    if method == "repo.file":  # D07: one file as a view (text/binary/truncated)
+        return providers.repo_file(params)
+    if method == "repo.stats":  # D07: the bounded Insights numbers, from local git
+        return providers.repo_stats(params)
     if method == "repo.update":
         return providers.repo_update(params)
     if method == "repo.unbind":
@@ -348,6 +363,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.remote_account_connect(params)
     if method == "remote.account.disconnect":
         return providers.remote_account_disconnect(params)
+    if method == "remote.issue.list":  # D07: G01's listIssues, finally exposed
+        return providers.remote_issue_list(params)
     if method == "remote.pr.list":
         return providers.remote_pr_list(params)
     if method == "remote.pr.get":

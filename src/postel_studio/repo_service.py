@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Protocol, cast
 
+from postel_studio.domain import protocol, repo_stats
 from postel_studio.domain.models import Repo, normalize_origin, origin_hash, repo_id
 from postel_studio.domain.repos import (
     BindOutcome,
@@ -129,6 +131,19 @@ class RepoReadAdapter(Protocol):
     def get_pull_request(self, number: int) -> PullRequest: ...
 
 
+def _truncate_file_text(text: str, max_bytes: int) -> tuple[str, bool]:
+    """Cut a file view's text at `max_bytes` UTF-8 bytes, never mid-code-point.
+
+    `repo.readme`'s shipped rule (decode the kept prefix with ``errors="ignore"``) is the same
+    problem; the difference is that a file view must also report the *real* size, which the caller
+    keeps from the adapter's answer. Only the text is cut here.
+    """
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text, False
+    return encoded[:max_bytes].decode("utf-8", "ignore"), True
+
+
 class _WriteSurface(Protocol):
     """The three capability-gated PRP writes (D10). Reached only after the capability gate passes.
 
@@ -216,6 +231,81 @@ def _coerce_review_policy(value: ReviewPolicy | str) -> ReviewPolicy:
         return ReviewPolicy(value)
     except ValueError:
         raise _fail(INVALID_PARAMS, field="reviewPolicy") from None
+
+
+@dataclass(frozen=True, slots=True)
+class RepoFileView:
+    """One file **as a view** (D07 D1): text, or an honest "binary" / "truncated" answer.
+
+    `RepoService.file` already returns the text of a file (the PRP operation). This is the extra
+    question the Code tab asks and PRP deliberately cannot answer — *how much of it, and is it
+    text at all* — so the shape carries `size` (the real length), `truncated` (cut at the frame's
+    cap) and `binary` (not UTF-8). A binary file is data, not an exception: the row exists and the
+    page must be able to say "binary, 4 KiB".
+    """
+
+    path: str
+    ref: str
+    size: int | None
+    text: str
+    truncated: bool
+    binary: bool
+
+    @property
+    def encoding(self) -> str:
+        """What `text` is: `utf-8` when there is text, `binary` when there is deliberately none."""
+        return "binary" if self.binary else "utf-8"
+
+    @property
+    def byte_count(self) -> int:
+        """UTF-8 length of the text actually returned (0 for a binary answer)."""
+        return len(self.text.encode("utf-8"))
+
+
+@dataclass(frozen=True, slots=True)
+class RepoStats:
+    """The Insights/Code-tab facts (D07 D2), **bounded and stated**.
+
+    `commits` is exact (`rev-list --count`); everything else describes the walk of at most
+    `window_commits` commits, and `window_truncated` says whether the history is longer. Nothing
+    here is presented as a global figure the walk cannot back.
+    """
+
+    ref: str
+    commits: int
+    contributors: int
+    first_commit_at: str | None
+    last_commit_at: str | None
+    window_commits: int
+    window_truncated: bool
+    activity: tuple[dict[str, object], ...]
+    files: tuple[dict[str, object], ...]
+    files_truncated: bool
+    last_touched: dict[str, dict[str, object]]
+    last_touched_truncated: bool
+    languages: tuple[dict[str, object], ...]
+    languages_truncated: bool
+
+
+def _decoded_text(data: bytes, *, truncated: bool) -> tuple[str, bool]:
+    """Decode a blob prefix into `(text, binary)`.
+
+    `binary` is decided on **the bytes we returned**: a NUL byte, or content that is not UTF-8.
+    That is the honest limit of a capped read — a file that is text for the first MiB and binary
+    after it is reported as text *and* `truncated`, which is exactly what the page will show.
+    A cut prefix can split a multi-byte code point, so a truncated read decodes lossily
+    (`errors="ignore"`) instead of reporting a false "binary".
+    """
+    if not truncated:
+        if b"\x00" in data:
+            return "", True
+        try:
+            return data.decode("utf-8"), False
+        except UnicodeDecodeError:
+            return "", True
+    text = data.decode("utf-8", "ignore")
+    # A NUL in the *prefix* is binary evidence even when the read was capped.
+    return ("", True) if b"\x00" in data else (text, False)
 
 
 class RepoService:
@@ -402,6 +492,194 @@ class RepoService:
                     raise _fail(BAD_REF, field="ref") from exc
                 raise _fail(INVALID_PARAMS, field="path") from exc
             raise self._adapter_error(exc, op="repo.file") from exc
+
+    def file_view(
+        self,
+        repo_id: str,
+        path: str,
+        ref: str | None = None,
+        *,
+        max_bytes: int = protocol.FILE_MAX_BYTES,
+    ) -> RepoFileView:
+        """One file as a view (D07 D1): text, binary, or truncated — never an exception for data.
+
+        The **PRP operation stays the single reader of text**: `adapter.get_file` answers the
+        normal case, and its two documented refusals are the only reason this method looks at git
+        directly (V01 D7 is about not re-implementing an operation, not about pretending an adapter
+        can express an answer it cannot).
+
+        - adapter answers text -> truncate at `max_bytes` and return it;
+        - adapter answers `not_found` -> empty repo is `BAD_REF`, otherwise `INVALID_PARAMS`
+          (no such file);
+        - adapter answers `platform` on a **local** binding -> ask git what the entry *is*: a tree
+          is `INVALID_PARAMS`, a blob is binary or the first `max_bytes` of an oversized file;
+        - adapter answers `platform` on a **GitHub** binding -> G02 expresses "not a text file" as
+          one refusal covering directories and non-UTF-8 alike, so the frame reports `binary:true`.
+          The UI never sends a directory (its rows come from `repo.tree`, where `type` is known);
+          recorded as a documented limit rather than papered over.
+        """
+        bound = self.get(repo_id)
+        adapter = self._read_adapter(bound)
+        target = ref if ref is not None else bound.default_ref
+        try:
+            content = adapter.get_file(target, path)
+        except RemoteError as exc:
+            if exc.kind is RemoteErrorKind.NOT_FOUND:
+                if self._missing_ref(bound, adapter, target, op="repo.file") == _EMPTY:
+                    raise _fail(BAD_REF, field="ref") from exc
+                raise _fail(INVALID_PARAMS, field="path") from exc
+            if exc.kind is not RemoteErrorKind.PLATFORM:
+                raise self._adapter_error(exc, op="repo.file") from exc
+            return self._file_view_of_refused_text(bound, path, target, max_bytes)
+        text, truncated = _truncate_file_text(content.text, max_bytes)
+        return RepoFileView(
+            path=content.path,
+            ref=target,
+            size=len(content.text.encode("utf-8")),
+            text=text,
+            truncated=truncated,
+            binary=False,
+        )
+
+    def _file_view_of_refused_text(
+        self, bound: BoundRepo, path: str, target: str, max_bytes: int
+    ) -> RepoFileView:
+        """Classify the `platform` refusal above: binary, too large, or not a file at all."""
+        if bound.binding.remote_kind is not RemoteKind.LOCAL:
+            # G02: "not UTF-8 text" and "is a directory" share one kind; the honest answer here is
+            # the one that is always true of a non-text answer.
+            return RepoFileView(
+                path=path, ref=target, size=None, text="", truncated=False, binary=True
+            )
+        root = Path(bound.repo.path)
+        try:
+            sha = gitops.resolve_commit(root, target)
+            info = None if sha is None else gitops.blob_info(root, sha, path)
+            if sha is None or info is None:
+                raise _fail(INVALID_PARAMS, field="path")
+            if info.kind != "blob" or info.size is None:
+                raise _fail(INVALID_PARAMS, field="path")
+            read = gitops.read_blob(root, sha, path, max_bytes=max_bytes)
+        except gitops.GitUnavailableError:
+            raise _fail(ADAPTER_UNAVAILABLE, field="repoId") from None
+        except gitops.GitTimeoutError:
+            raise _fail(INTERNAL, field="repoId") from None
+        except gitops.GitOutputUndecodableError:
+            raise _fail(NOT_SUPPORTED, field="repoId") from None
+        if read is None:  # pragma: no cover - blob_info already proved it is a blob
+            raise _fail(INVALID_PARAMS, field="path")
+        data, size, truncated = read
+        text, binary = _decoded_text(data, truncated=truncated)
+        return RepoFileView(
+            path=path,
+            ref=target,
+            size=size,
+            text=text,
+            truncated=truncated,
+            binary=binary,
+        )
+
+    def stats(
+        self,
+        repo_id: str,
+        ref: str | None = None,
+        *,
+        window: int = protocol.STATS_WINDOW_COMMITS,
+    ) -> RepoStats:
+        """The repository's numbers, read from **local git** (D07 D2), bounded by `window`.
+
+        A GitHub binding is `NOT_SUPPORTED`: the checkout's git is not the remote's history, and
+        answering with it would put the same words ("commits", "contributors") on a different
+        question. Remote stats need contributor/language operations G01 does not carry.
+
+        An **empty repository** (no refs at all) answers zeroes and nulls — the honest empty state —
+        while a bad `ref` on a repository that has refs is `BAD_REF` (V01's shipped classification,
+        reused through `_missing_ref`).
+        """
+        bound = self.get(repo_id)
+        if bound.binding.remote_kind is not RemoteKind.LOCAL:
+            raise _fail(NOT_SUPPORTED, field="repoId")
+        root = Path(bound.repo.path)
+        target = ref if ref is not None else bound.default_ref
+        adapter = self._read_adapter(bound)
+        try:
+            sha = gitops.resolve_commit(root, target)
+            if sha is None:
+                if self._missing_ref(bound, adapter, target, op="repo.stats") == _EMPTY:
+                    return RepoStats(
+                        ref=target,
+                        commits=0,
+                        contributors=0,
+                        first_commit_at=None,
+                        last_commit_at=None,
+                        window_commits=0,
+                        window_truncated=False,
+                        activity=(),
+                        files=(),
+                        files_truncated=False,
+                        last_touched={},
+                        last_touched_truncated=False,
+                        languages=(),
+                        languages_truncated=False,
+                    )
+                raise _fail(BAD_REF, field="ref")
+            count = gitops.commit_count(root, sha)
+            walk_text = gitops.log_walk(root, sha, max_commits=window)
+            tree_text = gitops.tree_blobs(root, sha)
+        except gitops.GitUnavailableError:
+            raise _fail(ADAPTER_UNAVAILABLE, field="repoId") from None
+        except gitops.GitTimeoutError:
+            raise _fail(INTERNAL, field="repoId") from None
+        except gitops.GitOutputUndecodableError:
+            raise _fail(NOT_SUPPORTED, field="repoId") from None
+        # git refused all three reads in the same way: an INFRASTRUCTURE answer, never zeroes.
+        if count is None or walk_text is None or tree_text is None:  # pragma: no cover
+            raise _fail(INTERNAL, field="repoId")
+        try:
+            commits = repo_stats.parse_walk(walk_text)
+            blobs = repo_stats.parse_tree_blobs(tree_text)
+        except repo_stats.StatsParseError:
+            # A git output shape this build does not know is a deployment surprise. Reporting
+            # zeroes would be a lie about a repository full of commits, so it is an INTERNAL.
+            raise _fail(INTERNAL, field="repoId") from None
+        files, files_truncated = repo_stats.per_file(commits, max_files=protocol.STATS_FILES_MAX)
+        last_touched, last_touched_truncated = repo_stats.last_touch(
+            commits, max_paths=protocol.STATS_LAST_TOUCH_MAX
+        )
+        languages, languages_truncated = repo_stats.languages(
+            blobs, max_languages=protocol.STATS_LANGUAGES_MAX
+        )
+        return RepoStats(
+            ref=target,
+            commits=count,
+            contributors=repo_stats.contributors(commits),
+            first_commit_at=self._first_commit_at(root, sha),
+            last_commit_at=(commits[0].at if commits else None),
+            window_commits=len(commits),
+            window_truncated=count > len(commits),
+            activity=repo_stats.activity(commits, max_weeks=protocol.STATS_WEEKS_MAX),
+            files=files,
+            files_truncated=files_truncated,
+            last_touched=last_touched,
+            last_touched_truncated=last_touched_truncated,
+            languages=languages,
+            languages_truncated=languages_truncated,
+        )
+
+    @staticmethod
+    def _first_commit_at(root: Path, sha: str) -> str | None:
+        """The root commit's author date (the repository's `firstCommitAt`), or `None`."""
+        try:
+            root_sha = gitops.root_commit(root, sha)
+            meta = None if root_sha is None else gitops.commit_meta(root, root_sha)
+        except gitops.GIT_ERRORS:  # pragma: no cover - the same errors the caller already maps
+            return None
+        if meta is None:
+            return None
+        try:
+            return repo_stats.iso_date(meta[0])
+        except repo_stats.StatsParseError:  # pragma: no cover - git always prints ISO-8601
+            return None
 
     def commits(
         self, repo_id: str, ref: str | None = None, cursor: str | None = None
@@ -651,6 +929,8 @@ __all__ = [
     "WORKTREE_CONFLICT",
     "GitHubAdapterFactory",
     "LocalAdapterFactory",
+    "RepoFileView",
     "RepoService",
     "RepoServiceError",
+    "RepoStats",
 ]
