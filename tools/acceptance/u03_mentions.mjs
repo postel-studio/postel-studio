@@ -91,8 +91,12 @@ function skip(reason) {
 // ---------------------------------------------------------------------------
 
 async function startProviderStub(work) {
+  // `--slow-delay 0.25`：慢分支是 390 字符 / 每 6 字符一块 = 65 块，0.25s 一块 ≈ 16s 上限。
+  // 默认 0.02s 只给 1.3s，而 CI 上一个「等 running → 填第二条 → Enter → 点停止」的
+  // CDP 往返链就超过 1.3s，回合先结束、排队被自动发出去 —— 那正是 `{"status":"idle",
+  // "queue":[],"sent":true}` 这条假红的来源。停止场景会提前打断它，所以总时长不变。
   const proc = spawn(PYTHON, [join(HERE, "u02_provider_stub.py"), "--port", "0",
-    "--chunk-delay", "0.06"], {
+    "--chunk-delay", "0.06", "--slow-delay", "0.25"], {
     cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -638,7 +642,18 @@ async function main() {
     await setComposerValue(page, "rkc-input", "保留这一条");
     await page.focus("#rkc-input");
     await press(page, "Enter");
-    await sleep(120);
+    // 前提必须成立才按下停止：回合还在跑，否则"停止"什么都没停，排队会被自动发出去。
+    // 这里显式等待并给出**可诊断**的失败，而不是让下一条断言拿到 idle 然后归因给产品。
+    const stillRunning = await page
+      .waitForFunction(
+        () => document.getElementById("rkc-status").dataset.state === "running",
+        { timeout: 5000 })
+      .then(() => true, () => false);
+    if (!stillRunning) {
+      throw new Error(
+        "U03-S10 前提没成立：排队之后回合已经结束（provider stub 太快，或停止场景需要一个仍在进行的回合）。"
+        + " 这不是产品缺陷——把 --slow-delay 调大，或检查上面的 running 等待。");
+    }
     // 输入框为空时那颗圆钮就是停止
     await page.evaluate(() => document.getElementById("rkc-send").click());
     await page.waitForFunction(() => {
