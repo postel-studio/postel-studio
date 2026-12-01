@@ -866,11 +866,14 @@ async function main() {
     await sleepMs(80);
     const update = await page.evaluate(() => ({
       version: document.getElementById("st-version").textContent,
+      // Q05 D3：同样从页面自己的 meta 取版本，不写死一个字面量（每次发版都会变红）
+      meta: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
       text: document.querySelector('[data-stpane="update"]').textContent,
       disabled: document.querySelector('[data-stpane="update"] button').disabled,
     }));
-    check("S17 更新：版本取自内核注入的 meta（0.2.0 · M4）、本地构建、检查更新 disabled",
-      update.version === "0.2.0 · M4" && update.text.includes("本地构建")
+    check("S17 更新：版本取自内核注入的 meta（<version> · M4）、本地构建、检查更新 disabled",
+      update.meta !== "" && update.version === `${update.meta} · M4`
+        && update.text.includes("本地构建")
         && update.text.includes("已是最新") && update.disabled === true,
       update);
     await snap("08-settings-update");
