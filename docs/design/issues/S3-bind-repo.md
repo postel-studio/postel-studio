@@ -7,6 +7,11 @@
 
 第一刀真正碰业务：把"本地有个仓库"变成"工作台认得它"。这一步打通 数据 → 接口 → UI 三层的**最小**形态。
 
+**这是第一次出现「内核持有用户数据」**：第一次有 SQLite、第一次起子进程调 `git`、第一次让用户输入
+决定文件系统访问。05-security §7 的验收清单从这一刀起**每一刀都要过**。
+
+---
+
 ## 验收标准
 
 1. 输入一个真实 git 仓库路径，绑定后左栏出现该仓库（显示名称与默认分支）。
@@ -14,6 +19,27 @@
 3. 刷新页面后仓库仍在（已持久化）。
 4. 同一路径重复绑定 → 不产生重复行。
 5. 绑定信息落到 `~/.postel/state.db`（或等价的落盘），不写进仓库。
+
+### 验收的**操作级**口径（人可以照着做）
+
+```bash
+# 准备：真实仓库（裸 git init 的目录也算，见 D2）
+mkdir -p /tmp/demo && cd /tmp/demo && git init -q && git commit -q --allow-empty -m init
+
+POSTEL_HOME=/tmp/ps-demo uv run postel-studio serve
+# → 浏览器打开打印出来的地址
+```
+
+1. 左栏仓库区有输入框，粘贴 `/tmp/demo`，点「绑定」→ 左栏出现 `demo`（默认分支 `main`）。
+2. 再粘 `/tmp`（非仓库）→ 出现红色可读错误「不是 git 仓库」，左栏列表不变。
+3. 刷新页面 → `demo` 仍在。
+4. 再绑一次 `/tmp/demo` → 仍然只有一行。
+5. `python3 -c "import sqlite3;print(sqlite3.connect('/tmp/ps-demo/state.db').execute('select path from repos').fetchall())"`
+   → 打印出 `/tmp/demo`；同时 `git -C /tmp/demo status` 与绑定前无差异（没往仓库里写东西）。
+
+---
+
+---
 
 ## 设计裁决（D1–D6）
 
