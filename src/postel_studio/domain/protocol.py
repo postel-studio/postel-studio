@@ -289,7 +289,7 @@ def require_repo_path(params: Mapping[str, object], field: str = "path") -> str:
     no `.`/`..` segment, no backslash, no control character, not empty, and under
     :data:`FILE_PATH_MAX_CHARS`. Git's own `cat-file` never receives this string (it receives
     ``<commit>:<path>`` built from a resolved object id), so this is defence in depth, not the
-    only defence — see `gitops/repo.py`'s subprocess discipline.
+    only defence — see `gitops/repo.py`'s child-process discipline.
     """
     value = params.get(field)
     if not isinstance(value, str) or not value:

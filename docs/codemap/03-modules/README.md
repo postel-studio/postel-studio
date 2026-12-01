@@ -11,7 +11,7 @@
 | L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 480 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
 | L0 | [submissions](submissions.md) | `src/postel_studio/domain/submissions.py` | 794 | V04：提交/评审轮次词汇（状态机、轮次上限）、评论闭集、受保护路径匹配、评审策略求值（**无 IO**） |
 | L0 | [state](state.md) | `src/postel_studio/domain/state.py` | 370 | D04a：全局 Bot id / marker body / 写词汇表（review + permission）/ provider 读时映射（**无 IO**） |
-| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 932 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff + V04 的 `diff_paths`/`is_ancestor`） |
+| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 935 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff + V04 的 `diff_paths`/`is_ancestor`） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 350 | git **写**操作（S7）：`worktree add` / `remove` / `prune` + V04 `squash_branch`（`commit-tree` + CAS `update-ref`）+ V07 `checkout_branch`（占位分支换到工作流分支，见 V07 D4）——写面只有这一处 |
 | L0 | [sync](sync.md) | `src/postel_studio/gitops/sync.py` | 400 | V06：**唯一**网络 git 面（`ls-remote` 探测 / `fetch` / `push --porcelain`），字面 argv + 无 force 旗标 + 凭证只进子进程环境 |
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1138 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |

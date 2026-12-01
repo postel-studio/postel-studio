@@ -63,7 +63,7 @@
 | `divergence(root, left, right)` | 570 | **V06**：`rev-list --left-right --count <left>...<right>` → `(left_only, right_only)`，`None` = git 答不上来（缺对象/坏仓库）；两个十进制字段，不解析本地化文案 | `sync_service._divergence` |
 | `is_ancestor(root, ancestor, descendant)` | 549 | **V04**：`merge-base --is-ancestor`，只判退出码（0/1/≥2 → True/False/None）；V03 的新鲜度、V04 的提交前置条件与 V05 的 ff-only 共用这一份 | `workstream_service`、`submission_service` |
 | `diff_paths(root, base, head, *, three_dot)` | 606 | **V04**：`--name-only -z` 的改动路径清单（受保护路径门的输入；纯重命名 = 一删一增，所以不能用 numstat 减字段） | `submission_service._changed_paths` |
-| `GIT_ERRORS` | 885 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
+| `GIT_ERRORS` | 888 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
 
 ## 关键决策与理由
 

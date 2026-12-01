@@ -1,6 +1,6 @@
 """D07: the pure half of `repo.stats` — git output in, numbers out.
 
-`gitops/repo.py` owns the subprocesses (05 §3.3: literal argv, no shell, a timeout), and this
+`gitops/repo.py` owns the child-process calls (05 §3.3: literal argv, no shell, a timeout), and this
 module owns the arithmetic. Splitting it this way is what makes the numbers testable without a
 repository: every function here takes the text a `git log`/`git ls-tree` produced and returns a
 plain value, and nothing here can fail on a shell, a path or a clock.
