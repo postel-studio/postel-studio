@@ -798,7 +798,7 @@ approvalMode, folderId, originRepoId, deletedAt, createdAt`。
 `folder`：`folderId, name, position, createdAt`。`group`：`groupId, name, memberIds, createdAt,
 updatedAt`。`thread`：`threadId, kind, botId, groupId, repoId, title, createdAt, updatedAt,
 lastMessageAt, lastSeq`。`message`：`messageId, threadId, seq, role, authorKind, botId, body,
-content, createdAt`。`run`：`runId, threadId, botId, state, origin, provider, model, errorCode?,
+content, bodyModel, createdAt`。`run`：`runId, threadId, botId, state, origin, provider, model, errorCode?,
 createdAt, startedAt?, finishedAt?, usage?`。`session`：`sessionId, threadId, botId, state,
 transcriptPath, lastCheckpoint, createdAt, updatedAt`。`repo`（v10）：`repoId, name, path,
 originUrl, defaultBranch, remoteKind, remoteOwner, remoteName, remoteId, defaultRemoteBranch,
@@ -808,6 +808,13 @@ G01 D10/Q2，故不发明该字段）。`account`：`accountId, platform, login,
 scopes, connected, connectedAt, lastUsedAt`（绝不含 `token_ref`）。`model`：`provider, modelId,
 maxContext, tools, parallelToolCalls, reasoning, images, streaming, cost?`。`settings`：
 `defaultProvider, defaultModel, defaultApprovalMode`。
+
+`message.bodyModel`（U08 追加，additive）：服务端合成的渲染模型 ——
+`{trusted, bot, parts}`，`bot` 是 `{botId, name, state}`（或 `null`），`parts[]` 是
+`{kind: text|code|mention, …}`；`mention` 带 `botId, name, state, actionable, trusted`。
+页面按它渲染，**不再**自己解析 marker（[doc 14](../design/14-agent-comment-markers.md) §4–§5；
+冻结决策见 [`U08-marker-rendering.md`](issues/U08-marker-rendering.md) D1/D2）。它在消息载荷里是
+**第 10 个字段**，其余九个字段的含义与顺序未变；`trusted: false` 的正文里不存在 `mention` 段。
 
 **caps**（D04 冻结）：page ≤ 100（越界报错不夹紧）、message body ≤ 200 000 字符、每条消息
 mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`repo.tree` ≤ 1000 项、

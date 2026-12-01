@@ -2399,3 +2399,93 @@ def test_repository_source_is_never_modified(patched_source: Path) -> None:
     before = _snapshot(SOURCE_ROOT)
     assert _snapshot(patched_source) == before, "副本与仓库源码不一致（复原有问题）"
     assert _snapshot(patched_source)  # 非空，别让一个空 dict 蒙过去
+
+
+# ---------------------------------------------------------------------------
+# U08 · marker 渲染：两条不变式各配一组注入（**只在文件末尾追加**，见规格 §7）
+# ---------------------------------------------------------------------------
+#
+# 两条不变式是本切片的全部意义，所以它们各自要有一条反向验证：
+#
+#   1. **不可信正文不能变成 chip**（doc 14 §4）。注入方式是"假装这条正文可信"——把
+#      `markers.view.page_models` 的 `honoured=trusted` 改成 `honoured=True`。这正是把
+#      trust 写成 UI 决定时会发生的事。
+#   2. **墓碑必须渲染成中性态**（doc 14 §5.2）。注入方式是把模型里的 `state` 直接写成
+#      `active`——一个"看起来更友好"的渲染器 bug：历史里的删掉的 Bot 会变成可点击的。
+#
+# 第三条（`trusted` 的默认值）故意**不**注入：那需要改 `api/`，而 D06 的载荷契约用例会先红，
+# 它证明的是另一件事（字段集），放在这里会让"哪条测试守住了 trust"变成两件事。
+_U08_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/markers/view.py",
+        (
+            "        _model(parse_body(raw_body, honoured=trusted), "
+            "trusted=trusted, resolver=resolver)"
+        ),
+        ("        _model(parse_body(raw_body, honoured=True), trusted=trusted, resolver=resolver)"),
+        _target_test("test_untrusted_body_has_no_mention_parts", file="test_markers_view"),
+        "不可信正文也采信 marker（伪装成 Bot）",
+    ),
+    (
+        "postel_studio/markers/view.py",
+        '        "state": mention.state.value,',
+        '        "state": "active",',
+        _target_test(
+            "test_b8_tombstone_renders_the_deleted_state_with_the_row_name",
+            file="test_markers_view",
+        ),
+        "墓碑 chip 渲染成 active（历史里删掉的 Bot 又活过来了）",
+    ),
+    (
+        "postel_studio/markers/view.py",
+        '        "state": header.state.value,',
+        '        "state": "active",',
+        _target_test("test_b8_tombstoned_bot_header_degrades_too", file="test_markers_view"),
+        "墓碑作者行渲染成 active（正文作者不显示「已删除」）",
+    ),
+    (
+        "postel_studio/markers/view.py",
+        (
+            "    name = mention.display_name if mention.display_name is not None "
+            "else mention.visible_name"
+        ),
+        '    name = mention.display_name or ""',
+        _target_test(
+            "test_b7_unknown_id_is_unresolved_with_the_visible_name", file="test_markers_view"
+        ),
+        "未解析提及不再保留可见名字（变成猜/空名字）",
+    ),
+    (
+        "postel_studio/api/protocol_payload.py",
+        "    model = (\n        body_model\n        if body_model is not None\n"
+        "        else markers_view.body_model(row.body, trusted=True, lookup=_unknown_bot)\n    )",
+        "    model = markers_view.body_model(row.body, trusted=True, lookup=_unknown_bot)",
+        _target_test(
+            "test_thread_messages_resolve_active_deleted_and_unresolved",
+            file="test_u08_marker_payload",
+        ),
+        "载荷忽略调用方解析好的模型（一页一次的身份批解析作废，全部退化 unresolved）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U08_INJECTIONS,
+    ids=[item[4] for item in _U08_INJECTIONS],
+)
+def test_u08_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U08 的两条不变式（不可信不画 chip / 墓碑渲染中性）各有一条注入证明测试守得住。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

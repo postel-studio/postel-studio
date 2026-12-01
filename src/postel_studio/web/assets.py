@@ -1080,6 +1080,18 @@ INDEX_HTML: Final = """<!doctype html>
     max-width: 620px; margin: 0 0 18px; }
   .rkb-msg.user { align-items: flex-end; margin-left: auto; }
   .rkb-bname { font-size: 12px; line-height: 16px; font-weight: 600; margin-bottom: 5px; }
+  /* U08-S03：墓碑作者行的 `已删除` 标签（中性色，不抢身份色）。 */
+  .rkb-bname .gone { margin-left: 6px; padding: 0 5px; font-size: 10px; font-weight: 600;
+    border-radius: 999px; border: 1px solid var(--line-strong); color: var(--rk-muted-fg);
+    vertical-align: 1px; }
+  /* U08-S06：墓碑页的只读横幅（历史可读，动作都带原因）。 */
+  .rkb-tombstone { margin: 0 0 8px; padding: 7px 12px; font-size: 12px; line-height: 16px;
+    color: var(--rk-warning); background: var(--rk-secondary); border-radius: 10px;
+    border: 1px solid var(--line-strong); }
+  .rkb-tombstone[hidden] { display: none; }
+  .rkb-bname[data-state="deleted"] { cursor: pointer; color: var(--rk-muted-fg); }
+  .rkb-bname[data-state="deleted"]:hover, .rkb-bname[data-state="deleted"]:focus {
+    text-decoration: underline; outline: none; }
   .rkb-bubble { background: var(--rk-chat-user); color: var(--rk-chat-user-fg);
     padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 20px;
     white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1349,6 +1361,11 @@ INDEX_HTML: Final = """<!doctype html>
     border-radius: 999px; border: 1px solid currentColor; font-size: 12px; line-height: 18px;
     font-weight: 500; vertical-align: baseline; white-space: nowrap; }
   .rkb-mchip .at { font-weight: 700; }
+  /* U08 B10：可见名字可以是 200 字符（marker 里存的是快照）。模型**不**截断，页面用 CSS 收住，
+     否则一条 chip 会把整列横穿过去。 */
+  .rkb-mchip { max-width: 240px; }
+  .rkb-mchip .nm { overflow: hidden; text-overflow: ellipsis; max-width: 190px;
+    display: inline-block; vertical-align: bottom; }
   .rkb-mchip[data-state="active"] { cursor: pointer; }
   .rkb-mchip[data-state="active"]:hover { background: var(--rk-secondary); }
   .rkb-mchip[data-state="deleted"], .rkb-mchip[data-state="unresolved"] {
@@ -1983,6 +2000,8 @@ INDEX_HTML: Final = """<!doctype html>
         <div class="rkb-jump" id="bot-jump" hidden>
           <button type="button" id="bot-jump-btn">↓ 跳到最新</button>
         </div>
+        <!-- U08-S06：墓碑横幅。删除之后这里只剩历史；输入条/发送/提及都带原因地禁用。 -->
+        <div class="rkb-tombstone" id="rkc-tombstone" role="status" hidden></div>
         <div class="rkb-composer">
           <!-- U03：已选提及的 chip 行（规格 D2；空时 hidden）与向上弹出的候选面板（D3）。 -->
           <div class="rkb-mentions" id="rkc-mentions" aria-label="已提及的 Bot" hidden></div>
@@ -4045,7 +4064,9 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   function renderBotView(botId) {
-    var bot = botById(botId);
+    // U08-S06：删掉的 Bot 不在名册里（S07 要求它不出现），但它的页面仍然要能打开并显示真名
+    // —— `bot.get` 有意包含墓碑行（doc 14 §5.3），缓存的是那份载荷。
+    var bot = botById(botId) || tombstoneBots[String(botId || "")] || null;
     var folderName = bot && bot.folderId ? folderNameOf(String(bot.folderId)) : "";
     // U02：`#rkc-name` 是居中胶囊里的名字；分组/权限留在 sr-only 节点里（U01a 的壳断言
     // 仍读得到它们，视觉上与原型一致 —— 原型那颗胶囊只有头像+名字+状态，P:941–945）。
@@ -4558,7 +4579,9 @@ INDEX_HTML: Final = """<!doctype html>
     u04Code.readmePath = String(readme.path || "README.md");
     u04Text("code-readme-name", u04Code.readmePath);
     var body = document.getElementById("code-readme-body");
-    if (body) { u04RenderMarkdown(body, readme.text); }
+    // U08 D10：README 是**第三方** Markdown（可能是别人仓库的），marker 形状的标签按未知 HTML
+    // 标签丢掉（doc 14 §4）——这条表面上永远不会出现 chip，也不会出现 `<postel-…>` 字样。
+    if (body) { u04RenderMarkdown(body, dropMarkerText(readme.text)); }
     if (block) { block.hidden = false; }
     if (none) { none.hidden = true; }
     u04Set("code-readme-trunc", readme.truncated !== true);
@@ -5467,6 +5490,8 @@ INDEX_HTML: Final = """<!doctype html>
       placeholder: cfg.placeholder,
       mentionsEl: cfg.mentions ? document.getElementById(cfg.mentions) : null,
       pick: cfg.pick ? document.getElementById(cfg.pick) : null,
+      tombstoneEl: cfg.tombstone ? document.getElementById(cfg.tombstone) : null,
+      tombstone: false,        // U08-S06：这个会话的 Bot 已被删除（只读历史）
       messages: [],            // 已渲染的消息（按 seq）；工具卡/审批卡作为条目一起排
       entries: {},             // callId → 工具卡 DOM；approvalId → 审批卡 DOM
       threadId: null,
@@ -5492,7 +5517,7 @@ INDEX_HTML: Final = """<!doctype html>
       thread: "bot-thread", empty: "bot-thread-empty", emptyTitle: "bot-empty-title",
       emptyBody: "bot-empty-body", jump: "bot-jump", input: "rkc-input", send: "rkc-send",
       status: "rkc-status", title: "rkc-name", placeholder: "给 {name} 发消息",
-      mentions: "rkc-mentions", pick: "rkc-pick"
+      mentions: "rkc-mentions", pick: "rkc-pick", tombstone: "rkc-tombstone"
     }),
     group: makeSurface({
       key: "group", kind: "group",
@@ -5538,6 +5563,66 @@ INDEX_HTML: Final = """<!doctype html>
     });
   }
 
+  // U08-S06：墓碑页。`deleted` 的 Bot 只能看历史：横幅说明原因，输入 / 发送 / 提及全部禁用，
+  // 状态位改成「已删除」而不是一个它不可能有的回合状态。（doc 14 §5.3 的 delete 生命周期）
+  var TOMBSTONE_TEXT = "这个 Bot 已删除：只能看历史，不能再派活。";
+  var TOMBSTONE_INPUT = "这个 Bot 已删除，只能看历史";
+  function paintTombstone(surface, bot) {
+    var deleted = Boolean(bot && bot.deletedAt);
+    // **每一页都要复位**：从墓碑页切回一个活着的 Bot 时，`surface.tombstone` 留着才是 bug。
+    surface.tombstone = deleted;
+    if (surface.tombstoneEl) {
+      surface.tombstoneEl.textContent = deleted ? TOMBSTONE_TEXT : "";
+      surface.tombstoneEl.hidden = !deleted;
+      surface.tombstoneEl.dataset.botId = deleted ? String(bot.botId || "") : "";
+    }
+    if (!deleted) {
+      if (surface.status) {
+        surface.status.dataset.state = "idle";
+        surface.status.textContent = "空闲";
+        surface.status.title = "当前回合状态";
+      }
+      surface.input.title = "";
+      surface.input.placeholder = String(surface.placeholder || "")
+        .replace("{name}", (bot && bot.name) || "这个会话");
+      return;
+    }
+    if (surface.status) {
+      surface.status.dataset.state = "stopped";
+      surface.status.textContent = "已删除";
+      surface.status.title = TOMBSTONE_TEXT;
+    }
+    surface.input.placeholder = TOMBSTONE_INPUT;
+    surface.input.title = TOMBSTONE_TEXT;
+    closeMentionPicker(surface);
+  }
+
+  // 墓碑 Bot **不在名册里**（U08-S07 要求它不出现），所以「打开一个删掉的 Bot」只有两条路：
+  // 正文作者行（历史里那条消息）或一个带 id 的入口。两条路都落到 `refreshTombstone`：先看缓存，
+  // 再看名册，最后问一次 `bot.get`（D04 的 `bot.get` 有意**包含**墓碑行，doc 14 §5.3）。
+  var tombstoneBots = {};      // botId → bot.get 载荷（含 deletedAt）
+  var tombstonePending = {};
+  function refreshTombstone(surface, botId) {
+    var id = String(botId || "");
+    if (!surface) { return; }
+    var known = id ? (tombstoneBots[id] || botById(id)) : null;
+    paintTombstone(surface, known);        // 先复位/上色；未知 id 再问一次
+    if (!id || known) { return; }
+    if (tombstonePending[id]) { return; }
+    tombstonePending[id] = true;
+    request("bot.get", { botId: id }, function (err, data) {
+      delete tombstonePending[id];
+      if (err || !data) { return; }
+      tombstoneBots[id] = data;
+      if (!data.deletedAt) { return; }
+      if (surface.kind === "bot" && surface.targetId === id) {
+        paintTombstone(surface, data);
+        syncChatComposer(surface);
+      }
+      if (selection && selection.kind === "bot" && selection.id === id) { renderBotView(id); }
+    });
+  }
+
   // ---- 会话切换的唯一入口（rail 选择、断连重放都走这里） ----
   function openChat(kind, targetId, name) {
     chatIntended = { kind: kind, targetId: String(targetId || ""), name: String(name || "") };
@@ -5571,6 +5656,9 @@ INDEX_HTML: Final = """<!doctype html>
     renderMentionChips(surface);
     autosizeInput(surface);
     setChatStatus(surface, "idle", null);
+    // U08-S06：删掉的 Bot 只剩历史。横幅 / 状态 / 禁用原因一次画好（在 `setChatStatus` 之后，
+    // 否则「已删除」会被「空闲」盖掉），不留「点了没反应」的动作。
+    refreshTombstone(surface, kind === "bot" ? surface.targetId : null);
     syncChatComposer(surface);
     updateRouteLabel(surface);
     if (socket && socket.readyState === 1) { loadChat(surface); }
@@ -5600,9 +5688,6 @@ INDEX_HTML: Final = """<!doctype html>
   //   4. 回合进行中发送 = **排队**（不是静默丢），排队 chip 带位置；用户停止时保留（D8）。
   // =========================================================================
   var MENTIONS_MAX = 10;           // 07 §4.14 caps（与 protocol.MENTIONS_MAX 同值）
-  var MENTION_TOKEN_RE = /<(postel-[bm])-([0-9A-HJKMNP-TV-Z]{26})>/y;
-  var MENTION_LIKE_RE = /<\\/?postel-[bm]-[^<>]*>/iy;
-  var FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})([^\\n]*)/;
   var MENTION_QUERY_RE = /(^|\\s)@([^\\s@]*)$/;
   var MENTION_UI = {
     pickTitle: "提及 Bot",
@@ -5790,7 +5875,7 @@ INDEX_HTML: Final = """<!doctype html>
   }
   function syncMentionTrigger(surface) {
     if (!surface.pick) { return; }
-    if (surface.input.disabled) { closeMentionPicker(surface); return; }
+    if (surface.tombstone || surface.input.disabled) { closeMentionPicker(surface); return; }
     var trigger = mentionTriggerAt(surface);
     if (!trigger) { closeMentionPicker(surface); return; }
     if (!surface.pick.hidden && surface.pickAt === trigger.at
@@ -5897,193 +5982,66 @@ INDEX_HTML: Final = """<!doctype html>
     surface.lastValue = value;
   }
 
-  // ---- D7：正文解析（`markers.parse` 的 JS 镜像：代码不透明、位置精确） ----
-  function lineEndOf(raw, start) {
-    var found = raw.indexOf("\\n", start);
-    return found < 0 ? raw.length : found + 1;
-  }
-  function matchFenceAt(raw, start) {
-    if (start !== 0 && raw.charAt(start - 1) !== "\\n") { return null; }
-    var line = raw.slice(start).split("\\n")[0];
-    var match = FENCE_OPEN_RE.exec(line);
-    if (!match) { return null; }
-    if (match[1].charAt(0) === "`" && match[2].indexOf("`") >= 0) { return null; }
-    return match[1];
-  }
-  function fencedBlockEnd(raw, start, fence) {
-    var ch = fence.charAt(0);
-    var index = lineEndOf(raw, start);
-    while (index < raw.length) {
-      var end = lineEndOf(raw, index);
-      var line = raw.slice(index, end).replace(/[\\r\\n]+$/, "");
-      var stripped = line.replace(/^ +/, "");
-      var indent = line.length - stripped.length;
-      var closing = stripped.replace(/\\s+$/, "");
-      var same = true;
-      for (var i = 0; i < closing.length; i++) {
-        if (closing.charAt(i) !== ch) { same = false; break; }
-      }
-      if (indent <= 3 && closing.length >= fence.length && same) { return end; }
-      index = end;
-    }
-    return raw.length;
-  }
-  function backtickRunAt(raw, start) {
-    var index = start;
-    while (index < raw.length && raw.charAt(index) === "`") { index++; }
-    return index - start;
-  }
-  function inlineCodeEnd(raw, start) {
-    var run = backtickRunAt(raw, start);
-    var index = start + run;
-    while (index < raw.length) {
-      if (raw.charAt(index) !== "`") { index++; continue; }
-      var length = backtickRunAt(raw, index);
-      if (length === run) { return index + length; }
-      index += length;
-    }
-    return null;
-  }
-  function visibleNameStart(raw, textStart, markerStart) {
-    var index = markerStart;
-    while (index > textStart) {
-      var ch = raw.charAt(index - 1);
-      if (/\\s/.test(ch) || ch === "<" || ch === ">" || ch === "`") { break; }
-      index--;
-    }
-    return index;
-  }
-  function markerAt(raw, index) {
-    MENTION_TOKEN_RE.lastIndex = index;
-    var match = MENTION_TOKEN_RE.exec(raw);
-    return match && match.index === index
-      ? { tag: match[1], botId: match[2], text: match[0] } : null;
-  }
-  function markerLikeAt(raw, index) {
-    MENTION_LIKE_RE.lastIndex = index;
-    var match = MENTION_LIKE_RE.exec(raw);
-    return match && match.index === index ? match[0] : null;
-  }
-  function parseBodyParts(raw) {
-    var parts = [];
-    var textStart = 0;
-    var index = 0;
-    var length = raw.length;
-    function flush(end) {
-      if (end > textStart) { parts.push({ kind: "text", text: raw.slice(textStart, end) }); }
-    }
-    while (index < length) {
-      var ch = raw.charAt(index);
-      if (ch === "`") {
-        var fence = matchFenceAt(raw, index);
-        if (fence) {
-          var blockEnd = fencedBlockEnd(raw, index, fence);
-          flush(index);
-          parts.push({ kind: "code", text: raw.slice(index, blockEnd), fenced: true });
-          index = textStart = blockEnd;
-          continue;
-        }
-        var codeEnd = inlineCodeEnd(raw, index);
-        if (codeEnd !== null) {
-          flush(index);
-          parts.push({ kind: "code", text: raw.slice(index, codeEnd), fenced: false });
-          index = textStart = codeEnd;
-          continue;
-        }
-        index += backtickRunAt(raw, index);
-        continue;
-      }
-      if (ch !== "<") { index++; continue; }
-      var marker = markerAt(raw, index);
-      if (marker) {
-        var markerEnd = index + marker.text.length;
-        if (marker.tag === "postel-b") {
-          flush(index);                      // Bot 头：不渲染成文字（正文行已有作者）
-        } else {
-          var nameStart = visibleNameStart(raw, textStart, index);
-          flush(nameStart);
-          parts.push({
-            kind: "mention", botId: marker.botId, marker: marker.text,
-            visibleName: raw.slice(nameStart, index)
-          });
-        }
-        index = textStart = markerEnd;
-        continue;
-      }
-      var inert = markerLikeAt(raw, index);
-      if (inert) {                           // marker 形状但不是合法 marker：像未知标签一样丢掉
-        flush(index);
-        index = textStart = index + inert.length;
-        continue;
-      }
-      index++;
-    }
-    flush(length);
-    return parts;
+  // ---- U08 D1/D6：正文只渲染**服务端模型**（页面不再解析 marker） ----
+  // `message.bodyModel` 由 `markers.view` 在服务端合成：分段（text / code / mention）+ 身份三态
+  // （active / deleted / unresolved）+ 是否可信。页面只做三件事：把段变成节点、按身份给 chip 上色、
+  // 在**不可信**表面上把 marker 形状的标签丢掉。为什么删掉了 U03 的 JS 镜像：同一份语法两次实现
+  // 一定会漂移（U08 规格 D1），而「围栏里是字面量」这类规则只有一份时才对得上 GitHub。
+  //
+  // 词表外的 `state` 一律按 unresolved 画：服务端多了一个状态、页面还没跟上时，**最坏**是中性的
+  // 未知 chip，绝不会是"可点击的 active"。
+  var CHIP_STATES = { active: true, deleted: true, unresolved: true };
+  // 流式期间的守卫（U08 D9）：完整标签 + **结尾处未写完**的前缀。它只隐藏，从不产生 chip。
+  var STREAM_MARKER_RE = /<\\/?postel-[bm]-[^<>]*>|<postel-[bm]?(?:-[0-9A-HJKMNP-TV-Z]*)?$/i;
+  // 不可信正文的剥离（U08 D10/D4.3）：像未知 HTML 标签一样丢掉（doc 14 §4），绝不产生 chip。
+  var MARKER_TAG_RE = /<\\/?postel-[bm]-[^<>]*>/gi;
+
+  function dropMarkerText(text) {
+    return String(text === undefined || text === null ? "" : text).replace(MARKER_TAG_RE, "");
   }
 
-  // D7：身份解析（墓碑要 `bot.get`，一页一次；未知 id 缓存为 null → unresolved）。
-  var mentionBots = {};        // botId → payload | null
-  var mentionPending = {};     // botId → true（在途）
-  function rememberMentionBot(bot) {
-    if (bot && bot.botId) { mentionBots[String(bot.botId)] = bot; }
+  // D9：一个只用于**流式**的显示守卫。`run.delta` 到的时候还没有 messageId，也没有服务端模型，
+  // 所以这里把"看起来像 marker"的尾巴藏起来；`finishAssistant` 一到就整段交给服务端模型。
+  function streamSurfaceText(buffer) {
+    var text = String(buffer === undefined || buffer === null ? "" : buffer);
+    return text.replace(STREAM_MARKER_RE, "");
   }
-  function mentionBotFor(botId) {
-    var id = String(botId || "");
-    if (Object.prototype.hasOwnProperty.call(mentionBots, id)) { return mentionBots[id]; }
-    var known = botById(id);
-    if (known) { mentionBots[id] = known; return known; }
-    if (!mentionPending[id]) {
-      mentionPending[id] = true;
-      request("bot.get", { botId: id }, function (err, data) {
-        delete mentionPending[id];
-        mentionBots[id] = (err || !data) ? null : data;
-        var chips = document.querySelectorAll('.rkb-mchip[data-bot-id="' + id + '"]');
-        for (var i = 0; i < chips.length; i++) { paintMentionChip(chips[i]); }
-      });
-    }
-    return null;              // 先按 unresolved 画；回包后原地重画
-  }
-  function paintMentionChip(chip) {
-    var botId = String(chip.dataset.botId || "");
-    var visible = String(chip.dataset.visibleName || "");
-    var bot = mentionBotFor(botId);
-    chip.textContent = "";
-    chip.dataset.state = "unresolved";
+  // 验收钩子（与 U03 的 `window.__u03LastSend` 同一纪律）：只读、不改变任何行为，让
+  // `u08_markers.mjs#stream` 能直接把边界投进来 —— 否则要为了一个 D9 断言起一个假 provider。
+  window.__u08StreamView = streamSurfaceText;
+
+  // D3：chip 的三个状态。**身份来自模型**（服务端解析，含墓碑），颜色来自本地 Bot 行
+  // （U08-S01：标识色属于 Bot 行，不属于 marker 文字）。因此这里没有 `bot.get`、没有缓存、
+  // 没有 N+1 —— 一页一次的身份批解析已经在服务端做完了（doc 14 §5.4）。
+  function mentionChipFor(part) {
+    var chip = document.createElement("span");
+    chip.className = "rkb-mchip";
+    var state = String(part.state || "");
+    if (!CHIP_STATES[state]) { state = "unresolved"; }
+    chip.dataset.state = state;
+    chip.dataset.botId = String(part.botId || "");
     var at = document.createElement("span");
     at.className = "at";
     at.textContent = "@";
     var nm = document.createElement("span");
     nm.className = "nm";
+    nm.textContent = String(part.name === undefined || part.name === null ? "" : part.name);
     chip.appendChild(at);
     chip.appendChild(nm);
-    if (bot && bot.deletedAt) {
-      chip.dataset.state = "deleted";
-      chip.removeAttribute("role");
-      chip.removeAttribute("tabindex");
-      chip.removeAttribute("aria-label");
+    if (state === "deleted") {
       chip.title = MENTION_UI.deleted;
-      nm.textContent = String(bot.name || visible || "Bot");
-      return;
+      return chip;                       // 不可聚焦、不可点击（doc 14 §5.2）
     }
-    if (!bot) {
+    if (state !== "active" || part.actionable !== true) {
       chip.title = MENTION_UI.unresolved;
-      nm.textContent = visible;             // 可见名字照抄正文，**不猜**（doc 14 §5.2）
-      return;
+      return chip;                       // 可见名字照抄正文，**不猜**（doc 14 §5.2）
     }
-    chip.dataset.state = "active";
-    chip.style.color = botColor(bot);
-    nm.textContent = String(bot.name || visible || "Bot");
+    var bot = botById(chip.dataset.botId);
+    if (bot) { chip.style.color = botColor(bot); }
     chip.title = "打开 " + nm.textContent;
     chip.setAttribute("role", "button");
     chip.setAttribute("tabindex", "0");
     chip.setAttribute("aria-label", "提及 " + nm.textContent + "（打开）");
-  }
-  function mentionChipFor(part) {
-    var chip = document.createElement("span");
-    chip.className = "rkb-mchip";
-    chip.dataset.botId = "bot_" + part.botId;
-    chip.dataset.visibleName = part.visibleName || "";
     chip.addEventListener("click", function () {
       if (chip.dataset.state !== "active") { return; }
       selectRail("bot", chip.dataset.botId);
@@ -6094,7 +6052,6 @@ INDEX_HTML: Final = """<!doctype html>
       ev.preventDefault();
       selectRail("bot", chip.dataset.botId);
     });
-    paintMentionChip(chip);
     return chip;
   }
   function inlineCodeContent(text) {
@@ -6112,26 +6069,36 @@ INDEX_HTML: Final = """<!doctype html>
     if (end > 0 && /^ {0,3}(`{3,}|~{3,})\\s*$/.test(lines[end - 1])) { end--; }
     return lines.slice(0, end).join("\\n");
   }
-  // 消息正文：text / code / mention 三种分段（U02 的 `appendRichText` 保留给纯文本调用点）。
-  function appendBody(host, body) {
-    var parts = parseBodyParts(String(body === undefined || body === null ? "" : body));
-    for (var i = 0; i < parts.length; i++) {
-      var part = parts[i];
-      if (part.kind === "text") { appendRichText(host, part.text); }
-      else if (part.kind === "code") {
-        if (part.fenced) {
+  // D6：**唯一的正文渲染器**。线程的用户气泡、助手正文、群聊、仓库 Bots 线程，以及将来任何
+  // 显示 Bot 正文的表面，都调这一个函数（U08 规格 §3 的 surface × state 矩阵就是它的调用表）。
+  //
+  // 模型缺失时退回**纯文本**，而且仍然过 `dropMarkerText`：宁可少一个 chip，也不许把 marker
+  // 原样显示出来，更不许在这里"补一个解析器"（U08 D1 第 2 条：fail-closed）。
+  function renderBodyModel(host, model, raw) {
+    if (!host) { return; }
+    if (!model || !Array.isArray(model.parts)) {
+      host.appendChild(document.createTextNode(dropMarkerText(raw)));
+      return;
+    }
+    for (var i = 0; i < model.parts.length; i++) {
+      var part = model.parts[i];
+      if (!part) { continue; }
+      if (part.kind === "mention") { host.appendChild(mentionChipFor(part)); continue; }
+      if (part.kind === "code") {
+        if (part.fenced === true) {
           var pre = document.createElement("pre");
           pre.className = "rkb-code";
-          pre.textContent = fenceContent(part.text);
+          pre.textContent = fenceContent(String(part.text || ""));
           host.appendChild(pre);
         } else {
           var code = document.createElement("code");
-          code.textContent = inlineCodeContent(part.text);
+          code.textContent = inlineCodeContent(String(part.text || ""));
           host.appendChild(code);
         }
-      } else {
-        host.appendChild(mentionChipFor(part));
+        continue;
       }
+      // 其余一律当文本：服务端已经分好段，页面不再二次解释反引号或任何语法。
+      host.appendChild(document.createTextNode(String(part.text === undefined ? "" : part.text)));
     }
   }
 
@@ -6445,20 +6412,48 @@ INDEX_HTML: Final = """<!doctype html>
     wrap.className = "rkb-msg" + (isUser ? " user" : "");
     wrap.dataset.messageId = String(row.messageId);
     wrap.dataset.seq = String(row.seq);
+    var rawBody = String(row.body || "");
+    var model = row.bodyModel;
     if (isUser) {
       var bubble = document.createElement("div");
       bubble.className = "rkb-bubble";
-      appendBody(bubble, String(row.body || ""));
+      renderBodyModel(bubble, model, rawBody);
       wrap.appendChild(bubble);
     } else {
       var who = document.createElement("div");
       who.className = "rkb-bname";
+      // U08-S01/S03：作者行的名字与身份色来自**本地 Bot 行**（模型里的 state 说它是不是墓碑）。
+      var header = model && model.bot ? model.bot : null;
       var bot = row.botId ? botById(String(row.botId)) : null;
-      who.textContent = (bot && bot.name) || (row.authorKind === "user" ? "" : "Bot");
-      if (bot) { who.style.color = botColor(bot); }
+      var authorName = (header && header.name) || (bot && bot.name)
+        || (row.authorKind === "user" ? "" : "Bot");
+      var authorState = header && header.state ? String(header.state) : "";
+      who.appendChild(document.createTextNode(String(authorName)));
+      if (authorState === "deleted") {
+        // U08-S03/S06：墓碑作者行 —— 名字 + `已删除` 标签，并且是唯一还能**打开**那个只读页的
+        // 入口（提及 chip 按 doc 14 §5.2 是不可点的）。删掉的 Bot 不在名册里，所以这条路是必须的。
+        who.dataset.state = "deleted";
+        var gone = document.createElement("span");
+        gone.className = "gone";
+        gone.textContent = "已删除";
+        gone.title = MENTION_UI.deleted;
+        who.appendChild(gone);
+        var openId = String(row.botId || "");
+        who.setAttribute("role", "button");
+        who.setAttribute("tabindex", "0");
+        who.title = "打开这个 Bot 的只读页（已删除，历史保留）";
+        who.addEventListener("click", function () { selectRail("bot", openId); });
+        who.addEventListener("keydown", function (ev) {
+          if (ev.key !== "Enter" && ev.key !== " ") { return; }
+          ev.preventDefault();
+          selectRail("bot", openId);
+        });
+      } else if (bot) {
+        who.style.color = botColor(bot);
+      }
       var text = document.createElement("div");
       text.className = "rkb-text";
-      appendBody(text, String(row.body || ""));
+      renderBodyModel(text, model, rawBody);
       wrap.appendChild(who);
       wrap.appendChild(text);
     }
@@ -6573,6 +6568,18 @@ INDEX_HTML: Final = """<!doctype html>
   }
   function syncChatComposer(surface) {
     if (!surface || !surface.send) { return; }
+    if (surface.tombstone) {
+      // U08-S06：墓碑会话没有任何可发送的东西 —— 两个控件都禁用，原因写在 title 里。
+      surface.send.classList.remove("stop");
+      paintSendIcon(surface.send, false);
+      surface.send.disabled = true;
+      surface.send.title = TOMBSTONE_TEXT;
+      surface.send.setAttribute("aria-label", "这个 Bot 已删除，不能发送");
+      surface.input.disabled = true;
+      surface.input.title = TOMBSTONE_TEXT;
+      surface.input.placeholder = TOMBSTONE_INPUT;
+      return;
+    }
     // U03：chip 里的提及也算「草稿有内容」（空文字 + 有 chip 不该禁用发送）。
     // 排队中的消息**不算**草稿：回合进行中那颗圆钮必须还是「停止」（否则排了队的用户停不下来），
     // 它只让发送钮在**空闲**时可用 —— 那一按就是「继续发送保留的排队消息」（规格 D8）。
@@ -6815,7 +6822,11 @@ INDEX_HTML: Final = """<!doctype html>
       last = document.createTextNode("");
       body.appendChild(last);
     }
-    last.data += String(data.delta || "");
+    // U08 D9：流式到的那一刻还没有服务端模型，所以先把 marker 形状的尾巴藏起来再显示；
+    // `finishAssistant` 会用 `message.bodyModel` 整段重画，届时 chip 由服务端决定。
+    var buffer = String(node.__u08Buffer || "") + String(data.delta || "");
+    node.__u08Buffer = buffer;
+    last.data = streamSurfaceText(buffer);
     scrollToBottomIfPinned(surface, false);
   }
 
@@ -6829,10 +6840,11 @@ INDEX_HTML: Final = """<!doctype html>
       scrollToBottomIfPinned(surface, false);
       return;
     }
+    node.__u08Buffer = null;             // U08 D9：服务端模型接管，流式缓冲区退休
     var body = node.querySelector(".rkb-text");
     if (body) {
       body.textContent = "";
-      appendBody(body, String(msg.body || ""));
+      renderBodyModel(body, msg.bodyModel, String(msg.body || ""));
     }
     for (var i = 0; i < surface.messages.length; i++) {
       if (surface.messages[i].messageId === id) {

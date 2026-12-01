@@ -36,6 +36,7 @@ from postel_studio.api import frames
 from postel_studio.api.protocol_errors import guarded
 from postel_studio.api.protocol_payload import message_payload, run_payload, session_payload
 from postel_studio.api.protocol_store import (
+    MessageRow,
     ProtocolStore,
     RunRow,
     SettingsStore,
@@ -46,6 +47,7 @@ from postel_studio.api.protocol_store import (
 from postel_studio.domain import protocol
 from postel_studio.domain.protocol import RUN_ACTIVE
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
+from postel_studio.markers import view as markers_view
 from postel_studio.runtime.approvals import (
     APPROVAL_DECISIONS,
     APPROVAL_SCOPES,
@@ -201,6 +203,23 @@ class RunsService:
         # approval_id -> (run_id, thread_id): the frame layer's view of the park's pending asks.
         self._asks: dict[str, tuple[str, str]] = {}
         self._lock = threading.Lock()
+
+    # -- U08: the marker render model for a body this executor just created -------------------
+    def _marker_lookup(self) -> markers_view.BotLookup:
+        """`bots` **including tombstones**: deleted history must still render (doc 14 §5)."""
+
+        def lookup(bot_id: str) -> markers_view.BotIdentity | None:
+            bot = self._bots.get_global(bot_id)
+            if bot is None:
+                return None
+            return markers_view.identity(bot.bot_id, bot.name, deleted=bot.deleted)
+
+        return lookup
+
+    def _message_payload(self, row: MessageRow) -> dict[str, object]:
+        """One message + its U08 model (a single body, so one batch of one)."""
+        model = markers_view.body_model(row.body, trusted=True, lookup=self._marker_lookup())
+        return message_payload(row, body_model=model)
 
     # -- public RPC methods --------------------------------------------------------------------
     def status(self, params: dict[str, object]) -> dict[str, object]:
@@ -391,7 +410,8 @@ class RunsService:
             content=None if mentions is None else {"mentions": mentions},
         )
         self._publish(
-            "thread.message.created", {"threadId": thread_id, "message": message_payload(message)}
+            "thread.message.created",
+            {"threadId": thread_id, "message": self._message_payload(message)},
         )
         try:
             run = self._store.insert_run(
@@ -405,7 +425,7 @@ class RunsService:
             "run.updated", {"runId": run.run_id, "threadId": thread_id, "state": run.state}
         )
         self._spawn(lambda: self.execute(run.run_id))
-        return {"message": message_payload(message), "run": run_payload(run, None)}
+        return {"message": self._message_payload(message), "run": run_payload(run, None)}
 
     def interrupt_thread(self, params: dict[str, object]) -> dict[str, object]:
         """`thread.interrupt {threadId}`: cancel the thread's active run (idempotent)."""
@@ -686,7 +706,7 @@ class RunsService:
                 {
                     "threadId": run.thread_id,
                     "runId": run.run_id,
-                    "message": message_payload(assistant),
+                    "message": self._message_payload(assistant),
                 },
             )
         if usage is not None:

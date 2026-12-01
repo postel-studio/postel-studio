@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -408,27 +407,47 @@ def test_page_retry_uses_the_failed_run_id_and_never_rewrites_the_row() -> None:
     assert "appendBody" not in retry_fn
 
 
-def test_page_marker_parser_mirrors_the_python_grammar() -> None:
-    """**U03-S05/S08/S09 / D7**：页面解析器与 `markers` 的语法、代码不透明、三态一致。"""
-    js = _js(_page())
-    # 1) marker 文法与 markers.tokens.MARKER_RE 完全一致（同一个字符类、同一个长度）
+def test_page_renders_the_server_marker_model_and_has_no_grammar_of_its_own() -> None:
+    """**U03-S05/S08/S09 → U08 D1/D3**：页面不再解析 marker，它渲染服务端模型。
+
+    U03 当年在这里锁的是"JS 镜像与 `markers.tokens.MARKER_RE` 逐字符相同"。U08 把那份镜像
+    删掉了（第二份语法一定会漂移，见 codemap T100），所以这条契约翻过来了：**页面里不该再
+    有 marker 文法**，三态与文案仍然在页面（doc 14 §5.2 的 chip 行为没有变）。
+    """
     from postel_studio.markers.tokens import MARKER_RE
 
-    js_re = re.search(r"var MENTION_TOKEN_RE = /(.*)/([a-z]*);", js)
-    assert js_re is not None
-    assert js_re.group(1) == MARKER_RE.pattern
-    # 2) 代码不透明：围栏/行内代码先被切出去，marker 只在其余文本里认
-    assert "function matchFenceAt(raw, start) {" in js
-    assert "function inlineCodeEnd(raw, start) {" in js
-    assert "function fencedBlockEnd(raw, start, fence) {" in js
-    # 3) 三态渲染与 doc 14 §5.2 的文案
-    assert 'chip.dataset.state = "deleted";' in js
-    assert 'chip.dataset.state = "active";' in js
-    assert "这个 Bot 已删除：历史里的提及保留，不能再派活" in _page()
-    assert "未知 Bot：这条提及的目标不在这台机器上" in _page()
-    assert "nm.textContent = visible;" in js  # 未解析时保留正文里的可见名字（不猜）
-    # 4) 墓碑身份来自 `bot.get`（`bot.list` 不含墓碑），且一页只问一次
-    assert 'request("bot.get", { botId: id }' in js
+    page = _page()
+    js = _js(page)
+    # 1) 没有第二份文法：`MARKER_RE` 的字符类不再出现在页面里
+    assert "MENTION_TOKEN_RE" not in js and "parseBodyParts" not in js
+    assert MARKER_RE.pattern not in js
+    # `bot_<ULID>` 的 id 形状仍然在页面里 —— 那是**写**路径（`mentionUlidOf`），不是 marker 文法
+    assert "!/^bot_[0-9A-HJKMNP-TV-Z]{26}$/.test(value)" in js
+    # 2) 代码不透明改由服务端保证：页面只按 `parts` 建节点，没有围栏扫描器
+    assert "function renderBodyModel(host, model, raw) {" in js
+    for gone in (
+        "function matchFenceAt(",
+        "function inlineCodeEnd(",
+        "function fencedBlockEnd(",
+        "function parseBodyParts(",
+    ):
+        assert gone not in js, f"{gone} 是 U03 的 JS 镜像残留；分段只由服务端给（U08 D1）"
+    # 3) 三态渲染与 doc 14 §5.2 的文案（行为未变，来源变成了模型里的 `state`）
+    assert "chip.dataset.state = state;" in js
+    assert 'if (state === "deleted") {' in js
+    assert 'if (state !== "active" || part.actionable !== true) {' in js
+    assert "这个 Bot 已删除：历史里的提及保留，不能再派活" in page
+    assert "未知 Bot：这条提及的目标不在这台机器上" in page
+    assert (
+        'nm.textContent = String(part.name === undefined || part.name === null ? "" : part.name);'
+        in js
+    )
+    # 4) 身份来自载荷（含墓碑），页面不再自己 `bot.get`：一页一次的身份批解析在服务端
+    #    （doc 14 §5.4 / U08 D2）。唯一的 `bot.get` 是「打开一个不在名册里的 Bot」那条路。
+    assert 'request("bot.get", { botId: id }' in js  # refreshTombstone：只为人打开的页面
+    chip_fn = js[js.index("function mentionChipFor(part) {") :]
+    chip_fn = chip_fn[: chip_fn.index("\n  }\n") + 4]
+    assert "bot.get" not in chip_fn and "mentionBotFor" not in chip_fn
 
 
 def test_page_uses_one_chip_system_and_no_html_injection() -> None:

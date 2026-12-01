@@ -24,9 +24,16 @@ from postel_studio.api.protocol_payload import (
     message_payload,
     thread_payload,
 )
-from postel_studio.api.protocol_store import GroupRow, ProtocolStore, SettingsStore, ThreadRow
+from postel_studio.api.protocol_store import (
+    GroupRow,
+    MessageRow,
+    ProtocolStore,
+    SettingsStore,
+    ThreadRow,
+)
 from postel_studio.domain import protocol
 from postel_studio.domain.state import BotIdentity, StateError
+from postel_studio.markers import view as markers_view
 from postel_studio.runtime.registry import ModelDescriptor, ProviderRegistry
 from postel_studio.storage.db import BotStore, RepoStore
 
@@ -430,6 +437,30 @@ class ThreadsService:
         self._bots = bots
         self._repos = repos
 
+    def _marker_lookup(self) -> markers_view.BotLookup:
+        """The U08 identity seam: `bots` **including tombstones** (doc 14 §5.2, doc 14 §5.4).
+
+        `BotStore.get_global` has no `deleted_at` filter — that is exactly what a tombstone chip
+        needs, and the roster's filter is a different query (`list_global(include_deleted=False)`).
+        """
+
+        def lookup(bot_id: str) -> markers_view.BotIdentity | None:
+            bot = self._bots.get_global(bot_id)
+            if bot is None:
+                return None
+            return markers_view.identity(bot.bot_id, bot.name, deleted=bot.deleted)
+
+        return lookup
+
+    def _message_payloads(self, rows: list[MessageRow]) -> list[dict[str, object]]:
+        """One batch of identities for the whole page, then one payload per row (doc 14 §5.4)."""
+        models = markers_view.page_models(
+            [row.body for row in rows], trusted=True, lookup=self._marker_lookup()
+        )
+        return [
+            message_payload(row, body_model=model) for row, model in zip(rows, models, strict=True)
+        ]
+
     def list(self, params: dict[str, object]) -> list[dict[str, object]]:
         kind = None
         if params.get("kind") is not None:
@@ -472,7 +503,7 @@ class ThreadsService:
             thread.thread_id, before_seq=before_seq, limit=limit
         )
         return {
-            "messages": [message_payload(row) for row in rows],
+            "messages": self._message_payloads(rows),
             "hasMore": has_more,
             "nextBefore": rows[0].seq if has_more and rows else None,
         }
@@ -486,7 +517,7 @@ class ThreadsService:
         )
         next_after = rows[-1].seq if rows else after_seq
         return {
-            "messages": [message_payload(row) for row in rows],
+            "messages": self._message_payloads(rows),
             "hasMore": has_more,
             "nextAfter": next_after,
         }

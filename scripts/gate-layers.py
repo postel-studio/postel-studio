@@ -728,6 +728,9 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "markers/trust.py": _MARKERS_PURE_FORBIDDEN,
     "markers/render.py": _MARKERS_PURE_FORBIDDEN,
     "markers/store.py": _MARKERS_STORE_FORBIDDEN,
+    # U08：页面用的渲染模型（JSON）。与五个纯文件同一档：它只组合 parse/render，不许认识存储、
+    # 框架或 api——页面通过 `message.bodyModel` 拿到它，这是「服务端决定分段与信任」的唯一出口。
+    "markers/view.py": _MARKERS_PURE_FORBIDDEN,
     # ---- G02：GitHub 适配器 / OAuth / 账户状态 / 服务面 ----
     "remote/github/__init__.py": _GITHUB_UPPER_FORBIDDEN,
     "remote/github/transport.py": _GITHUB_NETWORK_FORBIDDEN,

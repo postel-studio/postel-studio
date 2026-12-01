@@ -105,9 +105,9 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 10 | 0 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
-| U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
+| U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **63** | **196** | **178** | **73** |
+| **Total** | | **260** | **53** | **205** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -691,16 +691,16 @@ U08-S01.
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U08-S01 | view | A Bot message renders with the Bot's avatar, identity colour and name taken from the **local Bot row**, not from the marker text (the prototype's per-name inline colours at `P:1105`, `P:1128`, `P:1140` are the visual precedent). | `dom:u08_markers.mjs#identity` | todo | |
-| U08-S02 | state | `active`: normal avatar/name/colour; a mention chip is clickable and opens that Bot. | `dom:u08_markers.mjs#active` | todo | spec-derived |
-| U08-S03 | state | `deleted`: greyed avatar, name + `已删除` label, message text unchanged, mention chip non-actionable with a `title` explaining the deletion (doc 14 §5.2). | `dom:u08_markers.mjs#deleted` | todo | spec-derived |
-| U08-S04 | state | `unresolved`: the visible plain name is kept with a neutral `未知 Bot` tooltip; body text preserved; no name guessing. | `dom:u08_markers.mjs#unresolved` | todo | spec-derived |
-| U08-S05 | state | Crash-freedom: a thread mixing all three states renders fully, with no console error and no dropped message. | `run:u08_markers.mjs#mixed` | todo | spec-derived |
-| U08-S06 | state | Tombstone Bot page: opening a deleted Bot shows a read-only page with the tombstone banner, history readable, actions disabled with reasons (doc 14 §5.3). | `dom:u08_markers.mjs#tombstone-page` | todo | spec-derived |
-| U08-S07 | state | Deleted Bot is excluded from roster, dispatch pickers, mention autocomplete and group member pickers (doc 14 §5.1.2) while remaining readable in history. | `dom:u08_markers.mjs#excluded` | todo | spec-derived |
-| U08-S08 | state | No id reuse: re-creating a Bot with the same name gets a new ULID, and historical markers still resolve to the old (deleted) identity. | `run:u08_markers.mjs#no-reuse` | todo | spec-derived |
-| U08-S09 | state | No `@` leakage: the rendered `@Name` chip never emits a literal `@` into the raw body, and no `<postel-…>` text is visible in the UI (doc 14 §6). | `run:u08_markers.mjs#no-at` | todo | spec-derived |
-| U08-S10 | state | Purge path: purging a tombstone turns its historical markers `unresolved` and the confirmation reports how many comments are affected before the user confirms (doc 14 §5.3). | `dom:u08_markers.mjs#purge` | todo | spec-derived |
+| U08-S01 | view | A Bot message renders with the Bot's avatar, identity colour and name taken from the **local Bot row**, not from the marker text (the prototype's per-name inline colours at `P:1105`, `P:1128`, `P:1140` are the visual precedent). | `dom:u08_markers.mjs#identity` | done | |
+| U08-S02 | state | `active`: normal avatar/name/colour; a mention chip is clickable and opens that Bot. | `dom:u08_markers.mjs#active` | done | spec-derived |
+| U08-S03 | state | `deleted`: greyed avatar, name + `已删除` label, message text unchanged, mention chip non-actionable with a `title` explaining the deletion (doc 14 §5.2). | `dom:u08_markers.mjs#deleted` | done | spec-derived |
+| U08-S04 | state | `unresolved`: the visible plain name is kept with a neutral `未知 Bot` tooltip; body text preserved; no name guessing. | `dom:u08_markers.mjs#unresolved` | done | spec-derived |
+| U08-S05 | state | Crash-freedom: a thread mixing all three states renders fully, with no console error and no dropped message. | `run:u08_markers.mjs#mixed` | done | spec-derived |
+| U08-S06 | state | Tombstone Bot page: opening a deleted Bot shows a read-only page with the tombstone banner, history readable, actions disabled with reasons (doc 14 §5.3). | `dom:u08_markers.mjs#tombstone-page` | done | spec-derived |
+| U08-S07 | state | Deleted Bot is excluded from roster, dispatch pickers, mention autocomplete and group member pickers (doc 14 §5.1.2) while remaining readable in history. | `dom:u08_markers.mjs#excluded` | done | spec-derived |
+| U08-S08 | state | No id reuse: re-creating a Bot with the same name gets a new ULID, and historical markers still resolve to the old (deleted) identity. | `run:u08_markers.mjs#no-reuse` | done | spec-derived |
+| U08-S09 | state | No `@` leakage: the rendered `@Name` chip never emits a literal `@` into the raw body, and no `<postel-…>` text is visible in the UI (doc 14 §6). | `run:u08_markers.mjs#no-at` | done | spec-derived |
+| U08-S10 | state | Purge path: purging a tombstone turns its historical markers `unresolved` and the confirmation reports how many comments are affected before the user confirms (doc 14 §5.3). | `dom:u08_markers.mjs#purge` | n/a | spec-derived |
 
 ---
 

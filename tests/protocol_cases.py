@@ -134,6 +134,7 @@ MESSAGE = Payload(
         "botId",
         "body",
         "content",
+        "bodyModel",
         "createdAt",
     ),
     exact=True,
