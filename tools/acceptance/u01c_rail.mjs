@@ -695,14 +695,14 @@ async function main() {
     await page.screenshot({ path: join(shots, "01-rail-dark.png") });
 
     // ---- C01 顶行 ----
-    check("C01 顶行是搜索/通知/新建三颗 32×32 圆钮（顺序 = 原型 P:1019–1024）",
+    check("C01 rail-top 顶行是搜索/通知/新建三颗 32×32 圆钮（顺序 = 原型 P:1019–1024）",
       JSON.stringify(initial.topButtons.map((b) => b.id))
         === JSON.stringify(["rail-search-btn", "rail-notify", "new-menu"])
         && initial.topButtons.every((b) => b.w === 32 && b.h === 32 && b.radius === "50%"),
       initial.topButtons);
-    check("C01 三颗钮都有 title 与 aria-label（U01a-S27）",
+    check("C01 accessible-names 三颗钮都有 title 与 aria-label（U01a-S27）",
       initial.topButtons.every((b) => b.title && b.label), initial.topButtons);
-    check("C02 段头 `+`：Bots / 群聊 各一颗、仓库没有（U01a-S03）",
+    check("C02 section-adds 段头 `+`：Bots / 群聊 各一颗、仓库没有（U01a-S03）",
       initial.sectionAdds.bots && initial.sectionAdds.groups && !initial.sectionAdds.repos
         && initial.sectionAdds.botTag === "BUTTON" && initial.sectionAdds.groupTag === "BUTTON"
         && initial.sectionAdds.botTitle === "新建 Bot"
@@ -717,7 +717,7 @@ async function main() {
       open: !document.getElementById("newbot-modal").hidden,
       focused: document.activeElement && document.activeElement.id,
     }));
-    check("C02 `#new-bot` 打开新建 Bot 弹窗并把焦点放进名字输入框",
+    check("C02 section-adds `#new-bot` 打开新建 Bot 弹窗并把焦点放进名字输入框",
       botDialog.open && botDialog.focused === "nb-name", botDialog);
     await page.keyboard.press("Escape");
     await sleep(300);
@@ -727,14 +727,14 @@ async function main() {
       open: !document.getElementById("group-modal").hidden,
       botClosed: document.getElementById("newbot-modal").hidden,
     }));
-    check("C02 `#new-group-inline` 打开新建群聊弹窗（且另一个已关）",
+    check("C02 section-adds `#new-group-inline` 打开新建群聊弹窗（且另一个已关）",
       groupDialog.open && groupDialog.botClosed, groupDialog);
     await page.keyboard.press("Escape");
     await sleep(300);
 
     // ---- C04 行解剖 ----
     const builderRow = initial.bots.find((b) => b.name === "builder") || initial.bots[0];
-    check("C04 Bot 行：头像 32、名字 13.5/19/500、摘要 11.5/16、时间 10.5、状态点 7px",
+    check("C04 row-anatomy Bot 行：头像 32、名字 13.5/19/500、摘要 11.5/16、时间 10.5、状态点 7px",
       Math.abs(builderRow.avW - 32) <= 0.5 && builderRow.timeSize === "10.5px"
         && builderRow.dotW === "7px"
         && initial.nameStyle.size === "13.5px" && initial.nameStyle.line === "19px"
@@ -746,7 +746,7 @@ async function main() {
 
     // ---- C05 状态点来自真实状态（Q22） ----
     const byName = Object.fromEntries(initial.bots.map((b) => [b.name, b]));
-    check("C05 状态点：builder=run（会话 active）/ reviewer=wait（排队任务）/ maintainer=idle",
+    check("C05 status-dots 状态点：builder=run（会话 active）/ reviewer=wait（排队任务）/ maintainer=idle",
       byName.builder.dotClass === "rkb-dot run"
         && byName.reviewer.dotClass === "rkb-dot wait"
         && byName.maintainer.dotClass === "rkb-dot idle",
@@ -772,35 +772,35 @@ async function main() {
       probe.remove();
       return out;
     });
-    check("C05 点色来自 token：run=--rk-working、wait=--rk-warning、idle=--muted",
+    check("C05 status-dots 点色来自 token：run=--rk-working、wait=--rk-warning、idle=--muted",
       dotColours.run === dotColours.working && dotColours.wait === dotColours.warning
         && dotColours.idle === dotColours.muted, dotColours);
-    check("C05 状态不只靠颜色：摘要第一段写着状态文字",
+    check("C05 status-dots 状态不只靠颜色：摘要第一段写着状态文字",
       byName.builder.snip.startsWith("运行中")
         && byName.reviewer.snip.startsWith("排队中")
         && byName.maintainer.snip.startsWith("空闲"),
       initial.bots.map((b) => b.snip));
-    check("C05 未读到元数据前不编状态（行有显式标记，读完后转 ready）",
+    check("C05 status-dots 未读到元数据前不编状态（行有显式标记，读完后转 ready）",
       initial.bots.every((b) => b.meta === "ready"), initial.bots.map((b) => b.meta));
 
     // ---- C07 时间戳 ----
-    check("C07 时间戳来自会话 lastMessageAt（builder=刚刚、reviewer=3 分钟前、maintainer=1 天前）",
+    check("C07 timestamps 时间戳来自会话 lastMessageAt（builder=刚刚、reviewer=3 分钟前、maintainer=1 天前）",
       byName.builder.time === "刚刚" && byName.reviewer.time === "3 分钟前"
         && byName.maintainer.time === "1 天前",
       initial.bots.map((b) => `${b.name}=${b.time}`));
-    check("C07 群聊行也有时间（来自群聊会话）",
+    check("C07 timestamps 群聊行也有时间（来自群聊会话）",
       initial.groups.length > 0 && initial.groups.every((g) => g.time !== ""),
       initial.groups);
 
     // ---- C08 仓库计数 ----
     const pending = Object.fromEntries(initial.repos.map((r) => [r.name, r.cnt]));
-    check("C08 仓库 `.cnt` = 真实待审数（2 / 1 / 无），没有待审就没有胶囊",
+    check("C08 repo-count 仓库 `.cnt` = 真实待审数（2 / 1 / 无），没有待审就没有胶囊",
       pending["postel-studio"] === "2" && pending["hermes-agent"] === "1"
         && pending["LinkStudio"] === null,
       initial.repos);
 
     // ---- C09 通知角标 ----
-    check("C09 通知角标 = 三个仓库待审之和（3），打开是逐仓库的真实条目",
+    check("C09 notifications 通知角标 = 三个仓库待审之和（3），打开是逐仓库的真实条目",
       initial.notify.badge === "3" && initial.notify.items.length === 2, initial.notify);
     await page.click("#rail-notify");
     await sleep(250);
@@ -811,13 +811,13 @@ async function main() {
         .map((n) => n.textContent.replace(/\s+/g, " ").trim()),
       empty: (document.querySelector("#rail-notify-body .crail-pop-empty") || {}).textContent || "",
     }));
-    check("C09 点通知打开浮层（aria-expanded=true），条目里是仓库名 + 待审数",
+    check("C09 notifications 点通知打开浮层（aria-expanded=true），条目里是仓库名 + 待审数",
       notifyOpen.hidden === false && notifyOpen.expanded === "true"
         && notifyOpen.items.length === 2 && notifyOpen.items[0].includes("待审"),
       notifyOpen);
     await page.keyboard.press("Escape");
     await sleep(200);
-    check("C09 Escape 收起通知浮层", await page.evaluate(
+    check("C09 notifications Escape 收起通知浮层", await page.evaluate(
       () => document.getElementById("rail-notify-pop").hidden), null);
 
     // ---- C10 搜索 ----
@@ -827,12 +827,12 @@ async function main() {
       hidden: document.getElementById("rail-search").hidden,
       active: document.activeElement && document.activeElement.id,
     }));
-    check("C10 点搜索按钮展开输入框并聚焦", !searchFocus.hidden
+    check("C10 rail-search 点搜索按钮展开输入框并聚焦", !searchFocus.hidden
       && searchFocus.active === "rail-search-input", searchFocus);
     await page.type("#rail-search-input", "review");
     await sleep(300);
     const filtered = await railSnapshot(page);
-    check("C10 搜索真的筛行：只剩 reviewer；其余两段报「没有匹配」但状态仍是 ready（不是空态）",
+    check("C10 rail-search 搜索真的筛行：只剩 reviewer；其余两段报「没有匹配」但状态仍是 ready（不是空态）",
       JSON.stringify(filtered.visibleRows.bots) === JSON.stringify(["reviewer"])
         && filtered.visibleRows.groups.length === 0 && filtered.visibleRows.repos.length === 0
         && filtered.nomatch.bots === "0" && filtered.nomatch.botsShown === false
@@ -847,7 +847,7 @@ async function main() {
     });
     await sleep(250);
     const groupFiltered = await railSnapshot(page);
-    check("C10 搜索也筛群聊（按名字）", JSON.stringify(groupFiltered.visibleRows.groups)
+    check("C10 rail-search 搜索也筛群聊（按名字）", JSON.stringify(groupFiltered.visibleRows.groups)
       === JSON.stringify(["postel 维护组"]), groupFiltered.visibleRows.groups);
     await page.evaluate(() => {
       const input = document.getElementById("rail-search-input");
@@ -856,14 +856,14 @@ async function main() {
     });
     await sleep(250);
     const noneMatch = await railSnapshot(page);
-    check("C10 筛不到时给出「没有匹配的 Bot」而不是「还没有 Bot」",
+    check("C10 rail-search 筛不到时给出「没有匹配的 Bot」而不是「还没有 Bot」",
       noneMatch.visibleRows.bots.length === 0 && noneMatch.nomatch.botsText.includes("没有匹配")
         && noneMatch.emptyVisible.bots === false && noneMatch.states.bots === "ready",
       { nomatch: noneMatch.nomatch, emptyVisible: noneMatch.emptyVisible });
     await page.keyboard.press("Escape");
     await sleep(250);
     const cleared = await railSnapshot(page);
-    check("C10 Escape 清空并收起搜索，行全部回来",
+    check("C10 rail-search Escape 清空并收起搜索，行全部回来",
       cleared.search.hidden && cleared.search.value === "" && cleared.search.filtering === ""
         && cleared.visibleRows.bots.length === initial.bots.length,
       cleared.search);
@@ -885,7 +885,7 @@ async function main() {
         label: me.textContent.replace(/\s+/g, " ").trim(),
       };
     });
-    check("C11 页脚钉在左栏底部：26px 圆头像 + 28px「连接应用」胶囊 + 上边框",
+    check("C11 rail-foot 页脚钉在左栏底部：26px 圆头像 + 28px「连接应用」胶囊 + 上边框",
       foot.pinned && foot.borderTop === "1px" && foot.meAv === "26px"
         && foot.meAvRadius === "50%" && foot.connectH === "28px"
         && foot.connectSize === "11.5px" && foot.connectDisabled === true,
@@ -896,7 +896,7 @@ async function main() {
       open: !document.getElementById("settings-modal").hidden,
       title: (document.getElementById("st-title") || {}).textContent || "",
     }));
-    check("C11 `#open-settings` 打开 U07 的设置弹窗（不是空动作）",
+    check("C11 rail-foot `#open-settings` 打开 U07 的设置弹窗（不是空动作）",
       settings.open === true, settings);
     await page.keyboard.press("Escape");
     await sleep(300);
@@ -917,7 +917,7 @@ async function main() {
     const positiveTabindex = await page.evaluate(
       () => Array.from(document.querySelectorAll("#rail [tabindex]"))
         .filter((n) => Number(n.getAttribute("tabindex")) > 0).length);
-    check("C13 Tab 前四站 = 搜索 → 通知 → 新建 → 段头 `+`（DOM 顺序），"
+    check("C13 tab-order Tab 前四站 = 搜索 → 通知 → 新建 → 段头 `+`（DOM 顺序），"
       + "且左栏没有 tabindex>0",
     JSON.stringify(tabOrder) === JSON.stringify(
       ["rail-search-btn", "rail-notify", "new-menu", "new-bot"])
@@ -945,7 +945,7 @@ async function main() {
       const railBox = document.getElementById("rail").getBoundingClientRect();
       return { overflow, canScroll, ...after, rail: { w: rail.width, h: railBox.height } };
     });
-    check("C12 只有 `.crail-body` 滚动（overflow auto），短视口下顶行与页脚纹丝不动",
+    check("C12 scroll-contained 只有 `.crail-body` 滚动（overflow auto），短视口下顶行与页脚纹丝不动",
       scrolled.overflow === "auto" && scrolled.canScroll && scrolled.scrollTop > 0
         && scrolled.topMoved === false && scrolled.footMoved === false,
       scrolled);
@@ -967,7 +967,7 @@ async function main() {
     ).then(() => true).catch(() => false);
     const runSnap = await railSnapshot(page);
     const maintainerRun = runSnap.bots.find((b) => b.name === "maintainer");
-    check("C06 发一条消息 → maintainer 的状态点由 run.started 变成 run（不是从名字推的）",
+    check("C06 live-run 发一条消息 → maintainer 的状态点由 run.started 变成 run（不是从名字推的）",
       dotWentRun && maintainerRun.dotClass === "rkb-dot run"
         && maintainerRun.snip.startsWith("运行中"), maintainerRun);
     await page.screenshot({ path: join(shots, "02-status-running.png") });
@@ -979,8 +979,8 @@ async function main() {
       },
       { timeout: 40000, polling: 200 },
     ).then(() => true).catch(() => false);
-    check("C06 回合结束后状态点回到 idle（终态来自 run.updated）", dotWentIdle === true, null);
-    check("C06 全程无未捕获 JS 异常", pageErrors.length === 0, pageErrors.slice(0, 3));
+    check("C06 live-run 回合结束后状态点回到 idle（终态来自 run.updated）", dotWentIdle === true, null);
+    check("C06 live-run 全程无未捕获 JS 异常", pageErrors.length === 0, pageErrors.slice(0, 3));
 
     // ---- C03 空态自带动作（另一个空内核）----
     const emptyPage = await browser.newPage();
@@ -994,7 +994,7 @@ async function main() {
       );
       await sleep(400);
       const emptySnap = await emptyPage.evaluate(ROW_SNAPSHOT);
-      check("C03 三段的空态各自带「新建 Bot / 新建群聊 / 添加仓库」动作",
+      check("C03 empty-sections 三段的空态各自带「新建 Bot / 新建群聊 / 添加仓库」动作",
         emptySnap.emptyVisible.bots && emptySnap.emptyVisible.groups
           && emptySnap.emptyVisible.repos
           && emptySnap.emptyActs.filter((a) => a.visible).length === 3
@@ -1007,7 +1007,7 @@ async function main() {
       await sleep(300);
       const emptyDialog = await emptyPage.evaluate(
         () => !document.getElementById("newbot-modal").hidden);
-      check("C03 空态里的「新建 Bot」也打开同一个弹窗", emptyDialog === true, emptyDialog);
+      check("C03 empty-sections 空态里的「新建 Bot」也打开同一个弹窗", emptyDialog === true, emptyDialog);
       // 用这个弹窗真建一个 Bot：它没有会话，所以**没有**时间戳、状态点是 idle（不是编一个钟点）。
       await emptyPage.type("#nb-name", "fresh");
       await sleep(120);
@@ -1029,10 +1029,10 @@ async function main() {
           cnt: document.querySelectorAll("#rail-repos-list .cnt").length,
         };
       });
-      check("C06 新建的 Bot 没有会话：时间戳留空（title 说明原因）、状态点 idle、摘要是「空闲」",
+      check("C06 live-run 新建的 Bot 没有会话：时间戳留空（title 说明原因）、状态点 idle、摘要是「空闲」",
         fresh.time === "" && fresh.timeTitle.includes("会话") && fresh.dot === "rkb-dot idle"
           && fresh.snip.startsWith("空闲"), fresh);
-      check("C09 空内核 | 没有绑定仓库：通知不出数字（0 不渲染成角标），浮层说「还没有绑定仓库」",
+      check("C09 notifications 空内核 | 没有绑定仓库：通知不出数字（0 不渲染成角标），浮层说「还没有绑定仓库」",
         emptySnap.notify.badge === null && emptySnap.notify.items.length === 0
           && emptySnap.notify.empty === "还没有绑定仓库",
         emptySnap.notify);

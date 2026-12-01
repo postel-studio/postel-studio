@@ -29,7 +29,7 @@ cell, which is what `u00_coverage.mjs#row-shape` requires).
 | Row | Claim (short) | Before | After | Artefact |
 |---|---|---|---|---|
 | U01a-S03 | Bots / 群聊 headers carry a trailing `+` (`#new-bot`, `#new-group-inline`), 仓库 has none; both `<button>` with `title`, `#new-bot` also `aria-label` | todo — no per-section `+`; only the global `#new-menu` | done | `dom:u01c_rail.mjs#section-adds` (each `+` opens the matching U01b dialog) + `test:tests/test_u01c_rail.py#test_page_has_per_section_create_buttons` |
-| U01a-S06 | `.cbot` anatomy: blob 32×32, name 13.5/19/500, snippet 11.5/16 muted, right column time 10.5 faint + dot 7px | todo — dot/time deliberately omitted (U01a I1) | done | `css:u_tokens.mjs#cbot-anatomy` + `dom:u01c_rail.mjs#row-anatomy` |
+| U01a-S06 | `.cbot` anatomy: blob 32×32, name 13.5/19/500, snippet 11.5/16 muted, right column time 10.5 faint + dot 7px | todo — dot/time deliberately omitted (U01a I1) | done | `css:u_tokens.mjs#cbot-anatomy`（行解剖另由 `dom:u01c_rail.mjs#row-anatomy` 证） |
 | U01a-S07 | dot colours: `run`→`--rk-working`, `wait`→`--rk-warning`, `idle`→`--rk-faint`; never colour-only | todo — no dot in the rail at all | done | `dom:u01c_rail.mjs#status-dots` (real run: `run` → `idle`) + `css:u_tokens.mjs#status-dot-colours` |
 | U01a-S08 | group row stacks two 24×24 avatars at `(0,0)` / `(14,8)` inside 40×32 | todo — CSS ships, nothing asserts it | done | `css:u_tokens.mjs#group-avatars` |
 | U01a-S09 | repo row `.cnt` pill when the repo has pending items, none when 0 | todo — omitted (U01a I2, `repo.list` has no count) | done | `dom:u01c_rail.mjs#repo-count` — count from real `candidate.list` |
@@ -37,7 +37,7 @@ cell, which is what `u00_coverage.mjs#row-shape` requires).
 | U01a-S11 | top row: search, notifications, `+` in that order, 32×32 circular `.crail-ibtn` with `title` | todo — top row was brand + one `+` | done | `dom:u01c_rail.mjs#rail-top` + `dom:u01c_rail.mjs#rail-search` |
 | U01a-S12 | only the middle scrolls; top and footer stay at 1280×800 and 1440×900 | todo — app shot only, no prototype-paired diff | done | `shot:u01c/parity/1440x900/dark/rail` (+ `1280x800`, `light`) |
 | U01a-S19 | one honest empty state per section, each offering its create action | todo — copies exist, no action offered | done | `dom:u01c_rail.mjs#empty-sections` |
-| U01a-S22 | selection survives reload and re-selects; URL reflects it | todo | **n/a** | the frozen prototype has **no** rail-selection deep link: its only URL state is `?rail=collapsed` (`P:2068`), `?side=hidden` (`P:2362`), `?theme=` (`P:2088`), `?settings=1` (`P:2091`), `?newbot=1` (`P:2273`) and `?page=<repo tab>` (`P:2422`) — none names a bot/group/repo, so there is no state to copy and inventing one would be a deviation, not parity |
+| U01a-S22 | selection survives reload and re-selects; URL reflects it | todo | **n/a** | the frozen prototype has **no** rail-selection deep link: its only URL state is `?rail=collapsed` (`P:2068`), `?side=hidden` (`P:2362`), `?theme=` (`P:2088`), `?settings=1` (`P:2091`), `?newbot=1` (`P:2273`) and `?page=<repo tab>` (`P:2422`) — none names a bot/group/repo, so there is no state to copy and inventing one would be a deviation, not parity. Evidence: `test:tests/test_u01c_rail.py#test_page_declares_no_rail_deep_link` (the page invents no `?bot=`/`?group=`/`?repo=` and no `history.pushState`) |
 | U01a-S24 | every row a `<button>`; Tab order = DOM order; no `tabindex>0` | todo — no script walked the order, and the footer step did not exist | done | `dom:u01c_rail.mjs#tab-order` |
 | U01a-S27 | icon-only buttons expose an accessible name | todo — three of the four surfaces did not exist | done | `dom:u01c_rail.mjs#accessible-names` |
 | U01a-S28 | row hover background transitions `140ms ease` | todo — **no** `transition:background`, so hover snapped (defect F2) | done | `css:u_motion.mjs#row-hover` |
@@ -149,6 +149,23 @@ for a selector and returns its declarations, so "the prototype says 140ms" and "
 colour / length), not the token names — that is the only comparison that can be wrong in a way users
 can see.
 
+## 4b. One test outside this slice had to change (`tests/test_u01b_shell.py`)
+
+`U01a-S29` requires `.chat-float:active` to scale to `.94` **over 150 ms**, and `u_motion.mjs` now
+measures exactly that against the prototype's declaration (`P:999–1002`). The shipped page got the
+press-scale shape from `.side-toggle:active` (U01b's ruling: the prototype's `#side-toggle` id rule
+is dead, so the page hangs it on the class), but U01b's transition had `color/background .12s` —
+the `.rkb-icobtn` value — so the button changed colour in 120 ms and scaled in 150 ms. That is a
+measurable fidelity defect, so U01c sets all three to the prototype's `.15s`. U01b's page-contract
+test asserts that exact declaration string, so it moves with it:
+
+- `tests/test_u01b_shell.py`: `.side-toggle { transition: color .12s ease, background .12s ease,
+  transform .15s ease; }` → `… color .15s ease, background .15s ease, transform .15s ease; }`
+  (one line + a comment pointing at `P:999` and U01a-S29).
+
+Nothing else in that file changed: the assertion's *shape* is untouched, only the value the
+prototype actually declares.
+
 ## 5. Reverse injections (append-only, `tests/test_reverse_checks.py`)
 
 | # | injected defect | target test | why it must go red |
@@ -179,5 +196,96 @@ never modified.
 
 ## 7. Executable evidence
 
-Filled in as the slice lands (the spec is committed first, the measurements are appended after the
-harness runs): before/after output, `CHECK` counts, parity numbers, diffstat and PR link.
+### 7.1 Browser acceptance — `node tools/acceptance/u01c_rail.mjs`
+
+**36 `CHECK`, 0 failed**（真 Chrome 157 + 真内核 + 真 provider stub）。每条检查的锚点与清单里的
+`dom:` 引用一一对应：`rail-top` / `accessible-names` / `section-adds` / `row-anatomy` /
+`status-dots` / `live-run` / `timestamps` / `repo-count` / `notifications` / `rail-search` /
+`rail-foot` / `scroll-contained` / `tab-order` / `empty-sections` / `parity`。
+
+关键证据（原样摘录）：
+
+```
+C05 status-dots builder=run（会话 active）/ reviewer=wait（排队任务）/ maintainer=idle
+     {"builder":"rkb-dot run","reviewer":"rkb-dot wait","maintainer":"rkb-dot idle"}
+C05 status-dots 点色来自 token：run=--rk-working / wait=--rk-warning / idle=--muted
+     {"run":"rgb(63, 185, 80)","working":"rgb(63, 185, 80)","wait":"rgb(210, 153, 34)",...}
+C06 live-run 发一条消息 → maintainer 的状态点由 run.started 变成 run
+     {"snip":"运行中 · 权限 L1 · 维护","dotClass":"rkb-dot run","dotBg":"rgb(63, 185, 80)"}
+C07 timestamps ["builder=刚刚","reviewer=3 分钟前","maintainer=1 天前"]
+C08 repo-count [{"name":"postel-studio","cnt":"2"},{"name":"hermes-agent","cnt":"1"},
+                {"name":"LinkStudio","cnt":null}]
+C09 notifications {"badge":"3","items":["postel-studio2 待审","hermes-agent1 待审"]}
+C10 rail-search {"rows":{"bots":["reviewer"],...},"nomatch":{"bots":"0",...},"state":{"bots":"ready"}}
+C10 rail-search 筛不到 [...] "botsText":"没有匹配的 Bot"、"emptyVisible":{"bots":false}
+C13 tab-order {"tabOrder":["rail-search-btn","rail-notify","new-menu","new-bot"],"positiveTabindex":0}
+C12 scroll-contained {"overflow":"auto","canScroll":true,"scrollTop":120,"topMoved":false,"footMoved":false}
+合计 36 项检查，失败 0 项
+```
+
+### 7.2 共享 harness 的两个 seeded-red 证明
+
+```
+$ node tools/acceptance/u_tokens.mjs --self-test
+CHECK ✓ … 9 项（#cbot-anatomy / #group-avatars / #rail-radii / #blob-avatar / #rail-type /
+        #font-stack / #button-states / #rail-contrast / #status-dot-colours）
+SEED ✓ #cbot-anatomy  种错值后变红（#rail-bots-list .cbot .rkb-av { width: 40px !important; }）
+SEED ✓ #group-avatars 种错值后变红（#sec-groups .cgroup .gav .rkb-av:last-child { left: 0 !important; }）
+SEED ✓ #rail-radii    种错值后变红（#rail-bots-list .cbot { border-radius: 0 !important; }）
+SEED ✓ #blob-avatar   种错值后变红（.rkb-av { border-radius: 0 !important; }）
+SEED ✓ #rail-type     种错值后变红（.crail-sec { text-transform: uppercase !important; }）
+SEED ✓ #font-stack    种错值后变红（:root { --font: serif !important; }）
+SEED ✓ #button-states 种错值后变红（.rkb-pillbtn { height: 44px !important; }）
+SEED ✓ #rail-contrast 种错值后变红（.cbot .t { color: #0b0b0b !important; }）
+SEED ✓ #status-dot-colours 种错值后变红（.rkb-dot.run { background: red !important; }）
+u_tokens：合计 9 项检查，失败 0 项
+
+$ node tools/acceptance/u_motion.mjs --self-test
+SEED ✓ #row-hover      种错值后变红（.cbot, .cgroup, .crepo { transition: none !important; }）
+SEED ✓ #press-scale    种错值后变红（.crail-ibtn:active { transform: scale(.5) !important; }）
+SEED ✓ #reduced-motion 去掉 reduce 后变红
+u_motion：合计 3 项检查，失败 0 项
+```
+
+`u_tokens.mjs` 的每个检查都是"原型声明 vs 页面 computed"：错值是通过 `page.addStyleTag` **种进
+活页面**再重新测量的，不是改一份期望值——所以它证明的是"这条断言真的能红"，不是"比较函数能
+返回 false"。
+
+### 7.3 对比度实测（S32）
+
+| 面 | dark | light |
+|---|---|---|
+| `.crail-sec` 11px（`--muted`） | 6.26:1 | 6.11:1 |
+| `.cbot .t` 10.5px（`--muted-2`） | 8.85:1 | 7.56:1 |
+| `.cbot .nm` 13.5px（`--text`） | 15.54:1 | 15.80:1 |
+| `.rkb-dot.run` / `.wait` / `.idle` 对轨道底色 | 7.44 / 7.49 / 6.26 : 1 | — |
+
+### 7.4 与原型配对（S12）
+
+`docs/design/shots/u01c/parity/{1440x900,1280x800}/{dark,light}/{prototype,shipped,diff}.png` +
+`parity.json`。方法与阈值见 §4；实测：
+
+| 视口/主题 | 结构几何 Δ | top | bots | groups | repos | footer | 整条 |
+|---|---|---|---|---|---|---|---|
+| 1440×900 dark | 0（段位置 2px） | 13.18% / 16% | 1.03% / 3% | 2.66% / 4% | 9.62% / 12% | 9.31% / 12% | 5.66% |
+| 1280×800 dark | 0（段位置 2px） | 13.18% | 1.03% | 2.66% | 9.62% | 9.30% | 5.66% |
+| 1440×900 light | 0（段位置 2px） | 0.34% | 0.90% | 2.98% | 8.07% | 3.90% | 3.27% |
+| 1280×800 light | 0（段位置 2px） | 0.34% | 0.90% | 2.98% | 8.07% | 3.90% | 3.27% |
+
+三个"预期内的差异"，都写在这里而不是拿阈值盖掉：
+
+1. **原型的空 folder 占位**（`P:1087` 的空 `#new-folders`）让它的 `gap:2px` 把群聊/仓库推下
+   2px —— 所以 `secTop[1..2]` 是 2px，两侧都按 ±2px 对齐比较；
+2. **仓库副标题**：原型的 `.crepo .grp` 匹配不到自己的 markup（仓库行写的是 `.snip`），
+   所以它按 14px/21px 渲染、行高 56px；本页按**声明的** 11.5/16 实现（行高 51px）。因此
+   repos 段的阈值是 12%，其余段 3–4%；
+3. **配色**：本页有自己的语义 token 表（S18 那套，U00b 已裁定它是唯一来源），所以顶行的
+   `.crail-ibtn` 底（`--bg-muted`）与原型 `#141414` 在暗色下不同 → top 段阈值 16%（那三颗
+   圆钮约占该段 16% 的面积）。light 下两者几乎一致（0.34%），可以作为"这套方法确实在量
+   版式而不是调阈值"的旁证。
+
+### 7.5 门禁
+
+`bash scripts/check.sh fast` 全绿；`bash scripts/check.sh all` 在最终树跑一次（结果见 PR）；
+`node tools/acceptance/u00_coverage.mjs` 8/8（`counts` 与 §1 一致：260 行 / todo 75 /
+done 184）；`pytest tests/test_reverse_checks.py -k U01c` 2/2（两条注入都把目标测试打红）。

@@ -242,3 +242,17 @@ def test_rail_rows_animate_their_background() -> None:
     rule = page[page.index("  .cbot, .cgroup, .crepo, .folder-h {") :]
     rule = rule[: rule.index("}")]
     assert "transition: background .14s ease;" in rule
+
+
+def test_page_declares_no_rail_deep_link() -> None:
+    """**U01a-S22 的 n/a 证据**：冻结原型没有 bot/群聊/仓库的 URL 状态，本页也就不发明一个。
+
+    原型只有 `?rail=collapsed`（P:2068）、`?side=hidden`（P:2362）、`?theme=`（P:2088）、
+    `?settings=1`（P:2091）、`?newbot=1`（P:2273）与 `?page=<repo tab>`（P:2422）。选择状态的
+    深链没有可抄的对象，所以这一行是 n/a 而不是"实现一个原型没有的功能"。
+    """
+    page = _page()
+    for invented in ("?bot=", "?group=", "?repo=", "history.replaceState", "history.pushState"):
+        assert invented not in page, invented
+    # 页面里唯一读 URL 的地方仍是 U02/U07 的既有参数（side / theme 走存储与匹配媒体）。
+    assert 'new URLSearchParams(window.location.search).get("side")' in page
