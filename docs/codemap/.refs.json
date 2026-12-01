@@ -432,7 +432,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14549,
-      "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
+      "anchor": "// 页面里内嵌的 ticket 是一次性的：连过一次就作废。重连必须重新拿一个页面（`/` 不需要",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14620
@@ -612,7 +612,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14539,
-      "anchor": "function startHeartbeat() {",
+      "anchor": "",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14610
@@ -672,7 +672,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14550,
-      "anchor": "function freshTicket() {",
+      "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14621
@@ -687,7 +687,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14561,
-      "anchor": "if (String(w.port) !== location.port) { throw new Error(\"PORT_CHANGED\"); }",
+      "anchor": "// 浏览器没有途径自动发现新端口（那是服务发现的活，S2 不做），所以如实报断。",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14632
@@ -837,7 +837,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14419,
-      "anchor": "function submitBind() {",
+      "anchor": "",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14490
@@ -1467,7 +1467,7 @@
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
       "offset": 14736,
-      "anchor": "function applyTheme(mode) {",
+      "anchor": "// `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。",
       "anchor_shift": 0,
       "span": 0,
       "last_line": 14807

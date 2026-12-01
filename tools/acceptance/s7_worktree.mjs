@@ -401,9 +401,12 @@ async function main() {
     check(
       "3 页面显示路径", allocated.path === `路径：${expectedPath}`, allocated.path,
     );
+    // V02/D04a：分支名从 `bot/builder/workspace` 改为 `bot/builder/<ULID>`（同一 Bot 的多
+    // 工作区不再共用一个分支）。断言形状而不是写死一个 ULID：前缀 + 26 位 ULID。
+    const branchName = allocated.branch.replace(/^分支：/, "");
     check(
-      "3 页面显示分支 bot/builder/workspace",
-      allocated.branch === "分支：bot/builder/workspace",
+      "3 页面显示分支 bot/builder/<ULID>",
+      /^分支：bot\/builder\/[0-9a-z]{26}$/.test(allocated.branch),
       allocated.branch,
     );
     check(
@@ -473,8 +476,8 @@ async function main() {
       afterRelease,
     );
     check(
-      "5 分支 bot/builder/workspace 保留（回收不删分支）",
-      await branchExists(repoMain, "bot/builder/workspace"),
+      "5 分支 bot/builder/<ULID> 保留（回收不删分支）",
+      await branchExists(repoMain, branchName),
     );
 
     // ---- 6. 基础分支不存在 → BAD_BASE_REF，可读，且不留半个目录 ----

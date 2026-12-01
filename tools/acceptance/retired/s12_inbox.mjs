@@ -148,7 +148,10 @@ const INBOX_SNAPSHOT = () => {
       ({ taskId: li.dataset.taskId || "", text: li.textContent || "" })),
     entryLinks: Array.from(document.querySelectorAll(".repo-inbox-link")).map((n) =>
       n.textContent || ""),
-    tabs: Array.from(document.querySelectorAll('[role="tab"]')).length,
+    // U04 给 repo 加了 8 个 tab（隐藏的 repo 视图里也在 DOM）。这里要守的是「没选仓库时
+    // 主区没有一级 tab」——只数**可见**的 tab（T210 的 `getClientRects` 判据）。
+    tabs: Array.from(document.querySelectorAll('[role="tab"]'))
+      .filter((node) => node.getClientRects().length > 0).length,
     filter: el("inbox-filter") ? el("inbox-filter").value : "",
   };
 };

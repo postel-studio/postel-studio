@@ -2634,3 +2634,15 @@ M5 文案反而被噪声淹掉。
 `<span class="m5">M5</span>` 这种裁定过的标签整块摘掉。
 
 **通用判据**：文本扫描的语料是"用户会读到的字符串"，不是"文件的全部字节"。
+
+### T116 ⚠️ A01 删掉 ACP 之后，`ADAPTER_UNAVAILABLE` 的**面板文案**还写着「检查 Agent 命令」（U09 已修）
+
+**症状**：`#agent` 卡片检测失败时显示「本机没有可用的 Agent 命令（未安装或不在 PATH 上）」。
+原生 runtime 不需要外部命令：这个码现在的含义是"没有可用的模型提供方"（`ProviderConfig.available`
+为 false）。用户按文案去查 PATH 永远查不出问题。
+
+**正解**：面板自己的 `agentErrorText("ADAPTER_UNAVAILABLE")` 改成指向 provider/model（与全局
+`ERROR_TEXT` 同一句话）；全局那句是 S3 的 git 场景，不要互相复用。
+
+**通用判据**：替换一个后端（ACP → 原生）时，错误码可以不变，但**面向用户的解释**必须跟着换。
+码是稳定的，文案不是。

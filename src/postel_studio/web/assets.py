@@ -12911,7 +12911,8 @@ INDEX_HTML: Final = """<!doctype html>
   // 「内核找不到 git 命令」——那是 S3 的绑定场景，复用会让用户以为自己的 git 坏了。
   function agentErrorText(code) {
     if (code === "ADAPTER_UNAVAILABLE") {
-      return "本机没有可用的 Agent 命令（未安装或不在 PATH 上）";
+      // A01 之后没有外部 Agent 命令：这个码的含义是"没有可用的模型提供方"。
+      return "没有可用的模型提供方：检查设置里的 provider / model";
     }
     if (code === "ADAPTER_TIMEOUT") { return "Agent 握手超时（30 秒），可以重试"; }
     if (code === "NOT_SUPPORTED") { return "第一版不支持这个参数"; }

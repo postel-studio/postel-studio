@@ -51,7 +51,7 @@
 
 | 项 | 位置 |
 |---|---|
-| 心跳判活 | `web/assets.py:14610` `startHeartbeat()` |
+| 心跳判活 | `web/assets.py:14611` `startHeartbeat()` |
 | 唯一向下出口 | `web/assets.py:1392` `fail()` |
 | 灰化规则 | `web/assets.py:169-171` `#content.stale` / `::after` |
 | 按钮显示 | `setState()` 里 `button.style.display = ...` |
@@ -111,7 +111,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 左栏输入框粘绝对路径 → 点「绑定」→ 左栏出现「名称 / 默认分支」 |
-| 前端入口 | `web/assets.py:14490` `submitBind()`（真 `<form>`，回车也可） |
+| 前端入口 | `web/assets.py:14491` `submitBind()`（真 `<form>`，回车也可） |
 | 方法表 | `api/gateway.py:158` `dispatch()` 的 `repo.bind` 分支 |
 | 业务编排 | api/repository.py:205 `RepositoryService.bind()` |
 | 路径校验 | 相对 → `BAD_CWD`；`resolve()`（`api/repository.py` 的 `bind`） |

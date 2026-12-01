@@ -33,6 +33,19 @@ const REPO_ROOT = resolve(HERE, "..", "..");
 
 /** 切片 → 脚本。顺序 = 依赖顺序（U00 的覆盖率门先跑，后面的才有清单可对）。 */
 export const SLICE_SCRIPTS = [
+  // M1–M3 的浏览器验收（U09 的 S01 要求"每个切片的脚本都跑"）：s10–s13 已退役到
+  // `retired/`（见那里的 README），这里列的是仍在产品路径上的全部脚本。
+  ["S3", "s3_bind.mjs"],
+  ["S4", "s4_branches.mjs"],
+  ["S5", "s5_diff.mjs"],
+  ["S6", "s6_bots.mjs"],
+  ["S7", "s7_worktree.mjs"],
+  ["S8", "s8_create_bot.mjs"],
+  ["S9", "s9_agent.mjs"],
+  ["S15", "s15_recovery.mjs"],
+  ["S17", "s17_context.mjs"],
+  ["S18", "s18_states.mjs"],
+  ["Q03", "q03_ui.mjs"],
   ["U00", "u00_coverage.mjs"],
   ["U01a", "u01a_shell.mjs"],
   ["U01b", "u01b_shell.mjs"],

@@ -82,6 +82,19 @@ gate_parity() {
   node tools/acceptance/u09_gate.mjs "$@"
 }
 
+# U09-S11 的 CI 车道：只跑**断言**那一半（全部验收脚本 + reduced motion + 键盘 + 静态门禁），
+# 不跑截图 parity（像素比对依赖字体/DPR，机器敏感且慢）。CI 装 Chrome + puppeteer-core 后跑它。
+gate_parity_assert() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity-assert：node 不在 PATH 上"
+    return 0
+  fi
+  node tools/acceptance/u09_gate.mjs --static || return 1
+  node tools/acceptance/u09_all.mjs || return 1
+  node tools/acceptance/u09_motion.mjs || return 1
+  node tools/acceptance/u09_keyboard.mjs || return 1
+}
+
 run_fast() {
   run "lint"   gate_lint
   run "format" gate_format
@@ -104,6 +117,8 @@ case "${1:-all}" in
   build)   run "build"   gate_build ;;
   # 对等门禁（D29）：显式 opt-in，绝不进 all。
   parity)  run "parity"  gate_parity ;;
+  # CI 的 UI 车道（断言半；无截图）。同样不进 all。
+  parity-assert) run "parity-assert" gate_parity_assert ;;
   # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
   fast)    run_fast ;;
   all)

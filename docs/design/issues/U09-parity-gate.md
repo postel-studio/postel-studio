@@ -57,7 +57,7 @@ half (then it prints `SKIP` with the reason and exits `0`; skipping is never sil
 
 | Checklist row | Gate check | What makes it red |
 |---|---|---|
-| **U09-S01** | `all-scripts` | a slice acceptance script is missing, exits non-zero, or prints `CHECK ✗` |
+| **U09-S01** | `all-scripts` | any **live** acceptance script is missing, exits non-zero, or prints `CHECK ✗` (27 scripts: M1–M3 + Q03 + U00–U10; the four retired ones are not counted) |
 | **U09-S02** | `coverage` | `u00_coverage.mjs` exits non-zero (a row/surface/motion/count/id check fails) |
 | **U09-S03** | `no-todo` | any row is `todo` other than the two allowed gaps; an `n/a` has no reason |
 | **U09-S04** | `artefact-proof` | a `done` row's artefact does not resolve, or an unfinished row's artefact resolves |
@@ -169,9 +169,10 @@ The re-audit is mechanical, not a reread:
 - **Not a performance or accessibility audit.** Focus order and press-scale are covered, but WCAG
   contrast is `u_tokens.mjs`, not this gate.
 - **Not a fixer.** It fails; it does not edit the product or the checklist.
-- **Not CI-default.** `parity` needs Chrome + puppeteer-core; CI runs the static half
-  (`u09_gate.mjs --static`) and the browser lane separately (U09-S11, Q01). `check.sh all` never
-  calls it.
+- **Not CI-default, but the assertion half is.** `parity` (screenshots) needs Chrome + a stable
+  font/DPR and stays opt-in; `parity-assert` (all live scripts + reduced motion + keyboard + static
+  gate) runs in CI's `ui-assertions` job with Chrome + puppeteer-core installed. `check.sh all`
+  never calls either.
 
 ## 8. Results on this tree
 
@@ -184,11 +185,11 @@ The re-audit is mechanical, not a reread:
 | `no-placeholders` | 32 hits, all inside the 4 explicit allowlist rules |
 | `no-mock-leak` | 9 mock shapes, 0 hits; 1 explicit allow (`postel-studio/postel-studio`, U07-S14) |
 | `reaudit` | §1 counts match the tables; 0 rows demoted; both gaps still `todo` |
-| `all-scripts` | 14/14 slice scripts green (`u00_coverage` + 13 browser suites) |
+| `all-scripts` | **27/27 live browser scripts** green (M1–M3 + Q03 + U00–U10; four superseded scripts are in `retired/`) |
 | `shots` | 32 parity cases (8 surfaces × 2 viewports × 2 themes), worst **0.18 %** ≤ 0.5 % |
 | `reduced` | 18/18 checks (17 animation rows + the reduce-media probe) |
 | `keyboard` | 17/17 checks; focus path recorded in `keyboard.json` |
-| `target` | `check.sh parity` exists, not in `fast`/`all`, has the SKIP branch |
+| `target` | `check.sh parity` + `parity-assert` exist, not in `fast`/`all`, both have SKIP branches; `parity-assert` runs in CI `ui-assertions` |
 
 Screenshot matrix (`docs/design/shots/u09/parity.json`; masked % is named in §3.1, not a threshold):
 
@@ -208,10 +209,11 @@ renders real submissions/messages/trees; their content is proven by the `dom:`/`
 in D1/D6. Only the chrome, gutters, column widths, radii and empty-state boxes are compared — and
 those are exactly what the U04/U05 shot rows are about.
 
-### 8.1 Product defects the gate surfaced (fixed here)
+### 8.1 By-products: product defects the gate surfaced (fixed here, outside the twelve rows)
 
-The gate is not allowed to rewrite the product silently, but four defects blocked a green run and
-were fixed in the same PR (each is listed in `06-pitfalls`):
+**These are not part of the twelve U09 rows.** They are by-products of making the gate runnable:
+the gate is not allowed to rewrite the product silently, but four defects blocked a green run, so
+they are fixed in the same PR and listed in `06-pitfalls` (T111–T116):
 
 1. **U04-S14** — the Bots tab was `display:block`, so `.repo-chat{flex:1}` did nothing and the
    composer floated mid-page; `#pg-bots` is now `display:flex; flex-direction:column; padding:0`.
@@ -223,6 +225,30 @@ were fixed in the same PR (each is listed in `06-pitfalls`):
    the theme (U07 made `localStorage["postel.theme"]` the single door), A7 counted the PR pill in
    the tab label, and `u01b_shell.mjs` S35 still expected the dead rule's `0.12s`; all three now
    assert the shipped semantics.
+
+### 8.2 Script triage: the 11 reds U09 inherited
+
+Q05 ran all 32 browser scripts on main pre-U09: 21 green / 11 red. U09 re-ran them on the rebased
+tree and **verified each subject against the live page** (`#id` in `assets.py`, method in
+`gateway.py`) instead of trusting the label "drift" or "obsolete":
+
+| Script | Verdict | Evidence / action |
+|---|---|---|
+| `s3`, `s4`, `s5`, `s8`, `s15`, `s17`, `q03_ui` | green already | keep; `q03_ui` now measures 0 ms (the C11 batching fix landed), so the budget is resolvable |
+| `s6_bots` | **live, drift** | D03/D04a made Bot names global; second repo's Bot is `builder-two`; kept strict (repo isolation via `botId`) |
+| `s7_worktree` | **live, drift** | branch shape is `bot/<bot>/<ULID>` (V02/D04a); assertion is now a ULID-shaped regex |
+| `s9_agent` | **live, drift** | `#agent` is on the page and `agent.*` routes exist; A01 replaced `acp-stdio` with the native runtime → positive expects `native`/`native/1`/`streaming,tools,approvals`, negative is "no provider → `ADAPTER_UNAVAILABLE`" (panel copy corrected, T116) |
+| `s18_states` | **live, drift** | U07 made `localStorage["postel.theme"]` the single theme door; light contrast sets it |
+| `u01a_shell` | **live, drift** | count pill in the PR tab label; U07 theme door; both re-baselined earlier in this PR |
+| `u01b_shell` | **live, bug** | `#newbot-modal .modal-x` was deleted by U10's `titleNode.textContent` (T113); product fixed, script then green |
+| `s10_dispatch` | **superseded** | drives the M2 workbench dispatch → `#task done`; after repo selection `#workbench` is `display:none`, and the run needs the ACP agent A01 removed; replacement `u06_dispatch` + `u02_chat` |
+| `s11_candidate` | **superseded** | same run dependency; the candidate card is in the hidden workbench; replacement `u05_submission` |
+| `s12_inbox` | **superseded** | `#inbox` is candidate-fed and unreachable; the M4 inbox is `#view-inbox` fed by `submission.list`; replacement `u06_inbox` |
+| `s13_review` | **superseded** | `#candidate-detail` review flow is unreachable; review/decide moved to the submission page; replacement `u05_submission` |
+
+The four superseded scripts are **moved to `tools/acceptance/retired/`** with a README naming the
+replacement and the evidence; they are not skipped. The live ones stay strict. `u09_all.mjs` now runs
+all 27 live scripts, so a re-rot fails `S01` the next time anyone runs the gate or CI's UI lane.
 
 ## 9. Evidence
 
