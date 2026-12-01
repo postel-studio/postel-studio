@@ -231,6 +231,11 @@ class RepoRpc:
         return protocol.repo_payload(updated, declared_capabilities(updated))
 
     def unbind(self, params: dict[str, object]) -> dict[str, object]:
+        # 07 §1.2's unknown-id rule (C11 / D06 F5): a frame that names an id nobody bound answers
+        # the module's registered not-found code. `RepoService.unbind`'s idempotent `removed=False`
+        # stays a **service** contract (V01 D6); at the frame boundary an unknown id is not "nothing
+        # to remove", it is a repo that does not exist — exactly what `repo.get` answers.
+        self._require(params)
         repo_id = protocol.require_id(params, "repoId")
         try:
             outcome = self._service.unbind(repo_id)

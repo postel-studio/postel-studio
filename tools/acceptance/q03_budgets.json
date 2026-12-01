@@ -48,9 +48,7 @@
       "budget": 250,
       "stat": "p95",
       "provenance": "P",
-      "label": "audit.list (limit=50) on a 100 000-line audit log, 20 reads",
-      "accepted_miss": true,
-      "plan": "audit.list parses the whole append-only file per page (api/audit_rpc.py `_numbered_rows`); the design's line-ordinal seq (D07 D5) needs only a forward line scan that stops after `limit` rows. That file is outside Q03's write scope, so the number is recorded as missed with this plan instead of being fixed here."
+      "label": "audit.list (limit=50) on a 100 000-line audit log, 20 reads"
     },
     "U1": {
       "budget": 50,

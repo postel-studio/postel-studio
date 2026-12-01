@@ -22,6 +22,7 @@ from postel_studio.runtime.events import (
     RunDoneEvent,
     RunErrorEvent,
     ToolDoneEvent,
+    ToolUpdatedEvent,
     Usage,
 )
 from postel_studio.runtime.fake import (
@@ -35,6 +36,7 @@ from postel_studio.runtime.fake import (
 )
 from postel_studio.runtime.loop import (
     PROVIDER_TIMEOUT_MESSAGE,
+    RETRYING_MESSAGE,
     LoopRuntime,
     ToolCall,
     ToolResult,
@@ -458,6 +460,39 @@ def test_idempotent_tool_is_retried_when_the_executor_raises() -> None:
     assert sleep.delays == [0.5]
     assert [event.state for event in events if isinstance(event, ToolDoneEvent)] == ["ok"]
     assert isinstance(single_terminal(events), RunDoneEvent)
+
+
+def test_a_retried_tool_call_publishes_tool_updated() -> None:
+    """C11 / D06 F3: the retry transition is the one mid-flight state change a tool call has.
+
+    D06 found `agent.tool.updated` registered but never constructed outside `runtime/stub.py`, so a
+    subscriber waited forever. The loop now emits one `tool.updated` per retried attempt — the
+    window where the card would otherwise say `running` through the whole jittered backoff — and
+    the terminal event is still exactly one `tool.done`.
+    """
+    provider = ScriptedProvider([tool_call_script(), canonical_script()])
+    executor = FailingExecutor(failures=1)
+    sleep = SleepRecorder()
+    events = run(
+        runtime_with(provider, executor=executor, gate=FixedGate("always_allow"), sleep=sleep),
+        tool_request(),
+    )
+
+    kinds = [event.type for event in events]
+    assert kinds.count("tool.updated") == 1, kinds
+    started = kinds.index("tool.started")
+    updated = kinds.index("tool.updated")
+    done = kinds.index("tool.done")
+    # The update belongs between the attempt that failed and the terminal state — not before the
+    # call started and not after it finished.
+    assert started < updated < done, kinds
+    event = next(event for event in events if isinstance(event, ToolUpdatedEvent))
+    assert event.state == "running"
+    assert event.output == RETRYING_MESSAGE
+    assert event.call_id and event.name == "fs.read"
+    # **One** update for **one** retry: the bounded budget (two attempts) must not turn into a
+    # per-millisecond progress stream.
+    assert sleep.delays == [0.5]
 
 
 def test_non_idempotent_tool_is_not_retried() -> None:

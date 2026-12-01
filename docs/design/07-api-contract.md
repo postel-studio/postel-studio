@@ -25,6 +25,27 @@
 | `data` | object \| array | 实际载荷 |
 | `seq` | number | 该响应对应的内核状态序号，客户端用于判断是否已过期 |
 
+#### 未知 id 的约定（C11 定；D06 F5 的收敛）
+
+一个请求**点名了一个不存在的 id**（未绑定 / 已删除 / 从未创建），回答是**该模块已登记的
+not-found 码**，不是 `ok` + `null`/`false`：
+
+| id 属于 | 码 | 例 |
+|---|---|---|
+| 仓库（`repoId`） | `REPO_NOT_BOUND` | `repo.get` / `repo.unbind` / `repo.tree` / `audit.list {repoId}` |
+| 其它实体（`threadId` / `botId` / `runId` / `folderId` / `groupId` / `submissionId` / …） | `INVALID_PARAMS` | `thread.get` / `session.get` / `bot.get` / `run.status` |
+
+两个「看起来像未知 id」但其实不是的情况，回答仍是 `ok`，因为它们描述的是**存在实体的一个状态**：
+
+- 存在的会话**还没有** session 行 → `session.get` 回 `null`（D04 A8：不捏造行）；
+- 存在的仓库被解除绑定后**再** `repo.unbind` → 第二个请求里的 id 已经不存在，因此走本规则回
+  `REPO_NOT_BOUND`，而 `RepoService.unbind` 自身的 `removed=false` 幂等语义不变（V01 D6：那是
+  **service** 契约，不是帧契约）。
+
+**为什么是规则而不是逐方法判断**：D06 F5 发现 `repo.unbind` / `session.get` 回 `ok`、
+`repo.get` / `thread.get` 回错误，同一个问题两种答案，客户端只能背表。收敛到一条规则后，下一个
+方法不必猜。`ok + {removed:false}` 与 `ok + null` 不再表示「你不知道这个 id」。
+
 ### 1.3 错误码
 
 **错误码是稳定契约**，文案可以改，码不能改。`message` 只用于日志与调试，**不得**作为条件判断依据。
@@ -102,6 +123,7 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 
 | 方法 | 说明 |
 |---|---|
+| `system.echo` | **通道自检**（S2，C11 补登记）：把 `params` 原样放进 `result.data`、补一个 `seq`，不读不写任何状态、**不得**有业务语义。它是 S2 起就在 `api/gateway.py` 路由表里的方法，此前只写在代码地图（C7）里、漏在本表外；D06 F1 报出，C11 补上这一行（**只加行**，行为未改动）。 |
 | `system.health` | 内核存活、版本、`apiVersion`、状态根 |
 | `subscribe` | **连接级**方法（S10）：订阅 topic、随连接注销；实现名**没有** `system.` 前缀（02b §2.3：连接级与请求级不同类） |
 
@@ -110,7 +132,7 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `repo.bind` | `path` | `repo` |
-| `repo.unbind` | `repoId` | `{removed:bool}` |
+| `repo.unbind` | `repoId` | `{removed:bool}`（C11：未绑定的 id → `REPO_NOT_BOUND`，§1.2 的未知 id 规则） |
 | `repo.list` | — | `repo[]` |
 | `repo.branches` | `repoId` | `branch[]` |
 | `repo.diff` | `repoId, base, head, maxChars?` | `{stat, patch, truncated}` |
@@ -780,11 +802,11 @@ A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 
 | | `thread.subscribe` | **连接级**（不进方法表）：`threadId` | `{threadId, topics}` |
 | runtime | `run.status` / `run.cancel` / `run.retry` | `runId` | `run` / `run` / `{run}` |
 | | `run.approve` | `runId, approvalId, decision`(`allow`/`deny`), `scope?`(`once`/`run`) | `{approvalId, runId, threadId, decision, scope, decidedAt, decidedBy}`；未知/过期/已处理/别的 run 的审批 → `INVALID_PARAMS`（park 的一次性语义；R05 已合入，D04 只做帧↔park 的接线） |
-| | `session.get` | `threadId, botId?` | `session` 或 `null` |
+| | `session.get` | `threadId, botId?` | `session` 或 `null`（C11：未知 `threadId` → `INVALID_PARAMS`；已知会话无 session 行仍是 `null`） |
 | | `model.list` | — | `model[]` |
 | repos | `repo.get` | `repoId` | `repo`（v10 绑定载荷） |
 | | `repo.bind` | `path`, `remoteKind?`(`local`/`github`), `reviewPolicy?` | `repo`（给 `remoteKind` 时是 v10 载荷；缺省保持 S3 五字段载荷） |
-| | `repo.unbind` / `repo.update` | `repoId` / `repoId` + `reviewPolicy?`/`protectedPaths?` | `{removed, repoId}` / `repo` |
+| | `repo.unbind` / `repo.update` | `repoId` / `repoId` + `reviewPolicy?`/`protectedPaths?` | `{removed, repoId}`（未知 id → `REPO_NOT_BOUND`，§1.2）/ `repo` |
 | | `repo.tree` / `repo.readme` / `repo.commits` | `repoId, ref?` / 同 / `repoId, ref?, cursor?` | `{entries, truncated}` / `readme|null` / `{commits, nextCursor}` |
 | remote | `remote.account.list` | — | `account[]` |
 | | `remote.account.connect` | `token` | `account`（token 永不回显） |
@@ -830,7 +852,7 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 | `thread.message.created` | **用户**消息落库 | `{threadId, message}` |
 | `thread.message.delta` | 助手流式文本 | `{threadId, runId, messageId, delta}` |
 | `thread.message.done` | 助手消息完成并落库 | `{threadId, runId, message}` |
-| `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件 | `{threadId, runId, callId, name, state, input/output/result?}` |
+| `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件（updated 在**重试**时发一次：C11；方法表的解析器把本表第 2 列当方法名，所以这一格不加反引号） | `{threadId, runId, callId, name, state, input/output/result?}` |
 | `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
 | `approval.resolved` | 一个 parked ask 被决策 | `{threadId, runId, approvalId, decision, scope}` |
 | `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch}` |
@@ -909,6 +931,10 @@ worktreeReleased, worktreeDirty, gates[{name, ok, detail}]`。**拒绝也是 `ok
   与「选了跟随系统」不同）。`defaultApprovalMode` 有了消费者：`bot.create` 不带 `approvalMode`
   时继承它（`bots.approval_mode` 是 `NOT NULL` + 闭集 CHECK，不存在"Bot 没有值"这种状态，所以
   继承点是创建时而不是 `runs._spec_for` 的兜底）。
+- `agent.tool.updated`：载荷新增 `output`（进度文本）与 `outputTruncated`，与 `agent.tool.done`
+  用**同一个** `domain.protocol.frame_output`（同一 64 KiB 上限、同一 `TRUNCATION_MARKER`）。
+  C11 追加的理由是重放一致性：`thread.events` 的投影本来就会重新算 `outputTruncated`，直播帧
+  不带头时同一张卡重载前后不等——字段缺失只在"第一次真的有生产者"时才看得见（C11 / D06 F3）。
 - `agent.tool.done`：载荷新增 `output`（工具的真实文本输出 = `ToolResult.content`）与
   `outputTruncated`。`output` 按 **64 KiB** 截断（`TOOL_OUTPUT_FRAME_MAX_BYTES`）并追加
   `TRUNCATION_MARKER`；`outputTruncated` 同时覆盖"loop 的 1 MiB 上限截过"与"帧上限截过"两件事

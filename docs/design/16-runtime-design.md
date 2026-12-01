@@ -42,6 +42,13 @@ One union, emitted in order and persisted as `events` rows with per-thread `seq`
 Events are additive-only; consumers ignore unknown fields. `seq` is assigned by the store, not the
 runtime.
 
+**Timestamps come from the event row (C11).** An event's persisted `created_at` is the clock a
+replay (`thread.events`) reads, so it is also the clock a live frame carries: `run.started`'s
+`createdAt` is the timestamp of the persisted `run.started` event row, not the run row's
+`created_at` (they differ by the ~1 ms between "the run row exists" and "the first event exists").
+One clock, so `thread.events` replays exactly the frame the subscriber saw — D06 F4's skew, closed
+without a payload change.
+
 ## 3. Turn loop
 
 1. Load bot config + thread history + workspace facts; build provider-neutral message list.
@@ -49,6 +56,14 @@ runtime.
 3. Accumulate tool calls; on tool call:
    - run `ApprovalGate.check()` → `never` refuses, `auto` executes, `ask` emits `ask` and parks the run;
    - execute through `ToolRegistry`, stream `tool.updated` for long-running tools;
+     **the shipped loop's one mid-flight state change is a retried attempt** (C11): the tool seam is
+     one `await execute(call) -> ToolResult` with no progress callback, so a tool call is
+     `started` → (`updated` per retried attempt) → `done`. The retry emits
+     `tool.updated {state:"running", output:"tool execution failed; retrying"}` before the jittered
+     backoff (0.5 s … 8 s) — the window in which a card would otherwise say `running` with nothing
+     behind it. That is what makes `agent.tool.updated` a topic with a producer rather than a
+     subscription that waits forever (D06 F3). A tool call that is not retried emits no
+     `tool.updated` at all: there is no state to report between start and finish;
    - append tool result and continue.
 4. Stop when: no tool calls and finish reason is `stop`, max turns/tokens/wall clock hit, abort
    requested, or a fatal provider/tool error.

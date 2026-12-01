@@ -25,6 +25,20 @@ D07 给同一帧加了 `repoId` / `afterSeq` / `limit`，返回形状**仍是 `a
 3. **这里不脱敏**。生产者按构造就不写参数与密钥（`argsHash` 是参数的哈希，`resource` 是工具名或
    路径），所以 U04-S40 的 denylist 留在展示层——把脱敏放进读路径会让"审计原样"这条承诺失真。
 
+## 一次分页读只读一页（C11 修的点）
+
+Q03 量到 100 000 行日志上 `audit.list {limit:50}` 的 p95 是 **442 ms**（预算 250 ms），原因是
+`list` 先 `read_text` 再 `splitlines` 再逐行 `json.loads`，最后才按 `afterSeq`/`limit` 过滤——
+一整页的开销与文件长度成正比。C11 改成**流式**：`Path.open` → `enumerate` → 凑够 `limit` 就
+`break`（`closing` 负责关文件），实测 **0.5 ms p50 / 0.7 ms p95**。
+
+两个边界仍然照旧，别在"优化"里改掉：
+
+- **`seq` 还是物理行号**：流式读法尤其容易滑回"过滤后的下标"，那样坏行之后的所有游标都会前移。
+  `tests/test_reverse_checks.py` 的 D07 #3 注入守这条；C11 的注入守"不要又读全文件"。
+- **深处的一页仍是前向扫描**：`afterSeq=99000` 要读到第 99000 行才凑够 50 行——这是"行号游标"
+  的固有代价，不是 bug。文件是 `O_APPEND` 的，没有索引；要更快的深页只能加索引（换契约）。
+
 ## 为什么不复用 `paths.read_audit`
 
 `read_audit` 的回答是「这个 Bot 的行」（给 S16 的面板用），它**故意丢掉**行号（跳过坏行后按列表
@@ -36,11 +50,11 @@ D07 给同一帧加了 `repoId` / `afterSeq` / `limit`，返回形状**仍是 `a
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `TextReader` | 50 | 注入的读文件形状（路径 → 文本或 `None`）；测试据此不碰真状态根 | `AuditService.__init__` |
-| `_read_text()` | 57 | 生产读法：没有文件 = 空列表（新状态根的正常状态），其它 `OSError` 变成 `INTERNAL` | `AuditService.list` |
-| `_numbered_rows()` | 65 | 逐行解析，坏行跳过但**保留物理行号** | `list` |
-| `AuditService` | 86 | `audit.list` 的 handler：作用域解析、Bot → 仓库 join、游标与上限 | `api/app.py` 的 providers |
-| `AuditService.list()` | 102 | 过滤顺序：`botId` → 仓库 Bot 集合 → `afterSeq`（排他）→ `limit` | 帧 |
+| `LineReader` | 59 | 注入的读文件形状（路径 → 文本**流**或 `None`）；测试据此不碰真状态根 | `AuditService.__init__` |
+| `_open_lines()` | 66 | 生产读法：`Path.open` 返回流；没有文件 = 空列表（新状态根的正常状态），其它 `OSError` 变成 `INTERNAL` | `AuditService.list` |
+| `_rows()` | 74 | **惰性**逐行解析，坏行跳过但**保留物理行号**；调用方提前 `break` 就停止读文件（C11 / Q03-U1） | `list` |
+| `AuditService` | 95 | `audit.list` 的 handler：作用域解析、Bot → 仓库 join、游标与上限 | `api/app.py` 的 providers |
+| `AuditService.list()` | 111 | 过滤顺序：`botId` → 仓库 Bot 集合 → `afterSeq`（排他）→ `limit`，**凑够 `limit` 立刻停** | 帧 |
 
 ## 改这里要连带看什么
 

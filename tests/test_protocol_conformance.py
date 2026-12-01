@@ -55,7 +55,6 @@ from tests.gateway_util import decode_frame, in_process_kernel
 from tests.protocol_contract import (
     NO_PRODUCER,
     NOT_IMPLEMENTED,
-    ROUTED_OUTSIDE_07,
     Case,
     Effect,
     Observation,
@@ -832,15 +831,11 @@ async def _replay(driver: Driver, observation: Observation, fixture: Fixture) ->
         if not isinstance(frame, dict):
             observation.replay.append(f"thread.events: entry {entry.get('type')!r} has no frame")
             continue
-        dropped = REPLAY_FRAME_EXCEPTIONS.get(str(entry.get("type")), frozenset())
-        for absent_field in dropped:
-            if absent_field not in frame:
-                observation.replay.append(
-                    f"thread.events: declared exception {absent_field!r} is not in the "
-                    f"{entry.get('type')!r} frame — the exception is stale"
-                )
-        wanted = _without(frame, dropped)
-        candidates = [_without(payload, dropped) for payload in live.get(str(topic), [])]
+        # Strict equality: C11 removed the last declared exception (a replayed `run.started`
+        # frame's `createdAt` is the event row's clock on both sides, D06 F4), so no field of no
+        # type is allowed to drift from what the subscriber saw.
+        wanted = dict(frame)
+        candidates = [dict(payload) for payload in live.get(str(topic), [])]
         if not any(_same(payload, wanted) for payload in candidates):
             observation.replay.append(
                 f"thread.events: {entry.get('type')!r} frame does not match any live "
@@ -870,21 +865,6 @@ async def _replay(driver: Driver, observation: Observation, fixture: Fixture) ->
                     f"thread.events: {kind!r} must not be projected (§4.14.3: it has no messageId)"
                 )
 
-
-def _without(payload: Mapping[str, object], dropped: frozenset[str]) -> dict[str, object]:
-    return {key: value for key, value in payload.items() if key not in dropped}
-
-
-#: One field of one replayed frame is **known not to match** the live frame, and D06 reports it
-#: instead of hiding it: `run.started.createdAt` is published from the run row's `created_at`
-#: (`api/runs.py`), while the replayed frame re-derives it from the `events` row's `created_at`
-#: (`api/protocol_events.live_frame`) — two clocks, ~1 ms apart. Fixing it means persisting the run
-#: row's timestamp inside the event payload, i.e. changing doc 16's persisted schema (R01/A01), so
-#: the slice reports it (spec §6) and pins it here: any *other* field drift still fails, and this
-#: entry goes stale (and fails) if the field ever stops being present.
-REPLAY_FRAME_EXCEPTIONS: Final[dict[str, frozenset[str]]] = {
-    "run.started": frozenset({"createdAt"})
-}
 
 #: 07 §4.14.3: the event types that are 1:1 mapped to a live topic.
 PUBLISHED_EVENT_TYPES: Final[frozenset[str]] = frozenset(
@@ -1157,13 +1137,14 @@ def test_every_route_reaches_exactly_one_provider() -> None:
 
 
 def test_every_routed_method_is_documented() -> None:
-    """A method that ships on the routing table must appear in `07`'s tables (else it is hidden)."""
+    """A method that ships on the routing table must appear in `07`'s tables (else it is hidden).
+
+    C11 closed the last exception: `system.echo` is a row in `07 §2.1` now (D06 F1), so this check
+    runs with **no** allowlist and a new undocumented route has nowhere to hide.
+    """
     documented = set(documented_methods())
-    undocumented = sorted(set(routed_methods()) - documented - ROUTED_OUTSIDE_07)
-    assert not undocumented, (
-        f"routed methods missing from 07's method tables: {undocumented} "
-        f"(declared exceptions: {sorted(ROUTED_OUTSIDE_07)})"
-    )
+    undocumented = sorted(set(routed_methods()) - documented)
+    assert not undocumented, f"routed methods missing from 07's method tables: {undocumented}"
 
 
 def test_every_documented_method_is_routed_or_declared_not_implemented() -> None:
@@ -1277,14 +1258,14 @@ def test_the_topic_expectations_cover_the_whitelist() -> None:
 
 def test_every_registered_topic_is_emitted_and_received(observation: Observation) -> None:
     """Each topic in `KNOWN_TOPICS` reached a live subscriber, with its documented fields."""
-    from tests.protocol_contract import NO_PRODUCER_TOPICS
+    from tests.protocol_contract import UNPROVOKED_TOPICS
 
     received = observation.topics()
-    expected = set(frames.KNOWN_TOPICS) - set(NO_PRODUCER_TOPICS)
+    expected = set(frames.KNOWN_TOPICS) - set(UNPROVOKED_TOPICS)
     missing = sorted(expected - received)
     assert not missing, f"topics no real flow emitted to a subscriber: {missing}"
-    stale = sorted(received & set(NO_PRODUCER_TOPICS))
-    assert not stale, f"topics declared producer-less but received (stale declaration): {stale}"
+    stale = sorted(received & set(UNPROVOKED_TOPICS))
+    assert not stale, f"topics declared unprovoked here but received (stale declaration): {stale}"
     for topic in sorted(received & set(TOPIC_FIELDS)):
         for event in observation.events:
             if event.get("topic") != topic:

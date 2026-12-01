@@ -75,8 +75,9 @@
 |---|---|
 | 用户路径 | 无 UI 入口；是通道自检与心跳的基础 |
 | 方法表 | `api/gateway.py:152` `dispatch()` |
+| 契约行 | `docs/design/07-api-contract.md` §2.1（C11 补上：此前只在代码地图里，D06 F1 报出） |
 | 编解码 | `api/frames.py:83` / `:124` |
-| 由谁守住 | `test_gateway.py::test_echo_roundtrip_returns_data_and_seq`、`test_frames.py`（18 例） |
+| 由谁守住 | `test_gateway.py::test_echo_roundtrip_returns_data_and_seq`、`test_frames.py`（18 例）、`test_protocol_conformance.py::test_every_routed_method_is_documented`（不再有 `ROUTED_OUTSIDE_07` 例外） |
 
 ### C8 · 连接认证（一次性 ticket）
 
@@ -464,7 +465,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:176`、`repo_service.py:626` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |
 | C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:186`、`repo_service.py:452` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |
 | C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2153` | 同上（真 orchestrator 产出的 task 行） |
-| C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调） | `api/audit_rpc.py:96` | 同上 + 反向注入 D07 #3 |
+| C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调）；**流式读、凑够 `limit` 就停**（C11：442 ms → 0.7 ms p95，Q03-U1） | `api/audit_rpc.py:111` | 同上 + 反向注入 D07 #3、C11 #1 |
 
 D07 明确**不**提供：fork 列表、依赖/漏洞告警（`RemoteAdapter` 没有这些操作，G01 冻结的 15 个里
 没有它们），所以安全页的质量清单只有 `SECURITY.md`（`repo.file`）来自真数据，其余如实写「这个
@@ -478,7 +479,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
 | C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:909` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
-| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:562`、`domain/protocol.py:50`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
+| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:574`、`domain/protocol.py:50`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
 | C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:132`、`:291` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
 | C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:362`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |
 | C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:215` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |

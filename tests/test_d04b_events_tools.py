@@ -23,7 +23,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -508,6 +508,105 @@ class BigOutputFactory:
         return runtime, replace(
             request, limits=replace(request.limits, max_tool_output_bytes=1 << 20)
         )
+
+
+class FlakyExecutor:
+    """The real registry, with the **first** attempt raising: the one shape R07 D9 retries.
+
+    A real executor failure (a seam/transport error), not a tool-reported `error` result — the
+    latter is deterministic data and is never retried. Wrapping the real `ToolRegistry` keeps the
+    second attempt real (`fs.read` actually reads the file).
+    """
+
+    def __init__(self, registry: ToolRegistry) -> None:
+        self._registry = registry
+        self.attempts = 0
+
+    async def execute(self, call: object) -> object:
+        from postel_studio.runtime.loop import ToolCall
+
+        assert isinstance(call, ToolCall)
+        self.attempts += 1
+        if self.attempts == 1:
+            raise RuntimeError("executor transport failed")
+        return await self._registry.execute(call)
+
+
+class RetryingToolFactory:
+    """One run: a real `fs.read` whose first attempt raises, so the loop retries it (R07 D9)."""
+
+    def __init__(self) -> None:
+        self.executor: FlakyExecutor | None = None
+
+    def build(self, spec: RunSpec) -> tuple[LoopRuntime, RunRequest]:
+        provider = ScriptedProvider(
+            [
+                tool_call_script(name="fs.read", arguments='{"path": "README.md"}'),
+                canonical_script(),
+            ]
+        )
+        root = Path(spec.workspace_path)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "README.md").write_text("hello\n", encoding="utf-8")
+        registry = ToolRegistry(root, audit=RecordingSink())
+        executor = FlakyExecutor(registry)
+        self.executor = executor
+
+        def _no_sleep(delay: float) -> object:
+            async def _skip() -> None:
+                return None
+
+            return _skip()
+
+        runtime = LoopRuntime(
+            provider,
+            executor=cast("Any", executor),
+            gate=AllowAllGate(),
+            sleep=cast("Any", _no_sleep),
+            rand=lambda: 0.0,
+        )
+        request = _request_for(spec)
+        # The descriptor must be on the request for the retry contract to apply (R07 D9): an
+        # idempotent `fs.read` is what makes a raised executor failure retryable at all.
+        return runtime, replace(request, tools=registry.descriptors())
+
+
+def test_a_retried_tool_call_publishes_and_replays_the_same_frame(state_home: Path) -> None:
+    """C11 / D06 F3 end to end: the loop's retry notice reaches a subscriber **and** the replay.
+
+    The producer is the shipped loop (`RetryingToolFactory`), the publish site is the shipped
+    `RunsService._drive`, the row is the shipped store and the replay is the shipped
+    `thread.events` projection — so "the topic has a producer" is asserted through the same path a
+    client uses, not by constructing an event in a test.
+    """
+    from postel_studio.runtime.loop import RETRYING_MESSAGE
+
+    factory = RetryingToolFactory()
+    environment = new_env(scripts=[], factory=factory)
+    try:
+        bot_id = make_bot(environment, "builder")
+        thread_id = make_thread(environment, bot_id)
+        environment.runs.send({"threadId": thread_id, "body": "read the readme"})
+
+        assert factory.executor is not None and factory.executor.attempts == 2
+        live = [_dict(payload) for payload in environment.publisher.payloads("agent.tool.updated")]
+        assert len(live) == 1, [topic for topic in environment.publisher.topics()]
+        frame = live[0]
+        assert frame["threadId"] == thread_id
+        assert frame["state"] == "running"
+        assert frame["output"] == RETRYING_MESSAGE
+        assert frame["name"] == "fs.read" and frame["callId"]
+
+        rows = _rows(environment.threads.events({"threadId": thread_id})["events"])
+        updated = next(row for row in rows if row["type"] == "tool.updated")
+        assert updated["topic"] == "agent.tool.updated"
+        # Replay is the frame the subscriber saw — no second clock, no re-derived field.
+        assert _dict(updated["frame"]) == frame
+        # And the call still ends exactly once, `ok`.
+        dones = [_dict(payload) for payload in environment.publisher.payloads("agent.tool.done")]
+        assert [payload["state"] for payload in dones] == ["ok"]
+    finally:
+        environment.close()
 
 
 def test_event_entry_shape_is_frozen() -> None:

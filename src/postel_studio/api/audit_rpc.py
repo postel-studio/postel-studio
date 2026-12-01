@@ -11,6 +11,13 @@ cursor is a **line ordinal**, and `read_audit` deliberately drops it while skipp
 ordinal must survive a bad line, which is exactly what a `enumerate` over a filtered list cannot
 do. The file's location still has one source (`paths.audit_file`).
 
+**C11 / Q03-U1: the read streams and stops.** The file is append-only and `seq` is a physical line
+ordinal, so a page needs only a forward scan: open the file, number the lines, and stop reading as
+soon as `limit` rows have matched. The previous implementation read the whole file, parsed every
+line and then filtered it, which cost 442 ms p95 on a 100 000-line log against a 250 ms budget
+(Q03 §4.2). The frame is byte-identical — same `seq` ordinals (a skipped bad line still leaves a
+gap), same stored object, same paging — only the work stopped being O(file).
+
 What the frame guarantees:
 
 * `seq` is the row's 1-based line in the file — stable and monotonic because the file is
@@ -27,9 +34,10 @@ What the frame guarantees:
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
-from typing import Final
+from typing import Final, TextIO
 
 from postel_studio.api import frames
 from postel_studio.api.protocol_errors import guarded
@@ -44,33 +52,35 @@ REPO_NOT_BOUND: Final = "REPO_NOT_BOUND"
 MSG_REPO_NOT_BOUND: Final = "仓库未绑定"
 MSG_AUDIT_UNREADABLE: Final = "审计记录读取失败"
 
-#: Type of the injected reader: a path → the file's text, or `None` when it does not exist.
-#: Injected so a test can drive the frame without touching the real state root, and so the
-#: production path stays a plain `Path.read_text` (no store, no connection, no lock).
-TextReader = Callable[[Path], "str | None"]
+#: Type of the injected reader: a path → the file's (text) handle, or `None` when it does not
+#: exist. Injected so a test can drive the frame without touching the real state root, and so the
+#: production path stays a plain `Path.open` (no store, no connection, no lock). It returns a
+#: stream, not text: a page must be able to stop after `limit` rows (C11 / Q03-U1).
+LineReader = Callable[[Path], "TextIO | None"]
 
 
 def _fail(code: str, message: str) -> frames.FrameError:
     return frames.FrameError(code, message)
 
 
-def _read_text(path: Path) -> str | None:
-    """The audit file's text, or `None` when there is no file yet (a fresh state root)."""
+def _open_lines(path: Path) -> TextIO | None:
+    """The audit file's text stream, or `None` when there is no file yet (a fresh state root)."""
     try:
-        return path.read_text(encoding="utf-8")
+        return path.open(encoding="utf-8")
     except FileNotFoundError:
         return None
 
 
-def _numbered_rows(text: str) -> list[tuple[int, dict[str, object]]]:
-    """`[(line ordinal, row)]` for every parseable line — malformed lines are skipped, not fatal.
+def _rows(lines: Iterator[str]) -> Iterator[tuple[int, dict[str, object]]]:
+    """`(line ordinal, row)` for every parseable line — malformed lines are skipped, not fatal.
 
     A human (or a half-written line after a crash) must not make the whole panel explode; skipping
     is what `paths.read_audit` does too. The ordinal is the *physical* line number, so a skipped
     line leaves a gap in `seq` — which is the honest description of "this line is not a row".
+    This is a lazy generator: the caller is expected to stop early, and stopping is the whole point
+    (Q03-U1 measured the eager version at 442 ms p95 on 100 000 lines).
     """
-    rows: list[tuple[int, dict[str, object]]] = []
-    for ordinal, line in enumerate(text.splitlines(), start=1):
+    for ordinal, line in enumerate(lines, start=1):
         if not line.strip():
             continue
         try:
@@ -78,8 +88,7 @@ def _numbered_rows(text: str) -> list[tuple[int, dict[str, object]]]:
         except json.JSONDecodeError:
             continue
         if isinstance(row, dict):
-            rows.append((ordinal, row))
-    return rows
+            yield ordinal, row
 
 
 @guarded
@@ -92,7 +101,7 @@ class AuditService:
         bots: BotStore,
         *,
         path: Path | None = None,
-        reader: TextReader = _read_text,
+        reader: LineReader = _open_lines,
     ) -> None:
         self._repos = repos
         self._bots = bots
@@ -112,23 +121,27 @@ class AuditService:
                 bot.bot_id for bot in self._bots.list_for_repo(repo_id, include_deleted=True)
             }
         try:
-            text = self._reader(self._path if self._path is not None else audit_file())
+            lines = self._reader(self._path if self._path is not None else audit_file())
         except OSError as exc:  # an unreadable audit file is a real failure, not an empty list
             raise _fail(INTERNAL, MSG_AUDIT_UNREADABLE) from exc
-        if text is None:
+        if lines is None:
             return []
         page: list[dict[str, object]] = []
-        for ordinal, row in _numbered_rows(text):
-            if bot_id is not None and row.get("botId") != bot_id:
-                continue
-            if repo_bots is not None and row.get("botId") not in repo_bots:
-                continue
-            if after_seq is not None and ordinal <= after_seq:
-                continue
-            page.append({**row, "seq": ordinal})
-            if len(page) >= limit:
-                break
+        try:
+            with closing(lines):
+                for ordinal, row in _rows(lines):
+                    if bot_id is not None and row.get("botId") != bot_id:
+                        continue
+                    if repo_bots is not None and row.get("botId") not in repo_bots:
+                        continue
+                    if after_seq is not None and ordinal <= after_seq:
+                        continue
+                    page.append({**row, "seq": ordinal})
+                    if len(page) >= limit:
+                        break
+        except OSError as exc:  # a read that fails midway is the same real failure
+            raise _fail(INTERNAL, MSG_AUDIT_UNREADABLE) from exc
         return page
 
 
-__all__ = ["AuditService", "TextReader"]
+__all__ = ["AuditService", "LineReader"]

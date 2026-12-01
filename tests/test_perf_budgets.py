@@ -6,7 +6,10 @@ below are the ones a regression can move **without** a browser or a subprocess, 
 ones a slow query or a full-file scan would break first:
 
 * **T4** — `thread.events` replay of 200 persisted events (the real handler, a real store);
-* **B3** — `audit.list` on a large append-only log (the real handler, a real file).
+* **B3** — `audit.list` on a large append-only log (the real handler, a real file). C11 stopped
+  the whole-file scan (Q03-U1), so this row is a real guard now: it compares the paged read against
+  the same-test full-file scan instead of a wall-clock ceiling (Q03's own lesson — a slow runner
+  must not turn a budget into a red build).
 
 The budgets are **not** re-declared here: they are read from `tools/acceptance/q03_budgets.json`,
 and `test_the_budget_table_in_the_spec_matches_the_json` fails when the spec and the
@@ -136,24 +139,27 @@ def test_thread_events_replay_of_200_events_is_within_budget(state_home: Path) -
         store.close()
 
 
-def test_audit_list_on_a_large_log_does_not_regress_further(state_home: Path) -> None:
-    """B3 is a **recorded miss**: the shipped reader parses the whole append-only file per page.
+def test_audit_list_on_a_large_log_does_not_regress(state_home: Path) -> None:
+    """B3: a paged `audit.list` reads a page, not the file (C11 / Q03-U1).
 
-    The design's `seq` is a line ordinal (D07 D5), so a paged read only needs a forward scan that
-    stops after `limit` rows — but `api/audit_rpc.py` is outside Q03's write scope, so the miss is
-    recorded instead of fixed (spec §4). This test keeps it honest in two ways that survive a
-    different machine:
+    Q03 recorded this row as `accepted_miss` because the reader materialised the whole append-only
+    file and then filtered it (442 ms p95 on 100 000 lines vs a 250 ms budget). C11 made it stream
+    and stop after `limit` rows, and deleted the recorded miss. Two things keep it honest on any
+    machine:
 
-    * it fails if the recorded miss disappears from the budget table without being fixed;
-    * it fails if the handler costs more than **3× the full-file scan it actually performs** — the
-      same read + one `json.loads` per line, timed in this process. Comparing against that baseline
-      instead of a wall-clock ceiling is what makes the guard portable: a slower runner scales both
-      numbers (Q03's first CI run failed on a `budget × 4 = 1000 ms` ceiling at 1123 ms, which was
-      the runner being slower, not a regression).
+    * the row must **not** carry `accepted_miss` any more (a re-recorded miss has to come back
+      through this test), and
+    * the paged read is compared against **the whole-file scan it no longer does**, timed in this
+      process — the same baseline Q03 used. A regression to the eager reader costs about one
+      baseline; the shipped reader costs a small fraction of one. No wall-clock ceiling: Q03's
+      first CI run failed a `budget × 4 = 1000 ms` ceiling at 1123 ms because the runner was slower,
+      not because the code regressed.
     """
     budgets = _budgets()
     entry = budgets["B3"]
-    assert entry.get("accepted_miss") is True, "B3 的未达标记录被删掉了：要么修了它，要么留记录"
+    assert entry.get("accepted_miss") is None, (
+        "B3 又被记成未达标了：要么修它，要么在 Q03 规格里写明为什么退回去"
+    )
     state_home.mkdir(parents=True, exist_ok=True)
     path = state_home / "audit.jsonl"
     with path.open("w", encoding="utf-8") as handle:
@@ -189,8 +195,7 @@ def test_audit_list_on_a_large_log_does_not_regress_further(state_home: Path) ->
             samples.append((time.perf_counter() - started) * 1000.0)
             assert isinstance(rows, list) and len(rows) == 50
         measured = _p95(samples[1:])
-        # The baseline is **the same work the handler does**: read the file, parse every line.
-        # A regression (parsing twice, re-reading per row, decoding twice) shows up as a ratio.
+        # The baseline is **the work C11 removed**: read the file, parse every line.
         started = time.perf_counter()
         for _ in range(2):
             with path.open(encoding="utf-8") as handle:
@@ -199,10 +204,13 @@ def test_audit_list_on_a_large_log_does_not_regress_further(state_home: Path) ->
                         with contextlib.suppress(json.JSONDecodeError):
                             json.loads(line)
         baseline = (time.perf_counter() - started) * 1000.0 / 2
-        assert measured <= baseline * 3 + 50, (
-            f"audit.list 100k 行 p95 {measured:.1f}ms 超过「同一次全文件扫描」基线 "
-            f"{baseline:.1f}ms 的 3 倍 —— 这是新的回归，不是已知的整文件扫描"
+        assert measured <= baseline / 4 + 5, (
+            f"audit.list 100k 行 p95 {measured:.1f}ms 不是「整文件扫描」基线 {baseline:.1f}ms 的"
+            " 一小部分 —— 它又开始读全文件了（C11 / Q03-U1 的回归）"
         )
+        # The cursor still means "physical line", so the second page starts at #51 exactly.
+        after = service.list({"afterSeq": 50, "limit": 50})
+        assert [row["seq"] for row in after] == list(range(51, 101))
     finally:
         repos.close()
         bots.close()

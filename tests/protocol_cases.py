@@ -1235,6 +1235,9 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         "§4.14.1",
     ),
     Refusal("repo.get", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
+    # C11 / D06 F5: same rule for the unbind frame (the service keeps V01 D6's idempotent
+    # `removed=false`; the frame does not call an unknown repo "nothing to remove").
+    Refusal("repo.unbind", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§1.2 / §4.14.1"),
     Refusal("repo.tree", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
     Refusal("repo.readme", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
     Refusal("repo.commits", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
@@ -1299,6 +1302,10 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     Refusal("candidate.reject", {"candidateId": "$unknownCandidateId"}, "INVALID_PARAMS", "§4.13"),
     Refusal("thread.create", {"kind": "banana", "botId": "$botId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("thread.get", {"threadId": "$unknownThreadId"}, "INVALID_PARAMS", "§4.14.1"),
+    # C11 / D06 F5: 07 §1.2's unknown-id rule. A named id nobody created answers the module's
+    # registered not-found code, not `ok` + null/false. A **known** thread without a session row
+    # still answers `null` (`SESSION_GET` above) — that is a state, not an unknown id.
+    Refusal("session.get", {"threadId": "$unknownThreadId"}, "INVALID_PARAMS", "§1.2 / §4.14.1"),
     # -- D07 §4.14.4: the read frames' own rules ---------------------------
     Refusal("repo.file", {"repoId": "$repoId"}, "INVALID_PARAMS", "§4.14.4（缺 path）"),
     Refusal(
