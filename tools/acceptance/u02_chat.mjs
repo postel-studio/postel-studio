@@ -570,8 +570,12 @@ async function main() {
         textSize: getComputedStyle(text).fontSize, textLine: getComputedStyle(text).lineHeight,
         animation: getComputedStyle(m).animationName };
     });
+    // Chrome 对 `align-self: flex-start` 的计算值序列化有两代写法（flex-start / start /
+    // flow-start）。断言语义（不是居中/拉伸），不锁其中一个字符串——CI 的 Chrome 与本地
+    // 版本不同时这条曾因此变红（U09 的 CI 车道抓到）。
+    const alignStart = ["flex-start", "start", "flow-start"].includes(botMsg.align);
     check("U02-S04 Bot 消息：名字 12px/600 在 14px/21px 正文之上，max-width 620px，左对齐",
-      botMsg.maxWidth === "620px" && botMsg.align === "flex-start"
+      botMsg.maxWidth === "620px" && alignStart
         && botMsg.nameSize === "12px" && botMsg.nameWeight === "600"
         && botMsg.textSize === "14px" && botMsg.textLine === "21px", botMsg);
     check("U02-S12 消息不触发入场动画（原型也没有）",
