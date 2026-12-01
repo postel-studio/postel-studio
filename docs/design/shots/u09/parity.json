@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T14:19:18.971Z",
+  "generatedAt": "2026-12-01T15:05:22.355Z",
   "method": "text/content-masked pixel diff, same Chrome / same DPR=2 / same fonts",
   "dpr": 2,
   "threshold": 0.005,
@@ -133,6 +133,29 @@
     {
       "row": "U01b-S15",
       "surface": "newmenu",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.00001,
+      "diffPixels": 2,
+      "comparedPixels": 197752,
+      "maskedPixels": 73328,
+      "textMaskPixels": 73328,
+      "dyDevicePx": 0,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板：搜索框/悬停底色（尺寸与圆角由 U01b-S16/S17 的 DOM 行断言）"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/newmenu/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/newmenu/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/newmenu/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/newmenu.png",
+      "ok": true
+    },
+    {
+      "row": "U01b-S15",
+      "surface": "newmenu",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.000005,
@@ -151,6 +174,29 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/newmenu/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/newmenu/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/newmenu.png",
+      "ok": true
+    },
+    {
+      "row": "U01b-S15",
+      "surface": "newmenu",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.00001,
+      "diffPixels": 2,
+      "comparedPixels": 197752,
+      "maskedPixels": 73328,
+      "textMaskPixels": 73328,
+      "dyDevicePx": 0,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板：搜索框/悬停底色（尺寸与圆角由 U01b-S16/S17 的 DOM 行断言）"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/newmenu/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/newmenu/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/newmenu/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/newmenu.png",
       "ok": true
     },
     {
@@ -180,6 +226,30 @@
     {
       "row": "U02-S01",
       "surface": "bot-chat",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.000009,
+      "diffPixels": 11,
+      "comparedPixels": 1200765,
+      "maskedPixels": 3983235,
+      "textMaskPixels": 3983235,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/气泡内文字/头像 = 内容与真实消息",
+        "D6 线程/右栏内容 = 真实消息与工具卡（U02-S02/S08/S23 断言卡本身）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/bot-chat/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/bot-chat/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/bot-chat/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/bot-chat.png",
+      "ok": true
+    },
+    {
+      "row": "U02-S01",
+      "surface": "bot-chat",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.000034,
@@ -199,6 +269,30 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/bot-chat/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/bot-chat/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/bot-chat.png",
+      "ok": true
+    },
+    {
+      "row": "U02-S01",
+      "surface": "bot-chat",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.000021,
+      "diffPixels": 11,
+      "comparedPixels": 532745,
+      "maskedPixels": 3563255,
+      "textMaskPixels": 3563255,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/气泡内文字/头像 = 内容与真实消息",
+        "D6 线程/右栏内容 = 真实消息与工具卡（U02-S02/S08/S23 断言卡本身）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/bot-chat/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/bot-chat/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/bot-chat/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/bot-chat.png",
       "ok": true
     },
     {
@@ -228,6 +322,30 @@
     {
       "row": "U02-S30",
       "surface": "repo-bots",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.000004,
+      "diffPixels": 11,
+      "comparedPixels": 2836973,
+      "maskedPixels": 2347027,
+      "textMaskPixels": 2347027,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/头像 = 内容与真实成员",
+        "D6 群聊线程内容 = 真实消息（U02-S30 断言 headpill/composer 本身）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/repo-bots/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/repo-bots/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/repo-bots/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/repo-bots.png",
+      "ok": true
+    },
+    {
+      "row": "U02-S30",
+      "surface": "repo-bots",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.00001,
@@ -247,6 +365,30 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/repo-bots/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/repo-bots/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/repo-bots.png",
+      "ok": true
+    },
+    {
+      "row": "U02-S30",
+      "surface": "repo-bots",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.000006,
+      "diffPixels": 11,
+      "comparedPixels": 1980853,
+      "maskedPixels": 2115147,
+      "textMaskPixels": 2115147,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/头像 = 内容与真实成员",
+        "D6 群聊线程内容 = 真实消息（U02-S30 断言 headpill/composer 本身）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/repo-bots/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/repo-bots/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/repo-bots/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/repo-bots.png",
       "ok": true
     },
     {
@@ -276,13 +418,37 @@
     {
       "row": "U04-S02,U04-S20",
       "surface": "code",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.000017,
+      "diffPixels": 11,
+      "comparedPixels": 646359,
+      "maskedPixels": 4537641,
+      "textMaskPixels": 4537641,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D6 文件表/README/About 内容 = 真实 repo.tree/stats（U04-S16/S20/S21 断言内容契约）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/code/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/code/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/code/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/code.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S02,U04-S20",
+      "surface": "code",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.000035,
       "diffPixels": 19,
-      "comparedPixels": 540963,
-      "maskedPixels": 3555037,
-      "textMaskPixels": 3555037,
+      "comparedPixels": 539159,
+      "maskedPixels": 3556841,
+      "textMaskPixels": 3556841,
       "dyDevicePx": -1,
       "prototypeTheme": "dark",
       "shippedTheme": "dark",
@@ -295,6 +461,30 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/code/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/code/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/code.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S02,U04-S20",
+      "surface": "code",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.00002,
+      "diffPixels": 11,
+      "comparedPixels": 539159,
+      "maskedPixels": 3556841,
+      "textMaskPixels": 3556841,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D6 文件表/README/About 内容 = 真实 repo.tree/stats（U04-S16/S20/S21 断言内容契约）",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/code/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/code/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/code/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/code.png",
       "ok": true
     },
     {
@@ -323,6 +513,29 @@
     {
       "row": "U04-S37",
       "surface": "projects",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.001595,
+      "diffPixels": 4643,
+      "comparedPixels": 2911302,
+      "maskedPixels": 2272698,
+      "textMaskPixels": 2272698,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/projects/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/projects/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/projects/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/projects.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S37",
+      "surface": "projects",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.001924,
@@ -341,6 +554,29 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/projects/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/projects/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/projects.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S37",
+      "surface": "projects",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.001918,
+      "diffPixels": 4003,
+      "comparedPixels": 2086542,
+      "maskedPixels": 2009458,
+      "textMaskPixels": 2009458,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/projects/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/projects/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/projects/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/projects.png",
       "ok": true
     },
     {
@@ -370,6 +606,30 @@
     {
       "row": "U04-S12",
       "surface": "disconnected",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.000022,
+      "diffPixels": 11,
+      "comparedPixels": 507566,
+      "maskedPixels": 4676434,
+      "textMaskPixels": 4676434,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D5 spec-derived 断连态（原型无此状态；Q1 已由 U10 结掉）",
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/disconnected/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/disconnected/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/disconnected/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/disconnected.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S12",
+      "surface": "disconnected",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.00004,
@@ -389,6 +649,30 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/disconnected/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/disconnected/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/disconnected.png",
+      "ok": true
+    },
+    {
+      "row": "U04-S12",
+      "surface": "disconnected",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.000024,
+      "diffPixels": 11,
+      "comparedPixels": 453699,
+      "maskedPixels": 3642301,
+      "textMaskPixels": 3642301,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D5 spec-derived 断连态（原型无此状态；Q1 已由 U10 结掉）",
+        "D1 文字/图标 = 内容",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/disconnected/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/disconnected/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/disconnected/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/disconnected.png",
       "ok": true
     },
     {
@@ -418,6 +702,30 @@
     {
       "row": "U05-S02",
       "surface": "submission",
+      "viewport": "1440x900",
+      "theme": "light",
+      "ratio": 0.000582,
+      "diffPixels": 485,
+      "comparedPixels": 833961,
+      "maskedPixels": 4350039,
+      "textMaskPixels": 4350039,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/头像 = 内容与真实提交",
+        "D6 差异/线程内容 = 真实补丁",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/submission/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/submission/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1440x900/light/submission/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/light/submission.png",
+      "ok": true
+    },
+    {
+      "row": "U05-S02",
+      "surface": "submission",
       "viewport": "1280x800",
       "theme": "dark",
       "ratio": 0.00004,
@@ -437,6 +745,30 @@
       "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/submission/shipped.png",
       "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/dark/submission/diff.png",
       "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/dark/submission.png",
+      "ok": true
+    },
+    {
+      "row": "U05-S02",
+      "surface": "submission",
+      "viewport": "1280x800",
+      "theme": "light",
+      "ratio": 0.000716,
+      "diffPixels": 485,
+      "comparedPixels": 677521,
+      "maskedPixels": 3418479,
+      "textMaskPixels": 3418479,
+      "dyDevicePx": -1,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "acceptedDeviations": [
+        "D1 文字/头像 = 内容与真实提交",
+        "D6 差异/线程内容 = 真实补丁",
+        "D4 S18 语义色板"
+      ],
+      "prototype": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/submission/prototype.png",
+      "shipped": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/submission/shipped.png",
+      "diff": "/home/postel/workspace/wt/u09/docs/design/shots/u09/parity/1280x800/light/submission/diff.png",
+      "sideBySide": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1280x800/light/submission.png",
       "ok": true
     }
   ],

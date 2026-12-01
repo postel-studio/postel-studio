@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T14:17:16.395Z",
+  "generatedAt": "2026-12-01T15:05:38.413Z",
   "rows": [
     {
       "id": "U00-S01",
@@ -10,7 +10,7 @@
         {
           "ref": "run:u00_coverage.mjs#surface-coverage",
           "ok": true,
-          "detail": "u00_coverage.mjs#surface-coverage（静态解析）"
+          "detail": "u00_coverage.mjs#surface-coverage"
         }
       ]
     },
@@ -23,7 +23,7 @@
         {
           "ref": "run:u00_coverage.mjs#motion-coverage",
           "ok": true,
-          "detail": "u00_coverage.mjs#motion-coverage（静态解析）"
+          "detail": "u00_coverage.mjs#motion-coverage"
         }
       ]
     },
@@ -36,7 +36,7 @@
         {
           "ref": "run:u00_coverage.mjs#cite-range",
           "ok": true,
-          "detail": "u00_coverage.mjs#cite-range（静态解析）"
+          "detail": "u00_coverage.mjs#cite-range"
         }
       ]
     },
@@ -49,7 +49,7 @@
         {
           "ref": "run:u00_coverage.mjs#counts",
           "ok": true,
-          "detail": "u00_coverage.mjs#counts（静态解析）"
+          "detail": "u00_coverage.mjs#counts"
         }
       ]
     },
@@ -62,7 +62,7 @@
         {
           "ref": "run:u00_coverage.mjs#row-shape",
           "ok": true,
-          "detail": "u00_coverage.mjs#row-shape（静态解析）"
+          "detail": "u00_coverage.mjs#row-shape"
         }
       ]
     },
@@ -75,7 +75,7 @@
         {
           "ref": "run:u00_coverage.mjs#slice-prefix",
           "ok": true,
-          "detail": "u00_coverage.mjs#slice-prefix（静态解析）"
+          "detail": "u00_coverage.mjs#slice-prefix"
         }
       ]
     },
@@ -88,7 +88,7 @@
         {
           "ref": "run:u00_coverage.mjs#dormant-verdicts",
           "ok": true,
-          "detail": "u00_coverage.mjs#dormant-verdicts（静态解析）"
+          "detail": "u00_coverage.mjs#dormant-verdicts"
         }
       ]
     },
@@ -114,7 +114,7 @@
         {
           "ref": "run:u00_coverage.mjs#id-reachability",
           "ok": true,
-          "detail": "u00_coverage.mjs#id-reachability（静态解析）"
+          "detail": "u00_coverage.mjs#id-reachability"
         }
       ]
     },
@@ -127,7 +127,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A14",
           "ok": true,
-          "detail": "u01a_shell.mjs#A14（静态解析）"
+          "detail": "u01a_shell.mjs#A14"
         }
       ]
     },
@@ -140,7 +140,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A1",
           "ok": true,
-          "detail": "u01a_shell.mjs#A1（静态解析）"
+          "detail": "u01a_shell.mjs#A1"
         }
       ]
     },
@@ -153,7 +153,7 @@
         {
           "ref": "dom:u01c_rail.mjs#section-adds",
           "ok": true,
-          "detail": "u01c_rail.mjs#section-adds（静态解析）"
+          "detail": "u01c_rail.mjs#section-adds"
         }
       ]
     },
@@ -166,7 +166,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A2",
           "ok": true,
-          "detail": "u01a_shell.mjs#A2（静态解析）"
+          "detail": "u01a_shell.mjs#A2"
         }
       ]
     },
@@ -179,12 +179,12 @@
         {
           "ref": "run:u10_sweep.mjs#U01a-S05",
           "ok": true,
-          "detail": "u10_sweep.mjs#U01a-S05（静态解析）"
+          "detail": "u10_sweep.mjs#U01a-S05"
         },
         {
           "ref": "dom:u01b_shell.mjs#S02",
           "ok": true,
-          "detail": "u01b_shell.mjs#S02（静态解析）"
+          "detail": "u01b_shell.mjs#S02"
         }
       ]
     },
@@ -197,7 +197,7 @@
         {
           "ref": "css:u_tokens.mjs#cbot-anatomy",
           "ok": true,
-          "detail": "u_tokens.mjs#cbot-anatomy（静态解析）"
+          "detail": "u_tokens.mjs#cbot-anatomy"
         }
       ]
     },
@@ -210,7 +210,7 @@
         {
           "ref": "dom:u01c_rail.mjs#status-dots",
           "ok": true,
-          "detail": "u01c_rail.mjs#status-dots（静态解析）"
+          "detail": "u01c_rail.mjs#status-dots"
         }
       ]
     },
@@ -223,7 +223,7 @@
         {
           "ref": "css:u_tokens.mjs#group-avatars",
           "ok": true,
-          "detail": "u_tokens.mjs#group-avatars（静态解析）"
+          "detail": "u_tokens.mjs#group-avatars"
         }
       ]
     },
@@ -236,7 +236,7 @@
         {
           "ref": "dom:u01c_rail.mjs#repo-count",
           "ok": true,
-          "detail": "u01c_rail.mjs#repo-count（静态解析）"
+          "detail": "u01c_rail.mjs#repo-count"
         }
       ]
     },
@@ -249,7 +249,7 @@
         {
           "ref": "dom:u01c_rail.mjs#rail-foot",
           "ok": true,
-          "detail": "u01c_rail.mjs#rail-foot（静态解析）"
+          "detail": "u01c_rail.mjs#rail-foot"
         }
       ]
     },
@@ -262,7 +262,7 @@
         {
           "ref": "dom:u01c_rail.mjs#rail-top",
           "ok": true,
-          "detail": "u01c_rail.mjs#rail-top（静态解析）"
+          "detail": "u01c_rail.mjs#rail-top"
         }
       ]
     },
@@ -275,7 +275,7 @@
         {
           "ref": "shot:1440x900/dark/rail",
           "ok": true,
-          "detail": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/dark/rail.png"
+          "detail": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/dark/rail.png（0.156%）"
         }
       ]
     },
@@ -288,7 +288,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A1",
           "ok": true,
-          "detail": "u01a_shell.mjs#A1（静态解析）"
+          "detail": "u01a_shell.mjs#A1"
         }
       ]
     },
@@ -301,7 +301,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A14",
           "ok": true,
-          "detail": "u01a_shell.mjs#A14（静态解析）"
+          "detail": "u01a_shell.mjs#A14"
         }
       ]
     },
@@ -314,7 +314,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A3",
           "ok": true,
-          "detail": "u01a_shell.mjs#A3（静态解析）"
+          "detail": "u01a_shell.mjs#A3"
         }
       ]
     },
@@ -327,7 +327,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A3",
           "ok": true,
-          "detail": "u01a_shell.mjs#A3（静态解析）"
+          "detail": "u01a_shell.mjs#A3"
         }
       ]
     },
@@ -340,7 +340,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A4",
           "ok": true,
-          "detail": "u01a_shell.mjs#A4（静态解析）"
+          "detail": "u01a_shell.mjs#A4"
         }
       ]
     },
@@ -353,7 +353,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A5",
           "ok": true,
-          "detail": "u01a_shell.mjs#A5（静态解析）"
+          "detail": "u01a_shell.mjs#A5"
         }
       ]
     },
@@ -366,7 +366,7 @@
         {
           "ref": "dom:u01c_rail.mjs#empty-sections",
           "ok": true,
-          "detail": "u01c_rail.mjs#empty-sections（静态解析）"
+          "detail": "u01c_rail.mjs#empty-sections"
         }
       ]
     },
@@ -392,7 +392,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U01a-S21",
           "ok": true,
-          "detail": "u10_sweep.mjs#U01a-S21（静态解析）"
+          "detail": "u10_sweep.mjs#U01a-S21"
         }
       ]
     },
@@ -418,7 +418,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U01a-S23",
           "ok": true,
-          "detail": "u10_sweep.mjs#U01a-S23（静态解析）"
+          "detail": "u10_sweep.mjs#U01a-S23"
         }
       ]
     },
@@ -431,7 +431,7 @@
         {
           "ref": "dom:u01c_rail.mjs#tab-order",
           "ok": true,
-          "detail": "u01c_rail.mjs#tab-order（静态解析）"
+          "detail": "u01c_rail.mjs#tab-order"
         }
       ]
     },
@@ -444,7 +444,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A8",
           "ok": true,
-          "detail": "u01a_shell.mjs#A8（静态解析）"
+          "detail": "u01a_shell.mjs#A8"
         }
       ]
     },
@@ -457,7 +457,7 @@
         {
           "ref": "dom:u01a_shell.mjs#A9",
           "ok": true,
-          "detail": "u01a_shell.mjs#A9（静态解析）"
+          "detail": "u01a_shell.mjs#A9"
         }
       ]
     },
@@ -470,7 +470,7 @@
         {
           "ref": "dom:u01c_rail.mjs#accessible-names",
           "ok": true,
-          "detail": "u01c_rail.mjs#accessible-names（静态解析）"
+          "detail": "u01c_rail.mjs#accessible-names"
         }
       ]
     },
@@ -483,7 +483,7 @@
         {
           "ref": "css:u_motion.mjs#row-hover",
           "ok": true,
-          "detail": "u_motion.mjs#row-hover（静态解析）"
+          "detail": "u_motion.mjs#row-hover"
         }
       ]
     },
@@ -496,7 +496,7 @@
         {
           "ref": "css:u_motion.mjs#press-scale",
           "ok": true,
-          "detail": "u_motion.mjs#press-scale（静态解析）"
+          "detail": "u_motion.mjs#press-scale"
         }
       ]
     },
@@ -509,7 +509,7 @@
         {
           "ref": "dom:u01b_shell.mjs#S11",
           "ok": true,
-          "detail": "u01b_shell.mjs#S11（静态解析）"
+          "detail": "u01b_shell.mjs#S11"
         }
       ]
     },
@@ -522,7 +522,7 @@
         {
           "ref": "css:u_motion.mjs#reduced-motion",
           "ok": true,
-          "detail": "u_motion.mjs#reduced-motion（静态解析）"
+          "detail": "u_motion.mjs#reduced-motion"
         }
       ]
     },
@@ -535,7 +535,7 @@
         {
           "ref": "css:u_tokens.mjs#rail-contrast",
           "ok": true,
-          "detail": "u_tokens.mjs#rail-contrast（静态解析）"
+          "detail": "u_tokens.mjs#rail-contrast"
         }
       ]
     },
@@ -561,7 +561,7 @@
         {
           "ref": "css:u_tokens.mjs#rail-radii",
           "ok": true,
-          "detail": "u_tokens.mjs#rail-radii（静态解析）"
+          "detail": "u_tokens.mjs#rail-radii"
         }
       ]
     },
@@ -574,7 +574,7 @@
         {
           "ref": "css:u_tokens.mjs#blob-avatar",
           "ok": true,
-          "detail": "u_tokens.mjs#blob-avatar（静态解析）"
+          "detail": "u_tokens.mjs#blob-avatar"
         }
       ]
     },
@@ -587,7 +587,7 @@
         {
           "ref": "css:u_tokens.mjs#rail-type",
           "ok": true,
-          "detail": "u_tokens.mjs#rail-type（静态解析）"
+          "detail": "u_tokens.mjs#rail-type"
         }
       ]
     },
@@ -613,7 +613,7 @@
         {
           "ref": "css:u_tokens.mjs#font-stack",
           "ok": true,
-          "detail": "u_tokens.mjs#font-stack（静态解析）"
+          "detail": "u_tokens.mjs#font-stack"
         }
       ]
     },
@@ -626,7 +626,7 @@
         {
           "ref": "css:u_tokens.mjs#button-states",
           "ok": true,
-          "detail": "u_tokens.mjs#button-states（静态解析）"
+          "detail": "u_tokens.mjs#button-states"
         }
       ]
     },
@@ -639,7 +639,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S01",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S01（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S01"
         }
       ]
     },
@@ -652,7 +652,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S02",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S02（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S02"
         }
       ]
     },
@@ -665,7 +665,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S03",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S03（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S03"
         }
       ]
     },
@@ -678,7 +678,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S04",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S04（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S04"
         }
       ]
     },
@@ -691,7 +691,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S05",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S05（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S05"
         }
       ]
     },
@@ -704,7 +704,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S06",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S06（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S06"
         }
       ]
     },
@@ -717,7 +717,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S07",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S07（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S07"
         }
       ]
     },
@@ -730,7 +730,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S08",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S08（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S08"
         }
       ]
     },
@@ -743,7 +743,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S09",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S09（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S09"
         }
       ]
     },
@@ -756,7 +756,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S10",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S10（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S10"
         }
       ]
     },
@@ -769,7 +769,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S11",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S11（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S11"
         }
       ]
     },
@@ -782,7 +782,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S12",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S12（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S12"
         }
       ]
     },
@@ -795,7 +795,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S13",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S13（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S13"
         }
       ]
     },
@@ -808,7 +808,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S14",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S14（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S14"
         }
       ]
     },
@@ -826,7 +826,7 @@
         {
           "ref": "run:u09_shots.mjs#newmenu",
           "ok": true,
-          "detail": "u09_shots.mjs#newmenu（静态解析）"
+          "detail": "u09_shots.mjs#newmenu"
         }
       ]
     },
@@ -839,7 +839,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S16",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S16（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S16"
         }
       ]
     },
@@ -852,7 +852,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S17",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S17（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S17"
         }
       ]
     },
@@ -865,7 +865,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S18",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S18（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S18"
         }
       ]
     },
@@ -878,7 +878,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S19",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S19（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S19"
         }
       ]
     },
@@ -891,7 +891,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S20",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S20（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S20"
         }
       ]
     },
@@ -904,7 +904,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S21",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S21（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S21"
         }
       ]
     },
@@ -917,7 +917,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S22",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S22（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S22"
         }
       ]
     },
@@ -930,7 +930,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S23",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S23（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S23"
         }
       ]
     },
@@ -943,7 +943,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S24",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S24（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S24"
         }
       ]
     },
@@ -956,7 +956,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S25",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S25（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S25"
         }
       ]
     },
@@ -969,7 +969,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S26",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S26（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S26"
         }
       ]
     },
@@ -982,7 +982,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S27",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S27（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S27"
         }
       ]
     },
@@ -995,7 +995,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S28",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S28（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S28"
         }
       ]
     },
@@ -1008,7 +1008,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S29",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S29（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S29"
         }
       ]
     },
@@ -1021,7 +1021,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S30",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S30（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S30"
         }
       ]
     },
@@ -1034,7 +1034,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S31",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S31（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S31"
         }
       ]
     },
@@ -1047,7 +1047,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S32",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S32（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S32"
         }
       ]
     },
@@ -1060,7 +1060,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S33",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S33（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S33"
         }
       ]
     },
@@ -1073,7 +1073,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S34",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S34（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S34"
         }
       ]
     },
@@ -1086,7 +1086,7 @@
         {
           "ref": "dom:u01b_shell.mjs#U01b-S35",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S35（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S35"
         }
       ]
     },
@@ -1099,7 +1099,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S36",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S36（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S36"
         }
       ]
     },
@@ -1112,7 +1112,7 @@
         {
           "ref": "css:u01b_shell.mjs#U01b-S37",
           "ok": true,
-          "detail": "u01b_shell.mjs#U01b-S37（静态解析）"
+          "detail": "u01b_shell.mjs#U01b-S37"
         }
       ]
     },
@@ -1130,7 +1130,7 @@
         {
           "ref": "run:u09_shots.mjs#bot-chat",
           "ok": true,
-          "detail": "u09_shots.mjs#bot-chat（静态解析）"
+          "detail": "u09_shots.mjs#bot-chat"
         }
       ]
     },
@@ -1143,7 +1143,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S02",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S02（静态解析）"
+          "detail": "u02_chat.mjs#U02-S02"
         }
       ]
     },
@@ -1156,7 +1156,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S03",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S03（静态解析）"
+          "detail": "u02_chat.mjs#U02-S03"
         }
       ]
     },
@@ -1169,7 +1169,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S04",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S04（静态解析）"
+          "detail": "u02_chat.mjs#U02-S04"
         }
       ]
     },
@@ -1182,7 +1182,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S05",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S05（静态解析）"
+          "detail": "u02_chat.mjs#U02-S05"
         }
       ]
     },
@@ -1195,7 +1195,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S06",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S06（静态解析）"
+          "detail": "u02_chat.mjs#U02-S06"
         }
       ]
     },
@@ -1208,7 +1208,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S07",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S07（静态解析）"
+          "detail": "u02_chat.mjs#U02-S07"
         }
       ]
     },
@@ -1221,7 +1221,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S08",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S08（静态解析）"
+          "detail": "u02_chat.mjs#U02-S08"
         }
       ]
     },
@@ -1234,7 +1234,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S09",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S09（静态解析）"
+          "detail": "u02_chat.mjs#U02-S09"
         }
       ]
     },
@@ -1247,7 +1247,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S10",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S10（静态解析）"
+          "detail": "u02_chat.mjs#U02-S10"
         }
       ]
     },
@@ -1260,7 +1260,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S11",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S11（静态解析）"
+          "detail": "u02_chat.mjs#U02-S11"
         }
       ]
     },
@@ -1273,7 +1273,7 @@
         {
           "ref": "css:u02_chat.mjs#U02-S12",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S12（静态解析）"
+          "detail": "u02_chat.mjs#U02-S12"
         }
       ]
     },
@@ -1286,7 +1286,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S13",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S13（静态解析）"
+          "detail": "u02_chat.mjs#U02-S13"
         }
       ]
     },
@@ -1299,7 +1299,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S14",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S14（静态解析）"
+          "detail": "u02_chat.mjs#U02-S14"
         }
       ]
     },
@@ -1312,7 +1312,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S15",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S15（静态解析）"
+          "detail": "u02_chat.mjs#U02-S15"
         }
       ]
     },
@@ -1325,7 +1325,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S16",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S16（静态解析）"
+          "detail": "u02_chat.mjs#U02-S16"
         }
       ]
     },
@@ -1338,7 +1338,7 @@
         {
           "ref": "run:u02_chat.mjs#U02-S17",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S17（静态解析）"
+          "detail": "u02_chat.mjs#U02-S17"
         }
       ]
     },
@@ -1351,7 +1351,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S18",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S18（静态解析）"
+          "detail": "u02_chat.mjs#U02-S18"
         }
       ]
     },
@@ -1364,7 +1364,7 @@
         {
           "ref": "run:u02_chat.mjs#U02-S19",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S19（静态解析）"
+          "detail": "u02_chat.mjs#U02-S19"
         }
       ]
     },
@@ -1377,7 +1377,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S20",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S20（静态解析）"
+          "detail": "u02_chat.mjs#U02-S20"
         }
       ]
     },
@@ -1390,7 +1390,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S21",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S21（静态解析）"
+          "detail": "u02_chat.mjs#U02-S21"
         }
       ]
     },
@@ -1403,7 +1403,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S22",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S22（静态解析）"
+          "detail": "u02_chat.mjs#U02-S22"
         }
       ]
     },
@@ -1416,7 +1416,7 @@
         {
           "ref": "css:u02_chat.mjs#U02-S23",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S23（静态解析）"
+          "detail": "u02_chat.mjs#U02-S23"
         }
       ]
     },
@@ -1429,7 +1429,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S24",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S24（静态解析）"
+          "detail": "u02_chat.mjs#U02-S24"
         }
       ]
     },
@@ -1442,7 +1442,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S25",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S25（静态解析）"
+          "detail": "u02_chat.mjs#U02-S25"
         }
       ]
     },
@@ -1455,7 +1455,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S26",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S26（静态解析）"
+          "detail": "u02_chat.mjs#U02-S26"
         }
       ]
     },
@@ -1468,7 +1468,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S27",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S27（静态解析）"
+          "detail": "u02_chat.mjs#U02-S27"
         }
       ]
     },
@@ -1481,7 +1481,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S28",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S28（静态解析）"
+          "detail": "u02_chat.mjs#U02-S28"
         }
       ]
     },
@@ -1494,7 +1494,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S29",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S29（静态解析）"
+          "detail": "u02_chat.mjs#U02-S29"
         }
       ]
     },
@@ -1512,7 +1512,7 @@
         {
           "ref": "run:u09_shots.mjs#repo-bots",
           "ok": true,
-          "detail": "u09_shots.mjs#repo-bots（静态解析）"
+          "detail": "u09_shots.mjs#repo-bots"
         }
       ]
     },
@@ -1525,7 +1525,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S31",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S31（静态解析）"
+          "detail": "u02_chat.mjs#U02-S31"
         }
       ]
     },
@@ -1538,7 +1538,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S32",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S32（静态解析）"
+          "detail": "u02_chat.mjs#U02-S32"
         }
       ]
     },
@@ -1551,7 +1551,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S33",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S33（静态解析）"
+          "detail": "u02_chat.mjs#U02-S33"
         }
       ]
     },
@@ -1564,7 +1564,7 @@
         {
           "ref": "css:u02_chat.mjs#U02-S34",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S34（静态解析）"
+          "detail": "u02_chat.mjs#U02-S34"
         }
       ]
     },
@@ -1577,7 +1577,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S35",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S35（静态解析）"
+          "detail": "u02_chat.mjs#U02-S35"
         }
       ]
     },
@@ -1590,7 +1590,7 @@
         {
           "ref": "css:u02_chat.mjs#U02-S36",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S36（静态解析）"
+          "detail": "u02_chat.mjs#U02-S36"
         }
       ]
     },
@@ -1603,7 +1603,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S37",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S37（静态解析）"
+          "detail": "u02_chat.mjs#U02-S37"
         }
       ]
     },
@@ -1616,7 +1616,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S38",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S38（静态解析）"
+          "detail": "u02_chat.mjs#U02-S38"
         }
       ]
     },
@@ -1629,7 +1629,7 @@
         {
           "ref": "dom:u02_chat.mjs#U02-S39",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S39（静态解析）"
+          "detail": "u02_chat.mjs#U02-S39"
         }
       ]
     },
@@ -1642,7 +1642,7 @@
         {
           "ref": "css:u02_chat.mjs#U02-S40",
           "ok": true,
-          "detail": "u02_chat.mjs#U02-S40（静态解析）"
+          "detail": "u02_chat.mjs#U02-S40"
         }
       ]
     },
@@ -1655,7 +1655,7 @@
         {
           "ref": "dom:u03_mentions.mjs#autocomplete",
           "ok": true,
-          "detail": "u03_mentions.mjs#autocomplete（静态解析）"
+          "detail": "u03_mentions.mjs#autocomplete"
         }
       ]
     },
@@ -1668,7 +1668,7 @@
         {
           "ref": "dom:u03_mentions.mjs#chip",
           "ok": true,
-          "detail": "u03_mentions.mjs#chip（静态解析）"
+          "detail": "u03_mentions.mjs#chip"
         }
       ]
     },
@@ -1681,7 +1681,7 @@
         {
           "ref": "run:u03_markers.mjs#serialize",
           "ok": true,
-          "detail": "u03_markers.mjs#serialize（静态解析）"
+          "detail": "u03_markers.mjs#serialize"
         }
       ]
     },
@@ -1694,7 +1694,7 @@
         {
           "ref": "run:u03_markers.mjs#bot-prefix",
           "ok": true,
-          "detail": "u03_markers.mjs#bot-prefix（静态解析）"
+          "detail": "u03_markers.mjs#bot-prefix"
         }
       ]
     },
@@ -1707,7 +1707,7 @@
         {
           "ref": "dom:u03_mentions.mjs#code-span",
           "ok": true,
-          "detail": "u03_mentions.mjs#code-span（静态解析）"
+          "detail": "u03_mentions.mjs#code-span"
         }
       ]
     },
@@ -1720,7 +1720,7 @@
         {
           "ref": "run:u03_markers.mjs#github-noop",
           "ok": true,
-          "detail": "u03_markers.mjs#github-noop（静态解析）"
+          "detail": "u03_markers.mjs#github-noop"
         }
       ]
     },
@@ -1733,7 +1733,7 @@
         {
           "ref": "run:u03_markers.mjs#trust",
           "ok": true,
-          "detail": "u03_markers.mjs#trust（静态解析）"
+          "detail": "u03_markers.mjs#trust"
         }
       ]
     },
@@ -1746,7 +1746,7 @@
         {
           "ref": "dom:u03_mentions.mjs#deleted-mention",
           "ok": true,
-          "detail": "u03_mentions.mjs#deleted-mention（静态解析）"
+          "detail": "u03_mentions.mjs#deleted-mention"
         }
       ]
     },
@@ -1759,7 +1759,7 @@
         {
           "ref": "dom:u03_mentions.mjs#unresolved",
           "ok": true,
-          "detail": "u03_mentions.mjs#unresolved（静态解析）"
+          "detail": "u03_mentions.mjs#unresolved"
         }
       ]
     },
@@ -1772,7 +1772,7 @@
         {
           "ref": "run:u03_mentions.mjs#interrupt",
           "ok": true,
-          "detail": "u03_mentions.mjs#interrupt（静态解析）"
+          "detail": "u03_mentions.mjs#interrupt"
         }
       ]
     },
@@ -1785,7 +1785,7 @@
         {
           "ref": "dom:u03_mentions.mjs#queue",
           "ok": true,
-          "detail": "u03_mentions.mjs#queue（静态解析）"
+          "detail": "u03_mentions.mjs#queue"
         }
       ]
     },
@@ -1798,7 +1798,7 @@
         {
           "ref": "dom:u03_mentions.mjs#retry",
           "ok": true,
-          "detail": "u03_mentions.mjs#retry（静态解析）"
+          "detail": "u03_mentions.mjs#retry"
         }
       ]
     },
@@ -1811,7 +1811,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S01",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S01（静态解析）"
+          "detail": "u04_repo.mjs#U04-S01"
         }
       ]
     },
@@ -1824,7 +1824,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S02",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S02（静态解析）"
+          "detail": "u04_repo.mjs#U04-S02"
         },
         {
           "ref": "shot:u04/01-code.png",
@@ -1834,7 +1834,7 @@
         {
           "ref": "run:u09_shots.mjs#code",
           "ok": true,
-          "detail": "u09_shots.mjs#code（静态解析）"
+          "detail": "u09_shots.mjs#code"
         }
       ]
     },
@@ -1847,7 +1847,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S03",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S03（静态解析）"
+          "detail": "u04_repo.mjs#U04-S03"
         }
       ]
     },
@@ -1860,7 +1860,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S04",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S04（静态解析）"
+          "detail": "u04_repo.mjs#U04-S04"
         }
       ]
     },
@@ -1873,7 +1873,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S05",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S05（静态解析）"
+          "detail": "u04_repo.mjs#U04-S05"
         }
       ]
     },
@@ -1886,7 +1886,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S06",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S06（静态解析）"
+          "detail": "u04_repo.mjs#U04-S06"
         }
       ]
     },
@@ -1899,7 +1899,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S07",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S07（静态解析）"
+          "detail": "u04_repo.mjs#U04-S07"
         }
       ]
     },
@@ -1912,7 +1912,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S08",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S08（静态解析）"
+          "detail": "u04_repo.mjs#U04-S08"
         }
       ]
     },
@@ -1925,7 +1925,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S09",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S09（静态解析）"
+          "detail": "u04_repo.mjs#U04-S09"
         }
       ]
     },
@@ -1938,7 +1938,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S10",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S10（静态解析）"
+          "detail": "u04_repo.mjs#U04-S10"
         }
       ]
     },
@@ -1951,7 +1951,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S11",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S11（静态解析）"
+          "detail": "u04_repo.mjs#U04-S11"
         }
       ]
     },
@@ -1964,7 +1964,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S12",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S12（静态解析）"
+          "detail": "u04_repo.mjs#U04-S12"
         },
         {
           "ref": "shot:u04/11-disconnected.png",
@@ -1974,7 +1974,7 @@
         {
           "ref": "run:u09_shots.mjs#disconnected",
           "ok": true,
-          "detail": "u09_shots.mjs#disconnected（静态解析）"
+          "detail": "u09_shots.mjs#disconnected"
         }
       ]
     },
@@ -1987,7 +1987,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S13",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S13（静态解析）"
+          "detail": "u04_repo.mjs#U04-S13"
         }
       ]
     },
@@ -2000,7 +2000,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S14",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S14（静态解析）"
+          "detail": "u04_repo.mjs#U04-S14"
         }
       ]
     },
@@ -2013,7 +2013,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S15",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S15（静态解析）"
+          "detail": "u04_repo.mjs#U04-S15"
         }
       ]
     },
@@ -2026,7 +2026,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S16",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S16（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S16"
         }
       ]
     },
@@ -2039,7 +2039,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S17",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S17（静态解析）"
+          "detail": "u04_repo.mjs#U04-S17"
         }
       ]
     },
@@ -2052,7 +2052,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S18",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S18（静态解析）"
+          "detail": "u04_repo.mjs#U04-S18"
         }
       ]
     },
@@ -2065,7 +2065,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S19",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S19（静态解析）"
+          "detail": "u04_repo.mjs#U04-S19"
         }
       ]
     },
@@ -2088,7 +2088,7 @@
         {
           "ref": "run:u09_shots.mjs#code",
           "ok": true,
-          "detail": "u09_shots.mjs#code（静态解析）"
+          "detail": "u09_shots.mjs#code"
         }
       ]
     },
@@ -2101,7 +2101,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S21",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S21（静态解析）"
+          "detail": "u04_repo.mjs#U04-S21"
         }
       ]
     },
@@ -2114,7 +2114,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S22",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S22（静态解析）"
+          "detail": "u04_repo.mjs#U04-S22"
         }
       ]
     },
@@ -2127,7 +2127,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S23",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S23（静态解析）"
+          "detail": "u04_repo.mjs#U04-S23"
         }
       ]
     },
@@ -2140,7 +2140,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S24",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S24（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S24"
         }
       ]
     },
@@ -2153,7 +2153,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S25",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S25（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S25"
         },
         {
           "ref": "test:tests/test_u10_closing_sweep.py#test_issues_page_reads_the_server_frame_and_the_five_states_are_distinct",
@@ -2171,7 +2171,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S26",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S26（静态解析）"
+          "detail": "u04_repo.mjs#U04-S26"
         }
       ]
     },
@@ -2184,7 +2184,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S27",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S27（静态解析）"
+          "detail": "u04_repo.mjs#U04-S27"
         }
       ]
     },
@@ -2197,7 +2197,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S28",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S28（静态解析）"
+          "detail": "u04_repo.mjs#U04-S28"
         }
       ]
     },
@@ -2210,7 +2210,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S29",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S29（静态解析）"
+          "detail": "u04_repo.mjs#U04-S29"
         }
       ]
     },
@@ -2223,7 +2223,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S30",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S30（静态解析）"
+          "detail": "u04_repo.mjs#U04-S30"
         }
       ]
     },
@@ -2236,7 +2236,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S31",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S31（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S31"
         }
       ]
     },
@@ -2249,7 +2249,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S32",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S32（静态解析）"
+          "detail": "u04_repo.mjs#U04-S32"
         }
       ]
     },
@@ -2262,7 +2262,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S33",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S33（静态解析）"
+          "detail": "u04_repo.mjs#U04-S33"
         }
       ]
     },
@@ -2275,7 +2275,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S34",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S34（静态解析）"
+          "detail": "u04_repo.mjs#U04-S34"
         }
       ]
     },
@@ -2288,7 +2288,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S35",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S35（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S35"
         }
       ]
     },
@@ -2301,7 +2301,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S36",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S36（静态解析）"
+          "detail": "u04_repo.mjs#U04-S36"
         }
       ]
     },
@@ -2314,7 +2314,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S37",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S37（静态解析）"
+          "detail": "u04_repo.mjs#U04-S37"
         },
         {
           "ref": "shot:u04/05-projects.png",
@@ -2324,7 +2324,7 @@
         {
           "ref": "run:u09_shots.mjs#projects",
           "ok": true,
-          "detail": "u09_shots.mjs#projects（静态解析）"
+          "detail": "u09_shots.mjs#projects"
         }
       ]
     },
@@ -2337,7 +2337,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S38",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S38（静态解析）"
+          "detail": "u04_repo.mjs#U04-S38"
         }
       ]
     },
@@ -2350,7 +2350,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S39",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S39（静态解析）"
+          "detail": "u04_repo.mjs#U04-S39"
         }
       ]
     },
@@ -2363,7 +2363,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S40",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S40（静态解析）"
+          "detail": "u04_repo.mjs#U04-S40"
         },
         {
           "ref": "test:tests/test_u04_repo_views.py#test_audit_rows_are_redacted_before_rendering",
@@ -2381,7 +2381,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S41",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S41（静态解析）"
+          "detail": "u04_repo.mjs#U04-S41"
         }
       ]
     },
@@ -2407,7 +2407,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S43",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S43（静态解析）"
+          "detail": "u04_repo.mjs#U04-S43"
         }
       ]
     },
@@ -2420,7 +2420,7 @@
         {
           "ref": "dom:u10_sweep.mjs#U04-S44",
           "ok": true,
-          "detail": "u10_sweep.mjs#U04-S44（静态解析）"
+          "detail": "u10_sweep.mjs#U04-S44"
         }
       ]
     },
@@ -2433,7 +2433,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S45",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S45（静态解析）"
+          "detail": "u04_repo.mjs#U04-S45"
         }
       ]
     },
@@ -2446,7 +2446,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S46",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S46（静态解析）"
+          "detail": "u04_repo.mjs#U04-S46"
         }
       ]
     },
@@ -2459,7 +2459,7 @@
         {
           "ref": "dom:u04_repo.mjs#U04-S47",
           "ok": true,
-          "detail": "u04_repo.mjs#U04-S47（静态解析）"
+          "detail": "u04_repo.mjs#U04-S47"
         }
       ]
     },
@@ -2472,7 +2472,7 @@
         {
           "ref": "dom:u05_submission.mjs#back",
           "ok": true,
-          "detail": "u05_submission.mjs#back（静态解析）"
+          "detail": "u05_submission.mjs#back"
         }
       ]
     },
@@ -2485,12 +2485,12 @@
         {
           "ref": "shot:1440x900/dark/submission",
           "ok": true,
-          "detail": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/dark/submission.png"
+          "detail": "/home/postel/workspace/wt/u09/docs/design/shots/parity/1440x900/dark/submission.png（0.003%）"
         },
         {
           "ref": "run:u09_shots.mjs#submission",
           "ok": true,
-          "detail": "u09_shots.mjs#submission（静态解析）"
+          "detail": "u09_shots.mjs#submission"
         }
       ]
     },
@@ -2503,7 +2503,7 @@
         {
           "ref": "dom:u05_submission.mjs#meta",
           "ok": true,
-          "detail": "u05_submission.mjs#meta（静态解析）"
+          "detail": "u05_submission.mjs#meta"
         }
       ]
     },
@@ -2516,7 +2516,7 @@
         {
           "ref": "dom:u05_submission.mjs#policy",
           "ok": true,
-          "detail": "u05_submission.mjs#policy（静态解析）"
+          "detail": "u05_submission.mjs#policy"
         }
       ]
     },
@@ -2529,7 +2529,7 @@
         {
           "ref": "dom:u05_submission.mjs#U05-S05",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S05（静态解析）"
+          "detail": "u05_submission.mjs#U05-S05"
         }
       ]
     },
@@ -2542,7 +2542,7 @@
         {
           "ref": "dom:u05_submission.mjs#U05-S06",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S06（静态解析）"
+          "detail": "u05_submission.mjs#U05-S06"
         }
       ]
     },
@@ -2555,7 +2555,7 @@
         {
           "ref": "dom:u05_submission.mjs#thread",
           "ok": true,
-          "detail": "u05_submission.mjs#thread（静态解析）"
+          "detail": "u05_submission.mjs#thread"
         }
       ]
     },
@@ -2568,7 +2568,7 @@
         {
           "ref": "dom:u05_submission.mjs#U05-S08",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S08（静态解析）"
+          "detail": "u05_submission.mjs#U05-S08"
         }
       ]
     },
@@ -2581,7 +2581,7 @@
         {
           "ref": "dom:u05_submission.mjs#U05-S09",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S09（静态解析）"
+          "detail": "u05_submission.mjs#U05-S09"
         }
       ]
     },
@@ -2594,7 +2594,7 @@
         {
           "ref": "run:u05_submission.mjs#U05-S10",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S10（静态解析）"
+          "detail": "u05_submission.mjs#U05-S10"
         }
       ]
     },
@@ -2605,9 +2605,9 @@
       "ok": true,
       "artefacts": [
         {
-          "ref": "dom:u05_submission.mjs#decision",
+          "ref": "dom:u05_submission.mjs#U05-S11",
           "ok": true,
-          "detail": "u05_submission.mjs#decision（静态解析）"
+          "detail": "u05_submission.mjs#U05-S11"
         }
       ]
     },
@@ -2620,7 +2620,7 @@
         {
           "ref": "run:u05_submission.mjs#U05-S12",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S12（静态解析）"
+          "detail": "u05_submission.mjs#U05-S12"
         }
       ]
     },
@@ -2633,7 +2633,7 @@
         {
           "ref": "run:u05_submission.mjs#U05-S13",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S13（静态解析）"
+          "detail": "u05_submission.mjs#U05-S13"
         }
       ]
     },
@@ -2646,7 +2646,7 @@
         {
           "ref": "dom:u05_submission.mjs#U05-S14",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S14（静态解析）"
+          "detail": "u05_submission.mjs#U05-S14"
         }
       ]
     },
@@ -2657,9 +2657,9 @@
       "ok": true,
       "artefacts": [
         {
-          "ref": "dom:u05_submission.mjs#checks",
+          "ref": "dom:u05_submission.mjs#U05-S15",
           "ok": true,
-          "detail": "u05_submission.mjs#checks（静态解析）"
+          "detail": "u05_submission.mjs#U05-S15"
         }
       ]
     },
@@ -2672,7 +2672,7 @@
         {
           "ref": "dom:u05_submission.mjs#audit",
           "ok": true,
-          "detail": "u05_submission.mjs#audit（静态解析）"
+          "detail": "u05_submission.mjs#audit"
         }
       ]
     },
@@ -2685,7 +2685,7 @@
         {
           "ref": "dom:u05_submission.mjs#protected",
           "ok": true,
-          "detail": "u05_submission.mjs#protected（静态解析）"
+          "detail": "u05_submission.mjs#protected"
         }
       ]
     },
@@ -2698,7 +2698,7 @@
         {
           "ref": "run:u05_submission.mjs#U05-S18",
           "ok": true,
-          "detail": "u05_submission.mjs#U05-S18（静态解析）"
+          "detail": "u05_submission.mjs#U05-S18"
         }
       ]
     },
@@ -2709,9 +2709,9 @@
       "ok": true,
       "artefacts": [
         {
-          "ref": "dom:u05_submission.mjs#empty",
+          "ref": "dom:u05_submission.mjs#U05-S19",
           "ok": true,
-          "detail": "u05_submission.mjs#empty（静态解析）"
+          "detail": "u05_submission.mjs#U05-S19"
         }
       ]
     },
@@ -2724,7 +2724,7 @@
         {
           "ref": "run:u05_submission.mjs#from-chat",
           "ok": false,
-          "detail": "u05_submission.mjs 源码里找不到 label「from-chat」"
+          "detail": "u05_submission.mjs 没有打印 label「from-chat」"
         }
       ]
     },
@@ -2737,7 +2737,7 @@
         {
           "ref": "dom:u06_inbox.mjs#layout",
           "ok": true,
-          "detail": "u06_inbox.mjs#layout（静态解析）"
+          "detail": "u06_inbox.mjs#layout"
         }
       ]
     },
@@ -2750,7 +2750,7 @@
         {
           "ref": "dom:u06_inbox.mjs#header",
           "ok": true,
-          "detail": "u06_inbox.mjs#header（静态解析）"
+          "detail": "u06_inbox.mjs#header"
         }
       ]
     },
@@ -2763,7 +2763,7 @@
         {
           "ref": "dom:u06_inbox.mjs#rows",
           "ok": true,
-          "detail": "u06_inbox.mjs#rows（静态解析）"
+          "detail": "u06_inbox.mjs#rows"
         }
       ]
     },
@@ -2776,7 +2776,7 @@
         {
           "ref": "dom:u06_inbox.mjs#counts",
           "ok": true,
-          "detail": "u06_inbox.mjs#counts（静态解析）"
+          "detail": "u06_inbox.mjs#counts"
         }
       ]
     },
@@ -2789,7 +2789,7 @@
         {
           "ref": "run:u06_dispatch.mjs#dispatch",
           "ok": true,
-          "detail": "u06_dispatch.mjs#dispatch（静态解析）"
+          "detail": "u06_dispatch.mjs#dispatch"
         }
       ]
     },
@@ -2802,7 +2802,7 @@
         {
           "ref": "dom:u06_inbox.mjs#empty",
           "ok": true,
-          "detail": "u06_inbox.mjs#empty（静态解析）"
+          "detail": "u06_inbox.mjs#empty"
         }
       ]
     },
@@ -2815,7 +2815,7 @@
         {
           "ref": "run:u06_dispatch.mjs#handoff",
           "ok": true,
-          "detail": "u06_dispatch.mjs#handoff（静态解析）"
+          "detail": "u06_dispatch.mjs#handoff"
         }
       ]
     },
@@ -2828,7 +2828,7 @@
         {
           "ref": "dom:u06_dispatch.mjs#error",
           "ok": true,
-          "detail": "u06_dispatch.mjs#error（静态解析）"
+          "detail": "u06_dispatch.mjs#error"
         }
       ]
     },
@@ -2841,7 +2841,7 @@
         {
           "ref": "dom:u06_inbox.mjs#entry",
           "ok": true,
-          "detail": "u06_inbox.mjs#entry（静态解析）"
+          "detail": "u06_inbox.mjs#entry"
         }
       ]
     },
@@ -2854,7 +2854,7 @@
         {
           "ref": "dom:u06_inbox.mjs#actionable",
           "ok": true,
-          "detail": "u06_inbox.mjs#actionable（静态解析）"
+          "detail": "u06_inbox.mjs#actionable"
         }
       ]
     },
@@ -2867,7 +2867,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S01",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S01（静态解析）"
+          "detail": "u07_settings.mjs#U07-S01"
         }
       ]
     },
@@ -2880,7 +2880,7 @@
         {
           "ref": "css:u07_settings.mjs#U07-S02",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S02（静态解析）"
+          "detail": "u07_settings.mjs#U07-S02"
         }
       ]
     },
@@ -2893,7 +2893,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S03",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S03（静态解析）"
+          "detail": "u07_settings.mjs#U07-S03"
         }
       ]
     },
@@ -2906,7 +2906,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S04",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S04（静态解析）"
+          "detail": "u07_settings.mjs#U07-S04"
         }
       ]
     },
@@ -2919,7 +2919,7 @@
         {
           "ref": "css:u07_settings.mjs#U07-S05",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S05（静态解析）"
+          "detail": "u07_settings.mjs#U07-S05"
         }
       ]
     },
@@ -2932,7 +2932,7 @@
         {
           "ref": "css:u07_settings.mjs#U07-S06",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S06（静态解析）"
+          "detail": "u07_settings.mjs#U07-S06"
         }
       ]
     },
@@ -2945,7 +2945,7 @@
         {
           "ref": "css:u07_settings.mjs#U07-S07",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S07（静态解析）"
+          "detail": "u07_settings.mjs#U07-S07"
         }
       ]
     },
@@ -2958,7 +2958,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S08",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S08（静态解析）"
+          "detail": "u07_settings.mjs#U07-S08"
         }
       ]
     },
@@ -2971,7 +2971,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S09",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S09（静态解析）"
+          "detail": "u07_settings.mjs#U07-S09"
         }
       ]
     },
@@ -2984,7 +2984,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S10",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S10（静态解析）"
+          "detail": "u07_settings.mjs#U07-S10"
         }
       ]
     },
@@ -2997,7 +2997,7 @@
         {
           "ref": "css:u07_settings.mjs#U07-S11",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S11（静态解析）"
+          "detail": "u07_settings.mjs#U07-S11"
         }
       ]
     },
@@ -3010,7 +3010,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S12",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S12（静态解析）"
+          "detail": "u07_settings.mjs#U07-S12"
         }
       ]
     },
@@ -3023,7 +3023,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S13",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S13（静态解析）"
+          "detail": "u07_settings.mjs#U07-S13"
         }
       ]
     },
@@ -3036,7 +3036,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S14",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S14（静态解析）"
+          "detail": "u07_settings.mjs#U07-S14"
         }
       ]
     },
@@ -3049,7 +3049,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S15",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S15（静态解析）"
+          "detail": "u07_settings.mjs#U07-S15"
         }
       ]
     },
@@ -3062,7 +3062,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S16",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S16（静态解析）"
+          "detail": "u07_settings.mjs#U07-S16"
         }
       ]
     },
@@ -3075,7 +3075,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S17",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S17（静态解析）"
+          "detail": "u07_settings.mjs#U07-S17"
         }
       ]
     },
@@ -3088,7 +3088,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S18",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S18（静态解析）"
+          "detail": "u07_settings.mjs#U07-S18"
         }
       ]
     },
@@ -3101,7 +3101,7 @@
         {
           "ref": "run:u07_settings.mjs#U07-S19",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S19（静态解析）"
+          "detail": "u07_settings.mjs#U07-S19"
         }
       ]
     },
@@ -3114,7 +3114,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S20",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S20（静态解析）"
+          "detail": "u07_settings.mjs#U07-S20"
         }
       ]
     },
@@ -3127,7 +3127,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S21",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S21（静态解析）"
+          "detail": "u07_settings.mjs#U07-S21"
         }
       ]
     },
@@ -3140,7 +3140,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S22",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S22（静态解析）"
+          "detail": "u07_settings.mjs#U07-S22"
         }
       ]
     },
@@ -3153,7 +3153,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S23",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S23（静态解析）"
+          "detail": "u07_settings.mjs#U07-S23"
         }
       ]
     },
@@ -3166,7 +3166,7 @@
         {
           "ref": "dom:u07_settings.mjs#U07-S24",
           "ok": true,
-          "detail": "u07_settings.mjs#U07-S24（静态解析）"
+          "detail": "u07_settings.mjs#U07-S24"
         }
       ]
     },
@@ -3179,7 +3179,7 @@
         {
           "ref": "dom:u08_markers.mjs#identity",
           "ok": true,
-          "detail": "u08_markers.mjs#identity（静态解析）"
+          "detail": "u08_markers.mjs#identity"
         }
       ]
     },
@@ -3192,7 +3192,7 @@
         {
           "ref": "dom:u08_markers.mjs#active",
           "ok": true,
-          "detail": "u08_markers.mjs#active（静态解析）"
+          "detail": "u08_markers.mjs#active"
         }
       ]
     },
@@ -3205,7 +3205,7 @@
         {
           "ref": "dom:u08_markers.mjs#deleted",
           "ok": true,
-          "detail": "u08_markers.mjs#deleted（静态解析）"
+          "detail": "u08_markers.mjs#deleted"
         }
       ]
     },
@@ -3218,7 +3218,7 @@
         {
           "ref": "dom:u08_markers.mjs#unresolved",
           "ok": true,
-          "detail": "u08_markers.mjs#unresolved（静态解析）"
+          "detail": "u08_markers.mjs#unresolved"
         }
       ]
     },
@@ -3231,7 +3231,7 @@
         {
           "ref": "run:u08_markers.mjs#mixed",
           "ok": true,
-          "detail": "u08_markers.mjs#mixed（静态解析）"
+          "detail": "u08_markers.mjs#mixed"
         }
       ]
     },
@@ -3244,7 +3244,7 @@
         {
           "ref": "dom:u08_markers.mjs#tombstone-page",
           "ok": true,
-          "detail": "u08_markers.mjs#tombstone-page（静态解析）"
+          "detail": "u08_markers.mjs#tombstone-page"
         }
       ]
     },
@@ -3257,7 +3257,7 @@
         {
           "ref": "dom:u08_markers.mjs#excluded",
           "ok": true,
-          "detail": "u08_markers.mjs#excluded（静态解析）"
+          "detail": "u08_markers.mjs#excluded"
         }
       ]
     },
@@ -3270,7 +3270,7 @@
         {
           "ref": "run:u08_markers.mjs#no-reuse",
           "ok": true,
-          "detail": "u08_markers.mjs#no-reuse（静态解析）"
+          "detail": "u08_markers.mjs#no-reuse"
         }
       ]
     },
@@ -3283,7 +3283,7 @@
         {
           "ref": "run:u08_markers.mjs#no-at",
           "ok": true,
-          "detail": "u08_markers.mjs#no-at（静态解析）"
+          "detail": "u08_markers.mjs#no-at"
         }
       ]
     },
@@ -3291,12 +3291,12 @@
       "id": "U08-S10",
       "slice": "U08",
       "status": "n/a",
-      "ok": true,
+      "ok": false,
       "artefacts": [
         {
           "ref": "dom:u08_markers.mjs#purge",
-          "ok": true,
-          "detail": "u08_markers.mjs#purge（静态解析）"
+          "ok": false,
+          "detail": "u08_markers.mjs 没有打印 label「purge」"
         }
       ]
     },
@@ -3309,7 +3309,7 @@
         {
           "ref": "run:u09_all.mjs",
           "ok": true,
-          "detail": "u09_all.mjs#(whole script)（静态解析）"
+          "detail": "u09_all.mjs#(whole script)"
         }
       ]
     },
@@ -3322,7 +3322,7 @@
         {
           "ref": "run:u00_coverage.mjs",
           "ok": true,
-          "detail": "u00_coverage.mjs#(whole script)（静态解析）"
+          "detail": "u00_coverage.mjs#(whole script)"
         }
       ]
     },
@@ -3335,7 +3335,7 @@
         {
           "ref": "run:u09_gate.mjs#no-todo",
           "ok": true,
-          "detail": "u09_gate.mjs#no-todo（静态解析）"
+          "detail": "u09_gate.mjs#no-todo（本次运行）"
         }
       ]
     },
@@ -3348,7 +3348,7 @@
         {
           "ref": "run:u09_gate.mjs#artefact-proof",
           "ok": true,
-          "detail": "u09_gate.mjs#artefact-proof（静态解析）"
+          "detail": "u09_gate.mjs#artefact-proof（本次运行）"
         }
       ]
     },
@@ -3361,7 +3361,7 @@
         {
           "ref": "run:u09_shots.mjs",
           "ok": true,
-          "detail": "u09_shots.mjs#(whole script)（静态解析）"
+          "detail": "u09_shots.mjs#(whole script)"
         }
       ]
     },
@@ -3374,7 +3374,7 @@
         {
           "ref": "run:u09_shots.mjs#threshold",
           "ok": true,
-          "detail": "u09_shots.mjs#threshold（静态解析）"
+          "detail": "u09_shots.mjs#threshold"
         }
       ]
     },
@@ -3387,7 +3387,7 @@
         {
           "ref": "run:u09_motion.mjs#reduced",
           "ok": true,
-          "detail": "u09_motion.mjs#reduced（静态解析）"
+          "detail": "u09_motion.mjs#reduced"
         }
       ]
     },
@@ -3400,7 +3400,7 @@
         {
           "ref": "run:u09_keyboard.mjs",
           "ok": true,
-          "detail": "u09_keyboard.mjs#(whole script)（静态解析）"
+          "detail": "u09_keyboard.mjs#(whole script)"
         }
       ]
     },
@@ -3413,7 +3413,7 @@
         {
           "ref": "run:u09_gate.mjs#no-placeholders",
           "ok": true,
-          "detail": "u09_gate.mjs#no-placeholders（静态解析）"
+          "detail": "u09_gate.mjs#no-placeholders（本次运行）"
         }
       ]
     },
@@ -3426,7 +3426,7 @@
         {
           "ref": "dom:u09_gate.mjs#no-mock-leak",
           "ok": true,
-          "detail": "u09_gate.mjs#no-mock-leak（静态解析）"
+          "detail": "u09_gate.mjs#no-mock-leak（本次运行）"
         }
       ]
     },
@@ -3452,7 +3452,7 @@
         {
           "ref": "run:u09_gate.mjs#reaudit",
           "ok": true,
-          "detail": "u09_gate.mjs#reaudit（静态解析）"
+          "detail": "u09_gate.mjs#reaudit（本次运行）"
         }
       ]
     }
