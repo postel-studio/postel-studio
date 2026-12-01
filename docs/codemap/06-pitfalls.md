@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:9252` 的 `setRepoState()`）。
+（`assets.py:9436` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1966,7 +1966,7 @@ U01a/U01b 的全部断言，改切法等于是把一整批验收的门槛挪了�
 直接溜到浏览器 chrome、再回到页面顶部的左栏。静默失败：不报错、只是键盘用户走丢了。
 
 **正解**：取完集合再按"真的占位置"过滤一遍——`el.getClientRects().length > 0`
-（`assets.py:8168` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
+（`assets.py:8348` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
 `u07_settings.mjs` 的 B7 连按 26 次 Tab，断言每一次 `document.activeElement` 都在面板内、
 且 `disabled === false`。改坏过滤器这条当场红。
 
@@ -2390,3 +2390,20 @@ acquire → ready → commit → submit → diff → review → integrate → **
 写 `surface.tombstone`、横幅、状态位与输入条 title，`deleted=false` 时把状态复位成 `idle`。
 任何时候"只在自己关心的分支里改状态"的渲染函数，都要检查它的反分支有没有复位——U02 的
 `setChatStatus` 也是同一形状（所以 `refreshTombstone` 必须排在它**之后**）。
+
+### T103 ⚠️ 页面的「总数」如果是从画出来的行里数出来的，第一次筛选就对不上（U06 实测）
+
+收件箱要显示四个数：待审 / 要求修改 / 进行中 / 已完成。最顺手的写法是「把行渲染出来，再
+`rows.filter(state === …).length`」——**它和分页、筛选、上限天然冲突**：`submission.list`
+一页最多 100 行，切到「已完成」时如果数字跟着行重算，「待审 2」会变成 0；列表行还没有
+`stat`/`round` 字段，按行推出来的数字迟早与内核不一致。
+
+**正解（U06-S04）**：`submission.list` 的 `counts` 是对**整个集合**（过滤前）算好的七状态
+计数，页面只做「桶求和」这一件事——`待审 = open + in_review`、`进行中 = in_review`（子集，
+不是第五个桶）、`已完成 = accepted + merged`。缺键一律当「未知」（画 `—`，不是画 0）。
+反向注入把 `ix.counts = payload.counts …` 换成从 `ix.rows` 数，`test_counts_come_from_submission_list_not_from_rows`
+立刻红。
+
+**通用判据**：界面上任何一个「合计 / 角标」都要问一句——**它的分母是整个集合，还是我这一页
+画出来的那几行？** 如果实现里出现 `.filter(...).length` 去凑一个汇总数，那就是把分页当成了
+全集。服务端已经有未过滤计数时，别在客户端重算一遍。

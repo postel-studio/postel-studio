@@ -150,7 +150,7 @@ dialog system.
 | Control | Source | Behaviour |
 |---|---|---|
 | Bot | `bot.list {repoId}` | live roster only; options are `名字 · 权限`; no Bots → the dialog says so and disables 派活 (`data-empty`) |
-| Workstream | `workstream.list {repoId}` filtered by the chosen Bot | options are `自动分配新工作流` + each **active** workstream's branch; a read error disables 派活 with the mapped reason |
+| Workstream | `workstream.list {repoId}` filtered by the chosen Bot | options are `自动分配新工作流` + each **active** workstream's branch. When the Bot already has an active workstream it is **the default** — picking `自动分配` there would ask for a second active workstream and the kernel answers `BUSY`; `自动分配` is the path for a Bot with none. The list is read before 派活 enables (`dispatchWsLoading`), so nobody dispatches against a stale/empty list. A read error leaves only `自动分配` visible and says why. |
 | Prompt | textarea | required, trimmed; `Enter` inserts a newline (`Ctrl/⌘+Enter` dispatches) |
 
 Dispatch order (D6): if `自动分配` is selected, `workstream.allocate {repoId, botId}` first, then
@@ -230,7 +230,10 @@ policy carry `data-source="submission.get"`; the rail badge and chrome link carr
 Real-frame evidence (pytest, real kernel + real git + real `state.db`):
 `tests/test_u06_inbox.py::test_the_frames_this_page_reads_carry_the_fields_it_uses` (bind → bot →
 workstream → adopt checkout → commit → `submission.create` → `submission.list` →
-`review.start` → `submission.get`) and the acceptance harnesses below.
+`review.start` → `submission.get`, asserting every row/count/policy field the page draws),
+`::test_dispatch_answers_with_the_kernel_task_id` (`task.dispatch` → `queued` → `task.status`), and
+the acceptance harnesses below. In the browser, `u06_probe.py` reads the **same state root** after
+each action so "the page says it" and "the kernel has it" are two separate witnesses.
 
 ## 5. Executable evidence
 

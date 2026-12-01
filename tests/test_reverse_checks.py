@@ -2489,3 +2489,57 @@ def test_u08_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U06 · 变更收件箱：两条「页面不许编数据」的注入（append-only，写在文件末尾）
+#
+# C06 可能把 INJECTIONS 拆成 per-slice 模块；本段刻意不夹进上面的元组，读的是本文件里
+# 已有的 `_apply_patches` / `_run_target_test` / `_assert_red_for_the_right_reason`，
+# 所以拆分后只需把这段整体搬进 `tests/reverse_checks/u06.py`，不与他人抢同一个 hunk。
+# ---------------------------------------------------------------------------
+
+U06_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        (
+            '      ix.counts = payload.counts && typeof payload.counts === "object"'
+            " ? payload.counts : null;"
+        ),
+        "      ix.counts = { open: ix.rows.length, in_review: ix.rows.length,"
+        " changes_requested: 0, accepted: 0, merged: 0, rejected: 0, abandoned: 0 };",
+        _target_test("test_counts_come_from_submission_list_not_from_rows", file="test_u06_inbox"),
+        "U06 计数不是服务端的（U06-S04）：把 counts 换成从画出来的行里数",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        '      request("task.dispatch", { botId: botId, prompt: prompt }, function (err, data) {',
+        "      (function (err, data) {  // 本地铸一个 taskId，不发帧",
+        _target_test(
+            "test_dispatch_calls_task_dispatch_and_never_fabricates_a_task", file="test_u06_inbox"
+        ),
+        "U06 派活没真派（U06-S05）：taskId 由页面自己铸，不发 task.dispatch",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    U06_INJECTIONS,
+    ids=[item[4] for item in U06_INJECTIONS],
+)
+def test_u06_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U06 的两条注入 → 目标测试**必须**变红（口径与 INJECTIONS 完全一致）。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
