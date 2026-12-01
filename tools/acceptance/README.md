@@ -364,3 +364,35 @@ node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违�
 
 **它不覆盖什么**：多浏览器 / 多标签、不同 DPR 的像素对比（U09 的截图 diff）、真实 GitHub 仓库
 （`repo.bind remoteKind=github` 需要账号；B6 只证明「没账号时如实报错」）、提交详情页（U05）。
+
+## U09 · D29 对等门禁（`u09_gate.mjs` + `u09_all.mjs` + `u09_shots.mjs` + `u09_motion.mjs` + `u09_keyboard.mjs`）
+
+清单 [`22-ui-parity-checklist.md`](../../docs/design/22-ui-parity-checklist.md) §14 的 12 行
+（U09-S01…S12）由**一条命令**证明：
+
+```bash
+bash scripts/check.sh parity        # 全量：切片脚本 + artefact 反推 + 截图 parity + motion + 键盘
+node tools/acceptance/u09_gate.mjs --static   # 无浏览器：S03/S04/S09/S10/S12（CI 可跑）
+node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须变红
+```
+
+它**不进** `check.sh fast` / `all`：全量门禁要 Chrome，跑一次是分钟级。**跳过不是失败**：
+缺 node / Chrome / puppeteer-core / `uv sync` 时，脚本打印 `SKIP 浏览器门禁未运行：<原因>`
+并以 0 退出；静态部分仍然照跑。
+
+| 命令 | 证明什么 | 退出码 |
+|---|---|---|
+| `u09_gate.mjs --static` | 每行状态能从 artefact 反推（`dom:`/`run:`/`css:` 的脚本与 label、`test:` 的测试节点、`shot:` 的图片）；占位话术与原型 mock 字符串的扫描；§1 计数与两个允许 gap | 0 全绿 / 1 有红 |
+| `u09_gate.mjs` | 上面的全部 + `u09_all.mjs`（14 个切片脚本）+ 截图 parity + reduced motion + 键盘路径 | 同上 |
+| `u09_all.mjs` | 每个切片的验收脚本逐个跑；一个红不提前退出，最后一次列出全部失败；`--record` 落 run-record | 0 / 1 |
+| `u09_shots.mjs` | 每个 `shot:` 表面在 1440×900 与 1280×800（rail 另加 light）上，冻结原型 vs 真页面的逐像素差 ≤ **0.5%**；输出 `docs/design/shots/u09/parity.json` 与 `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` | 0 / 1 |
+| `u09_motion.mjs` | 17 条动效行在 `prefers-reduced-motion: reduce` 下**真的触发一次**：过渡/动画 ≤0.01ms 且状态仍改变 | 0 / 1 |
+| `u09_keyboard.mjs` | 纯键盘走左栏、`+` 菜单、弹窗（焦点夹住）、设置、8 个 repo tab；记录焦点路径与环 | 0 / 1 |
+
+**方法与阈值**（详见 [`docs/design/issues/U09-parity-gate.md`](../../docs/design/issues/U09-parity-gate.md) §3）：
+同一次 Chrome 启动、同视口、DPR=2、同字体；文字/图标/头像/输入框与"数据区域"按**命名偏差**
+蒙掉（每条都带裁定引用），其余像素逐点比较（`|ΔR|+|ΔG|+|ΔB| > 24`，3×3 邻域，±2 CSS px 对齐），
+阈值 0.5%。**阈值不因某张图过不去而上调**——要么修版式，要么在规格里新增一条命名偏差。
+
+`u09_gate.mjs` 的 `--selftest` 与 `tests/test_u09_parity_gate.py` 一起证明它能红：行翻 done
+但 artefact 不可解析、截图被删、mock 字符串/占位话术进入被服务字节，各自打红对应检查。

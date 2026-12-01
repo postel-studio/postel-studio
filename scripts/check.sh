@@ -70,6 +70,18 @@ gate_secrets() {
   echo "未发现凭据"
 }
 
+# U09-S11 · D29 对等门禁（**opt-in**）：跑全部切片验收 + 从 artefact 反推 260 行状态 +
+# 截图 parity + reduced motion + 键盘路径 + 占位/mock 扫描。需要 node + Chrome +
+# puppeteer-core + uv sync；缺任何一样都打印 SKIP 并以 0 退出（跳过不是失败），
+# 所以它**不进** fast/all——CI 的 UI 车道单独跑它。
+gate_parity() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity：node 不在 PATH 上（门禁脚本需要 node≥18）"
+    return 0
+  fi
+  node tools/acceptance/u09_gate.mjs "$@"
+}
+
 run_fast() {
   run "lint"   gate_lint
   run "format" gate_format
@@ -90,6 +102,8 @@ case "${1:-all}" in
   secrets) run "secrets" gate_secrets ;;
   codemap) run "codemap" gate_codemap ;;
   build)   run "build"   gate_build ;;
+  # 对等门禁（D29）：显式 opt-in，绝不进 all。
+  parity)  run "parity"  gate_parity ;;
   # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
   fast)    run_fast ;;
   all)
