@@ -44,7 +44,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Final
 
-from postel_studio.remote.adapter import require_capability
+from postel_studio.remote.adapter import idempotency_prefix, require_capability
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
 from postel_studio.remote.github.errors import error, malformed, raise_for_response
 from postel_studio.remote.github.retry import RetryPolicy
@@ -805,10 +805,11 @@ class GitHubAdapter(GitHubReadAdapter):
     ``sleep``/``rand``/``retry_policy``:
 
     - **the body is identity evidence** — it is sent byte-for-byte, never normalised (G04 D3);
-    - **a comment retry is idempotent by marker** — the existing comment is looked up before every
-      post and again after an ambiguous transport failure (G04 D3), and only a comment **we
-      authored** counts as that earlier attempt (Q02 G1: the marker is the Bot's id, so it is public
-      and copyable — see :meth:`_find_comment_by_marker`);
+    - **a comment retry is idempotent by the attempt's marker** — the existing comment is looked up
+      before every post and again after an ambiguous transport failure (G04 D3 / V08), and only a
+      comment **we authored** counts as that earlier attempt (Q02 G1: the marker is public and
+      copyable — see :meth:`_find_comment_by_marker`). The key is the body's **attempt-scoped**
+      bot header, not the Bot id, so the same Bot can post again in the next review round;
     - **rate limits are a budget** — bounded attempts, honoured ``Retry-After``, additive jitter,
       and a non-idempotent PR create is never retried (G04 D5).
     """
@@ -863,15 +864,19 @@ class GitHubAdapter(GitHubReadAdapter):
 
     # -- PRP interface: write operations ---------------------------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
-        """Post ``body`` verbatim; a retry with the same marker returns the existing comment.
+        """Post ``body`` verbatim; a retry of the same attempt returns the existing comment.
 
-        Flow (G04 D2/D3/D5): capability gate → marker lookup → ``POST`` → on 429 wait/retry →
-        on a transport failure look the marker up again (the request may have landed) and only
+        Flow (G04 D2/D3/D5, V08): capability gate → attempt lookup → ``POST`` → on 429 wait/retry →
+        on a transport failure look the attempt up again (the request may have landed) and only
         then retry. The body is the JSON ``body`` field exactly as passed in: no normalisation of
         any kind, so the markers of doc 14 survive byte-for-byte.
+
+        The lookup key is :func:`idempotency_prefix(body, marker_envelope.marker)`: the body's own
+        bot header, V08's attempt suffix included. A caller that hands the Bot-only marker for an
+        attempt-scoped body still gets a per-attempt key (a second comment is not suppressed).
         """
         require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")
-        marker = marker_envelope.marker
+        marker = idempotency_prefix(body, marker_envelope.marker)
         if marker:
             existing = self._find_comment_by_marker(number, marker)
             if existing is not None:
@@ -994,8 +999,11 @@ class GitHubAdapter(GitHubReadAdapter):
         an unrelated comment quoting our marker inside a fence as "already posted" and silently
         suppress a genuine comment.
 
-        **Authorship (Q02 G1).** The marker is the *Bot's* id, so it is the same string on every
-        comment that Bot ever posts, and it is public: it sits in the raw body of every comment we
+        **Attempt scope (V08).** ``marker`` is the attempt-scoped bot header
+        (:func:`idempotency_prefix`), so two comments by the same Bot differ by their attempt id;
+        the frozen Bot-only marker is still accepted for a body that carries no attempt suffix.
+
+        **Authorship (Q02 G1).** A marker is public: it sits in the raw body of every comment we
         posted and any reader of the thread can copy it. A prefix match therefore is not proof that
         the comment is ours — a third party who posts first with our marker would suppress our
         comment and be **returned in its place**, and the caller that records the returned id in

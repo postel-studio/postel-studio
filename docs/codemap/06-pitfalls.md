@@ -2441,3 +2441,33 @@ comments added by us : []                # ← 我们的评论被抑制，一条
 3. 拿它的返回值去写信任记录/审计/账本时，我是在记录"事实"还是在记录"某人声称的事实"？
 三个里任一答案是"是/后者/声称"，那么这个值只能用来**缩小候选集**，判定还要另一条证据（作者、
 我们自己的记录、或签名）。
+
+### T105 ❌ 同一个「公开身份」当幂等键：一个 Bot 的第二次评论被它自己的第一次挡住（V08 已修）
+
+**症状**：T104 修掉了「陌生人的 marker 副本被当成我们的」之后，键**仍然只是 Bot 的 marker**
+`<postel-b-<BOT_ULID>>`。于是同一个 Bot 在同一个 PR 上的**第二条**评论命中了它自己的第一条：
+
+```text
+$ PYTHONPATH=src:. uv run python /tmp/v08/probe_idem.py     # 分支基线（d90a87401），改之前
+first call  -> id 2001 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A
+second call -> id 2001 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A
+second post suppressed: True
+comments stored: ['<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A']
+```
+
+Q02 的测试只发一次，所以是绿的；V04/V05 的多轮评审一上线，第 2 轮的 Bot 评论就永远发不出去。
+
+**为什么**：「幂等」回答的是「**这次尝试**是不是已经落地了」，而 marker 回答的是「这是哪个
+Bot 说的」。两个问题共用一个值，重试正确、新评论错误。任何「每个作者一个身份、每个动作一次
+调用」的写路径都会踩到同一形状（通知、审计、webhook 投递）。
+
+**正解（V08）**：键 = 正文里的 **attempt 段**：`<postel-b-BOT-ATTEMPT>`（doc 14 §2.1 的追加式
+扩写；`bot_marker(bot_id)` 仍逐字节返回冻结形式）。attempt id 在评论**入队时**铸造并持久化
+（评审流里就是 `review_comments.comment_id`），重试复用同一行 → 同一个键；新评论是新行 → 新键。
+`idempotency_prefix(body, marker)` 从**正文**取键（调用方只给 Bot-only marker 也不会退化成每个
+Bot 一个键），作者校验（T104）原样保留。参考 fake 也按同一规则实现，否则一致性套件会照着错的
+契约写（06 T98 的同一类分叉）。
+
+**通用判据**：给写操作加幂等键时，先给**那次尝试**起个名字（队列行的 id / 调用方传入的
+idempotency-key），再看这个值能不能从重试里拿回来；**不要**拿作者、URL 或内容摘要当键——
+作者会重复、URL 会复用、内容相等不代表同一次尝试。

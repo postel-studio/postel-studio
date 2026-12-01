@@ -46,23 +46,23 @@
 | L0 | [scheduler](scheduler.md) | `src/postel_studio/storage/run_queue.py` | 532 | R08：`runs` 队列的唯一 SQL 写入口（事务 claim、CAS 迁移、重启恢复 + 原因审计、tombstone Bot 兜底；读 `bots.deleted_at`） |
 | L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/runs.py` | 639 | R08：单进程 run 调度策略（七状态机、claim/dispatch、per-M4 one-active-run-per-Bot 的 `BUSY`、restart→interrupted、cancel 委托 abort、resume 从 checkpoint；**不碰 SQLite**） |
 | L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/__init__.py` | 71 | R08：调度包公开面（只 re-export；不装配 store） |
-| L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 283 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
+| L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 285 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 185 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 605 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 226 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 617 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
 | L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 145 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
 | L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
-| L0 | [markers](markers.md) | `src/postel_studio/markers/tokens.py` | 126 | G05：ULID 基元 + `<postel-b-ULID>` / `<postel-m-ULID>` 标记语法（纯） |
-| L0 | [markers](markers.md) | `src/postel_studio/markers/serializer.py` | 217 | G05：`MessageDoc` → 原始正文；bot 标记首字节、mention 编码、拒绝不可逆文档 |
-| L0 | [markers](markers.md) | `src/postel_studio/markers/parser.py` | 266 | G05：正文 → text/mention/code 分段；围栏与行内代码不透明；位置精确 |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/tokens.py` | 145 | G05：ULID 基元 + `<postel-b-ULID>` / `<postel-m-ULID>` 标记语法（纯） |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/serializer.py` | 246 | G05：`MessageDoc` → 原始正文；bot 标记首字节、mention 编码、拒绝不可逆文档 |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/parser.py` | 277 | G05：正文 → text/mention/code 分段；围栏与行内代码不透明；位置精确 |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/trust.py` | 62 | G05：注入式信任边界——只有 `remote_comment_refs.trusted=1` 的评论采信 marker |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/render.py` | 162 | G05：active/deleted/unresolved 三态渲染模型（不含用户文案） |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/view.py` | 196 | U08：页面用的渲染模型（`{trusted, bot, parts}`）——唯一出口，页面不再自己解析 marker |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 140 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 207 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1045 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1053 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
