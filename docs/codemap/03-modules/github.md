@@ -1,6 +1,6 @@
 # 03 · github — `src/postel_studio/remote/github/`
 
-> Layer L0/L1/L2 (transport / OAuth / adapter / account / retry / service) · 3187 lines · Upstream:
+> Layer L0/L1/L2 (transport / OAuth / adapter / account / retry / service) · 3531 lines · Upstream:
 > [module index](README.md) · Related:
 > [remote](remote.md)（G01 的 PRP seam）, [17 §4/§6/§8](../../design/17-remote-protocol.md),
 > [14 标记契约](../../design/14-agent-comment-markers.md), [G02 spec](../../design/issues/G02-github-auth-read.md),
@@ -40,6 +40,13 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 - **按 marker 幂等**：`MarkerEnvelope.marker` 当**前缀身份**用（`raw_body.startswith(marker)`），
   POST 之前先查、丢应答之后再查；同一个 marker 重试只有 1 个 POST。用**子串**会误伤：别人在代码
   围栏里引用我们的 marker 不该让我们放弃发帖（06 T57）。
+- **前缀匹配还不够：还要是我们写的**（Q02 G1）。marker 是 **Bot 的 id**，对同一个 Bot 的每条评论
+  都一样长一样，而且它就在每条评论的 raw body 里——**公开、可复制**。只按前缀认「已经发过」时，
+  第三方抢先发一条以我们 marker 开头的话：我们的评论被抑制，而他那条被当成我们的结果**返回**；
+  调用方若拿这个 id 写 `remote_comment_refs.trusted = 1`（doc 14 §4 说那条记录才是证明），他的
+  正文就会被当成我们的话来渲染——即冒名。所以 `_find_comment_by_marker` 现在还要求作者是
+  `expected_author`（`GitHubService.adapter()` 传已连接账号的 login）；**没有账号名就一个都不匹配**
+  （失败即收紧：宁可重发，不可把身份让给陌生人；丢了应答又没有账号名时直接 `network`，见 06 T104）。
 - **限流是预算**：429/次限流的 `Retry-After` 有界重试 + 正抖动；超过 `max_delay` 立刻
   `rate_limited`；非幂等的 PR 创建在传输失败时**绝不**重试（`network` + 「可能已创建」）。
 
@@ -55,12 +62,12 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 |---|---|---|
 | `__init__.py` | 179 | 公开面 re-exports（transport / errors / adapter / retry / oauth / account / service） |
 | `transport.py` | 207 | `HttpResponse`、`Transport` Protocol、`UrllibTransport`、`build_url` |
-| `errors.py` | 143 | 状态 → 7 类错误、`retry_after`、错误体脱敏 |
-| `adapter.py` | 1019 | `GitHubReadAdapter`（12 读 + 分页/ETag）+ `GitHubAdapter`（2 写 + 幂等/重试） |
+| `errors.py` | 150 | 状态 → 7 类错误、`retry_after`、错误体脱敏 |
+| `adapter.py` | 1045 | `GitHubReadAdapter`（12 读 + 分页/ETag）+ `GitHubAdapter`（2 写 + 幂等/重试 + 作者校验） |
 | `retry.py` | 109 | `RetryPolicy`：有界次数、`Retry-After`、加性抖动、指数退避（纯算术） |
 | `oauth.py` | 674 | PKCE、loopback callback、device flow、token exchange/refresh、`GET /user` |
 | `account.py` | 215 | 三态账户状态（token-free JSON，原子 0600） |
-| `service.py` | 655 | `GitHubService` / `OAuthFlow` / `DeviceFlowHandle` / 默认工厂 |
+| `service.py` | 735 | `GitHubService` / `OAuthFlow` / `DeviceFlowHandle` / 默认工厂（`adapter()` 传 `expected_author`） |
 
 ## 符号表（`remote/github/transport.py`）
 
@@ -113,13 +120,13 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `post_comment` / `create_pull_request` / `submit_review` | 491–507 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04 在子类实现） | 契约测试 |
 | `_json(op, method, path, ...)` | 634 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
 | `_JSON_CONTENT_TYPE` | 792 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
-| `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑 | service、测试、G07 |
-| `capabilities()` | 852 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
-| `post_comment(number, body, marker_envelope)` | 857 | 能力门 → marker 前缀查询 → `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
-| `create_pull_request(params)` | 909 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
-| `_send_write(op, path, payload)` | 954 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
-| `_find_comment_by_marker(number, marker)` | 977 | 找 `raw_body` **以 marker 开头**的评论（前缀身份；围栏里的 marker 不算） | `post_comment` |
-| `_validate_pull_request(params)` | 991 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
+| `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者） | service、测试、G07 |
+| `capabilities()` | 258 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
+| `post_comment(number, body, marker_envelope)` | 865 | 能力门 → marker 前缀查询 → `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
+| `create_pull_request(params)` | 921 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
+| `_send_write(op, path, payload)` | 966 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
+| `_find_comment_by_marker(number, marker)` | 989 | 找 `raw_body` **以 marker 开头**、**且作者是我们**的评论（前缀身份；围栏里的 marker 不算；Q02 G1） | `post_comment` |
+| `_validate_pull_request(params)` | 1017 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
 
 ## 符号表（`remote/github/retry.py`）
 
