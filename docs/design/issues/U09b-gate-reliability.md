@@ -1,0 +1,168 @@
+# U09b · Gate reliability: diagnosable, load-insensitive, non-mutating
+
+- **Type** test-infrastructure fix (no product change) · **Size** S · **Branch**
+  `feat/u09b-gate-reliability` · **Depends on** U09 (the D29 gate, merged as `d0a5d898`) and Q03
+  (`tests/test_perf_budgets.py`, the authoritative perf guard) — both on `main`.
+- **Timeline**: tree `tree-92eb356242ea5b26`, task `task-92` (this slice).
+- **Write scope**: `tools/acceptance/`, `scripts/check.sh`, `tests/test_u09_parity_gate.py`,
+  `docs/design/issues/U09b-*`, `docs/codemap/06-pitfalls.md`. No product code, no RPC, no schema.
+- **Why this exists** (user, verbatim): a gate that flakes gets ignored, and a gate whose failure
+  does not say *what* failed costs an hour of guesswork.
+
+This slice does **not** add a check. It makes the existing gate's verdicts trustworthy: one
+undiagnosable failure mode, one load-sensitive budget inside a correctness sweep, and one silent
+rewrite of the committed tree.
+
+## 0. Three measured defects
+
+### D1 — the failure did not say what failed
+
+On `main` (`d0a5d898`), one full `check.sh parity` run in six failed with only this line:
+
+```text
+CHECK ✗ artefact-proof  256 个 done 行的 artefact 全部可解析（3 行有未解析项）
+  - U09-S01 是 done，但 artefact 解析不了：run:u09_all.mjs → u09_all.mjs 这次是红的（exit 1）
+CHECK ✗ reaudit          - U09-S01：artefact 不再解析 → 应降为 todo
+```
+
+`u09_all.mjs` had already printed `SCRIPT ✗ <name> …` and the inner `CHECK ✗ …` line, but neither
+reached the gate. Two independent causes:
+
+1. `resolveRef` only had `${ref.script} 这次是红的（exit ${run.exitCode}）` — the run-record was
+   available, `failedLines` were in it, and they were not printed.
+2. **`q03_ui.mjs`'s `CHECK` lines were invisible to the parser.** Its format is
+   `CHECK ✓ Q03 U1 <label> …` (the mark comes *first*); the slice parser accepted
+   `CHECK ✓ <n> <label>` and the u00/`u09_*` parser accepted `CHECK <name> ✓ …`. So a red
+   `q03_ui` was recorded as `checks=0 failed=0 exit=1`: the record itself denied that anything
+   had failed. That is why the lead's failure could only say "exit 1".
+
+### D2 — a wall-clock budget gated a correctness sweep
+
+Same run, same machine: `q03_ui.mjs` measured **U1 = 51.0 ms** against its **50 ms** long-task
+budget (`q03_budgets.json`) and exited 1. Reproduced on purpose under CPU load:
+
+```text
+CHECK ✗ Q03 U1 longest main-thread task while deltas stream (one turn) (budget 50ms) MISSED  {"measuredMs":75,"longTaskCount":1,"longest":[75],"typedDuringLongTasks":1,"streamedChars":60018}
+```
+
+Standalone on an idle machine the same row measures 0–2 ms; under load it measured 75 ms and
+135 ms in two runs. The number is dominated by the machine, which is exactly why Q03 built
+`tests/test_perf_budgets.py` to compare against a **same-test baseline** instead of a wall clock
+(`docs/design/issues/Q03-performance.md` §2/§9). A second, rarer race in the same sweep
+(`u01b_shell.mjs` S22) is fixed too — see §2.3.
+
+### D3 — running the gate rewrote the committed tree
+
+One `node tools/acceptance/u09_all.mjs` on a clean checkout left **98 modified files**, all
+`docs/design/shots/**`: 12 slice scripts archive screenshots in place, and `u09_shots` /
+`u09_gate` rewrote `u09/{parity,motion,keyboard,gate-report,reaudit}.json` plus every parity PNG.
+Two full `parity` runs → 143 changed files (the lead's measurement). Consequences: the next person
+commits 100+ binaries by accident, and a diff after a gate run means nothing.
+
+## 1. What changed for diagnosability (D1)
+
+- `u09_all.mjs` writes a machine-readable summary (`--summary`, default a temp path; the gate passes
+  `<run-dir>/all-scripts.json`) with per-script
+  `{script, slice, exit, checks, failed, seconds, skipped, firstFailLine}` plus `loadAverage`, and
+  the **third `CHECK` format** (`CHECK ✓ Q03 U1 …`) is now parsed, so a red q03 contributes its
+  real `CHECK ✗` lines to the record instead of `checks=0 failed=0`.
+- `u09_gate.mjs`'s `artefact-proof` failure now cites, from the run-record up to **8** failing
+  inner lines (`<script> → <first fail line>` / `SCRIPT ✗ …` / `CHECK ✗ …`), or the stderr/tail
+  when the script died without printing a `CHECK ✗`. A run that fails now reads:
+
+  ```text
+  - U09-S01 是 done，但 artefact 解析不了：run:u09_all.mjs → u09_all.mjs 这次是红的（exit 1，2 条 CHECK ✗，17.4s）：q03_ui.mjs → CHECK ✗ Q03 U1 … MISSED {…}；u01b_shell.mjs → CHECK ✗ 57 S22 … {"closing":false}
+  ```
+
+  (The exact seeded-failure text is quoted in §5.)
+- `reaudit` no longer prints the hard-coded `0 行需要降级`; it prints the real count and the
+  artefact + reason for each demoted row.
+
+## 2. What changed for load sensitivity (D2)
+
+### 2.1 Ruling
+
+**Perf budgets must not gate the correctness sweep.** `q03_ui.mjs` stays in the sweep for its
+functional path, but when `u09_all.mjs` invokes it, it is invoked with `--no-budgets`:
+
+- a missed budget prints `CHECK ⚠ Q03 <row> … MISSED` and is counted as `budgetMisses`, not
+  `failures`; the script still exits 1 on a crash, a timeout, or a page that will not boot;
+- `node tools/acceptance/q03_ui.mjs` (standalone, no flag) keeps **exit 1** on a miss — the
+  measurement is still available and still red when you ask for it;
+- the authoritative, machine-independent perf guard stays `tests/test_perf_budgets.py` in
+  `check.sh all` (T4/B3 compare against a same-test baseline, not a wall clock).
+
+No threshold is raised, no timeout is raised, and nothing is retried: with `--no-budgets` a miss
+is *visible* as `CHECK ⚠` plus a `BUDGETS ⚠ n 项超预算` line, so the number is still in the log.
+
+### 2.2 Why not retry
+
+A retry would hide all three defects: the flake, the invisible `CHECK` format, and the tree
+mutation. A budget that misses because the box is loaded must not turn a *correctness* verdict red;
+a functional failure must stay red on the first try. Retrying would also double a 12-minute run.
+
+### 2.3 The second, rarer race in the same sweep
+
+`u01b_shell.mjs` (S22) probed the 140 ms `popOut` exit animation like this:
+
+```js
+const exitProbe = page.evaluate(() => new Promise(…));   // not awaited
+await page.keyboard.press("Escape");                     // races the installation
+const exitState = await exitProbe;
+```
+
+`page.evaluate` installs the `MutationObserver` over the **Runtime** channel; `keyboard.press`
+sends the key over the **Input** channel. There is no ordering guarantee between the two, so on a
+busy renderer the keydown can arrive first: `.closing` is added and removed 140 ms later, the
+observer was never installed, and the probe resolves `{closing:false}`. Reproduced in the same
+sweep that hit D2:
+
+```text
+CHECK ✗ 57 S22 / Q5 Escape 关闭时补 ~140ms 的退出动画（.closing + popOut .14s）  {"closing":false}
+```
+
+The fix awaits the observer installation before pressing Escape (two-phase ready/result); it does
+not relax the assertion.
+
+## 3. What changed for tree mutation (D3)
+
+- Every acceptance script that archives screenshots now asks
+  [`archive.mjs`](../../../tools/acceptance/archive.mjs) for its root: `POSTEL_SHOTS_ROOT` when
+  set, else `docs/design/shots` (standalone behaviour unchanged).
+- `u09_all.mjs`, `u09_shots.mjs`, `u09_motion.mjs`, `u09_keyboard.mjs` and `u09_gate.mjs` default
+  their evidence **outside the working tree** (a `mktemp` directory, printed), and spawn children
+  with `POSTEL_SHOTS_ROOT` pointed at that run directory. One exception is explicit and named:
+  `--evidence` writes back into `docs/design/shots` and prints a `WROTE …` line (with the number of
+  changed evidence files).
+- `check.sh parity` / `parity-assert` therefore write nothing into the checkout; CI's
+  `ui-assertions` job is assertion-only, as its name says.
+
+## 4. What this slice deliberately does **not** do
+
+- **No retries, no raised timeouts, no raised thresholds, no `--skip` of a red script.** The one
+  budget that moved out of the sweep stays visible as `CHECK ⚠`, and its authoritative guard
+  (`tests/test_perf_budgets.py`) is untouched.
+- **It does not weaken the gate.** `artefact-proof` still fails a `done` row whose artefact does not
+  resolve; it now says which script and which assertion.
+- **It does not hide the tree writes behind `.gitignore`.** Evidence goes outside the tree or is
+  refreshed with an explicit flag; nothing is committed silently.
+- **It does not touch product code** (`src/`), the checklist rows, or the pixel thresholds.
+
+## 5. Evidence
+
+Filled in by the commits that carry the fix (§5.1–§5.4 are quoted from the runs in the PR).
+
+| Claim | Command / evidence |
+|---|---|
+| Static gate green | `node tools/acceptance/u09_gate.mjs --static` → 5/5 |
+| Selftest still 3/3 | `node tools/acceptance/u09_gate.mjs --selftest` |
+| Seeded failure names the script + first failing line | quote below |
+| 6 consecutive green sweeps under load | load + counts below |
+| Tree clean after the runs | `git status --short docs/design/shots` → 0 lines |
+| Diagnosability regression test | `tests/test_u09_parity_gate.py::test_a_red_inner_script_names_the_script_and_its_first_failing_line` |
+
+## 6. Not in scope
+
+`q03_ui`'s browser rows are still not asserted in CI (no browser in pytest — T9); the budgets keep
+their numbers and are still measured by a standalone run of the script. The parity screenshot
+matrix keeps its 0.5 % threshold; evidence refresh stays a manual, explicit act.
