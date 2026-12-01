@@ -48,8 +48,8 @@ CHECK ✗ Q03 U1 longest main-thread task while deltas stream (one turn) (budget
 Standalone on an idle machine the same row measures 0–2 ms; under load it measured 75 ms and
 135 ms in two runs. The number is dominated by the machine, which is exactly why Q03 built
 `tests/test_perf_budgets.py` to compare against a **same-test baseline** instead of a wall clock
-(`docs/design/issues/Q03-performance.md` §2/§9). A second, rarer race in the same sweep
-(`u01b_shell.mjs` S22) is fixed too — see §2.3.
+(`docs/design/issues/Q03-performance.md` §2/§9). Two more load-shaped races in the same sweep are
+fixed too — `u01b_shell.mjs` S22 and `s18_states.mjs` — see §2.3/§2.4.
 
 ### D3 — running the gate rewrote the committed tree
 
@@ -122,7 +122,35 @@ CHECK ✗ 57 S22 / Q5 Escape 关闭时补 ~140ms 的退出动画（.closing + po
 ```
 
 The fix awaits the observer installation before pressing Escape (two-phase ready/result); it does
-not relax the assertion.
+not relax the assertion. Product verified first (the assignment's rule): the dialog still animates —
+`.modal.closing .modal-panel { animation: popOut .14s … }` is in `assets.py`, and the fixed probe
+observes `{"closing":true,"animation":"popOut 0.14s"}`. The failure was the sampler, not a
+regression.
+
+### 2.4 The third race: `s18_states.mjs` sampled the panels before they settled
+
+CI's `ui-assertions` lane on `main` (`a79cbda9b`) was red with:
+
+```text
+SCRIPT ✗ s18_states.mjs exit=1 checks=18 failed=2 (3.1s)
+CHECK ✗ 1 1 无仓库时空态可见  {"repoEmptyText":"还没有绑定仓库…","repoEmptyVisible":false,
+                              "branchState":"正在连接内核…",…,"status":"connected"}
+CHECK ✗ 2 1 没选仓库时分支面板说「从左侧选择一个仓库」，不显示空态  {"state":"正在连接内核…"}
+```
+
+`ready(page)` waited for `#status[data-state=connected]` — the **WebSocket handshake** — and then
+snapshotted. But the panels settle one round-trip later: `loadRepos()` has to return before
+`#branches-state` leaves 「正在连接内核…」 and becomes 「从左侧选择一个仓库」 (product:
+`setRepoState`/`resetBranches`). So the snapshot was of the instant after connect, not of the state
+under test. **Not a product regression** — the copy asserted is exactly what the product renders
+once the list returns (which is why the same page passed in `u09_all.mjs` most runs).
+
+The fix makes `ready(page)` wait for the state the assertions are about (branch panel no longer
+"connecting"), which is "wait for the event", not "raise the timeout". Measured: the old sampler
+went red **1 in 4** runs under the load in §5; the fixed one was green in every run.
+
+The same class as T117–T120: a test that **samples a state** instead of **waiting for the event it
+asserts**. Two of the three races in this slice were exactly that; none of them was a product bug.
 
 ## 3. What changed for tree mutation (D3)
 

@@ -345,8 +345,14 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
+    // U09b：同 s6——`ready` 是握手就绪，面板文案要等第一轮 `repo.list` 回来。空列表渲染完成
+    // 的信号是 `#repo-empty` 从 hidden 变可见（产品的 renderRepos 完成点），等它再取初始态。
     await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
+      () => {
+        const repos = document.getElementById("repos");
+        const empty = document.getElementById("repo-empty");
+        return repos?.dataset.state === "ready" && Boolean(empty) && empty.hidden === false;
+      },
       { timeout: 15000 },
     );
 

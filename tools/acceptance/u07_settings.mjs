@@ -753,8 +753,18 @@ async function main() {
     // U07-S14：每个仓库的评审策略（repo.list count + repo.update）
     // =====================================================================
     await page.click('#st-nav .st-nav-item[data-st="repo"]');
+    // U09b：行渲染与「当前策略」是两拍——`[data-st-repo-row]` 先出现，每行的 `button.on`
+    // 要等该仓库的 `repo.get` 回来（产品按仓库异步取）。旧写法只等"两行都在"就读 `.on`，
+    // 机器一忙读到的就是没有 `.on` 的半成品行（CI/并发扫描里就这么红过）。
+    // 等每行都真的带上了当前策略，再断言——是等事件，不是加 sleep。
     await page.waitForFunction(
-      () => document.querySelectorAll("#st-repo-policies [data-st-repo-row]").length >= 2,
+      () => {
+        const rows = Array.from(document.querySelectorAll("#st-repo-policies [data-st-repo-row]"));
+        return rows.length >= 2 && rows.every((row) => {
+          const on = row.querySelector("button.on");
+          return ["manual", "assisted", "auto"].includes(on?.dataset.repoPolicy);
+        });
+      },
       { timeout: 15000 },
     );
     const repoPane = await page.evaluate(() => {

@@ -354,8 +354,16 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
+    // U09b：`repos[data-state=ready]` 在**握手完成时**就被置上，而各面板的 idle 文案要等第一轮
+    // `repo.list` 回来（在那之前是「正在连接内核…」）。等"列表真的渲染过"再取样：空列表时
+    // `#repo-empty` 由 hidden 变可见，就是这一次 renderRepos 的完成信号（产品 assets.py 的
+    // `repoEmpty.hidden = list.length !== 0`）。拉长超时救不了这个——取样的是启动瞬间。
     await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
+      () => {
+        const repos = document.getElementById("repos");
+        const empty = document.getElementById("repo-empty");
+        return repos?.dataset.state === "ready" && Boolean(empty) && empty.hidden === false;
+      },
       { timeout: 15000 },
     );
 
