@@ -31,6 +31,7 @@ from postel_studio.api.protocol_rpc import (
     ThreadsService,
 )
 from postel_studio.api.protocol_store import ProtocolStore, SettingsStore
+from postel_studio.api.provider_rpc import ProviderRpc
 from postel_studio.api.remote_rpc import RemoteAccountsService, RemoteService
 from postel_studio.api.repo_rpc import RepoRpc
 from postel_studio.api.repository import RepositoryService
@@ -47,6 +48,7 @@ from postel_studio.candidates import CandidateService
 from postel_studio.gitops.worktree_provider import WorktreeProvider
 from postel_studio.integration_service import IntegrationService
 from postel_studio.orchestrator import EventHub, Orchestrator
+from postel_studio.provider_service import ProviderService
 from postel_studio.remote.github import ACCOUNT_FILE, GITHUB_DIR, GitHubService
 from postel_studio.remote.github.service import open_github_service
 from postel_studio.repo_service import RepoService
@@ -55,16 +57,18 @@ from postel_studio.runtime.approvals import InMemoryApprovalPark
 from postel_studio.runtime.contract import ModelRef
 from postel_studio.runtime.providers import ModelProvider
 from postel_studio.runtime.registry import ProviderRegistry
+from postel_studio.security.vault import Vault
 from postel_studio.storage.db import (
     BotStore,
     CandidateStore,
     LeaseStore,
+    ProviderStore,
     RemoteAccountStore,
     RepoStore,
     TaskStore,
 )
 from postel_studio.storage.integration_store import IntegrationStore
-from postel_studio.storage.paths import state_root, worktrees_root
+from postel_studio.storage.paths import state_root, vault_dir, worktrees_root
 from postel_studio.storage.repo_bindings import RepoBindingStore
 from postel_studio.storage.submission_store import SubmissionStore
 from postel_studio.storage.workstream_store import WorkstreamStore
@@ -123,11 +127,29 @@ def create_app(
     bots = BotService(bot_store, store, protocol_store)
     # S7：工作区（git worktree）的分配与回收。它**不落库**（D4）：事实源是 git 与文件系统。
     worktrees = WorktreeService(store, bot_store)
+    # D08（issue #124）：模型提供商注册表。它要 settings 文件（默认 provider/model/推理档位）
+    # 与 G02 的同一个 vault（密钥只住在那里），所以这两个构造提前到这里——不是第二份实例：
+    # settings 文件只有一个属主，vault 目录与 `open_github_service` 用的是同一个。
+    settings_store = SettingsStore()
+    provider_store = ProviderStore()
+    provider_vault = Vault(vault_dir())
+    provider_service = ProviderService(
+        provider_store,
+        provider_vault,
+        settings_store,
+        env=ProviderConfig.from_env(),
+    )
     # A01：原生 runtime 的组合根。凭据在**运行时**解析，boot 不需要 key（缺凭据只让 run 失败）；
     # `provider_factory` 是测试/验收注入 R02 FakeProvider 的接缝，生产不传。
-    runtime = NativeSessionFactory(ProviderConfig.from_env(), provider_factory=provider_factory)
+    # D08：`provider_service` 同时是运行期解析器（Bot → 默认 → 环境，D5），任务路径因此与
+    # 会话路径用同一个答案。
+    runtime = NativeSessionFactory(
+        ProviderConfig.from_env(),
+        resolver=provider_service,
+        provider_factory=provider_factory,
+    )
     # S9：Agent 通道。A01 起由原生 runtime 回答（同一组帧，不再起子进程）；不落库（D12）。
-    agents = AgentsService(runtime.config)
+    agents = AgentsService(runtime.config, resolver=provider_service)
     # S10：任务编排。`WorktreeService` 注入给编排器（S10 D13：编排器不 import api/*，
     # 环靠这里的装配消掉）；`EventHub` 是编排器线程 → 网关事件泵的桥（D11）。
     tasks = TaskStore()
@@ -142,7 +164,6 @@ def create_app(
     # `close_stores` 都只在调用时读名字，所以构造顺序可以留在路由表收尾处。
     # ---- D04 RPC core (spec §3). A01's native runtime is also the production run factory for
     # chat runs; R06/R08 will absorb the D04 state binding and the scheduler. ----
-    settings_store = SettingsStore()
     binding_store = RepoBindingStore()
     gh_factory: Callable[[str, str], GitHubService] = github_factory or (
         lambda owner, name: open_github_service(owner, name)
@@ -166,7 +187,11 @@ def create_app(
     # `NativeRunFactory` is that wiring — the composition root for one chat run, driving A01's
     # native runtime with R04's tools and R05's gate (see `api/native_runs.py` for what it
     # deliberately does not do). Tests/acceptance still inject a factory through `run_factory`.
-    factory = run_factory or NativeRunFactory(provider_factory=provider_factory, park=approval_park)
+    factory = run_factory or NativeRunFactory(
+        provider_factory=provider_factory,
+        park=approval_park,
+        resolver=provider_service,
+    )
     runs = RunsService(
         protocol_store,
         bot_store,
@@ -201,6 +226,8 @@ def create_app(
     threads = ThreadsService(protocol_store, bot_store, store)
     models = ModelsService(provider_registry or ProviderRegistry.from_mappings([]))
     settings = SettingsService(settings_store)
+    # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
+    provider_rpc = ProviderRpc(provider_service)
     d04_repos = RepoRpc(repo_read, repositories)
     # ---- D04b: the M4 repo domain (V02–V05). Four stores, four services, three handlers. The
     # services own every rule (worktree lifecycle, workstream allocation, the submission/round state
@@ -272,6 +299,7 @@ def create_app(
             protocol_store,
             binding_store,
             remote_accounts_store,
+            provider_store,
             worktree_store,
             workstream_store,
             submission_store,
@@ -373,6 +401,14 @@ def create_app(
             model_list=models.list,
             settings_get=settings.get,
             settings_set=settings.set,
+            provider_list=provider_rpc.list,
+            provider_create=provider_rpc.create,
+            provider_update=provider_rpc.update,
+            provider_delete=provider_rpc.delete,
+            provider_model_create=provider_rpc.model_create,
+            provider_model_update=provider_rpc.model_update,
+            provider_model_delete=provider_rpc.model_delete,
+            provider_models_probe=provider_rpc.probe,
             repo_get=d04_repos.get,
             repo_tree=d04_repos.tree,
             repo_readme=d04_repos.readme,

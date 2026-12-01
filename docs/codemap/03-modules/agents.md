@@ -25,9 +25,9 @@
 | `_fail` | 46 | 构造 `FrameError` |
 | `_flags(config)` | 50 | 页面 `#agent-flags` 的扁平字符串列表 |
 | `AgentsService.__init__` | 63 | 注入 `ProviderConfig`（测试传固定配置，不读环境） |
-| `AgentsService.list` | 66 | 回 `[{agentKind, command, available}]` |
-| `AgentsService.capabilities` | 76 | 判 `agentKind` → 判 `target` → 判凭据 → 回载荷 |
-| `_require_channel` | 98 | 缺 / 非字符串 / 非 `native` → `INVALID_PARAMS` |
+| `AgentsService.list` | 78 | 回 `[{agentKind, command, available}]` |
+| `AgentsService.capabilities` | 88 | 判 `agentKind` → 判 `target` → 判凭据 → 回载荷 |
+| `_require_channel` | 110 | 缺 / 非字符串 / 非 `native` → `INVALID_PARAMS` |
 
 ## 3. 关键决策与理由
 

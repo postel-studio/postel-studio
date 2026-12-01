@@ -39,14 +39,14 @@ U02 是第一条有用户可见会话的切片，没有这个接线它就无法�
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
-| `ADAPTER_UNAVAILABLE` | 70 | 07 §1.3 已登记的码：这条 run 起不来（与 D04 用同一个） |
-| `MSG_NO_PROVIDER` | 72 | 静态文案，不含路径 / 凭据 / 栈 |
-| `APPROVAL_TIMEOUT_SECONDS` | 76 | `600.0`：一次 `ask` 最多停 10 分钟（人能答完，worker 线程不会被永久占住） |
-| `NativeRunFactory` | 79 | `RunFactory` 的实现；构造参数 `config` / `provider_factory` / `park` / `limits` / `approval_timeout_seconds` / `audit_factory` |
-| `NativeRunFactory.config` | 109 | 解析后的 `ProviderConfig`（不暴露 secret，`repr=False`） |
-| `NativeRunFactory.build(spec)` | 114 | `RunSpec` → `(LoopRuntime, RunRequest)`；真 R04 工具清单、R05 门与 park、A01 的 provider 解析 |
-| `NativeRunFactory._provider(model)` | 144 | 注入缝优先，其次 `runner.build_provider`；失败如实抛 `RunStartError` |
-| `_history(spec)` | 159 | `spec.history` → 运行时消息（丢空正文、只留 user/assistant/system） |
+| `ADAPTER_UNAVAILABLE` | 77 | 07 §1.3 已登记的码：这条 run 起不来（与 D04 用同一个） |
+| `MSG_NO_PROVIDER` | 79 | 静态文案，不含路径 / 凭据 / 栈 |
+| `APPROVAL_TIMEOUT_SECONDS` | 83 | `600.0`：一次 `ask` 最多停 10 分钟（人能答完，worker 线程不会被永久占住） |
+| `NativeRunFactory` | 86 | `RunFactory` 的实现；构造参数 `config` / `provider_factory` / `park` / `limits` / `approval_timeout_seconds` / `audit_factory` |
+| `NativeRunFactory.config` | 121 | 解析后的 `ProviderConfig`（不暴露 secret，`repr=False`） |
+| `NativeRunFactory.build(spec)` | 126 | `RunSpec` → `(LoopRuntime, RunRequest)`；真 R04 工具清单、R05 门与 park、A01 的 provider 解析 |
+| `NativeRunFactory._provider(model)` | 172 | 注入缝优先，其次 `runner.build_provider`；失败如实抛 `RunStartError` |
+| `_history(spec)` | 187 | `spec.history` → 运行时消息（丢空正文、只留 user/assistant/system） |
 
 装配出来的对象（都在下游模块里，本模块只负责接线）：
 

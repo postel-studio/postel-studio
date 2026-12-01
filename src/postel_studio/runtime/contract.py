@@ -149,6 +149,9 @@ class RunRequest:
     workspace: WorkspaceRef
     mcp_session: McpSessionRef | None = None
     origin: RunOrigin = "user"
+    #: D08 (issue #124): the resolved reasoning 档位's API value for this run. It travels with the
+    #: request so the loop can put it on ``ProviderRequest``; ``None`` = send no parameter.
+    reasoning_effort: str | None = None
 
 
 class AgentRuntime(Protocol):

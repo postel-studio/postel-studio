@@ -80,8 +80,11 @@ from postel_studio.storage.paths import (
 # `remote_comment_refs` 两张远程/身份表；重建期间在事务外关外键（否则子表被级联删光），
 # 提交前用子表行数守卫 + `PRAGMA foreign_key_check` 证明历史一行没丢；同时把 v9 库备份成
 # `state.db.v9.bak`（`_migrate_to_v10`）。
-# D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，M4 终版 = 10）。
-SCHEMA_VERSION: Final = 10
+# v11 = D08（issue #124）：模型提供商 / 模型（`providers` / `provider_models`）。只**加表**，
+# 没有形状变更、没有数据搬运；`providers.api_key_ref` 是 vault 条目名而不是密钥本身
+# （与 D03 的 `remote_accounts.token_ref` 同一条纪律），v10 库先备份成 `state.db.v10.bak`。
+# D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，D08 = v11）。
+SCHEMA_VERSION: Final = 11
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -1266,6 +1269,197 @@ def _migrate_to_v10(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# v11（D08）：模型提供商 / 模型（`providers` / `provider_models`）
+# ---------------------------------------------------------------------------
+#
+# 契约在 docs/design/issues/D08-provider-models.md；机制逐步复刻 v10（函数步骤、自管事务、
+# 后置条件可重入、写前备份、外键两道校验、`audit_log` 报告）。与 v10 的结构性差别只有两点：
+#
+# 1. **只加表**：没有重建、没有数据搬运，所以不需要在事务外关外键，也不需要子表行数守卫；
+# 2. **没有明文密钥列**：`providers.api_key_ref` 是指向 `security/vault.py` 的条目名
+#    （与 D03 的 `remote_accounts.token_ref` 同一裁决）；本模块不认识 vault 的格式，也不校验它。
+#
+# 对象清单只写一份：可重入判断与外键校验都从这几份元组派生。
+
+_V11_TABLES: Final = (
+    "providers",
+    "provider_models",
+)
+# `provider_models` 的复合主键就是它唯一的访问路径（按 provider 分组读），v11 不发明多余索引。
+_V11_INDICES: Final[tuple[str, ...]] = ()
+
+_V11_PROVIDER_COLUMNS: Final = (
+    "provider_id",
+    "display_name",
+    "protocol",
+    "base_url",
+    "api_key_ref",
+    "created_at",
+    "updated_at",
+)
+_V11_MODEL_COLUMNS: Final = (
+    "provider_id",
+    "model_id",
+    "display_name",
+    "context_window",
+    "max_output_tokens",
+    "input_types",
+    "reasoning",
+    "created_at",
+)
+
+_V11_DDL: Final[tuple[str, ...]] = (
+    """
+    CREATE TABLE providers (
+        provider_id  TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        protocol     TEXT NOT NULL,
+        base_url     TEXT NOT NULL,
+        api_key_ref  TEXT NOT NULL,
+        created_at   REAL NOT NULL,
+        updated_at   REAL NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE provider_models (
+        provider_id       TEXT NOT NULL REFERENCES providers(provider_id) ON DELETE CASCADE,
+        model_id          TEXT NOT NULL,
+        display_name      TEXT,
+        context_window    INTEGER,
+        max_output_tokens INTEGER,
+        input_types       TEXT NOT NULL DEFAULT '["text"]',
+        reasoning         TEXT,
+        created_at        REAL NOT NULL,
+        PRIMARY KEY (provider_id, model_id)
+    )
+    """,
+)
+
+_V11_AUDIT_ID: Final = "schema.migrate.v11"
+_V11_BACKUP_SUFFIX: Final = ".v10.bak"
+
+
+def _v11_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v11 步骤的**后置条件**：两张表都在，且列集与 DDL 一致。
+
+    只查"表名在"会把一张半建的残留表误判成完成；列集一起查，崩溃窗口里的残片会让这一步
+    **失败并回滚**，而不是被当成"已经迁移过"。
+    """
+    tables = _table_names(conn)
+    if not set(_V11_TABLES) <= tables:
+        return False
+    if not set(_V11_INDICES) <= _index_names(conn):
+        return False
+    return set(_V11_PROVIDER_COLUMNS) <= _table_columns(conn, "providers") and set(
+        _V11_MODEL_COLUMNS
+    ) <= _table_columns(conn, "provider_models")
+
+
+def _v11_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v11 备份文件路径（`<state.db>.v10.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V11_BACKUP_SUFFIX)
+
+
+def _write_v11_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v11 DDL 之前把库复制成 `<state.db>.v10.bak`，返回写进迁移报告的元数据。
+
+    机制逐条复刻 v10（D03 D7）：**first run wins**（崩溃重跑时覆盖会把唯一的 v10 还原点换成
+    已迁移的库）、**原子**（`.tmp` + 同目录 rename）、**0600**、**没有用户数据就不写**
+    （全新安装不该出现 `.bak` 垃圾）、走 SQLite 备份 API（WAL 里已提交的内容也在内）。
+    """
+    target = _v11_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)  # 上次崩溃留下的半截文件不可信
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v11_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """v11 新表声明的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    与 v10 同一条理由：`PRAGMA foreign_key_check` 对**空**子表什么都查不出来，而
+    `provider_models` 刚建时是空的——"父表忘了建"只能按 `foreign_key_list` 逐条核。
+    """
+    tables = _table_names(conn)
+    missing: list[str] = []
+    for table in _V11_TABLES:
+        for row in conn.execute(f"PRAGMA foreign_key_list({table})"):
+            parent = str(row[2])
+            if parent not in tables:
+                missing.append(f"{table} -> {parent}")
+    if missing:
+        raise sqlite3.IntegrityError(f"v11 migration 引用了不存在的表：{sorted(missing)}")
+
+
+def _migrate_to_v11(conn: sqlite3.Connection) -> None:
+    """v11（D08）：`providers` / `provider_models`（issue #124 的持久化半边）。
+
+    **可重入**：先看后置条件（`_v11_postcondition_met`），已完成就直接返回。v1–v10 步骤是
+    历史、一个字符都不改。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。失败时库停在 v10、一张 v11
+    表都不存在，`.v10.bak` 还原点已经先写好；错误原样抛出（内核不在半套 schema 上启动）。
+
+    **迁移报告**：成功后写一条 `audit_log`（版本、表、索引、备份 sha256/size）；重开不再写第二条。
+    """
+    if _v11_postcondition_met(conn):
+        return
+    backup = _write_v11_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in _V11_DDL:
+            conn.execute(statement)
+        _v11_foreign_keys_resolve(conn)
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v11 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V11_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v10->v11",
+                json.dumps(
+                    {
+                        "from_version": 10,
+                        "to_version": 11,
+                        "tables": list(_V11_TABLES),
+                        "indices": list(_V11_INDICES),
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                time.time(),
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
 
@@ -1379,6 +1573,9 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # 守卫 + `PRAGMA foreign_key_check` 证明历史一行没丢；写前备份 v9 库
     # （理由见 `_migrate_to_v10`）。
     _migrate_to_v10,
+    # v11（D08）：模型提供商 / 模型。函数式迁移：自管事务、可重入、写前备份 v10 库、
+    # 外键两道校验、写迁移报告（理由见 `_migrate_to_v11`）；只加表，不改任何历史对象。
+    _migrate_to_v11,
 )
 
 
@@ -3119,3 +3316,279 @@ def _row_to_review_decision(row: sqlite3.Row) -> ReviewDecisionRecord:
         decided_by=str(row["decided_by"]),
         created_at=float(raw_created),
     )
+
+
+# ---------------------------------------------------------------------------
+# D08 · 模型提供商 / 模型（schema v11，issue #124）
+#
+# 这一层只做**行读写**：校验（id / URL / 协议 / 枚举 / JSON 形状）在 `domain/providers.py`，
+# 密钥在 `security/vault.py`，编排在 `provider_service.py`。表里永远没有明文密钥：
+# `api_key_ref` 是 vault 条目名。`reasoning` / `input_types` 用标准库 `json` 存文本——
+# 它们是随模型行一起读写的短小有序值列表，不假设 SQLite 编了 JSON1。
+# ---------------------------------------------------------------------------
+
+_PROVIDER_COLUMNS: Final = (
+    "provider_id, display_name, protocol, base_url, api_key_ref, created_at, updated_at"
+)
+_PROVIDER_MODEL_COLUMNS: Final = (
+    "provider_id, model_id, display_name, context_window, max_output_tokens,"
+    " input_types, reasoning, created_at"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Provider:
+    """`providers` 的一行。`api_key_ref` 是 vault 条目名，**不是**密钥。"""
+
+    provider_id: str
+    display_name: str
+    protocol: str
+    base_url: str
+    api_key_ref: str
+    created_at: float
+    updated_at: float
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderModel:
+    """`provider_models` 的一行。`reasoning` 是**有序**的 `(档位, API 参数值)` 对。"""
+
+    provider_id: str
+    model_id: str
+    display_name: str | None
+    context_window: int | None
+    max_output_tokens: int | None
+    input_types: tuple[str, ...]
+    reasoning: tuple[tuple[str, str], ...] | None
+    created_at: float
+
+
+def _encode_input_types(values: tuple[str, ...]) -> str:
+    return json.dumps(list(values), ensure_ascii=False, separators=(",", ":"))
+
+
+def _decode_input_types(raw: object) -> tuple[str, ...]:
+    """坏 JSON 不是"清理数据"的理由：读成空元组会让页面显示"没有输入类型"，宁可保持原样。"""
+    if not isinstance(raw, str):
+        return ()
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return ()
+    if not isinstance(parsed, list):
+        return ()
+    return tuple(item for item in parsed if isinstance(item, str))
+
+
+def _encode_reasoning(pairs: tuple[tuple[str, str], ...] | None) -> str | None:
+    if pairs is None:
+        return None
+    return json.dumps(
+        [{"level": level, "apiValue": value} for level, value in pairs],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def _decode_reasoning(raw: object) -> tuple[tuple[str, str], ...] | None:
+    if not isinstance(raw, str):
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, list):
+        return None
+    pairs: list[tuple[str, str]] = []
+    for item in parsed:
+        if not isinstance(item, dict):
+            return None
+        level = item.get("level")
+        value = item.get("apiValue")
+        if not isinstance(level, str) or not isinstance(value, str):
+            return None
+        pairs.append((level, value))
+    return tuple(pairs)
+
+
+def _row_to_provider(row: sqlite3.Row) -> Provider:
+    raw_created = row["created_at"]
+    raw_updated = row["updated_at"]
+    assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
+    assert isinstance(raw_updated, int | float) and not isinstance(raw_updated, bool)
+    return Provider(
+        provider_id=str(row["provider_id"]),
+        display_name=str(row["display_name"]),
+        protocol=str(row["protocol"]),
+        base_url=str(row["base_url"]),
+        api_key_ref=str(row["api_key_ref"]),
+        created_at=float(raw_created),
+        updated_at=float(raw_updated),
+    )
+
+
+def _row_to_provider_model(row: sqlite3.Row) -> ProviderModel:
+    raw_context = row["context_window"]
+    raw_output = row["max_output_tokens"]
+    if raw_context is not None:
+        assert isinstance(raw_context, int) and not isinstance(raw_context, bool)
+    if raw_output is not None:
+        assert isinstance(raw_output, int) and not isinstance(raw_output, bool)
+    raw_created = row["created_at"]
+    assert isinstance(raw_created, int | float) and not isinstance(raw_created, bool)
+    return ProviderModel(
+        provider_id=str(row["provider_id"]),
+        model_id=str(row["model_id"]),
+        display_name=str(row["display_name"]) if isinstance(row["display_name"], str) else None,
+        context_window=int(raw_context) if raw_context is not None else None,
+        max_output_tokens=int(raw_output) if raw_output is not None else None,
+        input_types=_decode_input_types(row["input_types"]),
+        reasoning=_decode_reasoning(row["reasoning"]),
+        created_at=float(raw_created),
+    )
+
+
+class ProviderStore:
+    """`providers` / `provider_models` 的读写（D08）。与其它 store 同款：自开连接、一把锁。
+
+    schema 由 `open_state_db` 迁移到 v11；写操作各自一个事务（`with self._conn`）。行校验不
+    在这里：store 只保证"写进去的字符串就是读出来的字符串"，调用方负责合法值。
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._conn = open_state_db(path)
+        self._lock = threading.Lock()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __enter__(self) -> ProviderStore:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    # -- providers -----------------------------------------------------------------------------
+    def list_providers(self) -> list[Provider]:
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_PROVIDER_COLUMNS} FROM providers ORDER BY created_at, provider_id"
+            ).fetchall()
+        return [_row_to_provider(row) for row in rows]
+
+    def get_provider(self, provider_id: str) -> Provider | None:
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_PROVIDER_COLUMNS} FROM providers WHERE provider_id = ?",
+                (provider_id,),
+            ).fetchone()
+        return None if row is None else _row_to_provider(row)
+
+    def insert_provider(self, provider: Provider) -> Provider:
+        with self._lock, self._conn:
+            self._conn.execute(
+                f"INSERT INTO providers ({_PROVIDER_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    provider.provider_id,
+                    provider.display_name,
+                    provider.protocol,
+                    provider.base_url,
+                    provider.api_key_ref,
+                    provider.created_at,
+                    provider.updated_at,
+                ),
+            )
+        return provider
+
+    def update_provider(self, provider: Provider) -> None:
+        """整行重写（值全部来自调用方已经合并好的行）。返回行数由调用方用 `get` 复核。"""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE providers SET display_name = ?, protocol = ?, base_url = ?,"
+                " api_key_ref = ?, updated_at = ? WHERE provider_id = ?",
+                (
+                    provider.display_name,
+                    provider.protocol,
+                    provider.base_url,
+                    provider.api_key_ref,
+                    provider.updated_at,
+                    provider.provider_id,
+                ),
+            )
+
+    def delete_provider(self, provider_id: str) -> bool:
+        """删一行；`provider_models` 由 `ON DELETE CASCADE` 一起走（不在 Python 里循环）。"""
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
+                "DELETE FROM providers WHERE provider_id = ?", (provider_id,)
+            )
+        return cursor.rowcount > 0
+
+    # -- models --------------------------------------------------------------------------------
+    def list_models(self, provider_id: str | None = None) -> list[ProviderModel]:
+        with self._lock:
+            if provider_id is None:
+                rows = self._conn.execute(
+                    f"SELECT {_PROVIDER_MODEL_COLUMNS} FROM provider_models"
+                    " ORDER BY provider_id, model_id"
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    f"SELECT {_PROVIDER_MODEL_COLUMNS} FROM provider_models"
+                    " WHERE provider_id = ? ORDER BY model_id",
+                    (provider_id,),
+                ).fetchall()
+        return [_row_to_provider_model(row) for row in rows]
+
+    def get_model(self, provider_id: str, model_id: str) -> ProviderModel | None:
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_PROVIDER_MODEL_COLUMNS} FROM provider_models"
+                " WHERE provider_id = ? AND model_id = ?",
+                (provider_id, model_id),
+            ).fetchone()
+        return None if row is None else _row_to_provider_model(row)
+
+    def insert_model(self, model: ProviderModel) -> ProviderModel:
+        with self._lock, self._conn:
+            self._conn.execute(
+                f"INSERT INTO provider_models ({_PROVIDER_MODEL_COLUMNS})"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    model.provider_id,
+                    model.model_id,
+                    model.display_name,
+                    model.context_window,
+                    model.max_output_tokens,
+                    _encode_input_types(model.input_types),
+                    _encode_reasoning(model.reasoning),
+                    model.created_at,
+                ),
+            )
+        return model
+
+    def update_model(self, model: ProviderModel) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE provider_models SET display_name = ?, context_window = ?,"
+                " max_output_tokens = ?, input_types = ?, reasoning = ?"
+                " WHERE provider_id = ? AND model_id = ?",
+                (
+                    model.display_name,
+                    model.context_window,
+                    model.max_output_tokens,
+                    _encode_input_types(model.input_types),
+                    _encode_reasoning(model.reasoning),
+                    model.provider_id,
+                    model.model_id,
+                ),
+            )
+
+    def delete_model(self, provider_id: str, model_id: str) -> bool:
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
+                "DELETE FROM provider_models WHERE provider_id = ? AND model_id = ?",
+                (provider_id, model_id),
+            )
+        return cursor.rowcount > 0

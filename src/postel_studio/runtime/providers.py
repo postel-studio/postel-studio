@@ -70,6 +70,10 @@ class ProviderRequest:
     system_prompt: str
     messages: tuple[Message, ...]
     tools: tuple[ToolDescriptor, ...] = ()
+    #: D08 (issue #124): the selected reasoning 档位's API value, forwarded verbatim as
+    #: ``reasoning_effort`` on the wire. ``None`` means "no parameter at all" — never a guessed
+    #: level, because a different effort changes what the model does.
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

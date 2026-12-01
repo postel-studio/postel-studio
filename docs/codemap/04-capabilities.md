@@ -16,7 +16,7 @@
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
 | 渲染页面 | web/assets.py:15333 `render_index()` |
-| 路由 | `api/app.py:113` `GET /` |
+| 路由 | `api/app.py:117` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
 ### C2 · 单实例保护（不重复启动）
@@ -24,8 +24,8 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 已有一个内核时再启动 → 退出码 1 + `KERNEL_ALREADY_RUNNING` |
-| 抢锁 | `storage/paths.py:229` `acquire_lock()` |
-| 判定存活 | `storage/paths.py:198` `pid_alive()` |
+| 抢锁 | `storage/paths.py:237` `acquire_lock()` |
+| 判定存活 | `storage/paths.py:206` `pid_alive()` |
 | 由谁守住 | `test_server_boot.py::test_refuses_to_start_when_lock_pid_is_alive`、`::test_overwrites_stale_lock_when_pid_is_dead`、`::test_garbage_lock_is_treated_as_stale` |
 
 ### C3 · 优雅退出且不留残骸
@@ -86,14 +86,14 @@
 | 签发 | api/gateway.py:60 `TicketRegistry.issue()`（在 `app.index()` 里调用） |
 | 消费 | `api/gateway.py:69` `consume()` |
 | 页面注入 | `web/assets.py` 的 `<meta name="postel-handshake">` |
-| 拒绝握手 | `api/gateway.py:238` → HTTP 403 |
+| 拒绝握手 | `api/gateway.py:247` → HTTP 403 |
 | 由谁守住 | `test_gateway.py::test_ticket_is_single_use`、`::test_missing_ticket_is_rejected_with_403`、`::test_forged_ticket_is_rejected_with_403` |
 
 ### C9 · 内核告知自己的位置（`/api/where`）
 
 | 项 | 位置 |
 |---|---|
-| 路由 | `api/app.py:113` |
+| 路由 | `api/app.py:117` |
 | 数据来源 | `create_app(ws_path, host=, port=)` 注入的**本进程真实绑定** |
 | 由谁守住 | `test_gateway_inprocess.py::test_where_reports_this_kernels_real_binding`（删掉 server.json 后仍答同样值） |
 
@@ -120,7 +120,7 @@
 | 探测 | gitops/repo.py:275 `origin_url()`、`:289` `default_branch()` |
 | id | `domain/models.py:127` `repo_id(path)`——**只看路径**，写后永不更新（S3.5 D1，U9 已结案） |
 | origin 识别 | `domain/models.py:114` `origin_hash()` → `repos.origin_hash`（D2；帧层**不暴露**） |
-| 落库 | `storage/db.py:1551` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
+| 落库 | `storage/db.py:1748` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
 | 由谁守住 | `tests/test_bind.py`：**52 个 `def test_` → 59 个用例**（参数化展开），真实 git + 真 SQLite；S3.5 加的稳定性/迁移用例见 `storage-db.md`；端到端 `test_websocket_bind_then_list_returns_the_repo` |
 | ⚠️ UI 行为 | pytest 里只有文本断言；验收 1–4 由 `node tools/acceptance/s3_bind.mjs` 在真实 Chrome 里跑（T9） |
 
@@ -132,7 +132,7 @@
 | 前端 | `web/assets.py:11336` `loadRepos()` → `:3303` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
-| 读库 | `storage/db.py:1533` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
+| 读库 | `storage/db.py:1730` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
 | 由谁守住 | `test_bind.py::test_list_returns_array_payload_with_camel_case_keys`、`::test_data_survives_reopening_the_store` |
 
 ### C13 · 「没连上」与「没有仓库」可区分（D1）
@@ -185,7 +185,7 @@
 | DOM 契约 | `#bots[data-state]` / `#charter[data-state]` + `li[data-bot-id]` / `.bot-name` / `.bot-permission` / `.bot-charter-summary` / `#charter-memory` / `#charter-content`（S6 D8） |
 | 方法表 | `api/gateway.py:166` `bot.list` / `api/gateway.py:172` `memory.charter.get` |
 | 业务编排 | `api/bots.py:110` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
-| 数据 | `storage/db.py:1674` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:302` `ensure_memory_space` / `storage/paths.py:321` `read_charter` |
+| 数据 | `storage/db.py:1871` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:310` `ensure_memory_space` / `storage/paths.py:329` `read_charter` |
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
@@ -199,10 +199,10 @@
 | 用户路径 | 选中仓库 → 在基础分支输入框（预填默认分支）点「分配工作区」→ 页面显示**路径 / 分支 / Bot**，磁盘上真有那个 worktree → 点「回收工作区」→ 目录消失、`git worktree list` 里不再出现（分支保留） |
 | 前端入口 | `web/assets.py` 的 `#workspace` 卡片：`loadWorkspace()` / `submitWorkspace()` / `releaseWorkspace()`；断连 / 切仓库的收口是 `resetWorkspace()` |
 | DOM 契约 | `#workspace[data-state]` + `#workspace-form` / `#workspace-base` / `#workspace-acquire` / `#workspace-bot` / `#workspace-path` / `#workspace-branch` / `#workspace-release` / `#workspace-empty` / `#workspace-error`（S7 D9） |
-| 方法表 | `api/gateway.py:256` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
+| 方法表 | `api/gateway.py:265` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
 | 业务编排 | `api/worktrees.py:77` `WorktreeService`：复用/修复/创建状态机（D7）、Bot 归属校验、错误码（D6）——**不落库**（D4） |
 | 写面（L0） | `gitops/worktrees.py:141` `add_worktree` / `:168` `remove_worktree` / `:177` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5；V04 在同一允许清单上加 `:256` `squash_branch`（`commit-tree` + CAS `update-ref`，提交压成一个 commit） |
-| 路径 | `storage/paths.py:344` `worktree_dir()` / `:360` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
+| 路径 | `storage/paths.py:352` `worktree_dir()` / `:360` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
 | 错误码 | `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_BASE_REF`（既有）+ **`WORKTREE_CONFLICT`（S7 新增）** / `ADAPTER_UNAVAILABLE` / `INTERNAL` / `NOT_SUPPORTED`（07 §1.3） |
 | 安全 | 工作区只在状态根下（绝不在用户仓库工作目录里）；**不 `--force`**、不删分支、不 reset；脏工作区回收被拒且文件原样保留（D5） |
 | 由谁守住 | `tests/test_worktree.py` **35 个用例**（真 git + 真 SQLite + 真目录）；反向注入 4 条在 `tests/test_reverse_checks.py`（S7 #1–#4） |
@@ -217,7 +217,7 @@
 | DOM 契约 | `#bot-create-name` / `#bot-create-permission` / `#bot-create-submit` / `#bot-create-cancel` / `#bot-create-error` / `#charter-permission`（S8 D8）；两个下拉**都只有四个选项**，`L3`/`L4` 连灰掉都不出现 |
 | 方法表 | `api/gateway.py:168` `bot.create` / `api/gateway.py:170` `bot.set_permission` |
 | 业务编排 | `api/bots.py:126` `BotService.create`（七步、先判后写）/ `api/bots.py:159` `BotService.set_permission` |
-| 数据 | `storage/db.py:1750` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
+| 数据 | `storage/db.py:1947` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
 | 安全 | 名字白名单（06 §2.2）在**碰磁盘之前**判；错误文案是常量、不回显输入（05 §4.2）；权限只能由人发起（05 §2.3），而「人」就是这条 WS 入口 |
 | 错误码 | `ALREADY_EXISTS`（**S8 新增**，409，撞名）/ `NOT_SUPPORTED`（L3/L4、`agentKind` 给名字）/ `INVALID_PARAMS` / `REPO_NOT_BOUND` / `INTERNAL` |
 | 由谁守住 | `tests/test_bot_create.py`（真 SQLite + 真文件 + 真 WS 帧，56 个用例）；4 条反向注入（白名单 / 可授予集合 / 默认 L1 / 播种复活） |
@@ -231,9 +231,9 @@
 | 用户路径 | 主区顶部点「检测 Agent」→ 显示 `通道：native`、`Agent：Postel native runtime <版本>`、`protocolVersion：native/1`、实测耗时、以及能力 flag；没配模型凭据时显示可重试的错误（`ADAPTER_UNAVAILABLE`）。**不再有 30 秒握手等待**：A01 删掉了 ACP 子进程 |
 | 前端入口 | `web/assets.py` 的 `#agent` 卡片：`detectAgent()`（:2600）/ `renderAgent()`（:2563）/ `resetAgent()`（:2553）/ `agentErrorText()`（:2543）——A01 不改页面（帧名/字段名保持） |
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
-| 方法表 | `api/gateway.py:237` `agent.list` / `api/gateway.py:239` `agent.capabilities`（**帧名未变**） |
+| 方法表 | `api/gateway.py:246` `agent.list` / `api/gateway.py:248` `agent.capabilities`（**帧名未变**） |
 | 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
-| 组合根（L2） | `runner.py:123` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:180` `build_provider`（run 时才构造） |
+| 组合根（L2） | `runner.py:131` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:188` `build_provider`（run 时才构造） |
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
 | 安全 | 帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，S9 D5 在原生下更该守）；本模块只读 `ProviderConfig.available`，**不读 secret** |
 | 错误码 | `ADAPTER_UNAVAILABLE`（未配置凭据）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增**；`ADAPTER_TIMEOUT` 不再是本面板的答案 |
@@ -250,7 +250,7 @@
 | 选择 | `web/assets.py:8626` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
 | 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:4397` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
-| 方法表 | `api/gateway.py:240` `repo.list` / `:246` `bot.list` / `:292` `folder.list` / `:300` `group.list` |
+| 方法表 | `api/gateway.py:249` `repo.list` / `:246` `bot.list` / `:292` `folder.list` / `:300` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
 | 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
 
@@ -278,7 +278,7 @@
 | 主题 | `assets.py:14807` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 侧栏密度 / 语言 / 时区 / 四个聊天开关 / 编辑 / 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 连接应用：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14886` `saveSettings()`） |
-| 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:77`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
+| 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:78`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
 | 由谁守住 | `tests/test_u07_settings.py`（文本契约 + 真帧 round trip + 坏文件退默认）；**真实行为**由 `node tools/acceptance/u07_settings.mjs` 在真 Chrome 里跑（32 项 CHECK：两档视口居中、7 项导航、控件度量、system 跟着 emulatedMediaFeatures 当场变、两套对比度、真 disabled、刷新后仍在、断连=未知、三条关闭路径、纯键盘）；反向注入 U07 #1/#2 |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14 / A02 重写）
@@ -455,16 +455,16 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:84`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
 | C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:233`、`api/protocol_rpc.py:267` | 同上 |
 | C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
-| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:495` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
-| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:211`、`api/runs.py:219`、`api/runs.py:410` | 同上（含真 R03 协作式取消） |
-| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:375` | 同上 |
+| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:363`、`api/runs.py:496` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
+| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:212`、`api/runs.py:220`、`api/runs.py:411` | 同上（含真 R03 协作式取消） |
+| C46 | 查看会话 session、已配置模型表 | `api/runs.py:355`、`api/protocol_rpc.py:375` | 同上 |
 | C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:83` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:172` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
-| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:38`、`domain/protocol.py:478` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
-| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:495`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
-| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:495`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
+| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:39`、`domain/protocol.py:481` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:496`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
+| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:252`、`api/runs.py:496`、`api/app.py:161` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 
 ### D07 读帧能力（仓库视图缺的那几帧）
 
@@ -476,7 +476,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:149`、`repo_service.py:503` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |
 | C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:176`、`repo_service.py:626` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |
 | C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:186`、`repo_service.py:452` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |
-| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2153` | 同上（真 orchestrator 产出的 task 行） |
+| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2350` | 同上（真 orchestrator 产出的 task 行） |
 | C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调）；**流式读、凑够 `limit` 就停**（C11：442 ms → 0.7 ms p95，Q03-U1） | `api/audit_rpc.py:111` | 同上 + 反向注入 D07 #3、C11 #1 |
 
 D07 明确**不**提供：fork 列表、依赖/漏洞告警（`RemoteAdapter` 没有这些操作，G01 冻结的 15 个里
@@ -491,7 +491,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
 | C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:909` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
-| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:574`、`domain/protocol.py:50`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
+| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:575`、`domain/protocol.py:51`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
 | C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:132`、`:291` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
 | C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:362`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |
 | C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:215` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |
@@ -499,7 +499,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C60 | 集成到 main（ff-only）：成功给 sha、拒绝给 `blockers`/`nextStep`（拒绝是结果不是错误帧） | `api/submission_rpc.py:243` | 同上（`test_submission_integrate_*`） |
 | C60b | **分配一个工作区就能提交**：`worktree.acquire` 写 M4 行、在**工作流分支**上检出，于是 `get` = ready、`reset` 真的会 reset、`submission.create` 不再 `WORKTREE_CONFLICT`；租约由 `runId` 取得/`release` 交还 | `worktree_service.py:117`（`WorktreeLifecycle`）、`api/worktree_rpc.py:184` | `tests/test_v07_worktree_wiring.py`（真内核 + 真 WS + 真 git）；D06 的一致性场景 |
 | C60a | `defaultApprovalMode` 有消费者：新建 Bot 继承它，run 的 `approval_policy.mode` 用它 | `api/protocol_rpc.py:129`、`:183` | `tests/test_d04b_events_tools.py::test_the_approval_default_reaches_a_run` |
-| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:459`、`api/protocol_rpc.py:375` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
+| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:462`、`api/protocol_rpc.py:375` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
 
 ### U02 会话表面能力
 
@@ -515,7 +515,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets.py:10243`、`:9789`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
 | C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets.py:8894`（`loadHistory`）、`:9789`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
 | C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets.py:10015` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
-| C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:79`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |
+| C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:86`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |
 | C70 | 仓库 chrome：`owner / repo` 面包屑 + 8 个 tab（Bots 第一），计数胶囊**只在真源存在时**追加 | `web/assets.py:4929`（`u04RenderChrome`）、`:4941`（`u04SetTabCount`） | `u04_repo.mjs` 的 `U04-S02…S06`；`tests/test_u04_repo_views.py::test_tab_counts_are_appended_only_when_a_source_exists` |
 | C71 | Code 页：ref 选择器（`repo.branches`）、递归树（`repo.tree`，目录先、截断行）、README（`repo.readme`，建节点渲染）、提交统计行（`repo.commits`）、About（`repo.get`） | `web/assets.py:5636`（`u04LoadCode`）、`:5246`（`u04RenderMarkdown`） | `u04_repo.mjs` 的 `U04-S15…S22` 与 B1–B4 边界；`tests/test_u04_repo_views.py::test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses` |
 | C72 | Pull requests = 本地提交（`candidate.list`）：三种状态计数、状态页签 / Bot 筛选、真实增删、`candidate.updated` 即时刷新 | `web/assets.py:5904`（`u04LoadPulls`）、`:4941` | `u04_repo.mjs` 的 `U04-S26…S33`；反向注入 **U04 #1** |

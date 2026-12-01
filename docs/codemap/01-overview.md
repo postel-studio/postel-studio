@@ -2,7 +2,7 @@
 
 > 上游：[README.md](README.md) · 相关：[02-layers](02-layers.md) · [03/server](03-modules/server.md) · [03/protocol](03-modules/protocol.md)
 >
-> 本页按 **M4 / `0.3.0`**（schema v10）重写（Q04）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
+> 本页按 **M4 / `0.3.0`**（schema v11）重写（Q04）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
 > runtime 的接线、真实审批、topic 与调度都列成了「还没有」。
 
 ---
@@ -12,7 +12,7 @@
 `0.3.0` 的 Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里已经有：
 
 - `src/postel_studio/` 下 **121 个源模块**（`find src/postel_studio -name '*.py' | wc -l`）；
-- `state.db`（**schema v10**：repos/bots/threads/runs/events/tool_calls/approvals/sessions/
+- `state.db`（**schema v11**：repos/bots/providers/provider_models/threads/runs/events/tool_calls/approvals/sessions/
   transcripts/usage/repos 域/worktrees/…/remote_accounts/remote_comment_refs 等）；
 - **进程内的原生 runtime**：一次 run = 一个 `runtime.loop.LoopRuntime`，没有 agent 子进程
   （A01 删除了 ACP；`agent.*` 帧仍由原生 runtime 回答）；
@@ -197,7 +197,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `CONNECT_TIMEOUT_MS` | 2000 | `web/assets.py`（页面 JS 内硬编码） | 握手超时，也算失败；见 [03/assets](03-modules/assets.md) |
 | `DIR_MODE` / `FILE_MODE` | `0700` / `0600` | `storage/paths.py::DIR_MODE` / `::FILE_MODE` | 05 §4.1 |
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py::GIT_TIMEOUT_SECONDS` | D5：git 卡住不能拖住网关 |
-| `SCHEMA_VERSION` | 10 | `storage/db.py::SCHEMA_VERSION` | 见下 |
+| `SCHEMA_VERSION` | 11 | `storage/db.py::SCHEMA_VERSION` | 见下 |
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py::BOT_NAME_RE` | Bot 名字白名单（进路径前必须过） |
 | `SUMMARY_MAX_CHARS` | 80 | `api/bots.py::SUMMARY_MAX_CHARS` | charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py::REPO_ID_LENGTH` | 06 §2.1 / 07 §4.1 |
@@ -218,8 +218,9 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 v1 = S3 只有 `repos`，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` /
 `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删
 `bots.charter_rev`，v8 = D01 会话/运行时表 + `tasks.thread_id`，v9 = D02 仓库域六表 +
-`repos` 八列 + `candidates → submissions`，**v10 = D03 `bots` 重建（全局身份 + 墓碑）+
-`remote_accounts` / `remote_comment_refs`**。v7 → v10 的升级、回滚与不可逆项见
+`repos` 八列 + `candidates → submissions`，v10 = D03 `bots` 重建（全局身份 + 墓碑）+
+`remote_accounts` / `remote_comment_refs`，**v11 = D08 模型提供商 / 模型（`providers` /
+`provider_models`，密钥只存 vault 引用）**。v7 → v11 的升级、回滚与不可逆项见
 [`upgrade-guide.md`](../upgrade-guide.md)。
 
 ## 4. 状态根长什么样
@@ -231,7 +232,7 @@ v1 = S3 只有 `repos`，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 =
 | `kernel.lock` | 内核 | 进程存活期间 | 0600 | `{pid, version}` |
 | `server.json` | 内核 | 进程存活期间 | 0600 | 见下；**出现 = 库已是当前版本 + 正在听**（C01） |
 | `token` | 内核 | 进程存活期间 | 0600 | 32 字节 hex 明文（给 CLI/测试用；页面用 ticket） |
-| `state.db` | 内核 | **长期**（用户数据） | 0600 | SQLite（WAL：另有 `-wal` / `-shm`），schema v10 |
+| `state.db` | 内核 | **长期**（用户数据） | 0600 | SQLite（WAL：另有 `-wal` / `-shm`），schema v11 |
 | `state.db.vN.bak` | 迁移 | 长期（升级还原点） | 0600 | 每一步迁移前的快照；**先到先得，永不覆盖**；不进备份 |
 | `transcripts/<thread>.jsonl` | runtime | **长期**（用户数据） | 0600 | 只追加的消息原文（R06），先于索引行落盘 |
 | `bots/<repo>/<name>/` | 内核 | **长期**（用户数据） | 目录链 0700 / 文件 0600 | Bot 的记忆空间；**只在状态根下，绝不写进用户仓库** |
@@ -299,7 +300,7 @@ schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会�
 5. `src/postel_studio/api/gateway.py` — ticket、帧分派、连接级方法、线程池、事件泵
 6. `src/postel_studio/api/frames.py` — 纯函数，最好读（请求/响应/事件/错误 + topic 白名单）
 7. `src/postel_studio/domain/models.py` — 纯函数：id / origin_hash / 名字 / 权限 / 状态机
-8. `src/postel_studio/storage/db.py` — schema v10 迁移链 + `RepoStore` / `BotStore` / …
+8. `src/postel_studio/storage/db.py` — schema v11 迁移链 + `RepoStore` / `BotStore` / `ProviderStore` / …
 9. `src/postel_studio/gitops/repo.py` — **先读模块 docstring 的三条硬约束**（只读探测）
 10. `src/postel_studio/api/protocol_rpc.py` — RPC 核心的载荷与校验（D04）
 11. `src/postel_studio/runner.py` + `runtime/loop.py` — 原生 runtime 的组合根与 turn loop

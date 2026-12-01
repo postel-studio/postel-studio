@@ -566,6 +566,8 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "defaultApprovalMode": "ask",
                     # D04b D11: the server-side appearance key (U07-S19's remaining half).
                     "theme": None,
+                    # D08: the reasoning level selected from a model's 档位 mapping.
+                    "defaultReasoning": None,
                 }
                 written = frame_result(
                     await _call(
@@ -595,10 +597,19 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "defaultApprovalMode": "never",
         # D04b D11: the fourth key exists and keeps its "never chosen" value through the round trip.
         "theme": None,
+        # D08: the fifth key exists and keeps its "never chosen" value through the round trip.
+        "defaultReasoning": None,
     }
-    # 落盘：一个 JSON 文件，键就是契约里的四个（D04b 加 `theme`；没有发明第五个）
+    # 落盘：一个 JSON 文件，键就是契约里的五个（D04b 加 `theme`，D08 加 `defaultReasoning`；
+    # 没有发明第六个）
     payload = json.loads(clean_settings.read_text(encoding="utf-8"))
-    assert set(payload) == {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme"}
+    assert set(payload) == {
+        "defaultProvider",
+        "defaultModel",
+        "defaultApprovalMode",
+        "theme",
+        "defaultReasoning",
+    }
     assert payload["defaultApprovalMode"] == "never"
     assert clean_settings.stat().st_mode & 0o777 == 0o600
 

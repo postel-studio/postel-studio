@@ -48,8 +48,15 @@ from pathlib import Path
 from typing import Final
 
 from postel_studio.api.runs import DEFAULT_LIMITS, RunSpec
+from postel_studio.domain.providers import ProviderUnavailableError
 from postel_studio.run_spec import RunStartError
-from postel_studio.runner import ProviderConfig, RunAudit, build_provider, policy_for
+from postel_studio.runner import (
+    ProviderConfig,
+    ProviderResolver,
+    RunAudit,
+    build_provider,
+    policy_for,
+)
 from postel_studio.runtime.approvals import InMemoryApprovalPark, RuleApprovalGate
 from postel_studio.runtime.contract import (
     AgentRuntime,
@@ -95,12 +102,17 @@ class NativeRunFactory:
         limits: Limits | None = None,
         approval_timeout_seconds: float = APPROVAL_TIMEOUT_SECONDS,
         audit_factory: Callable[[RunSpec], RunAudit] | None = None,
+        resolver: ProviderResolver | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._provider_factory = provider_factory
+        self._injected_factory = provider_factory is not None
         self._park = park
         self._limits = limits or DEFAULT_LIMITS
         self._approval_timeout = approval_timeout_seconds
+        # D08 (D5): resolve the run's endpoint from the provider registry. `None` keeps A01's
+        # env-only behaviour for embedded use; `api/app.py` always injects the real resolver.
+        self._resolver = resolver
         self._audit_factory = audit_factory or (
             lambda spec: RunAudit(bot_id=spec.bot_id, permission=spec.permission)
         )
@@ -113,8 +125,23 @@ class NativeRunFactory:
     # -- RunFactory ---------------------------------------------------------------------------
     def build(self, spec: RunSpec) -> tuple[AgentRuntime, RunRequest]:
         """Build the runtime + request for ``spec`` (D04 fails the run if this raises)."""
-        model = ModelRef(provider=spec.provider, model_id=spec.model)
-        provider = self._provider(model)
+        resolved = None
+        if self._resolver is not None and not self._injected_factory:
+            try:
+                resolved = self._resolver.resolve(spec.provider, spec.model)
+            except ProviderUnavailableError as exc:
+                raise RunStartError(exc.code, exc.message) from None
+            config = ProviderConfig(
+                provider=resolved.protocol,
+                model=resolved.model,
+                base_url=resolved.base_url,
+                api_key=resolved.api_key,
+            )
+            model = ModelRef(provider=resolved.protocol, model_id=resolved.model)
+        else:
+            config = self._config
+            model = ModelRef(provider=spec.provider, model_id=spec.model)
+        provider = self._provider(model, config)
         # D04's `_spec_for` creates the Bot's memory workspace before building the spec
         # (`ensure_memory_space_for_id`), so the root is a directory by the time we get here; a
         # missing one is a genuine bug and `ToolRegistry` raises its own ValueError, which D04 turns
@@ -137,16 +164,17 @@ class NativeRunFactory:
             limits=self._limits,
             approval_policy=policy_for(spec.permission, spec.approval_mode),
             workspace=WorkspaceRef(path=spec.workspace_path, branch=spec.workspace_branch or ""),
+            reasoning_effort=resolved.reasoning_effort if resolved is not None else None,
         )
         return runtime, request
 
     # -- internals ----------------------------------------------------------------------------
-    def _provider(self, model: ModelRef) -> ModelProvider:
+    def _provider(self, model: ModelRef, config: ProviderConfig) -> ModelProvider:
         """The wire adapter for this model; a run with no usable provider fails honestly."""
         if self._provider_factory is not None:
-            return self._provider_factory(model, self._config)
+            return self._provider_factory(model, config)
         try:
-            return build_provider(model, self._config)
+            return build_provider(model, config)
         except RunStartError as failure:
             # Missing key / unsupported provider: the run did not start, and D04 maps the code.
             logger.warning("chat run cannot start: %s", failure.code)

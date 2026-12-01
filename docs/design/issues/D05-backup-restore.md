@@ -35,7 +35,7 @@ Three facts shape this slice, and none of them is "add a `cp` command":
    proved their `.vN.bak` is *openable*; none of them proved it is **restorable through a shipped
    command**, and none of them told the user when it is safe to delete. That is this slice.
 3. **A newer schema is currently only diagnosed, not refused by the kernel.** `doctor` reports
-   `fail` for `user_version > SCHEMA_VERSION` (`diagnostics.py:287`), but `open_state_db` happily
+   `fail` for `user_version > SCHEMA_VERSION` (`diagnostics.py:290`), but `open_state_db` happily
    opens such a database and every store writes to it — a downgrade attempt that silently corrupts
    a future schema. Measured on the merged tree before this slice:
 

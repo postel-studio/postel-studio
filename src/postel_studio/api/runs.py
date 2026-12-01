@@ -48,6 +48,7 @@ from postel_studio.domain import protocol
 from postel_studio.domain.protocol import RUN_ACTIVE
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
 from postel_studio.markers import view as markers_view
+from postel_studio.runner import ProviderConfig
 from postel_studio.runtime.approvals import (
     APPROVAL_DECISIONS,
     APPROVAL_SCOPES,
@@ -797,12 +798,22 @@ class RunsService:
         if bot is None or bot.deleted:
             raise _RunFailureError(INVALID_PARAMS, "Bot 已删除")
         settings = self._settings.read()
+        # D08 (D5): Bot columns → the user's default → the environment. This resolves the run's
+        # **identity** (the provider id/model the run row records), not the credentials: a run with
+        # no usable endpoint still fails, but it fails in the factory with `ADAPTER_UNAVAILABLE`
+        # (the same code D04 used), and an injected factory (tests/acceptance) keeps working.
+        configured_provider = str(settings.default_provider or "")
+        configured_model = settings.default_model
+        if not configured_provider:
+            env = ProviderConfig.from_env()
+            configured_provider = env.provider
+            configured_model = configured_model or env.model
         try:
             provider, model = provider_for_new_run(
                 bot.provider,
                 bot.model,
-                configured_provider=str(settings.default_provider or ""),
-                configured_model=settings.default_model,
+                configured_provider=configured_provider,
+                configured_model=configured_model,
             )
         except ValueError:
             raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER) from None

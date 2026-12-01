@@ -17,7 +17,7 @@ from typing import Final
 
 from postel_studio import __version__
 from postel_studio.api import frames
-from postel_studio.runner import NATIVE_CAPABILITIES, ProviderConfig
+from postel_studio.runner import NATIVE_CAPABILITIES, ProviderConfig, ProviderResolver
 
 # 07 §1.3 的既有码，一个不新增（S9 规格 §9 最后一条）。
 INVALID_PARAMS: Final = "INVALID_PARAMS"
@@ -60,8 +60,20 @@ def _flags(config: ProviderConfig) -> list[str]:
 class AgentsService:
     """两个只读入口。`config` 由组合根注入（测试可传一份固定配置，不读环境）。"""
 
-    def __init__(self, config: ProviderConfig | None = None) -> None:
+    def __init__(
+        self, config: ProviderConfig | None = None, resolver: ProviderResolver | None = None
+    ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
+        # D08 (D6): "available" is a kernel-level fact now — a vaulted provider counts even when
+        # the environment is empty. `None` keeps A01's env-only answer for embedded use.
+        self._resolver = resolver
+
+    def _available(self) -> bool:
+        if self._config.available:
+            return True
+        if self._resolver is None:
+            return False
+        return self._resolver.availability().configured
 
     def list(self) -> AgentPayloads:
         """`agent.list`：登记了一条原生通道；`available` 只反映配置，不联网。"""
@@ -69,7 +81,7 @@ class AgentsService:
             {
                 "agentKind": NATIVE_AGENT_KIND,
                 "command": [],
-                "available": self._config.available,
+                "available": self._available(),
             }
         ]
 
@@ -80,7 +92,7 @@ class AgentsService:
             # S9 D5：唯一说得通的语义是「换一个可执行文件」，而那正是 D2 关掉的门。
             raise _fail(NOT_SUPPORTED, MSG_TARGET_UNSUPPORTED)
         started = time.monotonic()
-        if not self._config.available:
+        if not self._available():
             # 凭据缺失是**配置**事实，不是内核坏了：页面已有 ADAPTER_UNAVAILABLE 的文案。
             raise _fail(ADAPTER_UNAVAILABLE, MSG_RUNTIME_NOT_CONFIGURED)
         elapsed_ms = int((time.monotonic() - started) * 1000)

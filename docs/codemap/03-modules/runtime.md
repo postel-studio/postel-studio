@@ -110,9 +110,9 @@ conformance（R09）仍然不在本包。
 | `WorkspaceRef` | 122 | worktree 路径 + 分支（运行被限制在这里，doc 16 §8） | `RunRequest.workspace`、R04 |
 | `McpSessionRef` | 130 | 回环 MCP 会话端点（doc 17 §5）；`None` 表示这次运行没有 MCP | `RunRequest.mcp_session` |
 | `RunRequest` | 137 | 一次运行的全部输入（doc 16 §1 的字段表） | `AgentRuntime.run`、R03 loop、R08 |
-| `AgentRuntime` | 154 | Protocol：`run()` 返回 async iterator + `abort()`（D1） | `StubRuntime`、`LoopRuntime`、R03–R09 |
-| `AgentRuntime.run` | 163 | **同步**方法返回 `AsyncIterator[AgentRuntimeEvent]`（doc 16 §1 的字面签名） | 调用方、stub、loop |
-| `AgentRuntime.abort` | 167 | `async` 方法；协作式取消（D8） | 调用方、stub、loop |
+| `AgentRuntime` | 157 | Protocol：`run()` 返回 async iterator + `abort()`（D1） | `StubRuntime`、`LoopRuntime`、R03–R09 |
+| `AgentRuntime.run` | 166 | **同步**方法返回 `AsyncIterator[AgentRuntimeEvent]`（doc 16 §1 的字面签名） | 调用方、stub、loop |
+| `AgentRuntime.abort` | 170 | `async` 方法；协作式取消（D8） | 调用方、stub、loop |
 
 ### `providers.py`（246 行）
 
@@ -185,22 +185,22 @@ conformance（R09）仍然不在本包。
 | `OpenAIChatProvider._open` | 170 | blocking `urlopen`（在 worker 线程里跑），带 Bearer 头与超时 | `_stream` |
 | `OpenAIChatProvider._read_chunks` | 182 | SSE 行循环：D3 的 finish/usage 不变量、无 finish/空 body 报错 | `_stream` |
 | `_wire_body` | 241 | 归一请求 → Chat Completions body（`stream: true`，有工具才带 tools） | `_stream`、测试 |
-| `_wire_messages` | 254 | system prompt 置顶 + provider-neutral 消息映射（含 `tool_call_id`/`name`/`tool_calls`） | `_wire_body` |
-| `_wire_tools` | 271 | `ToolDescriptor` → OpenAI function schema | `_wire_body` |
-| `_wire_tool_calls` | 286 | **R03**：assistant 历史里的 `ToolCallRef` → wire `tool_calls`（arguments 原文回放） | `_wire_messages` |
-| `_parse_sse_line` | 303 | 一行 SSE → payload / `[DONE]` / 忽略；坏 JSON 抛 `provider_invalid` | `_read_chunks` |
-| `_chunks_from_payload` | 322 | 一个 SSE payload → 归一 chunk（choices/delta/usage/流内 error） | `_read_chunks` |
-| `_chunks_from_delta` | 350 | delta → text / thinking / tool-call 片段 | `_chunks_from_payload` |
-| `_tool_call_chunk` | 372 | wire tool_calls 条目 → `ToolCallChunk` | `_chunks_from_delta` |
-| `_usage_from_payload` | 393 | wire usage → R01 `Usage`（含 `cached_tokens`） | `_chunks_from_payload` |
-| `_http_error` | 413 | HTTP status + body → 安全的归一 `ProviderError`（D5） | `_stream`、测试 |
-| `_normalise_status` | 424 | 状态码 + provider token → 归一码（D5 表） | `_http_error` |
-| `_error_from_object` | 442 | 流内 `{"error": …}` → 归一错误 | `_chunks_from_payload` |
-| `_error_code_from_detail` | 452 | 安全 token → 归一码（context/rate/auth/network 提示） | 状态/流内错误映射 |
-| `_error_detail` | 461 | 只从 `error.code` / `error.type` 提取**整个**安全 token（绝不取 `error.message`） | 错误映射 |
-| `_safe_token` | 477 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
-| `_json_object_or_none` | 484 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
-| `_read_http_error` | 494 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
+| `_wire_messages` | 259 | system prompt 置顶 + provider-neutral 消息映射（含 `tool_call_id`/`name`/`tool_calls`） | `_wire_body` |
+| `_wire_tools` | 276 | `ToolDescriptor` → OpenAI function schema | `_wire_body` |
+| `_wire_tool_calls` | 291 | **R03**：assistant 历史里的 `ToolCallRef` → wire `tool_calls`（arguments 原文回放） | `_wire_messages` |
+| `_parse_sse_line` | 308 | 一行 SSE → payload / `[DONE]` / 忽略；坏 JSON 抛 `provider_invalid` | `_read_chunks` |
+| `_chunks_from_payload` | 327 | 一个 SSE payload → 归一 chunk（choices/delta/usage/流内 error） | `_read_chunks` |
+| `_chunks_from_delta` | 355 | delta → text / thinking / tool-call 片段 | `_chunks_from_payload` |
+| `_tool_call_chunk` | 377 | wire tool_calls 条目 → `ToolCallChunk` | `_chunks_from_delta` |
+| `_usage_from_payload` | 398 | wire usage → R01 `Usage`（含 `cached_tokens`） | `_chunks_from_payload` |
+| `_http_error` | 418 | HTTP status + body → 安全的归一 `ProviderError`（D5） | `_stream`、测试 |
+| `_normalise_status` | 429 | 状态码 + provider token → 归一码（D5 表） | `_http_error` |
+| `_error_from_object` | 447 | 流内 `{"error": …}` → 归一错误 | `_chunks_from_payload` |
+| `_error_code_from_detail` | 457 | 安全 token → 归一码（context/rate/auth/network 提示） | 状态/流内错误映射 |
+| `_error_detail` | 466 | 只从 `error.code` / `error.type` 提取**整个**安全 token（绝不取 `error.message`） | 错误映射 |
+| `_safe_token` | 482 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
+| `_json_object_or_none` | 489 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
+| `_read_http_error` | 499 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
 | `_Done` / `_SSE_DONE` | 234 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
@@ -233,30 +233,30 @@ conformance（R09）仍然不在本包。
 | `LoopRuntime._turn_loop` | 353 | **算法本体**：limit 检查 → 一轮 streaming（含重试）→ 终态判定/tool 轮；R05 的 ask/park 分支；**唯一** yield 终态的地方 | `_drive` |
 | `LoopRuntime._stream_round` | 595 | **R07**：一轮的 streaming + 重试循环（安全边界判定、退避、终态映射） | `_turn_loop` |
 | `LoopRuntime._stream_turn` | 650 | 调 `provider.stream()`，按 wire 顺序转发 delta；finish 之后的内容/重复 finish/无 finish 一律抛 `ProviderError`；每个 chunk 走取消赛跑 | `_stream_round` |
-| `LoopRuntime._next_chunk` | 708 | **R07**：一个 provider chunk 的取消赛跑；`None` = 流结束 | `_stream_turn` |
-| `LoopRuntime._race_cancellation` | 717 | **R07**：把一个 in-flight await 与取消事件赛跑；取消时 cancel + await work（让 provider 生成器的 finally 跑） | `_next_chunk`、`_execute`、`_sleep_cancellable` |
-| `LoopRuntime._sleep_cancellable` | 750 | **R07**：可被 abort 打断的退避 sleep（注入的 sleep seam） | `_stream_round`、`_execute` |
-| `LoopRuntime._should_retry_provider` | 754 | **R07**：重试安全边界——本次运行没执行过工具、本次尝试没 relay 内容、预算还在 | `_stream_round` |
-| `LoopRuntime._should_retry_tool` | 768 | **R07**：工具重试只对 `idempotent` 描述符开放 | `_execute` |
-| `LoopRuntime._interrupted` | 775 | **R07**：中断终态的唯一出口——先补累计 usage 快照，再 `run.cancelled(reason)` | `_turn_loop`、`_stream_round` |
-| `LoopRuntime._usage_snapshot` | 789 | **R07**：error/cancel 前的累计 usage（有账才发），避免终态丢账 | `_interrupted`、错误分支 |
-| `LoopRuntime._round_usage` | 795 | **R07**：一轮的 usage + 该轮 cost estimate（`turn.done.usage`） | `_turn_loop` |
-| `LoopRuntime._cost_estimate` | 804 | **R07**：由注入的 `ModelCost` 算 USD（cached 价缺省回退 input 价） | `_round_usage` |
-| `LoopRuntime._approval` | 823 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
-| `LoopRuntime._execute` | 832 | 执行一条已批准调用：in-flight 可取消 + 有界、opt-in 的工具重试；工具失败始终是结果不是崩溃 | `_turn_loop` |
-| `_usage_event` | 894 | **R07**：累计 `usage` 事件工厂（供 round 边界与终态快照共用） | `_turn_loop`、`_usage_snapshot` |
-| `_normalise_provider_failure` | 906 | **R07**：`ProviderError` 原样、裸 `TimeoutError` → `provider_network` | `_stream_round` |
-| `_close_awaitable` | 917 | **R07**：提前 abort 时关闭还没 await 的 coroutine，避免告警 | `_race_cancellation` |
-| `_default_sleep` | 923 | **R07**：生产用的 `asyncio.sleep` 包装；测试注入 recorder | `LoopRuntime.__init__` |
-| `_approval_request` | 928 | R05：为一条待审批调用构造 `ApprovalRequest`（risk 取描述符；subject 来自 `ApprovalDescriber`，失败即 None） | `_turn_loop` 的 ask 分支 |
-| `_confirmed` | 958 | R05：决策后重解析路径（TOCTOU）；无 `ApprovalDescriber` 的 gate 跳过，抛异常即 deny | `_turn_loop` 的 allow 分支 |
-| `_reject_after_finish` | 972 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
-| `_tool_done` | 978 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
-| `_prepare_call` | 1003 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
-| `_truncate` | 1030 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
-| `_done` | 1039 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
-| `_error` | 1044 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop`、`_stream_round` |
-| `_cancelled` | 1054 | 取消终态事件工厂（`aborted` / `provider` / R05 的 `approval_timeout`） | `_interrupted` |
+| `LoopRuntime._next_chunk` | 709 | **R07**：一个 provider chunk 的取消赛跑；`None` = 流结束 | `_stream_turn` |
+| `LoopRuntime._race_cancellation` | 718 | **R07**：把一个 in-flight await 与取消事件赛跑；取消时 cancel + await work（让 provider 生成器的 finally 跑） | `_next_chunk`、`_execute`、`_sleep_cancellable` |
+| `LoopRuntime._sleep_cancellable` | 751 | **R07**：可被 abort 打断的退避 sleep（注入的 sleep seam） | `_stream_round`、`_execute` |
+| `LoopRuntime._should_retry_provider` | 755 | **R07**：重试安全边界——本次运行没执行过工具、本次尝试没 relay 内容、预算还在 | `_stream_round` |
+| `LoopRuntime._should_retry_tool` | 769 | **R07**：工具重试只对 `idempotent` 描述符开放 | `_execute` |
+| `LoopRuntime._interrupted` | 776 | **R07**：中断终态的唯一出口——先补累计 usage 快照，再 `run.cancelled(reason)` | `_turn_loop`、`_stream_round` |
+| `LoopRuntime._usage_snapshot` | 790 | **R07**：error/cancel 前的累计 usage（有账才发），避免终态丢账 | `_interrupted`、错误分支 |
+| `LoopRuntime._round_usage` | 796 | **R07**：一轮的 usage + 该轮 cost estimate（`turn.done.usage`） | `_turn_loop` |
+| `LoopRuntime._cost_estimate` | 805 | **R07**：由注入的 `ModelCost` 算 USD（cached 价缺省回退 input 价） | `_round_usage` |
+| `LoopRuntime._approval` | 824 | 问 gate；**gate 缺失或抛异常一律 deny**（fail closed） | `_turn_loop` |
+| `LoopRuntime._execute` | 833 | 执行一条已批准调用：in-flight 可取消 + 有界、opt-in 的工具重试；工具失败始终是结果不是崩溃 | `_turn_loop` |
+| `_usage_event` | 895 | **R07**：累计 `usage` 事件工厂（供 round 边界与终态快照共用） | `_turn_loop`、`_usage_snapshot` |
+| `_normalise_provider_failure` | 907 | **R07**：`ProviderError` 原样、裸 `TimeoutError` → `provider_network` | `_stream_round` |
+| `_close_awaitable` | 918 | **R07**：提前 abort 时关闭还没 await 的 coroutine，避免告警 | `_race_cancellation` |
+| `_default_sleep` | 924 | **R07**：生产用的 `asyncio.sleep` 包装；测试注入 recorder | `LoopRuntime.__init__` |
+| `_approval_request` | 929 | R05：为一条待审批调用构造 `ApprovalRequest`（risk 取描述符；subject 来自 `ApprovalDescriber`，失败即 None） | `_turn_loop` 的 ask 分支 |
+| `_confirmed` | 959 | R05：决策后重解析路径（TOCTOU）；无 `ApprovalDescriber` 的 gate 跳过，抛异常即 deny | `_turn_loop` 的 allow 分支 |
+| `_reject_after_finish` | 973 | finish 之后又来的 text/thinking/tool-call 片段 → `provider_invalid` | `_stream_turn` |
+| `_tool_done` | 979 | 构造一条 `tool.done`（ok/error/denied）的工厂 | `_turn_loop` |
+| `_prepare_call` | 1004 | 组装好的调用 → `ToolCall`；空参数串 = `{}`，非 JSON object = `None` | `_turn_loop` |
+| `_truncate` | 1031 | 回灌内容按 UTF-8 字节截到 `max_tool_output_bytes` + 标记 | `_turn_loop` |
+| `_done` | 1040 | 普通终态事件工厂（`stop/max_turns/max_tokens/wall_clock`） | `_turn_loop` |
+| `_error` | 1045 | 失败终态事件工厂（归一 `provider_*` 码 + 安全文案） | `_turn_loop`、`_stream_round` |
+| `_cancelled` | 1055 | 取消终态事件工厂（`aborted` / `provider` / R05 的 `approval_timeout`） | `_interrupted` |
 
 ### `retry.py`（127 行）
 
@@ -421,8 +421,8 @@ conformance（R09）仍然不在本包。
 | `type ToolHandler` | 106 | handler 签名：`(arguments, context) -> ToolOutput`（同步，由 registry 丢线程池） | `_NativeTool` |
 | `NATIVE_TOOLS` | 142 | **描述符表**（name/category/risk/idempotent/timeout/max_output_bytes/source=native） | `descriptors()`、规格 R04 D3 |
 | `ToolRegistry` | 224 | R03 `ToolExecutor` 的真实实现：绑定 worktree、校验、执行、截断、审计、永不抛异常 | 组合根注入 `LoopRuntime(executor=…)` |
-| `ToolRegistry.from_request` | 259 | 从 `RunRequest` 绑定根与 `limits.max_tool_output_bytes`（R05/R08 的组合根用） | 组合根 |
-| `ToolRegistry.execute` | 281 | 一次调用：unknown/schema→error 结果；handler 在线程池跑；任何异常→`tool_failed` | `LoopRuntime` |
+| `ToolRegistry.from_request` | 254 | 从 `RunRequest` 绑定根与 `limits.max_tool_output_bytes`（R05/R08 的组合根用） | 组合根 |
+| `ToolRegistry.execute` | 276 | 一次调用：unknown/schema→error 结果；handler 在线程池跑；任何异常→`tool_failed` | `LoopRuntime` |
 | `cap_content` | 388 | 按 UTF-8 字节截断 + `TRUNCATION_MARKER`（与 loop 同一标记） | `ToolRegistry._finish`、测试 |
 | `arguments_hash` | 400 | 规范 JSON 的 SHA-256（审计只存摘要，不存参数原文） | `ToolRegistry._finish` |
 

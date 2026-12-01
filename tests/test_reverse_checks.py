@@ -2993,3 +2993,66 @@ def test_u09_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# D08 · issue #124：密钥状态三态 / 探针不说谎 / 推理档位有消费者
+#
+# 三条都是"删掉一个 if 就静默退化"的约束：把 unreadable 当 missing、把失败吞成空列表、
+# 把 reasoning_effort 丢掉。每一条都必须让**具名**测试红，且红在断言上（不是异常）。
+# ---------------------------------------------------------------------------
+
+_D08_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/provider_service.py",
+        "        except VaultError as exc:\n"
+        "            return KEY_UNREADABLE, None, exc.__class__.__name__",
+        "        except VaultError:\n            return KEY_MISSING, None, None",
+        _target_test(
+            "test_provider_list_distinguishes_missing_from_unreadable_keys",
+            file="test_provider_rpc",
+        ),
+        "D08 #1 / 把「vault 解不开」降级成「没配」（两种不可用状态被合并）",
+    ),
+    (
+        "postel_studio/provider_service.py",
+        "        raise vocab.ProviderUnavailableError(\n"
+        '            vocab.ADAPTER_UNAVAILABLE, f"GET /models 失败：HTTP {exc.code}"\n'
+        "        ) from None",
+        "        return []",
+        _target_test("test_probe_surfaces_the_real_code_and_reason", file="test_provider_rpc"),
+        "D08 #2 / probe 把 500 吞成空列表（页面会显示「没有模型」，而不是内核的真实原因）",
+    ),
+    (
+        "postel_studio/runtime/openai_chat.py",
+        "    if request.reasoning_effort:",
+        "    if False:",
+        _target_test(
+            "test_a_real_run_succeeds_from_a_vaulted_provider_with_empty_env",
+            file="test_provider_resolution",
+        ),
+        "D08 #3 / 推理档位不再写进出站请求（Q13：开关没有消费者）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _D08_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _D08_INJECTIONS],
+)
+def test_d08_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """D08 的三条硬约束各有一条对**真**源码副本的注入。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
