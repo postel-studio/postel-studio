@@ -18,6 +18,7 @@
  *   node tools/acceptance/u09_all.mjs --evidence            # 把截图证据写回仓库（默认写临时目录）
  *   node tools/acceptance/u09_all.mjs --only u02_chat,u04_repo
  *   node tools/acceptance/u09_all.mjs --list                # 只打印计划
+ *   node tools/acceptance/u09_all.mjs --shard 2/3           # CI 分片：跑第 2 片（共 3 片）
  *
  * 退出码：0 = 全部绿；1 = 有脚本缺失/红；2 = 用法错误。
  * 没装 Chrome/puppeteer 时子脚本会自己 SKIP 并 exit 0 —— 本脚本把 SKIP 记成 `skipped`，
@@ -97,21 +98,82 @@ const SKIP_LINE = /^SKIP\s+(.+)$/;
 /** 每个脚本最多记多少条失败行：够读，不至于把 run-record 撑爆。 */
 const MAX_FAILED_LINES = 8;
 
+/**
+ * 分片用的**实测**权重（秒，2026-12-02 在 main 上一次全扫的 SCRIPT 行）。
+ *
+ * 为什么按权重分而不是按数量分：27 个脚本里 `u05_submission` 64s、`q03_ui` 61s、
+ * `u01b_shell` 43s，而 `s9_agent` 只有 2s——按数量平均分会得到 3 片 126s/126s/126s 的
+ * 假象，实际一片 260s、一片 20s。权重让**最慢的那片**尽量小。
+ *
+ * 表里没有的脚本按中位数算（新增脚本不该把某一片撑爆）；数字过期只会让分片略微失衡，
+ * 不会让任何脚本不跑——`--shard` 只决定「谁在这一次跑」，`--list` 仍然列出全部。
+ */
+const SHARD_WEIGHTS = {
+  "u05_submission.mjs": 64, "q03_ui.mjs": 61, "u01b_shell.mjs": 43, "u04_repo.mjs": 35,
+  "u10_sweep.mjs": 33, "u02_chat.mjs": 25, "u01c_rail.mjs": 20, "u03_mentions.mjs": 19,
+  "u07_settings.mjs": 12, "u01a_shell.mjs": 7, "s4_branches.mjs": 7, "u06_inbox.mjs": 6,
+  "s5_diff.mjs": 6, "u08_markers.mjs": 6, "s3_bind.mjs": 5, "u03_markers.mjs": 5,
+  "u_tokens.mjs": 2, "u_motion.mjs": 2, "s9_agent.mjs": 2, "s18_states.mjs": 2,
+  "s6_bots.mjs": 3, "s7_worktree.mjs": 4, "s8_create_bot.mjs": 4, "s15_recovery.mjs": 2,
+  "s17_context.mjs": 2, "u00_coverage.mjs": 1, "u06_dispatch.mjs": 6,
+};
+const MEDIAN_WEIGHT = 6;
+
+/**
+ * 把计划切成 `count` 片，返回第 `index` 片（0 起）。
+ *
+ * 贪心：按权重**从大到小**依次放进当前最轻的一片。这是 LPT（longest processing time
+ * first），对「已知权重的独立任务」是最优近似，也是这里唯一需要的复杂度。
+ */
+function shardOf(plan, index, count) {
+  const bins = Array.from({ length: count }, () => ({ weight: 0, items: [] }));
+  const ordered = [...plan].sort((a, b) => {
+    const wa = SHARD_WEIGHTS[a[1]] ?? MEDIAN_WEIGHT;
+    const wb = SHARD_WEIGHTS[b[1]] ?? MEDIAN_WEIGHT;
+    return wb - wa || a[1].localeCompare(b[1]);
+  });
+  for (const item of ordered) {
+    const lightest = bins.reduce((a, b) => (b.weight < a.weight ? b : a));
+    lightest.items.push(item);
+    lightest.weight += SHARD_WEIGHTS[item[1]] ?? MEDIAN_WEIGHT;
+  }
+  // 片内按原计划顺序跑（U00 的覆盖率门仍排在同片其它脚本之前）。
+  const chosen = new Set(bins[index].items.map(([, script]) => script));
+  return { plan: plan.filter(([, script]) => chosen.has(script)), weight: bins[index].weight };
+}
+
 function parseArgs(argv) {
-  const args = { record: "", summary: "", only: [], skip: [], list: false, evidence: false };
+  const args = {
+    record: "", summary: "", only: [], skip: [], list: false, evidence: false,
+    shardIndex: 0, shardCount: 1,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--list") args.list = true;
     else if (arg === "--evidence") args.evidence = true;
     else if (arg === "--record") args.record = argv[++i] ?? "";
     else if (arg === "--summary") args.summary = argv[++i] ?? "";
+    else if (arg === "--shard") {
+      const raw = String(argv[++i] ?? "");
+      const m = /^(\d+)\/(\d+)$/.exec(raw.trim());
+      if (!m) {
+        process.stderr.write(`--shard 要写成 K/N（1 起），收到：${raw}\n`);
+        process.exit(2);
+      }
+      args.shardIndex = Number(m[1]) - 1;
+      args.shardCount = Number(m[2]);
+      if (args.shardCount < 1 || args.shardIndex < 0 || args.shardIndex >= args.shardCount) {
+        process.stderr.write(`--shard 越界：${raw}\n`);
+        process.exit(2);
+      }
+    }
     else if (arg === "--only") {
       args.only = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     } else if (arg === "--skip") {
       args.skip = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     } else if (arg === "--help" || arg === "-h") {
       process.stdout.write("用法：node tools/acceptance/u09_all.mjs [--record FILE] [--summary FILE] "
-        + "[--only a,b] [--skip a,b] [--evidence] [--list]\n");
+        + "[--only a,b] [--skip a,b] [--shard K/N] [--evidence] [--list]\n");
       process.exit(0);
     } else {
       process.stderr.write(`未知参数：${arg}\n`);
@@ -259,16 +321,28 @@ async function main() {
         || args.only.includes(slice)));
 
   if (args.list) {
-    for (const [slice, script] of plan) {
+    const listed = args.shardCount > 1 ? shardOf(plan, args.shardIndex, args.shardCount).plan : plan;
+    for (const [slice, script] of listed) {
       process.stdout.write(`${slice}\t${script}\t${existsSync(join(HERE, script)) ? "present" : "MISSING"}\n`);
     }
     return 0;
   }
 
+  // CI 分片：多个 runner 各跑一片，合成起来才是「全部 27 个」。片号与片数必须显式打印，
+  // 否则日志里看不出"这次只跑了一部分"，而 U09-S01 的语义是"全部跑一遍"。
+  let shard = { plan, weight: 0 };
+  if (args.shardCount > 1) {
+    shard = shardOf(plan, args.shardIndex, args.shardCount);
+    process.stdout.write(
+      `CI 分片 ${args.shardIndex + 1}/${args.shardCount}：${shard.plan.length} 个脚本`
+      + `（权重合计约 ${shard.weight}s）——其余分片在别的 job 上跑，合起来才是全部 ${plan.length} 个\n`,
+    );
+  }
+
   process.stdout.write(`截图归档：${shotsRoot}${args.evidence ? "（写仓库：--evidence）" : "（工作区外）"}\n`);
   const records = [];
   let failed = 0;
-  for (const [slice, script] of plan) {
+  for (const [slice, script] of shard.plan) {
     const path = join(HERE, script);
     if (!existsSync(path)) {
       process.stdout.write(`CHECK ✗ all-scripts 缺少 ${slice} 的验收脚本 ${script}\n`);

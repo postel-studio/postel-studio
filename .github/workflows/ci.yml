@@ -8,9 +8,27 @@ on:
 permissions:
   contents: read
 
+# CI 时长的实测账（2026-12-02，main 一次运行 = 466s 墙钟）：
+#
+#   质量门禁        232s  ── fast 9s + pytest 213s + build 0s
+#     └ pytest 里 `tests/test_reverse_checks.py` 单独 125s（268 条注入，每条 copytree src/ +
+#       起一个子进程），其余 2800+ 个测试只要 33s
+#   UI 验收（断言半）463s  ── 27 个验收脚本**串行** 437s；最慢的 u05_submission 64s、
+#                            q03_ui 61s、u01b_shell 43s、u04_repo 35s
+#
+# 所以长杆不是缓存、不是 checkout、不是构建（那些加起来 20s），而是**两段串行工作**。
+# 三处改动对着这三个数字来：
+#   1. 注入套件拆成独立 job，与普通测试并行 → 质量门禁 232s → ~45s；
+#   2. 27 个脚本按**实测权重**分 3 片（u09_all.mjs --shard），三份 runner 并行 → 437s → ~130s；
+#   3. `concurrency` 让被新 push 顶掉的运行立刻取消（一天里有过多次 466s 白跑）；
+#   4. UI 车道只在**真的可能影响 UI** 的路径变化时跑（只改 docs 的 PR 不该烧 7 分钟）。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   gates:
-    name: 质量门禁
+    name: 质量门禁（静态）
     runs-on: ubuntu-latest
     steps:
       # fetch-depth: 0 是代码地图门禁的前提：它要跟基准分支比对改动文件，
@@ -34,24 +52,9 @@ jobs:
       - name: Fast gates
         run: bash scripts/check.sh fast
 
-      # 唯一的 pytest 步骤：覆盖率下限与退出码语义不变（check.sh 里 run() 原样透传）。
-      - name: Tests with coverage
-        run: bash scripts/check.sh test
-
-      # 与 publish.yml 的冒烟保持一致：证明打包产物可安装可运行
-      - name: Build and smoke-test the wheel
-        run: |
-          uv build
-          uv venv --python 3.12 /tmp/probe
-          uv pip install --python /tmp/probe/bin/python dist/*.whl
-          /tmp/probe/bin/postel-studio version
-
-  # U09-S11：D29 门禁的**断言半**在 CI 跑（截图半留在本地 opt-in——像素差异对字体/DPR 敏感）。
-  # 为什么必须进 CI：浏览器验收长期没人跑，U09 刚在 main 上量到 11 条红（漂移/ACP 遗留）。
-  ui-assertions:
-    name: UI 验收（断言半）
+  tests:
+    name: 测试（覆盖率）
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,14 +69,133 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      # 唯一的 pytest 步骤：覆盖率下限与退出码语义不变（check.sh 里 run() 原样透传）。
+      # 注入套件被排除，单独在下一个 job 里跑——它是纯 Python 侧最贵的一段（125s/268 条）。
+      - name: Tests with coverage
+        run: bash scripts/check.sh test
+
+  injections:
+    name: 反向注入（测试守得住缺陷）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # 每条注入都会 copytree 一份 src/ 到 tmp 再跑目标测试，所以它跑满一个核。
+      # 与 `tests` 并行后，两者都在 ~130s 内收工，而不再串成 213s。
+      - name: Reverse injections
+        run: uv run pytest tests/test_reverse_checks.py -n auto --dist loadfile --no-cov -q
+
+  build:
+    name: 打包冒烟
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # 与 publish.yml 的冒烟保持一致：证明打包产物可安装可运行
+      - name: Build and smoke-test the wheel
+        run: |
+          uv build
+          uv venv --python 3.12 /tmp/probe
+          uv pip install --python /tmp/probe/bin/python dist/*.whl
+          /tmp/probe/bin/postel-studio version
+
+  # U09-S11：D29 门禁的**断言半**在 CI 跑（截图半留在本地 opt-in——像素差异对字体/DPR 敏感）。
+  # 为什么必须进 CI：浏览器验收长期没人跑，U09 刚在 main 上量到 11 条红（漂移/ACP 遗留）。
+  # 只有可能影响页面的路径变了才跑：只改 docs 的 PR 不该烧 7 分钟。判定用 git diff，
+  # 不引入第三方 action（多一个依赖就多一个坏点）。
+  changes:
+    name: 判断要不要跑 UI 车道
+    runs-on: ubuntu-latest
+    outputs:
+      ui: ${{ steps.diff.outputs.ui }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Does this change touch anything the page or its harness reads?
+        id: diff
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="$(git rev-list --max-count=1 --skip=1 HEAD 2>/dev/null || echo "")"
+          fi
+          if [ -z "$base" ]; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "$base" HEAD || true)
+          echo "changed files:"; echo "$changed"
+          if echo "$changed" | grep -qE '^(src/postel_studio/(web|api|domain|markers|runtime)/|tools/acceptance/|scripts/check\.sh|\.github/workflows/ci\.yml|docs/design/(prototype|22-ui-parity-checklist\.md|shots/)|docs/design/22-ui-parity-checklist\.md)'; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+            echo "→ 没有触及页面/验收脚本/门禁，UI 车道跳过（质量门禁与测试照跑）"
+          fi
+
+  ui-assertions:
+    name: UI 验收 ${{ matrix.shard }}/3
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: needs.changes.outputs.ui == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1", "2", "3"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # Chrome 是最大的一块固定开销（下载 ~8s）；按 runner 的 chrome 版本号缓存，
+      # 命中时不重新下载。puppeteer-core 跟着 npm 缓存走。
       - name: Install Chrome
         id: chrome
         uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Cache puppeteer-core
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-puppeteer-core-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: npm-puppeteer-core-${{ runner.os }}-
 
       - name: Install puppeteer-core
         run: npm install --no-save --no-package-lock puppeteer-core
 
-      - name: UI assertions (all live acceptance scripts + motion + keyboard + static gate)
+      # 第 1 片顺带跑一次性的静态门禁 + reduced motion + 键盘路径；三片合起来 = parity-assert。
+      - name: UI assertions (shard ${{ matrix.shard }}/3)
         env:
           POSTEL_CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: bash scripts/check.sh parity-assert
+        run: bash scripts/check.sh parity-shard ${{ matrix.shard }}/3

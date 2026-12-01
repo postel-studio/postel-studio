@@ -27,6 +27,14 @@ gate_types()  { uv run mypy; }
 #   `load` 会按用例切分，同文件内的顺序依赖会被打散——那会让"本来该红的用例"变绿。
 #   实测（12 核）：300.49s → 102.4s（loadfile, -n auto）；`load` 更快（49s）但换走这条安全性。
 gate_test()   { uv run pytest --cov --cov-report=term-missing -n auto --dist loadfile; }
+# CI 把同一份测试拆成两个并行 job（见 ci.yml 的注释）：普通测试 33s、反向注入 125s，
+# 串在一起就是 213s。两个目标合起来**等于** `test`，不是另一套语义：
+#   test-core        = 除注入套件之外的全部（含覆盖率下限）
+#   test-injections  = 只有注入套件（每条 copytree src/ + 起子进程，本身不吃覆盖率）
+gate_test_core() { uv run pytest --cov --cov-report=term-missing -n auto --dist loadfile \
+                     --ignore=tests/test_reverse_checks.py; }
+gate_test_injections() { uv run pytest tests/test_reverse_checks.py \
+                     -n auto --dist loadfile --no-cov; }
 # 文档门禁：相对链接 / 锚点 / #L 行号 / 模块行数表 / 页面 id 一致性（S4.5）
 # 为什么单列一项：这些错 ruff/mypy/pytest 都不会报，只能靠人眼——而它每一刀都在发生
 gate_docs() { uv run python scripts/gate-docs.py; }
@@ -98,6 +106,27 @@ gate_parity_assert() {
   node tools/acceptance/u09_keyboard.mjs || return 1
 }
 
+# CI 分片版（2 核 runner 上「27 个脚本串行 = 437s」是唯一的长杆，见 ci.yml 的注释）：
+#   bash scripts/check.sh parity-shard 1/3
+# 第 1 片额外跑**一次性**的部分（静态门禁 + reduced motion + 键盘路径），其余片只跑自己的
+# 脚本，避免三份 runner 重复做同一件事。本地要"全跑一遍"仍用 `parity-assert`。
+gate_parity_shard() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity-shard：node 不在 PATH 上"
+    return 0
+  fi
+  local spec="${1:-1/1}"
+  local index="${spec%%/*}"
+  if [ "$index" = "1" ]; then
+    node tools/acceptance/u09_gate.mjs --static || return 1
+  fi
+  node tools/acceptance/u09_all.mjs --shard "$spec" || return 1
+  if [ "$index" = "1" ]; then
+    node tools/acceptance/u09_motion.mjs || return 1
+    node tools/acceptance/u09_keyboard.mjs || return 1
+  fi
+}
+
 run_fast() {
   run "lint"   gate_lint
   run "format" gate_format
@@ -113,6 +142,9 @@ case "${1:-all}" in
   format) run "format" gate_format ;;
   types)  run "types"  gate_types ;;
   test)   run "test"   gate_test ;;
+  # 与 test 等价、但拆成两半——给 CI 的两个并行 job 用（本地 `all` 仍走 test）。
+  test-core)       run "test-core"       gate_test_core ;;
+  test-injections) run "test-injections" gate_test_injections ;;
   docs)    run "docs"    gate_docs ;;
   layers)  run "layers"  gate_layers ;;
   secrets) run "secrets" gate_secrets ;;
@@ -122,6 +154,8 @@ case "${1:-all}" in
   parity)  run "parity"  gate_parity ;;
   # CI 的 UI 车道（断言半；无截图）。同样不进 all。
   parity-assert) run "parity-assert" gate_parity_assert ;;
+  # CI 的分片车道：`parity-shard 1/3` … `3/3`，三份 runner 并行跑完 27 个脚本。
+  parity-shard) run "parity-shard" gate_parity_shard "${2:-1/1}" ;;
   # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
   fast)    run_fast ;;
   all)
