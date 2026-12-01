@@ -1,0 +1,23 @@
+slice = "D07"
+title = "the five read frames the repo views lacked (repo.file / repo.stats / remote.issue.list / task.list / audit.list)"
+spec = "docs/design/issues/D07-read-frames.md"
+
+# 正向 1：这一刀自己的套件（真 git / 真 SQLite / 真 loopback fake server；边界矩阵逐格）
+[[command]]
+id = "read-frames-suite"
+argv = ["uv", "run", "pytest", "tests/test_rpc_read_frames.py", "--no-cov"]
+
+# 正向 2：D06 一致性套件（五个方法按构造被枚举；新增用例 + caps + 25 条拒绝用例）
+[[command]]
+id = "conformance-suite"
+argv = ["uv", "run", "pytest", "tests/test_protocol_conformance.py", "--no-cov"]
+
+# 反向：三条注入（二进制不识别 / 窗口截断撒谎 / 审计 seq 用下标）各自的目标用例必须变红
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "D07", "--no-cov"]
+
+# 契约回归：`task.list` 从「未实现」转为已服务，不能弄坏既有的按组契约测试
+[[command]]
+id = "group-suites"
+argv = ["uv", "run", "pytest", "tests/test_rpc_repo_remote.py", "tests/test_rpc_caps_errors.py", "tests/test_repo_service.py", "--no-cov"]

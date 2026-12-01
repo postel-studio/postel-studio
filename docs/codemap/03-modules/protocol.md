@@ -28,8 +28,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `ProtocolError` / `invalid()` / `unsupported()` | 97/110/115 | 纯层拒绝：带 07 §1.3 码，不 import 帧层 | 所有校验函数 |
 | `require_id` / `require_text` / `require_list_of_ids` / `page_size` | 125/143/170/202 | 参数形状与 caps（**越界报错不夹紧**；lone surrogate 挡掉） | handler |
 | `require_ref` / `require_thread_kind` / `thread_target` | 218/229/237 | ref 形状（复用 `domain.models.ref_name_ok`）、线程 kind、三选一目标 | threads/repo handler |
-| `require_permission` | 294 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
-| `bounded_bytes` | 328 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `require_permission` | 394 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
+| `bounded_bytes` | 478 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
 | `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 409/425/428/446 | settings 值 + 读时 fail-soft + 写时严格 | `protocol_rpc.SettingsService` |
@@ -107,22 +107,22 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `project_service_error` | 50 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
-| `declared_capabilities` | 55 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
-| `RepoRpc` | 78 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
-| `RepoRpc.bind` | 89 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
+| `project_service_error` | 55 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
+| `declared_capabilities` | 60 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
+| `RepoRpc` | 83 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
+| `RepoRpc.bind` | 79 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
 | `RepoRpc.tree` / `RepoRpc.commits` | 116/136 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
-| `RepoRpc.update` | 149 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
+| `RepoRpc.update` | 215 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `NO_MARKER` | 76 | 人类评论的空 marker（正文逐字入库，不注入 bot marker） | `comment_post` |
-| `RemoteAccountsService` | 92 | 账户列表 / 连接 / 断开（G02 服务 + D04a 账户 store 镜像） | providers |
-| `RemoteAccountsService.connect` | 115 | `connect_with_pat` 校验 PAT → 镜像 token-free JSON → 回行 | 帧 |
-| `RemoteAccountsService.disconnect` | 127 | G02 擦除 vault + 账户文件，同时删 DB 镜像行 | 帧 |
-| `RemoteService` | 164 | PR 列表/单条/创建 + 评论（全部经 V01 的 PRP 路径） | providers |
+| `NO_MARKER` | 84 | 人类评论的空 marker（正文逐字入库，不注入 bot marker） | `comment_post` |
+| `RemoteAccountsService` | 100 | 账户列表 / 连接 / 断开（G02 服务 + D04a 账户 store 镜像） | providers |
+| `RemoteAccountsService.connect` | 123 | `connect_with_pat` 校验 PAT → 镜像 token-free JSON → 回行 | 帧 |
+| `RemoteAccountsService.disconnect` | 95 | G02 擦除 vault + 账户文件，同时删 DB 镜像行 | 帧 |
+| `RemoteService` | 172 | PR 列表/单条/创建 + 评论（全部经 V01 的 PRP 路径） | providers |
 | `RemoteService.pr_create` / `comment_post` | 193/208 | 能力门在适配器里；成功后发 `remote.pr.created` / `remote.comment.created` | 帧 |
 | `project_remote_error` / `project_service_error` | 253/261 | PRP `auth` → **`REMOTE_AUTH`**（D04 新码），其余沿用 G01 投影 | 全部 remote handler |
 

@@ -235,7 +235,8 @@ def test_unknown_method_is_unknown_method_not_subscribe(kernel: Kernel):
     不再是反例——它们收到空 params 时正确回 `INVALID_PARAMS`（或 `REPO_NOT_BOUND`）。
     反例保留 5 个仍未实现的方法（D7 要求至少 4 个；S6 把 `bot.list` 换成了 `bot.create`，
     S8 又把 `bot.create` 换成了 `bot.delete`；D04 实现了 `bot.delete`，换成同样未登记的
-    `worktree.reset`（D04b 才随 V02 落地）——一个方法被实现就要从反例里退出）。
+    `worktree.reset`（D04b 才随 V02 落地）——一个方法被实现就要从反例里退出）。D07 实现了
+    `task.list`，于是它也退出反例（换成仍未实现的 `submission.rebase`）。
     """
     ticket, _ = kernel.fetch_page()
 
@@ -245,7 +246,7 @@ def test_unknown_method_is_unknown_method_not_subscribe(kernel: Kernel):
             for i, method in enumerate(
                 [
                     "worktree.remove",  # D04b 实现了 worktree.reset；换一个仍未实现的
-                    "task.list",  # S10：task.dispatch/status/cancel 已是真方法，换 S11 的
+                    "submission.rebase",  # D07 实现了 task.list；换一个仍未登记的
                     "memory.charter.set",  # S9：agent.list 已变成真方法，换一个还没实现的（S22）
                     "candidate.push",  # S13：approve/reject 已实现，push 属 S16
                     "system.echo.x",

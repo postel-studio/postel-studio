@@ -1956,6 +1956,33 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "D06 #4：发出一个 07 §1.3 表外的错误码（客户端拿到一个没有文案的码）",
     ),
+    # ---- D07：三个读帧的约束，各一条注入 ----
+    (
+        "postel_studio/repo_service.py",
+        "        text, binary = _decoded_text(data, truncated=truncated)",
+        '        text, binary = "", False  # D07 注入：二进制不再被识别',
+        _target_test(
+            "test_repo_file_reports_binary_content_explicitly", file="test_rpc_read_frames"
+        ),
+        "D07 #1：`repo.file` 不再按内容识别二进制（NUL 字节的 blob 被当文本解码成乱码）",
+    ),
+    (
+        "postel_studio/repo_service.py",
+        "        window_truncated=count > len(commits),",
+        "        window_truncated=False,  # D07 注入：有界遍历假装覆盖了全部历史",
+        _target_test(
+            "test_repo_stats_reports_the_window_and_last_touch", file="test_rpc_read_frames"
+        ),
+        "D07 #2：`repo.stats` 窗口被截断仍报 `window.truncated:false`（缺失路径被当成没改过）",
+    ),
+    (
+        "postel_studio/api/audit_rpc.py",
+        "        for ordinal, row in _numbered_rows(text):",
+        "        for _index, (ordinal, row) in enumerate(_numbered_rows(text)):\n"
+        "            ordinal = _index + 1  # D07 注入：seq 改成过滤后的下标",
+        _target_test("test_audit_list_pages_by_sequence", file="test_rpc_read_frames"),
+        "D07 #3：`audit.list` 的 `seq` 改成过滤后的下标（坏行之后的行号整体前移，游标失效）",
+    ),
 )
 
 

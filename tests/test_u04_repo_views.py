@@ -424,10 +424,17 @@ def test_submission_list_shipped_but_its_row_lacks_the_cells_the_pr_row_draws() 
     assert '"submissions"' in listing and '"counts"' in listing
 
 
-def test_issue_and_run_listing_frames_do_not_exist_so_the_pages_must_say_so(
+def test_issue_and_run_listing_frames_now_exist_so_the_pages_must_read_them(
     state_home: Path, tmp_path: Path
 ) -> None:
-    """Q16 / Q15：本页写「未提供」的前提被证明：这两个方法真的不在方法表里。"""
+    """Q16 / Q15 — **D07 反转了前提**：两个方法已经服务，页面不能再写「未提供」。
+
+    这一条原来证的是「本页写『读不到』的前提成立」（两帧都回 `UNKNOWN_METHOD`）。D07 把
+    `remote.issue.list` 与 `task.list` 接上之后，这个前提不再成立：两个空页现在是**真结果**
+    （本仓库没有 issue、没有运行），而那两句 `未提供` 的文案必须在 U04 的后继改动里删掉
+    （`docs/design/issues/D07-read-frames.md` §1 把 U04-S24/S25/S35 标为 unblocked）。
+    测试留在这一页，因为它守的是「页面的说法必须与内核能力一致」——只是方向反了。
+    """
     repo = _make_repo(tmp_path / "proj2")
     _bind(state_home, repo)
     with Kernel(state_home) as kernel:
@@ -435,10 +442,12 @@ def test_issue_and_run_listing_frames_do_not_exist_so_the_pages_must_say_so(
         assert isinstance(listing, list) and listing
         repo_id = str(listing[0]["repoId"])
         for method in ("remote.issue.list", "task.list"):
-            frame = _call(kernel, method, {"repoId": repo_id})
-            error = frame.get("error")
-            assert isinstance(error, dict), (method, frame)
-            assert error["code"] == "UNKNOWN_METHOD", (method, error)
+            data = frame_result(_call(kernel, method, {"repoId": repo_id}))["data"]
+            assert isinstance(data, dict), (method, data)
+        issues = frame_result(_call(kernel, "remote.issue.list", {"repoId": repo_id}))["data"]
+        assert issues == {"issues": [], "nextCursor": None}  # 本地仓库：空页而不是错误
+        tasks = frame_result(_call(kernel, "task.list", {"repoId": repo_id}))["data"]
+        assert tasks == {"tasks": [], "nextCursor": None}
         # candidate.list 是存在的（Pull requests 页读它）；空列表不是错误
         pulls = frame_result(_call(kernel, "candidate.list", {"repoId": repo_id}))["data"]
         assert pulls == []

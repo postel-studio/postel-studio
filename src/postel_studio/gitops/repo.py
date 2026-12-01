@@ -474,6 +474,78 @@ def _run_git_capped(
     return text, 0 if truncated else code
 
 
+#: `repo.stats`'s walk, capped in bytes as well as in commits: 200 commits of a monstrous tree
+#: (`--numstat` is one line per changed file) must not become a 400 MB read. 8 MiB is the same
+#: order as `DIFF_MAX_BYTES` and far above any window this slice publishes.
+STATS_LOG_MAX_BYTES: Final = 8 * 1024 * 1024
+#: `ls-tree -r -l` for a very large repository: 4 MiB of records is ~40 000 files, and
+#: `repo.tree` already truncates at 1000 entries, so a bigger read would only be discarded.
+STATS_TREE_MAX_BYTES: Final = 4 * 1024 * 1024
+
+
+def _run_git_capped_bytes(args: Sequence[str], *, root: Path, max_bytes: int) -> tuple[bytes, int]:
+    """`_run_git_capped` for **content** (not text): the same discipline, bytes out.
+
+    `repo.file` must be able to look at a blob's first bytes and answer "binary"; decoding first
+    would lose exactly the evidence (`\x00`, invalid UTF-8) that answer depends on. The process is
+    killed once ``max_bytes`` is in hand — a truncation we decided, not a git failure, so the exit
+    code is reported as 0 when it happened (same rule as `_run_git_capped`).
+    """
+    command = [git_executable(), "-C", str(root), *args]
+    try:
+        proc = subprocess.Popen(
+            command,
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            env=_environment(),
+        )
+    except FileNotFoundError:
+        raise GitUnavailableError("找不到 git 命令") from None
+    except OSError as exc:
+        raise GitUnavailableError("git 命令无法启动") from exc
+
+    fired = threading.Event()
+
+    def _on_timeout() -> None:
+        fired.set()
+        proc.kill()
+
+    timer = threading.Timer(GIT_TIMEOUT_SECONDS, _on_timeout)
+    timer.start()
+    chunks: list[bytes] = []
+    total = 0
+    truncated = False
+    try:
+        assert proc.stdout is not None
+        while True:
+            chunk = proc.stdout.read(_READ_CHUNK)
+            if not chunk:
+                break
+            if total + len(chunk) > max_bytes:
+                chunks.append(chunk[: max_bytes - total])
+                truncated = True
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    finally:
+        if truncated:
+            proc.kill()
+        try:
+            code = proc.wait(timeout=GIT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:  # pragma: no cover - the timer killed it
+            proc.kill()
+            code = proc.wait()
+        timer.cancel()
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+    if fired.is_set() and not truncated:
+        raise GitTimeoutError(f"git 超时（>{GIT_TIMEOUT_SECONDS}s）")
+    return b"".join(chunks), 0 if truncated else code
+
+
 def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool | None:
     """`git merge-base --is-ancestor` — **exit code only**, never parsed output (locale-proof).
 
@@ -659,6 +731,160 @@ def diff_patch(
     return text if code == 0 else None
 
 
+# ---------------------------------------------------------------------------
+# D07: the read frames' git half (`repo.file` / `repo.stats`) — four reads, one command each,
+# all read-only, every spec built from an **already resolved object id** (`resolve_commit`): the
+# user's ref string never reaches git here, and paths arrive through
+# `domain.protocol.require_repo_path`, which refuses the shapes git would misread.
+#
+# * `blob_info` — `cat-file -t` then `-s`: "is this a blob, and how big" **without reading it**.
+#   The size check must precede the read: a 500 MB blob must never enter memory.
+# * `read_blob` — `cat-file blob` through the capped byte reader: a file view needs the first N
+#   bytes of *any* size, including one the local adapter's 4 MiB text surface refuses.
+# * `log_walk` — `log --format=… --numstat --max-count=N`: one pass for contributors, the activity
+#   chart, per-file counts and last-touch (four walks would read the same commits four times).
+# * `tree_blobs` — `ls-tree -r -l -z`: every tracked file's size in one pass (the language bars).
+
+#: Fields of one `log --format` header, separated by 0x1f (see `domain.repo_stats.FIELD`).
+STATS_LOG_FORMAT: Final = "--format=%x00%H%x1f%aI%x1f%aN%x1f%aE"
+#: `repo.stats`'s bounded walk default. The contract number lives in `domain.protocol` (one source
+#: for the cap); this is the default the caller may lower for a cheap probe.
+STATS_WINDOW_COMMITS_DEFAULT: Final = 200
+
+
+@dataclass(frozen=True)
+class BlobInfo:
+    """What git can say about a tree entry **without reading it**: its kind and its size.
+
+    `size` is `None` for `tree`/`commit` entries: git has no directory size, and inventing one
+    would make two answers disagree (the same ruling `remote.types.TreeEntry` records).
+    """
+
+    kind: str
+    size: int | None
+
+
+def _spec(sha: str, path: str) -> str:
+    """`<sha>:<path>` — the plumbing spelling of "this path at this commit"."""
+    return f"{sha}:{path}"
+
+
+def blob_info(root: Path, sha: str, path: str) -> BlobInfo | None:
+    """`(kind, size)` of one entry at a commit; `None` when the path does not exist there.
+
+    Two commands (`-t`, `-s`) instead of one `cat-file --batch-check` on purpose: the batch form
+    needs a stdin protocol, and the whole point of this function is to stay inside the
+    literal-argv discipline (05 §3.3) that a batched reader would have to relax.
+    """
+    kind = _stdout(run_git(["cat-file", "-t", _spec(sha, path)], root=root))
+    if kind is None:
+        return None
+    if kind != "blob":
+        return BlobInfo(kind=kind, size=None)
+    size_text = _stdout(run_git(["cat-file", "-s", _spec(sha, path)], root=root))
+    if size_text is None:
+        return None
+    try:
+        return BlobInfo(kind=kind, size=int(size_text))
+    except ValueError:
+        return None
+
+
+def read_blob(root: Path, sha: str, path: str, *, max_bytes: int) -> tuple[bytes, int, bool] | None:
+    """The blob's raw bytes at ``sha``, **at most** ``max_bytes`` of them.
+
+    Returns ``(data, size, truncated)``; ``size`` is the blob's real length (read *before* the
+    content, so a truncated view still reports the whole file), ``truncated`` is true when
+    ``size > max_bytes``. ``None`` means the path is not a blob at that commit.
+
+    The content is returned as **bytes**, not text: `repo.file` must be able to say "binary" about
+    a blob that is not UTF-8, and a decoder that runs first has already destroyed that answer.
+    """
+    info = blob_info(root, sha, path)
+    if info is None or info.kind != "blob" or info.size is None:
+        return None
+    data, _code = _run_git_capped_bytes(
+        ["cat-file", "blob", _spec(sha, path)], root=root, max_bytes=max_bytes
+    )
+    return data, info.size, info.size > max_bytes
+
+
+def log_walk(
+    root: Path, sha: str, *, max_commits: int = STATS_WINDOW_COMMITS_DEFAULT
+) -> str | None:
+    """`git log --numstat` over at most ``max_commits`` commits reachable from ``sha``.
+
+    Returns git's raw text (parsed by `domain.repo_stats.parse_walk`) or ``None`` when git refused
+    (an empty repository has no commit to walk — the caller turns that into zeroes, not an error).
+
+    `--no-renames` matches `DIFF_FLAGS`' ruling (a rename is one delete + one add): with rename
+    detection on, `--numstat` prints `a => b` and the same file would appear under two paths in
+    one commit, which would double-count both.
+    """
+    text, code = _run_git_capped(
+        [
+            "-c",
+            "core.quotePath=false",
+            "log",
+            *STATS_LOG_FORMAT.split(),
+            "--numstat",
+            # The same two rulings as `DIFF_FLAGS`, spelled here because the command differs: a
+            # `color.ui=always` config would put ANSI into the numstat body, and rename detection
+            # would print `a => b` (one path becoming two in one commit).
+            "--no-renames",  # a rename is one delete + one add (DIFF_FLAGS' ruling)
+            "--no-color",  # `color.ui=always` would corrupt the numbers
+            f"--max-count={max_commits}",
+            sha,
+            "--",
+        ],
+        root=root,
+        decode_errors="replace",
+        max_bytes=STATS_LOG_MAX_BYTES,
+    )
+    return text if code == 0 else None
+
+
+def tree_blobs(root: Path, sha: str, *, max_bytes: int = STATS_TREE_MAX_BYTES) -> str | None:
+    """`git ls-tree -r -l -z` at ``sha`` (raw text; `parse_tree_blobs` in `domain.repo_stats`)."""
+    text, code = _run_git_capped(
+        ["ls-tree", "-r", "-l", "-z", sha], root=root, decode_errors="replace", max_bytes=max_bytes
+    )
+    return text if code == 0 else None
+
+
+def commit_count(root: Path, sha: str) -> int | None:
+    """`git rev-list --count <sha>` — the **exact** number of commits reachable from it."""
+    text = _stdout(run_git(["rev-list", "--count", sha], root=root))
+    if text is None:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
+def commit_meta(root: Path, sha: str) -> tuple[str, str, str] | None:
+    """`(author_date, author_name, author_email)` of one commit (``%aI%x1f%aN%x1f%aE``)."""
+    text = _stdout(
+        run_git(
+            ["-c", "core.quotePath=false", "show", "-s", "--format=%aI%x1f%aN%x1f%aE", sha],
+            root=root,
+        )
+    )
+    if text is None:
+        return None
+    parts = text.split("\x1f")
+    if len(parts) != 3:
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def root_commit(root: Path, sha: str) -> str | None:
+    """The (first) parentless commit reachable from ``sha`` — the repository's first commit."""
+    text = run_git(["rev-list", "--max-parents=0", sha], root=root).stdout.strip().splitlines()
+    return text[0] if text else None
+
+
 GIT_ERRORS: Final[tuple[type[Exception], ...]] = (
     GitUnavailableError,
     GitTimeoutError,
@@ -671,13 +897,21 @@ __all__ = [
     "DIFF_MAX_BYTES",
     "GIT_ERRORS",
     "GIT_TIMEOUT_SECONDS",
+    "STATS_LOG_FORMAT",
+    "STATS_LOG_MAX_BYTES",
+    "STATS_TREE_MAX_BYTES",
+    "STATS_WINDOW_COMMITS_DEFAULT",
     "STAT_FLAGS",
+    "BlobInfo",
     "BranchInfo",
     "DiffStat",
     "GitOutputUndecodableError",
     "GitTimeoutError",
     "GitUnavailableError",
     "bare_root",
+    "blob_info",
+    "commit_count",
+    "commit_meta",
     "default_branch",
     "diff_patch",
     "diff_paths",
@@ -690,8 +924,12 @@ __all__ = [
     "is_usable_repo",
     "is_worktree_root",
     "list_branches",
+    "log_walk",
     "origin_url",
+    "read_blob",
     "repo_root",
     "resolve_commit",
+    "root_commit",
     "run_git",
+    "tree_blobs",
 ]

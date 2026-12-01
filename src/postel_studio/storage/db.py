@@ -2133,6 +2133,56 @@ class TaskStore:
             ).fetchone()
         return None if row2 is None else _row_to_task(row2)
 
+    def list_page(
+        self,
+        *,
+        repo_id: str | None = None,
+        bot_id: str | None = None,
+        state: str | None = None,
+        before: tuple[float, str] | None = None,
+        limit: int = 50,
+    ) -> tuple[list[Task], bool]:
+        """D07: one **keyset** page of `tasks`, newest first — the read behind `task.list`.
+
+        Read-only and additive: no DDL, no change to any shipped method. The SQL lives here
+        because the store owns the schema (the layering rule that keeps `api/` free of queries);
+        the *policy* (which scopes are legal, what a bad `state` is, the page cap) stays in
+        `domain/protocol.py` and the handler.
+
+        `repo_id` scopes through the Bot that dispatched the task (`tasks` has no `repo_id` column,
+        doc 18 §2.3): the same join `BotStore.list_for_repo` implies. `bot_id` scopes directly.
+        Both may be given; both must be absent for an unscoped page.
+
+        `before` is the keyset `(created_at, task_id)` of the **last row of the previous page**
+        — strictly "older than this pair", which is why two tasks written in the same millisecond
+        still have exactly one order (`task_id` breaks the tie, the same rule
+        `latest_for_bot` uses). The returned bool is "there is at least one more row".
+        """
+        with self._lock:
+            clauses: list[str] = []
+            params: list[object] = []
+            if repo_id is not None:
+                clauses.append("bot_id IN (SELECT bot_id FROM bots WHERE origin_repo_id = ?)")
+                params.append(repo_id)
+            if bot_id is not None:
+                clauses.append("bot_id = ?")
+                params.append(bot_id)
+            if state is not None:
+                clauses.append("state = ?")
+                params.append(state)
+            if before is not None:
+                clauses.append("(created_at < ? OR (created_at = ? AND task_id < ?))")
+                params.extend((before[0], before[0], before[1]))
+            where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+            # One extra row tells us whether another page exists without a second COUNT query.
+            rows = self._conn.execute(
+                f"SELECT {_TASK_COLUMNS} FROM tasks{where}"
+                " ORDER BY created_at DESC, task_id DESC LIMIT ?",
+                (*params, limit + 1),
+            ).fetchall()
+        tasks = [_row_to_task(row) for row in rows[:limit]]
+        return tasks, len(rows) > limit
+
     def mark_interrupted(self) -> int:
         """内核重启的记账（S10 D7）：`queued` / `running` 全部标 `interrupted`。
 

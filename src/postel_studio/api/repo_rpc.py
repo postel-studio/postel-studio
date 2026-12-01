@@ -8,6 +8,11 @@ M3 handlers; this module adds the methods doc 18 §5 names on top of the V01 ser
 Caps are applied here, not in the adapter: the repo tree/README/commit page caps are **protocol**
 limits (doc 18 §5), so an over-limit read is truncated with a flag rather than silently grown.
 Reads never cache (06 §8): every call asks V01/V01's adapter again.
+
+D07 adds the two reads the repo views still lacked: `repo.file` (one file as a **view** — text,
+binary or truncated, never an exception for data) and `repo.stats` (the Insights numbers, read from
+local git through V01's service). Both delegate to `RepoService`, so the frame layer still owns
+nothing but the parameter contract and the camelCase boundary.
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ from postel_studio.domain.repos import (
 from postel_studio.remote import Commit, Page, Readme, TreeEntry
 from postel_studio.remote.github.adapter import GITHUB_PLATFORM_CAPABILITIES
 from postel_studio.remote.types import READ_ONLY_CAPABILITIES, Capabilities
-from postel_studio.repo_service import RepoServiceError
+from postel_studio.repo_service import RepoFileView, RepoServiceError, RepoStats
 
 INVALID_PARAMS: Final = frames.INVALID_PARAMS
 INTERNAL: Final = frames.INTERNAL
@@ -146,6 +151,67 @@ class RepoRpc:
             "nextCursor": page.next_cursor,
         }
 
+    def file(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.file {repoId, ref?, path}` — one file at a ref (D07 D1).
+
+        A binary file is an `ok` answer with `binary:true` and an empty `text`: the row exists and
+        the page has to be able to say so. Only a *missing* path (or a directory) is
+        `INVALID_PARAMS`, and only a *missing ref* is `BAD_REF` — V01's shipped classification.
+        """
+        bound = self._require(params)
+        path = protocol.require_repo_path(params)
+        ref = protocol.require_ref(params)
+        try:
+            view = self._service.file_view(bound.repo_id, path, ref)
+        except RepoServiceError as exc:
+            raise project_service_error(exc) from None
+        # The service caps the *bytes read*; the frame caps what one response may carry (raw and
+        # JSON-escaped — a text full of control characters expands six-fold). Both caps are real,
+        # so the flag is the union: either cut means `truncated:true`.
+        text, cut_here = protocol.bounded_view_text(view.text)
+        return {
+            "path": view.path,
+            "ref": view.ref,
+            "size": view.size,
+            "text": text,
+            "bytes": len(text.encode("utf-8")),
+            "truncated": view.truncated or cut_here,
+            "binary": view.binary,
+            "encoding": view.encoding,
+        }
+
+    def stats(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.stats {repoId, ref?}` — the bounded numbers Insights renders (D07 D2).
+
+        `window` is part of the payload on purpose: every figure except `commits` describes that
+        walk, so the page can label it (`Contributors` in the window) instead of implying a
+        global truth the read never computed.
+        """
+        bound = self._require(params)
+        ref = protocol.require_ref(params)
+        try:
+            stats = self._service.stats(bound.repo_id, ref)
+        except RepoServiceError as exc:
+            raise project_service_error(exc) from None
+        return {
+            "ref": stats.ref,
+            "commits": stats.commits,
+            "contributors": stats.contributors,
+            "firstCommitAt": stats.first_commit_at,
+            "lastCommitAt": stats.last_commit_at,
+            "window": {
+                "commits": stats.window_commits,
+                "truncated": stats.window_truncated,
+            },
+            "activity": [dict(item) for item in stats.activity],
+            "files": [dict(item) for item in stats.files],
+            "filesTruncated": stats.files_truncated,
+            "lastTouched": {path: dict(entry) for path, entry in stats.last_touched.items()},
+            "lastTouchedTruncated": stats.last_touched_truncated,
+            "languages": [dict(item) for item in stats.languages],
+            "languagesTruncated": stats.languages_truncated,
+        }
+
     def update(self, params: dict[str, object]) -> dict[str, object]:
         bound = self._require(params)
         policy = protocol.require_review_policy(params)
@@ -200,6 +266,12 @@ class RepoServiceLike(Protocol):
     def commits(
         self, repo_id: str, ref: str | None = None, cursor: str | None = None
     ) -> Page[Commit]: ...
+
+    def file_view(
+        self, repo_id: str, path: str, ref: str | None = None, *, max_bytes: int = ...
+    ) -> RepoFileView: ...
+
+    def stats(self, repo_id: str, ref: str | None = None, *, window: int = ...) -> RepoStats: ...
 
     def update(
         self,

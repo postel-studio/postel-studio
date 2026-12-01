@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from postel_studio import __version__
 from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
+from postel_studio.api.audit_rpc import AuditService
 from postel_studio.api.bots import BotService
 from postel_studio.api.native_runs import NativeRunFactory
 from postel_studio.api.protocol_rpc import (
@@ -39,6 +40,7 @@ from postel_studio.api.submission_rpc import (
     NoMaintainerRoster,
     SubmissionRpc,
 )
+from postel_studio.api.task_rpc import TaskListService
 from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
@@ -246,6 +248,10 @@ def create_app(
         remote_accounts_store, protocol_store, account_service, hub
     )
     remote = RemoteService(repo_read, hub)
+    # D07: `task.list` (Actions) and the scoped/paged `audit.list`. Both are plain reads over
+    # stores the kernel already holds; neither touches the orchestrator's private payload mapping.
+    task_list = TaskListService(tasks, store, bot_store)
+    audit = AuditService(store, bot_store)
 
     def close_stores() -> None:
         """U10（S15 收口）：进程退出时关闭所有 store 连接 + 等 worker 收场。
@@ -327,7 +333,8 @@ def create_app(
             task_dispatch=orchestrator.dispatch,  # S10
             task_status=orchestrator.status,  # S10
             task_latest=orchestrator.latest,  # S15：重连恢复中断态
-            audit_list=orchestrator.audit_list,  # S16
+            audit_list=audit.list,  # S16 rows, D07 scopes + pages them
+            task_list=task_list.list,  # D07: repo/bot-scoped runs, keyset-paged
             task_cancel=orchestrator.cancel,  # S10
             candidate_list=candidates.list,  # S11
             candidate_approve=candidates.approve,  # S13
@@ -367,11 +374,14 @@ def create_app(
             repo_tree=d04_repos.tree,
             repo_readme=d04_repos.readme,
             repo_commits=d04_repos.commits,
+            repo_file=d04_repos.file,  # D07: one file as a view
+            repo_stats=d04_repos.stats,  # D07: bounded numbers from local git
             repo_update=d04_repos.update,
             repo_unbind=d04_repos.unbind,
             remote_account_list=remote_accounts.list,
             remote_account_connect=remote_accounts.connect,
             remote_account_disconnect=remote_accounts.disconnect,
+            remote_issue_list=remote.issue_list,  # D07: G01's listIssues, exposed
             remote_pr_list=remote.pr_list,
             remote_pr_get=remote.pr_get,
             remote_pr_create=remote.pr_create,

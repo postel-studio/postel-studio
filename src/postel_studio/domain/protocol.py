@@ -20,6 +20,7 @@ Nothing here raises `frames.FrameError` (that would import the api layer): the h
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
@@ -60,6 +61,48 @@ TRUNCATION_MARKER: Final = "\n[truncated]"
 TREE_MAX_ENTRIES: Final = 1000
 README_MAX_BYTES: Final = 256 * 1024
 COMMITS_PAGE_MAX: Final = 100
+
+#: D07: `repo.file` is a **view**, not a dump (07 §4.14.4 D1). The cap is on the *bytes returned*,
+#: and the payload's `size` still reports the real length so the page can say "showing 512 KiB of
+#: 30 MiB".
+#:
+#: Why not 1 MiB, the brief's outer bound: the **frame** envelope is 1 MiB (02b §5,
+#: `frames.MAX_FRAME_BYTES`), and a response is the text *plus* JSON escaping plus the other seven
+#: fields — so a 1 MiB text cannot be delivered at all. That is the same reasoning that makes
+#: `TOOL_OUTPUT_FRAME_MAX_BYTES` (64 KiB) smaller than `TOOL_OUTPUT_MAX_BYTES` (1 MiB), applied to
+#: a bigger surface.
+FILE_MAX_BYTES: Final = 512 * 1024
+#: What the same text may become once JSON-escaped: control characters expand to six bytes
+#: (`\u0001`), so a text that is legal UTF-8 and not binary can still overflow the envelope. This
+#: is the second, escape-aware bound; :func:`bounded_view_text` enforces both.
+FILE_TEXT_ESCAPED_MAX_BYTES: Final = 768 * 1024
+#: A repository-relative path: deep enough for any real tree, short enough to bound a frame.
+FILE_PATH_MAX_CHARS: Final = 1024
+
+#: D07: the bounded `repo.stats` walk (07 §4.14.4 D2). One `git log --numstat` pass over at most
+#: this many commits feeds contributors / the activity chart / per-file counts / last-touch. The
+#: payload's `window` says how much of the history that was, so no number is presented as global.
+STATS_WINDOW_COMMITS: Final = 200
+STATS_FILES_MAX: Final = 100
+STATS_LAST_TOUCH_MAX: Final = 500
+STATS_WEEKS_MAX: Final = 52
+STATS_LANGUAGES_MAX: Final = 12
+
+#: D07: `remote.issue.list` per-item caps. A body is capped with :data:`TRUNCATION_MARKER`; labels
+#: are a display list, so the tail is dropped (the payload is still an issue, not a different one).
+ISSUE_BODY_MAX_BYTES: Final = 64 * 1024
+ISSUES_LABELS_MAX: Final = 50
+#: Opaque cursor cap, same value `remote.pr.list` / `repo.commits` already use.
+CURSOR_MAX_CHARS: Final = 4096
+
+#: `tasks.state` (D01's `tasks.state` CHECK + the S10 transition table). `interrupted` is the
+#: restart bookkeeping state (`TaskStore.mark_interrupted`), not a run outcome.
+TASK_STATES: Final[frozenset[str]] = frozenset(
+    {"queued", "running", "succeeded", "failed", "cancelled", "interrupted"}
+)
+
+#: `issues.state` (PRP D10). Absent means "the platform's default" and is *not* the same as `open`.
+ISSUE_STATES: Final[frozenset[str]] = frozenset({"open", "closed"})
 
 #: `threads.kind` (D01's CHECK) — the closed set this protocol validates before the DB sees it.
 THREAD_KINDS: Final[frozenset[str]] = frozenset({"bot", "group", "repo"})
@@ -239,6 +282,63 @@ def require_ref(params: Mapping[str, object], field: str = "ref") -> str | None:
     return value
 
 
+def require_repo_path(params: Mapping[str, object], field: str = "path") -> str:
+    """A repository-relative file path (D07 D1) — refused **before** git or an adapter sees it.
+
+    The rules are the ones every git plumbing layer needs and none of them is a guess: relative,
+    no `.`/`..` segment, no backslash, no control character, not empty, and under
+    :data:`FILE_PATH_MAX_CHARS`. Git's own `cat-file` never receives this string (it receives
+    ``<commit>:<path>`` built from a resolved object id), so this is defence in depth, not the
+    only defence — see `gitops/repo.py`'s child-process discipline.
+    """
+    value = params.get(field)
+    if not isinstance(value, str) or not value:
+        raise invalid(f"{field} 参数缺失或不是字符串")
+    if len(value) > FILE_PATH_MAX_CHARS:
+        raise invalid(f"{field} 超过 {FILE_PATH_MAX_CHARS} 字符")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in value):
+        raise invalid(f"{field} 不能包含控制字符")
+    if "\\" in value:
+        raise invalid(f"{field} 必须是仓库相对路径（不含反斜杠）")
+    if value.startswith("/"):
+        raise invalid(f"{field} 必须是仓库相对路径")
+    if any(part in ("", ".", "..") for part in value.split("/")):
+        raise invalid(f"{field} 不能包含空段、`.` 或 `..`")
+    return value
+
+
+def require_issue_state(params: Mapping[str, object], field: str = "state") -> str | None:
+    """`remote.issue.list`'s state filter (D07 D3): absent, `open` or `closed` — nothing else."""
+    value = params.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in ISSUE_STATES:
+        raise invalid(f"{field} 必须是 open 或 closed")
+    return value
+
+
+def require_task_state(params: Mapping[str, object], field: str = "state") -> str | None:
+    """`task.list`'s state filter (D07 D4): absent or one of :data:`TASK_STATES`."""
+    value = params.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in TASK_STATES:
+        raise invalid(
+            f"{field} 必须是 queued、running、succeeded、failed、cancelled 或 interrupted"
+        )
+    return value
+
+
+def optional_non_negative_int(params: Mapping[str, object], field: str) -> int | None:
+    """An optional non-negative integer cursor position (`audit.list`'s `afterSeq`, D07 D5)."""
+    value = params.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise invalid(f"{field} 必须是非负整数")
+    return value
+
+
 def require_thread_kind(params: Mapping[str, object], field: str = "kind") -> str:
     """`thread.create`'s kind must be one of `bot|group|repo`."""
     value = params.get(field)
@@ -323,6 +423,56 @@ def frame_output(text: str) -> tuple[str, bool]:
     """
     capped, cut = bounded_bytes(text, TOOL_OUTPUT_FRAME_MAX_BYTES)
     return capped, cut or capped.endswith(TRUNCATION_MARKER)
+
+
+def bounded_view_text(text: str) -> tuple[str, bool]:
+    """Cut a `repo.file` text so **both** caps hold: raw bytes and JSON-escaped bytes (D07 D1).
+
+    The raw cap is :data:`FILE_MAX_BYTES`; the escaped cap is
+    :data:`FILE_TEXT_ESCAPED_MAX_BYTES`. The second one exists because a text file may be full of
+    control characters: `\x01` is legal UTF-8 and not binary by any reasonable reading, yet JSON
+    writes it as `\u0001` — six bytes for one. Measuring only the raw size would let such a file
+    build a response larger than the 1 MiB frame envelope, which the client library rejects by
+    closing the connection (a protocol failure for data that is perfectly readable).
+
+    Returns `(text, truncated)`; the cut is on a code-point boundary. No marker is appended: the
+    payload carries `truncated` (the same convention as `repo.readme`).
+    """
+    encoded = text.encode("utf-8")
+    truncated = False
+    if len(encoded) > FILE_MAX_BYTES:
+        text = encoded[:FILE_MAX_BYTES].decode("utf-8", "ignore")
+        truncated = True
+    if _escaped_size(text) <= FILE_TEXT_ESCAPED_MAX_BYTES:
+        return text, truncated
+    # Walk code points, adding each one's escaped width, until the escaped budget is spent.
+    costs: dict[str, int] = {}
+    kept: list[str] = []
+    used = 0
+    for character in text:
+        cost = costs.get(character)
+        if cost is None:
+            cost = len(json_escaped_char(character))
+            costs[character] = cost
+        if used + cost > FILE_TEXT_ESCAPED_MAX_BYTES:
+            return "".join(kept), True
+        kept.append(character)
+        used += cost
+    return text, True
+
+
+def json_escaped_char(character: str) -> str:
+    """The JSON escaping of one character **without** the surrounding quotes (D07 D1).
+
+    `json.dumps` is the canonical implementation, so the measurement and the frame agree by
+    construction instead of by two hand-written escape tables drifting apart.
+    """
+    return json.dumps(character)[1:-1]
+
+
+def _escaped_size(text: str) -> int:
+    """How many bytes `json.dumps(text)` would occupy (quotes excluded)."""
+    return len(json.dumps(text)) - 2
 
 
 def bounded_bytes(text: str, limit: int = TOOL_OUTPUT_MAX_BYTES) -> tuple[str, bool]:
@@ -543,9 +693,16 @@ __all__ = [
     "APPROVAL_MODES",
     "BOT_PAYLOAD_FIELDS",
     "COMMITS_PAGE_MAX",
+    "CURSOR_MAX_CHARS",
     "DEFAULT_SETTINGS",
+    "FILE_MAX_BYTES",
+    "FILE_PATH_MAX_CHARS",
+    "FILE_TEXT_ESCAPED_MAX_BYTES",
     "ID_MAX_CHARS",
     "INVALID_PARAMS",
+    "ISSUES_LABELS_MAX",
+    "ISSUE_BODY_MAX_BYTES",
+    "ISSUE_STATES",
     "MENTIONS_MAX",
     "MESSAGE_MAX_CHARS",
     "NOT_SUPPORTED",
@@ -561,6 +718,12 @@ __all__ = [
     "RUN_STATES",
     "RUN_TERMINAL",
     "SETTINGS_KEYS",
+    "STATS_FILES_MAX",
+    "STATS_LANGUAGES_MAX",
+    "STATS_LAST_TOUCH_MAX",
+    "STATS_WEEKS_MAX",
+    "STATS_WINDOW_COMMITS",
+    "TASK_STATES",
     "THEMES",
     "THREAD_KINDS",
     "TOOL_OUTPUT_FRAME_MAX_BYTES",
@@ -571,21 +734,27 @@ __all__ = [
     "Settings",
     "bot_payload",
     "bounded_bytes",
+    "bounded_view_text",
     "ensure_approval_mode",
     "frame_output",
     "invalid",
+    "json_escaped_char",
     "merge_settings",
     "optional_bool",
     "optional_id",
+    "optional_non_negative_int",
     "optional_text",
     "page_size",
     "repo_payload",
     "require_id",
+    "require_issue_state",
     "require_list_of_ids",
     "require_permission",
     "require_protected_paths",
     "require_ref",
+    "require_repo_path",
     "require_review_policy",
+    "require_task_state",
     "require_text",
     "require_thread_kind",
     "settings_from_mapping",
