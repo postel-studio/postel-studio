@@ -1,0 +1,24 @@
+slice = "Q04"
+title = "the DoD/codemap/plan tell the truth, and the upgrade guide is executable"
+spec = "docs/design/issues/Q04-docs-sync.md"
+
+# 本页文档自己的门禁（相对链接、锚点、行号、行数表、符号引用）——docs 切片的第一条证据。
+[[command]]
+id = "docs-gates"
+argv = ["bash", "scripts/check.sh", "docs"]
+
+# 升级指南的**执行**半：真 CLI 在 v7 状态根上首启迁移（.v7/.v8/.v9.bak）、doctor、backup、
+# restore --check、再 restore .v9.bak 回滚；外加「文档仍写着每一步与不可逆项」的断言。
+[[command]]
+id = "guide-execution"
+argv = ["uv", "run", "pytest", "tests/test_upgrade_guide.py", "--no-cov"]
+
+# Q05 的 harness 轮级半：构建 wheel、装进干净 venv、在 v7/v8/v9 状态根上执行指南的升级矩阵
+# 与 .v9.bak 回滚。这里只选升级/回滚/备份这几项（6 s），完整发布矩阵仍由 q05 的 digest 引用。
+[[command]]
+id = "upgrade-matrix"
+argv = [
+  "uv", "run", "python", "scripts/accept_q05.py",
+  "--only", "build", "manifest", "install",
+  "upgrade-v7", "upgrade-v8", "upgrade-v9", "rollback-v9", "backup-restore",
+]

@@ -23,6 +23,11 @@ v9** — asserting the snapshots appear and every row (repo, bot, thread, run, s
 readable, plus the `.v9.bak` rollback in [§4](#4-roll-back-a-bad-upgrade). Re-run it with
 `uv run python scripts/evidence.py q05`.
 
+The **commands on this page** are executed too, not just quoted: `tests/test_upgrade_guide.py` boots
+the CLI on a state root seeded at v7 with the shipped migration chain, runs `doctor`, `backup`,
+`restore --check` and the rollback of `state.db.v9.bak`, and asserts this page still names every
+step and every irreversible fact. Re-run that half with `uv run python scripts/evidence.py q04`.
+
 | What | Where | In a backup? |
 |---|---|---|
 | Kernel database (bindings, bots, threads, transcripts index, submissions, remote refs) | `<state-root>/state.db` | **yes** (consistent SQLite snapshot) |
@@ -116,9 +121,47 @@ A fresh install creates `state.db` directly at the current version and writes **
 the previous version, no half-built tables remain, and the snapshot is already on disk — that is the
 case [§4](#4-roll-back-a-bad-upgrade) is for.
 
-**Do not downgrade by deleting `state.db`.** A kernel older than the database refuses to open it
-(`SCHEMA_TOO_NEW`, exit code 1) rather than migrating a newer format downwards — an old build
-writing to a new schema is silent data corruption. `doctor` also reports it, read-only:
+### What migrates at each step
+
+Three steps run on first boot, in this order. Each opens one transaction and writes its snapshot
+first; a failure anywhere leaves the database at the previous step.
+
+| Step | Snapshot written | What the step adds | What happens to your existing data |
+|---|---|---|---|
+| v7 → v8 | `state.db.v7.bak` | the **runtime tables** (threads, messages, events, runs, tool calls, approvals, sessions, transcripts index, usage) + `tasks.thread_id` | repos, bots, tasks, leases and candidates are copied forward untouched; the new chat/run tables start empty |
+| v8 → v9 | `state.db.v8.bak` | the **repo domain** (worktrees, workstreams, submissions, review rounds/comments/decisions) + eight `repos` columns + the **candidates → submissions** copy | every historical candidate becomes exactly one submission (`legacy_candidate_id`); the old `candidate` rows stay where they are — the copy is additive |
+| v9 → v10 | `state.db.v9.bak` | the **bots rebuild** (global identity, tombstones) + `remote_accounts` / `remote_comment_refs` | bots keep their history and get a global id; the old repo is kept as an `origin_repo_id` hint. Duplicate names across repos are renamed and the report says which. Deleted bots become tombstones, not missing rows |
+
+Everything else in `state.db` is carried forward by SQLite itself; **transcripts are files, not
+rows** (`transcripts/<thread>.jsonl`), and a GitHub account's token-free metadata is mirrored into
+`remote_accounts` on the first start (the token stays in the vault and is never in the database).
+
+### What is not reversible
+
+Read this before you upgrade; each line is a one-way door, not a caveat.
+
+1. **There is no down-migration.** A kernel older than the database refuses to open it with
+   `SCHEMA_TOO_NEW` (exit code 1) instead of writing a newer format downwards. The only way back is
+   the snapshot plus the matching older package ([§4](#4-roll-back-a-bad-upgrade)).
+2. **The vault key is machine-bound.** The vault encrypts entries with a master key derived from a
+   keyring secret or `vault/master.key`, and the key derivation includes **this machine's id**. Copy
+   `vault/` + `master.key` to another machine and the vault fails closed: it will not decrypt. Move
+   the state root, then reauthorise GitHub and store the token again on the new machine.
+3. **A backup never contains the secret.** `postel-studio backup` deliberately omits `vault/`,
+   `master.key`, the session token and the migration snapshots (its manifest lists them as
+   `omitted`). A restore brings the account **row** back, never the token; the account stays in its
+   fail-closed `needs_reauth` state until you reauthorise.
+4. **A `.vN.bak` is a one-way door and is written once.** The first upgrade that needs it writes it;
+   a later upgrade never overwrites it ("first run wins"), and this project never deletes it for
+   you. If you delete it, that step back is gone — a backup cannot stand in for it, because
+   snapshots are not part of a backup.
+5. **The candidate → submission copy cannot be "un-copied" without a snapshot.** It is additive
+   (old candidates remain), but once the new kernel has written v9/v10-shaped rows, no shipped
+   command turns them back into the v7 shape; only restoring `state.db.v7.bak` does.
+
+**Do not downgrade by deleting `state.db`.** That is just point 1 above, seen from the terminal: an
+old build writing to a new schema would be silent data corruption, so it refuses instead. `doctor`
+also reports it, read-only:
 
 ```text
   ✗ fail · 数据库 — schema v99 比这个内核认识的 v10 新
@@ -317,6 +360,10 @@ in your GitHub settings if the machine is going away.
 
 - [D05 spec](design/issues/D05-backup-restore.md) — the contract this page documents (acceptance
   criteria, boundary matrix, error codes, retention ruling).
+- [Q05 spec](design/issues/Q05-packaging-release.md) — the wheel-level harness (`scripts/accept_q05.py`)
+  that boots the built artefact on v7/v8/v9 roots and proves the rollback.
+- [Q04 spec](design/issues/Q04-docs-sync.md) — this page's executable half
+  (`tests/test_upgrade_guide.py`) and the evidence command that runs both.
 - [18 §6](design/18-schema-v8.md#6-migration-plan-v7--v8) — the migration plan and the append-only
   ruling for schema steps.
 - [Code map: storage-backup](codemap/03-modules/storage-backup.md) — what the code actually does and
