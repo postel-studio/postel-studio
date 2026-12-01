@@ -1,0 +1,61 @@
+{
+  "generatedAt": "2026-12-01T16:22:54.333Z",
+  "mode": "full",
+  "checklist": "/home/postel/workspace/wt/u09/docs/design/22-ui-parity-checklist.md",
+  "results": [
+    {
+      "name": "no-todo",
+      "ok": true,
+      "summary": "260 行：256 done / 2 todo / 2 n/a",
+      "problems": []
+    },
+    {
+      "name": "artefact-proof",
+      "ok": true,
+      "summary": "256 个 done 行的 artefact 全部可解析（2 行有未解析项）",
+      "problems": []
+    },
+    {
+      "name": "no-placeholders",
+      "ok": true,
+      "summary": "32 处命中全部在显式 allowlist 里（4 条规则）",
+      "problems": []
+    },
+    {
+      "name": "no-mock-leak",
+      "ok": true,
+      "summary": "9 个 mock 形态 0 命中；1 条显式放行（postel-studio/postel-studio × 1）",
+      "problems": []
+    },
+    {
+      "name": "reaudit",
+      "ok": true,
+      "summary": "260 行 = 256 done / 2 todo / 2 n/a；两个 gap 仍是 todo；0 行需要降级",
+      "problems": []
+    },
+    {
+      "name": "target",
+      "ok": true,
+      "summary": "check.sh 有 parity 目标，且不在 fast/all 里",
+      "problems": []
+    },
+    {
+      "name": "reduced",
+      "ok": true,
+      "summary": "18 条动效行在 reduce 下走了一遍：18 过 / 0 红",
+      "problems": []
+    },
+    {
+      "name": "keyboard",
+      "ok": true,
+      "summary": "键盘路径 39 站：左栏 / 菜单 / 弹窗 / 设置 / 8 个 tab",
+      "problems": []
+    },
+    {
+      "name": "shots",
+      "ok": true,
+      "summary": "9 个 shot 行 / 8 个 surface / 32 张截图；最差 0.192% ≤ 0.5%",
+      "problems": []
+    }
+  ]
+}

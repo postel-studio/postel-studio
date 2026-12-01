@@ -782,6 +782,11 @@ INDEX_HTML: Final = """<!doctype html>
   #view-repo[data-tab="insights"] #pg-insights { display: block; }
   /* U05：提交页是 Pull requests 的子页（`data-tab="submission"` 不在 8 个 tab 按钮里）。 */
   #view-repo[data-tab="submission"] #pg-submission { display: block; }
+  /* U09 门禁（U04-S14）抓到：Bots tab 的聊天列必须填满 body 才能把 composer 压到视口底部。
+     只把它切回 block 时 `flex:1` 不生效，composer 浮在消息下面（实测 y≈325 而不是贴底）。
+     `#view-repo` 是 flex column，所以这里 display:flex + min-height:0 就能量到真实高度。 */
+  #view-repo[data-tab="bots"] #pg-bots {
+    display: flex; flex-direction: column; padding: 0; min-height: 0; overflow: hidden; }
   /* =====================================================================
      U01b · shell part B — drag/FLIP, + menu, centered dialogs, right-panel collapse, toast.
      Every value below is copied from docs/design/prototype/postel-studio-proto-v3.html:
@@ -10871,7 +10876,13 @@ INDEX_HTML: Final = """<!doctype html>
       dlg.hidden = true;
       var invoker = dialogInvoker[dlg.id];
       delete dialogInvoker[dlg.id];
-      if (restoreFocus !== false && invoker && invoker.focus && document.contains(invoker)) {
+      // U09 门禁（U01b-S23）：从 `+` 菜单进来的调用者是菜单项，它随菜单一起隐藏；
+      // 焦点要回到菜单的触发钮，而不是一个不可见的节点（后者会让焦点掉到 body）。
+      if (invoker && invoker.closest && invoker.closest("#newmenu")) {
+        invoker = document.getElementById("new-menu");
+      }
+      if (restoreFocus !== false && invoker && invoker.focus && document.contains(invoker)
+          && invoker.getClientRects().length > 0) {
         invoker.focus();
       }
     };
@@ -10977,7 +10988,12 @@ INDEX_HTML: Final = """<!doctype html>
     var titleNode = document.getElementById("newbot-title");
     if (titleNode) {
       var folderName = nbFolderId ? folderNameOf(nbFolderId) : "";
-      titleNode.textContent = folderName ? ("新建 Bot → " + folderName) : "新建 Bot";
+      // U09 门禁抓到：整段 textContent 会把标题里的 `.modal-x`（Q6 的关闭按钮）一起抹掉。
+      // 只改**首个文本节点**，按钮留在 DOM 里。
+      var title = folderName ? ("新建 Bot → " + folderName) : "新建 Bot";
+      var titleText = titleNode.firstChild;
+      if (titleText && titleText.nodeType === 3) { titleText.nodeValue = title; }
+      else { titleNode.insertBefore(document.createTextNode(title), titleNode.firstChild); }
     }
     openDialog(newbotModal, nbName);
   }
@@ -12895,7 +12911,8 @@ INDEX_HTML: Final = """<!doctype html>
   // 「内核找不到 git 命令」——那是 S3 的绑定场景，复用会让用户以为自己的 git 坏了。
   function agentErrorText(code) {
     if (code === "ADAPTER_UNAVAILABLE") {
-      return "本机没有可用的 Agent 命令（未安装或不在 PATH 上）";
+      // A01 之后没有外部 Agent 命令：这个码的含义是"没有可用的模型提供方"。
+      return "没有可用的模型提供方：检查设置里的 provider / model";
     }
     if (code === "ADAPTER_TIMEOUT") { return "Agent 握手超时（30 秒），可以重试"; }
     if (code === "NOT_SUPPORTED") { return "第一版不支持这个参数"; }

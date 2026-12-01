@@ -474,12 +474,14 @@ async function main() {
     await page.screenshot({ path: join(shots, "3-switched-repo.png") });
 
     // S8：另一个仓库也要有一个 Bot，后面几条（键盘、XSS、断连）才有对象可点。
-    await createBot(page, "builder");
+    // D03/D04a 起 Bot 名字是**全局**的（同一名字不能再建第二个），所以这里换名；
+    // 名字不同不再证明"仓库隔离"，隔离由 botId 前缀证明（下面这一条仍然守它）。
+    await createBot(page, "builder-two");
     const twoBots = await snapshot(page);
     check(
-      "4 在 demo-two 建一个 builder → 左栏有它（仓库隔离：与 demo-main 的不是同一行）",
+      "4 在 demo-two 建 builder-two → 左栏有它，且 botId 属于这个仓库（D03 全局名字）",
       twoBots.botRows.length === 1 &&
-        twoBots.botRows[0].name === "builder" &&
+        twoBots.botRows[0].name === "builder-two" &&
         twoBots.botRows[0].botId.startsWith(`${twoRepoId}/`),
       twoBots.botRows,
     );
@@ -492,7 +494,7 @@ async function main() {
     check("5 聚焦 Bot 行 + Enter → #charter ready", byKeyboard.charterState === "ready", byKeyboard.charterState);
     check(
       "5 键盘打开的 charter 是 demo-two 的记忆目录",
-      byKeyboard.memory === `记忆目录：${stateHome}/bots/${twoRepoId}/builder`,
+      byKeyboard.memory === `记忆目录：${stateHome}/bots/${twoRepoId}/builder-two`,
       byKeyboard.memory,
     );
     check(
@@ -504,9 +506,9 @@ async function main() {
 
     // ---- 验收 6：XSS —— 先往 charter 写 <script> 再点开，必须只是文本 ----
     const malicious =
-      "# builder\n\n## 职责\n\n<script>alert(1)</script>\n\n## 边界\n\n<!-- 注：不是 HTML -->\n";
+      "# builder-two\n\n## 职责\n\n<script>alert(1)</script>\n\n## 边界\n\n<!-- 注：不是 HTML -->\n";
     await writeFile(
-      join(stateHome, "bots", twoRepoId, "builder", "charter.md"),
+      join(stateHome, "bots", twoRepoId, "builder-two", "charter.md"),
       malicious,
       "utf8",
     );

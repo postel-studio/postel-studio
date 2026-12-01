@@ -24,12 +24,20 @@ A02（`docs/design/issues/A02-acceptance-native.md`）只重写了第一族：A0
 `accept_m1/2/3` 原本要"装 opencode + 快照 opencode 凭据库"才跑得起来，那条路已经没有消费方了。
 第一族现在的口径是「**零凭据、零网络，仍然是真内核**」。
 
-**已知状态（不是本刀的活，别当成回归）**：本目录里 `s9_agent.mjs` / `s10_dispatch.mjs` /
-`s11_candidate.mjs` / `s12_inbox.mjs` / `s13_review.mjs` 仍按 ACP 时代写——它们
-`command -v opencode` 前置、用 `agent_env.py` 导出 `OPENCODE_CONFIG_CONTENT` 与 opencode
-凭据快照、并断言 `acp-stdio` 通道。A01 之后这些 knob 在内核里**没有消费者**，所以那几条即使
-`opencode` 装在本机也过不了真实派活；重写它们是 UI 车道（需要浏览器才能验）的收尾项，
-记录在 A02 规格 §7。`s3`–`s8`、`s15`、`s17`、`s18` 与 ACP 无关，照旧可用。
+**已知状态（U09 收尾时重新核对过，不再是"待重写"）**：A02 §7 说过 `s9`–`s13` 仍按 ACP 时代写。
+U09 把每条脚本**对着当前页面逐个核对**（`#id` / 帧是否还在），结论分两类：
+
+- **重基线（保留）**：`s9_agent.mjs` 的 Agent 通道卡片还在页面上（`#agent`），A01 之后是原生
+  runtime——正例改成配置 provider（`native` / `native/1` / `streaming,tools,approvals`），负例改成
+  "没配 provider → `ADAPTER_UNAVAILABLE`"；`s6_bots.mjs` 按 D03 的**全局 Bot 名**改用
+  `builder-two`；`s7_worktree.mjs` 按 D04a/V02 的分支形状 `bot/<bot>/<ULID>` 断言；
+  `s18_states.mjs` 按 U07 的主题单一出口（`localStorage["postel.theme"]`）切浅色。
+- **退役（不假装绿）**：`s10_dispatch` / `s11_candidate` / `s12_inbox` / `s13_review` 驱动的是
+  M2/M3 **workbench** 的派活→候选→评审闭环；选中仓库后 `#workbench` 被 M4 壳隐藏，且该闭环
+  依赖 A01 已删掉的 ACP agent 去改工作区。它们的证明由 `u06_dispatch` / `u06_inbox` /
+  `u05_submission` 接手。脚本移到 [`retired/`](retired/README.md)，逐条写明原因与替代脚本。
+
+`s3`–`s8`、`s15`、`s17`、`s18`、`q03_ui` 与 ACP 无关，U09 门禁每次都会跑它们。
 
 ## 怎么跑
 
@@ -364,3 +372,41 @@ node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违�
 
 **它不覆盖什么**：多浏览器 / 多标签、不同 DPR 的像素对比（U09 的截图 diff）、真实 GitHub 仓库
 （`repo.bind remoteKind=github` 需要账号；B6 只证明「没账号时如实报错」）、提交详情页（U05）。
+
+## U09 · D29 对等门禁（`u09_gate.mjs` + `u09_all.mjs` + `u09_shots.mjs` + `u09_motion.mjs` + `u09_keyboard.mjs`）
+
+清单 [`22-ui-parity-checklist.md`](../../docs/design/22-ui-parity-checklist.md) §14 的 12 行
+（U09-S01…S12）由**一条命令**证明：
+
+```bash
+bash scripts/check.sh parity         # 全量：27 个验收脚本 + artefact 反推 + 截图 parity + motion + 键盘
+bash scripts/check.sh parity-assert  # CI 那道：27 个脚本 + motion + 键盘 + 静态门禁（不跑像素）
+node tools/acceptance/u09_gate.mjs --static   # 无浏览器：S03/S04/S09/S10/S12（CI 可跑）
+node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须变红
+```
+
+`parity-assert` 在 CI 的 `ui-assertions` job 里跑（装 Chrome + puppeteer-core）；像素那半留在
+本地 opt-in：字体/DPR 不同会让 diff 变得不可复现。`q03_ui` 的性能预算也只在本地 `parity` 跑——
+共享 runner 的调度抖动会让「50ms 长任务」变成测机器（它的 pytest 守门在 `check.sh all` 里）。浏览器验收不进 CI 就会腐烂——U09 接手时
+main 上 32 条脚本已有 11 条红，这个 job 就是防止它再发生。
+
+它**不进** `check.sh fast` / `all`：全量门禁要 Chrome，跑一次是分钟级。**跳过不是失败**：
+缺 node / Chrome / puppeteer-core / `uv sync` 时，脚本打印 `SKIP 浏览器门禁未运行：<原因>`
+并以 0 退出；静态部分仍然照跑。
+
+| 命令 | 证明什么 | 退出码 |
+|---|---|---|
+| `u09_gate.mjs --static` | 每行状态能从 artefact 反推（`dom:`/`run:`/`css:` 的脚本与 label、`test:` 的测试节点、`shot:` 的图片）；占位话术与原型 mock 字符串的扫描；§1 计数与两个允许 gap | 0 全绿 / 1 有红 |
+| `u09_gate.mjs` | 上面的全部 + `u09_all.mjs`（14 个切片脚本）+ 截图 parity + reduced motion + 键盘路径 | 同上 |
+| `u09_all.mjs` | 每个切片的验收脚本逐个跑；一个红不提前退出，最后一次列出全部失败；`--record` 落 run-record | 0 / 1 |
+| `u09_shots.mjs` | 每个 `shot:` 表面在 1440×900 与 1280×800（rail 另加 light）上，冻结原型 vs 真页面的逐像素差 ≤ **0.5%**；输出 `docs/design/shots/u09/parity.json` 与 `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` | 0 / 1 |
+| `u09_motion.mjs` | 17 条动效行在 `prefers-reduced-motion: reduce` 下**真的触发一次**：过渡/动画 ≤0.01ms 且状态仍改变 | 0 / 1 |
+| `u09_keyboard.mjs` | 纯键盘走左栏、`+` 菜单、弹窗（焦点夹住）、设置、8 个 repo tab；记录焦点路径与环 | 0 / 1 |
+
+**方法与阈值**（详见 [`docs/design/issues/U09-parity-gate.md`](../../docs/design/issues/U09-parity-gate.md) §3）：
+同一次 Chrome 启动、同视口、DPR=2、同字体；文字/图标/头像/输入框与"数据区域"按**命名偏差**
+蒙掉（每条都带裁定引用），其余像素逐点比较（`|ΔR|+|ΔG|+|ΔB| > 24`，3×3 邻域，±2 CSS px 对齐），
+阈值 0.5%。**阈值不因某张图过不去而上调**——要么修版式，要么在规格里新增一条命名偏差。
+
+`u09_gate.mjs` 的 `--selftest` 与 `tests/test_u09_parity_gate.py` 一起证明它能红：行翻 done
+但 artefact 不可解析、截图被删、mock 字符串/占位话术进入被服务字节，各自打红对应检查。

@@ -45,3 +45,35 @@ jobs:
           uv venv --python 3.12 /tmp/probe
           uv pip install --python /tmp/probe/bin/python dist/*.whl
           /tmp/probe/bin/postel-studio version
+
+  # U09-S11：D29 门禁的**断言半**在 CI 跑（截图半留在本地 opt-in——像素差异对字体/DPR 敏感）。
+  # 为什么必须进 CI：浏览器验收长期没人跑，U09 刚在 main 上量到 11 条红（漂移/ACP 遗留）。
+  ui-assertions:
+    name: UI 验收（断言半）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install puppeteer-core
+        run: npm install --no-save --no-package-lock puppeteer-core
+
+      - name: UI assertions (all live acceptance scripts + motion + keyboard + static gate)
+        env:
+          POSTEL_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: bash scripts/check.sh parity-assert

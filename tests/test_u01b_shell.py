@@ -315,10 +315,9 @@ def test_page_dialog_close_paths_and_focus_trap() -> None:
     assert "function closeDialog(dlg, restoreFocus) {" in js
     assert 'dlg.classList.add("closing");' in js
     assert "setTimeout(finish, DIALOG_EXIT_MS);" in js
-    assert (
-        "if (restoreFocus !== false && invoker && invoker.focus && document.contains(invoker)) {"
-        in js
-    )
+    # U09 门禁（T111）：还焦点前要确认调用者**看得见**；从 `+` 菜单进来的回退到菜单触发钮。
+    assert 'invoker.closest("#newmenu")' in js
+    assert "invoker.getClientRects().length > 0" in js
     assert "}, 30);" in js  # 原型：~30ms 后聚焦第一个输入框
     assert 'if (ev.key !== "Tab") { return; }' in js
     assert "if (ev.shiftKey && document.activeElement === first)" in js

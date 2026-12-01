@@ -246,7 +246,7 @@ async function centerOf(page, selector) {
  * 真 HTML5 拖拽：mouse.down → 分步 move（dragover 每步都发）→ 在落点停一下 → up。
  * `dropped` 回调在松手前触发，可以抓到拖动中的中间态（.dragging / .drop-hover / FLIP）。
  */
-async function dragTo(page, from, to, midway) {
+async function dragTo(page, from, to, midway, inspect) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   const steps = 14;
@@ -257,6 +257,7 @@ async function dragTo(page, from, to, midway) {
   }
   await page.mouse.move(to.x, to.y);
   await sleep(80);
+  if (inspect) await inspect();
   await page.mouse.up();
 }
 
@@ -345,6 +346,7 @@ async function main() {
       start.folders.map((f) => `${f.name}:${f.count}`).join(",") === "核心:2,维护:1,空分组:0"
         && start.unfiled.length === 1,
       { folders: start.folders.map((f) => `${f.name}:${f.count}`), unfiled: start.unfiled.length });
+
 
     const builderId = start.folders[0].rows[0].botId;
     const from = await centerOf(page, `.cbot[data-rail-bot-id="${builderId}"]`);
@@ -1401,7 +1403,9 @@ async function main() {
     });
     check("S35 原型那条 `#side-toggle` 死规则没有被抄（元素带的是 class）", deadRule.dead === 0, deadRule);
     check("S35 过渡挂在 `.side-toggle` 上",
-      /color 0\.12s/.test(deadRule.onClass) && /background 0\.12s/.test(deadRule.onClass),
+      // U01a-S29 已裁定：同一元素还带 `.chat-float`，原型那边的 transition 是 `.15s`
+      // （P:999–1000），所以活规则取 0.15s 而不是死规则 `#side-toggle` 的 0.12s。
+      /color 0\.15s/.test(deadRule.onClass) && /background 0\.15s/.test(deadRule.onClass),
       deadRule.onClass);
 
     // =====================================================================
@@ -1460,6 +1464,45 @@ async function main() {
       { atPeak: twoToasts });
 
     // =====================================================================
+
+
+    // S07：落点由指针相对目标行**中位线**的位置决定（P:2704–2711 的 dragAfterElement）。
+    // 看的是**松手前一帧**的 DOM：dragOver 每次 dragover 都把行插到 after 前面，drop 之后
+    // 没有帧的同列排序会还原，所以用落定前的顺序才是这条规则的证据（而不是等 800ms 后的结果）。
+    const order = () => page.evaluate(() => Array.from(
+      document.querySelectorAll("#rail-bots-list .cbot"),
+    ).map((row) => (row.querySelector(".nm") || {}).textContent));
+    const rowBox = (name) => page.evaluate((wanted) => {
+      const row = Array.from(document.querySelectorAll("#rail-bots-list .cbot"))
+        .find((item) => (item.querySelector(".nm") || {}).textContent === wanted);
+      if (!row) return null;
+      const rect = row.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+        top: rect.top, height: rect.height };
+    }, name);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitRail(page);
+    const source25 = await rowBox("builder");
+    const target25 = await rowBox("maintainer");
+    let mid25 = null;
+    await dragTo(page, source25,
+      { x: target25.x, y: target25.top + target25.height * 0.25 }, null,
+      async () => { mid25 = await order(); });
+    check("U01b-S07 落在目标行 25%（中位线以上）→ 松手前插在它前面",
+      Boolean(mid25) && mid25.indexOf("builder") < mid25.indexOf("maintainer"), mid25);
+    await sleep(600);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitRail(page);
+    const source75 = await rowBox("scratch");
+    const target75 = await rowBox("maintainer");
+    let mid75 = null;
+    await dragTo(page, source75,
+      { x: target75.x, y: target75.top + target75.height * 0.75 }, null,
+      async () => { mid75 = await order(); });
+    check("U01b-S07 落在目标行 75%（中位线以下）→ 松手前插在它后面",
+      Boolean(mid75) && mid75.indexOf("scratch") > mid75.indexOf("maintainer"), mid75);
+    await sleep(600);
+
     // 收尾：全程无异常 / 无 console 错误；断连不崩（拖拽段落的回归）
     // =====================================================================
     check("S01…S37 全程无未捕获异常、无 console 错误",

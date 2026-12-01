@@ -1,0 +1,593 @@
+{
+  "generatedAt": "2026-12-01T16:22:54.304Z",
+  "method": "trusted Tab/Enter/Space/Escape/Arrow keys, focus path recorded",
+  "ok": true,
+  "summary": "键盘路径 39 站：左栏 / 菜单 / 弹窗 / 设置 / 8 个 tab",
+  "focusPath": [
+    {
+      "step": "rail-tab-1",
+      "id": "rail-collapse",
+      "tag": "BUTTON",
+      "cls": "rail-toggle",
+      "text": "收起左栏",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "rgba(0, 0, 0, 0.06) 0px 1px 2px 0px",
+        "borderColor": "rgb(38, 43, 54)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-2",
+      "id": "rail-search-btn",
+      "tag": "BUTTON",
+      "cls": "crail-ibtn",
+      "text": "搜索",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-3",
+      "id": "rail-notify",
+      "tag": "BUTTON",
+      "cls": "crail-ibtn",
+      "text": "通知",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-4",
+      "id": "new-menu",
+      "tag": "BUTTON",
+      "cls": "crail-ibtn",
+      "text": "新建",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-5",
+      "id": "new-bot",
+      "tag": "BUTTON",
+      "cls": "csec-add",
+      "text": "新建 Bot",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-6",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "folder-h",
+      "text": "▾核心2",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-7",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "folder-add",
+      "text": "在「核心」里新建 Bot",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(139, 149, 167)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-tab-8",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "cbot",
+      "text": "builder运行中 · 权限 L2 · 核心刚",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "rail-arrow-down",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "cbot",
+      "text": "builder运行中 · 权限 L2 · 核心刚",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "menu-open",
+      "id": "newmenu-search",
+      "tag": "INPUT",
+      "cls": "newmenu-search",
+      "text": "搜索新建项",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "boxShadow": "none",
+        "borderColor": "rgba(245, 245, 245, 0.22)",
+        "input": true
+      }
+    },
+    {
+      "step": "menu-down-1",
+      "id": "newmenu-search",
+      "tag": "INPUT",
+      "cls": "newmenu-search",
+      "text": "搜索新建项",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "boxShadow": "none",
+        "borderColor": "rgba(245, 245, 245, 0.22)",
+        "input": true
+      }
+    },
+    {
+      "step": "menu-down-2",
+      "id": "newmenu-search",
+      "tag": "INPUT",
+      "cls": "newmenu-search",
+      "text": "搜索新建项",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "boxShadow": "none",
+        "borderColor": "rgba(245, 245, 245, 0.22)",
+        "input": true
+      }
+    },
+    {
+      "step": "dialog-tab-1",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape.on",
+      "text": "形状 1",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-2",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 2",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-3",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 3",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-4",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 4",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-5",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 5",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-6",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 6",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-7",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 7",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-8",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 8",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-9",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 9",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-10",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-shape",
+      "text": "形状 10",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-11",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color.on",
+      "text": "#3EC5A8",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "rgb(15, 17, 21) 0px 0px 0px 2px, rgb(230, 233, 239) 0px 0px 0px 4px",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-12",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#F5A03C",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-13",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#6A6BF5",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-14",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#9B5CF6",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-15",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#3B82F6",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-16",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#F2622A",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-17",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#D9508A",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-tab-18",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#8E8E93",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "dialog-shift-tab",
+      "id": "",
+      "tag": "BUTTON",
+      "cls": "nb-color",
+      "text": "#D9508A",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "auto",
+        "outlineWidth": "1px",
+        "boxShadow": "none",
+        "borderColor": "rgb(0, 0, 0)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-1",
+      "id": "tab-bots",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Bots",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-2",
+      "id": "tab-code",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Code",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-3",
+      "id": "tab-issues",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Issues",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-4",
+      "id": "tab-pulls",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Pull requests2",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-5",
+      "id": "tab-actions",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Actions",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-6",
+      "id": "tab-projects",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Projects",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-7",
+      "id": "tab-security",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Security and quality0",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    },
+    {
+      "step": "tab-8",
+      "id": "tab-insights",
+      "tag": "BUTTON",
+      "cls": "repo-tab.on",
+      "text": "Insights",
+      "focusVisible": true,
+      "ring": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "boxShadow": "none",
+        "borderColor": "rgb(230, 233, 239)",
+        "input": false
+      }
+    }
+  ]
+}

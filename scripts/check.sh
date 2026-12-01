@@ -70,6 +70,33 @@ gate_secrets() {
   echo "未发现凭据"
 }
 
+# U09-S11 · D29 对等门禁（**opt-in**）：跑全部切片验收 + 从 artefact 反推 260 行状态 +
+# 截图 parity + reduced motion + 键盘路径 + 占位/mock 扫描。需要 node + Chrome +
+# puppeteer-core + uv sync；缺任何一样都打印 SKIP 并以 0 退出（跳过不是失败），
+# 所以它**不进** fast/all——CI 的 UI 车道单独跑它。
+gate_parity() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity：node 不在 PATH 上（门禁脚本需要 node≥18）"
+    return 0
+  fi
+  node tools/acceptance/u09_gate.mjs "$@"
+}
+
+# U09-S11 的 CI 车道：只跑**断言**那一半（全部验收脚本 + reduced motion + 键盘 + 静态门禁），
+# 不跑截图 parity（像素比对依赖字体/DPR，机器敏感且慢）。CI 装 Chrome + puppeteer-core 后跑它。
+gate_parity_assert() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity-assert：node 不在 PATH 上"
+    return 0
+  fi
+  node tools/acceptance/u09_gate.mjs --static || return 1
+  # 性能预算脚本（q03_ui）只在本机全量 parity 跑：共享 runner 的调度抖动会让
+  # "50ms 长任务" 变成测机器而不是测代码（Q03 自己的 pytest 守门仍在 check.sh all 里）。
+  node tools/acceptance/u09_all.mjs --skip q03_ui || return 1
+  node tools/acceptance/u09_motion.mjs || return 1
+  node tools/acceptance/u09_keyboard.mjs || return 1
+}
+
 run_fast() {
   run "lint"   gate_lint
   run "format" gate_format
@@ -90,6 +117,10 @@ case "${1:-all}" in
   secrets) run "secrets" gate_secrets ;;
   codemap) run "codemap" gate_codemap ;;
   build)   run "build"   gate_build ;;
+  # 对等门禁（D29）：显式 opt-in，绝不进 all。
+  parity)  run "parity"  gate_parity ;;
+  # CI 的 UI 车道（断言半；无截图）。同样不进 all。
+  parity-assert) run "parity-assert" gate_parity_assert ;;
   # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
   fast)    run_fast ;;
   all)

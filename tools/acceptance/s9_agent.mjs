@@ -229,11 +229,14 @@ async function main() {
   const chrome = await findChrome();
   if (!chrome) skip("没有可用的 Chrome");
 
-  // ---- 场景 A：真 Agent（本机装了 opencode 才有意义；没装就跳过整段）----
-  const real = await execFileP("sh", ["-c", "command -v opencode || true"], { timeout: 10000 });
-  if (real.stdout.trim() === "") {
-    skip("本机没有 opencode，S9 的正例只验证了异常路径");
-  }
+  // ---- 场景 A：原生 runtime（A01 之后没有外部 Agent 命令；配置了 provider 即 ready）----
+  // `agent.capabilities` 只看配置（不联网、不握手）：provider/model 齐了就是 true。
+  const NATIVE_PROVIDER_ENV = {
+    POSTEL_PROVIDER: "openai_chat",
+    POSTEL_API_KEY: "sk-s9-acceptance",
+    POSTEL_BASE_URL: "http://127.0.0.1:1/v1",
+    POSTEL_MODEL: "s9-stub",
+  };
 
   let scenarioA;
   try {
@@ -241,7 +244,7 @@ async function main() {
       chrome,
       puppeteer,
       label: "正例",
-      extraEnv: {},
+      extraEnv: NATIVE_PROVIDER_ENV,
       expect: { state: "ready" },
     });
   } catch (error) {
@@ -252,16 +255,19 @@ async function main() {
 
   const a = scenarioA.after;
   check(a.state === "ready", "正例：检测后 ready", a.state);
-  check(a.kind.includes("acp-stdio"), "正例：通道 id 是 acp-stdio（不是产品名）", a.kind);
+  check(a.kind.includes("native"), "正例：通道 id 是 native（不是产品名 / 旧 acp-stdio）", a.kind);
   check(!a.version.includes("未知"), "正例：版本来自真 Agent，不是「未知」", a.version);
-  check(a.protocol.includes("1"), "正例：protocolVersion 来自应答", a.protocol);
-  check(/[1-9]\d* ms/.test(a.elapsed), "正例：握手耗时是正数", a.elapsed);
-  check(a.flags.length >= 8, "正例：能力清单非空", a.flags.length);
-  const sorted = [...a.flags].sort();
-  check(JSON.stringify(a.flags) === JSON.stringify(sorted), "正例：能力列表已排序");
-  check(a.flags.some((f) => f.startsWith("session.")), "正例：含 session.*（空对象没被漏掉）");
-  check(a.flags.some((f) => f.startsWith("mcp.")), "正例：含 mcp.*");
-  check(a.flags.includes("loadSession"), "正例：含布尔叶 loadSession");
+  check(a.protocol.includes("native/1"), "正例：protocolVersion = native/1", a.protocol);
+  check(/^\d+ ms$/.test(a.elapsed.replace(/^握手耗时：/, "")),
+    "正例：耗时来自应答（原生 runtime 不握手，0 ms 也是事实）", a.elapsed);
+  check(a.flags.length >= 3, "正例：能力清单非空", a.flags.length);
+  // 原生 runtime 的 flags 是 `_flags()` 的固定顺序（streaming → tools → approvals），
+  // 不是字典序；契约是"集合与顺序都由服务端决定、页面原样渲染"。
+  check(JSON.stringify(a.flags) === JSON.stringify(["streaming", "tools", "approvals"]),
+    "正例：能力列表逐项 = [streaming, tools, approvals]", a.flags);
+  check(a.flags.includes("streaming"), "正例：含 streaming");
+  check(a.flags.includes("tools"), "正例：含 tools（原生 runtime 的工具能力）");
+  check(a.flags.includes("approvals"), "正例：含 approvals（配置了 model）");
   check(a.detailVisible === true, "正例：ready 时显示详情");
   check(a.errorVisible === false, "正例：ready 时没有错误行");
   check(a.detectLabel === "重新检测", "正例：按钮变成「重新检测」", a.detectLabel);
@@ -273,14 +279,14 @@ async function main() {
   await stopKernel(scenarioA.kernel);
   await rm(scenarioA.base, { recursive: true, force: true });
 
-  // ---- 场景 B：命令不存在（验收 2 的负例）----
+  // ---- 场景 B：没有配置 provider（原生 runtime 的真实负例；ADAPTER_UNAVAILABLE）----
   let scenarioB;
   try {
     scenarioB = await runScenario({
       chrome,
       puppeteer,
       label: "负例",
-      extraEnv: { POSTEL_ACP_COMMAND: JSON.stringify(["/nonexistent/postel-agent"]) },
+      extraEnv: { POSTEL_PROVIDER: "", POSTEL_API_KEY: "", POSTEL_BASE_URL: "", POSTEL_MODEL: "" },
       expect: { state: "error" },
     });
   } catch (error) {
@@ -292,7 +298,7 @@ async function main() {
   const b = scenarioB.after;
   check(b.state === "error", "负例：命令不存在 → error 态", b.state);
   check(b.errorVisible === true, "负例：错误行可见");
-  check(b.error.includes("没有可用的 Agent 命令"), "负例：文案是「没有可用的 Agent 命令」",
+  check(b.error.includes("模型提供方"), "负例：文案指向模型提供方（原生 runtime 不用外部命令）",
     b.error);
   check(!b.error.includes("git"), "负例：没有复用 git 那句文案（D10）", b.error);
   check(b.detailVisible === false, "负例：不显示详情");

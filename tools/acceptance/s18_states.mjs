@@ -286,7 +286,16 @@ async function main() {
     check("5 暗色主题真的生效（底色是暗的）", /rgb\(15, 17, 21\)/.test(dark.bg), dark);
     check("5 暗色正文对比度 ≥ 4.5", dark.textRatio >= 4.5, dark);
     check("5 暗色次要文字对比度 ≥ 4.5", dark.mutedRatio !== null && dark.mutedRatio >= 4.5, dark);
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    // U07 之后主题的单一出口是 `localStorage["postel.theme"]`（默认 dark；只有 system
+    // 模式才解析 prefers-color-scheme）。只改媒体特性不再会变亮——走用户路径：显式 light。
+    await page.evaluate(() => {
+      try { window.localStorage.setItem("postel.theme", "light"); } catch (e) { /* 忽略 */ }
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected", { timeout: 30000 },
+    );
+    await sleep(300);
     const light = await page.evaluate(CONTRAST);
     check("5 浅色主题真的生效（背景变亮）",
       /rgb\(255, 255, 255\)/.test(light.bg), light);

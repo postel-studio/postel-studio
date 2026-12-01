@@ -1,0 +1,219 @@
+{
+  "generatedAt": "2026-12-01T16:22:46.889Z",
+  "reducedMotion": "prefers-reduced-motion: reduce",
+  "thresholdMs": 0.02,
+  "ok": true,
+  "summary": "18 条动效行在 reduce 下走了一遍：18 过 / 0 红",
+  "checks": [
+    {
+      "row": "reduced-supported",
+      "ok": true,
+      "detail": "页面看到 prefers-reduced-motion: reduce"
+    },
+    {
+      "row": "U01a-S16",
+      "ok": true,
+      "detail": {
+        "before": "bot-folder",
+        "after": "bot-folder closed",
+        "bodyTransition": "1e-05s",
+        "caretTransition": "1e-05s"
+      }
+    },
+    {
+      "row": "U01a-S28",
+      "ok": true,
+      "detail": {
+        "transition": "1e-05s",
+        "animation": "1e-05s",
+        "animationName": "none",
+        "transform": "none",
+        "display": "flex"
+      }
+    },
+    {
+      "row": "U01a-S29",
+      "ok": true,
+      "detail": {
+        "transition": "1e-05s",
+        "animation": "1e-05s",
+        "animationName": "none",
+        "transform": "none",
+        "display": "grid"
+      }
+    },
+    {
+      "row": "U01b-S04",
+      "ok": true,
+      "detail": {
+        "before": [
+          "builder",
+          "reviewer",
+          "maintainer"
+        ],
+        "after": [
+          "reviewer",
+          "builder",
+          "maintainer"
+        ]
+      }
+    },
+    {
+      "row": "U01b-S16",
+      "ok": true,
+      "detail": {
+        "menuOpen": true,
+        "menu": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "popIn",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "display": "block"
+        }
+      }
+    },
+    {
+      "row": "U01b-S21",
+      "ok": true,
+      "detail": {
+        "dialogOpen": true,
+        "panel": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "popIn",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "display": "block"
+        },
+        "mask": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "fadeIn",
+          "transform": "none",
+          "display": "block"
+        }
+      }
+    },
+    {
+      "row": "U01b-S36",
+      "ok": true,
+      "detail": {
+        "toastVisible": true,
+        "toast": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "toastIn",
+          "transform": "matrix(1, 0, 0, 1, -141.008, 0)",
+          "display": "block"
+        }
+      }
+    },
+    {
+      "row": "U01b-S36-dismiss",
+      "ok": true,
+      "detail": "2400ms 后 toast 仍自动消失"
+    },
+    {
+      "row": "U01b-S37",
+      "ok": true,
+      "detail": {
+        "row": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "none",
+          "transform": "none",
+          "display": "flex"
+        },
+        "folder": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "none",
+          "transform": "none",
+          "display": "flex"
+        }
+      }
+    },
+    {
+      "row": "U01b-S32",
+      "ok": true,
+      "detail": {
+        "panelBefore": "796px 344px",
+        "grid": "1140px 0px",
+        "transition": "1e-05s"
+      }
+    },
+    {
+      "row": "U02-S12",
+      "ok": true,
+      "detail": {
+        "name": "none",
+        "duration": "1e-05s"
+      }
+    },
+    {
+      "row": "U02-S23",
+      "ok": true,
+      "detail": {
+        "first": "builder",
+        "name": "reviewer",
+        "animation": "1e-05s",
+        "animationName": "none"
+      }
+    },
+    {
+      "row": "U02-S36",
+      "ok": true,
+      "detail": {
+        "transition": "1e-05s",
+        "animation": "1e-05s",
+        "animationName": "none",
+        "transform": "none",
+        "display": "grid"
+      }
+    },
+    {
+      "row": "U02-S40",
+      "ok": true,
+      "detail": {
+        "text": "postel 维护组 2 个成员",
+        "animation": "1e-05s",
+        "animationName": "none"
+      }
+    },
+    {
+      "row": "U04-S07",
+      "ok": true,
+      "detail": {
+        "tab": "code",
+        "animation": "1e-05s"
+      }
+    },
+    {
+      "row": "U04-S47",
+      "ok": true,
+      "detail": {
+        "transition": "1e-05s"
+      }
+    },
+    {
+      "row": "U07-S02",
+      "ok": true,
+      "detail": {
+        "settingsOpen": true,
+        "panel": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "popIn",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "display": "grid"
+        },
+        "mask": {
+          "transition": "1e-05s",
+          "animation": "1e-05s",
+          "animationName": "fadeIn",
+          "transform": "none",
+          "display": "block"
+        }
+      }
+    }
+  ]
+}
