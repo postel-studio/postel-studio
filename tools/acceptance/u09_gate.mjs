@@ -35,6 +35,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { formatBytes, freeBytes, preflight, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -159,7 +160,11 @@ function parseArgs(argv) {
     }
   }
   if (options.evidence) options.outDir = join(REPO_ROOT, "docs", "design", "shots", "u09");
-  if (!options.outDir) options.outDir = mkdtempSync(join(tmpdir(), "postel-u09-gate-out-"));
+  if (!options.outDir) {
+    // 自动临时目录：成功退出自动删（失败保留现场）。--out / --evidence 指定的目录不动。
+    options.outDir = tmpRoot("postel-u09-gate-out-");
+    options.outDirAuto = true;
+  }
   return options;
 }
 
@@ -685,6 +690,14 @@ async function changedEvidenceFiles() {
 }
 
 async function runGate(options) {
+  // U09b §4：盘满会伪装成竞态（EDQUOT 让脚本 0.1s 就 exit 1、checks=0）。开跑前先证明盘还在。
+  const guard = preflight({ label: options.static ? "U09 静态门禁" : "U09 门禁" });
+  process.stdout.write(`${guard.line}\n`);
+  if (!guard.ok) {
+    if (options.outDirAuto) await rm(options.outDir, { recursive: true, force: true });
+    process.stdout.write("❌ 临时盘不可用，本次没有跑任何检查（不是竞态，先清盘）\n");
+    return 2;
+  }
   const checklistText = readFileSync(options.checklist, "utf8");
   const doc = parseChecklist(checklistText);
   if (doc.rows.length === 0) {
@@ -789,7 +802,8 @@ async function runGate(options) {
     );
   } else {
     process.stdout.write(
-      `ARTEFACTS ${options.outDir}（工作区外的临时目录，本次没有写仓库；`
+      `ARTEFACTS ${options.outDir}（工作区外，本次没有写仓库；`
+      + (options.outDirAuto ? "成功退出会自动清理，失败保留现场；" : "")
       + "刷新已提交的证据用 `--evidence`）\n",
     );
   }
@@ -979,6 +993,7 @@ async function runFull(options) {
       : join(options.outDir, "shots"),
   };
 
+  const tempBefore = freeBytes(tmpdir());
   process.stdout.write("=== U09-S01/S02：跑全部切片验收脚本 ===\n");
   const allArgs = ["--record", recordPath, "--summary", summaryPath];
   if (options.evidence) allArgs.push("--evidence");
@@ -1068,6 +1083,13 @@ async function runFull(options) {
     keyboard: keyboardPath,
   });
   await rm(work, { recursive: true, force: true });
+  const tempAfter = freeBytes(tmpdir());
+  if (tempBefore !== null && tempAfter !== null) {
+    process.stdout.write(
+      `\nTEMP 本次全量门禁：≈ ${formatBytes(Math.max(tempBefore - tempAfter, 0))}`
+      + `（/tmp 现可用 ${formatBytes(tempAfter)}）\n`,
+    );
+  }
   if (!browserOk) {
     process.stdout.write("\nSKIP 浏览器门禁的一部分没有运行（见上）；静态门禁的结论仍然有效\n");
     return code === 0 ? 0 : code;

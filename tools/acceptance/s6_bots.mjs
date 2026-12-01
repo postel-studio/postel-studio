@@ -36,6 +36,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 import { waitReposRendered } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
@@ -327,7 +328,7 @@ async function main() {
     await skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-s6-acceptance-"));
+  const work = tmpRoot("postel-s6-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });

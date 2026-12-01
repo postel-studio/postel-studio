@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -129,7 +130,7 @@ async function main() {
   if (!puppeteer || !chrome) skip(!chrome ? "没找到 Chrome" : "没找到 puppeteer-core");
   process.stdout.write(`Chrome: ${chrome.version}\n`);
 
-  const work = await mkdtemp(join(tmpdir(), "postel-s15-"));
+  const work = tmpRoot("postel-s15-");
   const home = join(work, "home");
   await mkdir(home, { recursive: true });
   await mkdir(join(home, "repo"), { recursive: true });

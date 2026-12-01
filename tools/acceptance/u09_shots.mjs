@@ -21,13 +21,14 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -993,7 +994,7 @@ async function main() {
   }
   // U09b §3：默认不写工作区。`--evidence` = 有意刷新提交的证据（写回 docs/design/shots）。
   if (evidence) out = join(SHOTS, "u09");
-  if (!out) out = mkdtempSync(join(tmpdir(), "postel-u09-shots-"));
+  if (!out) out = tmpRoot("postel-u09-shots-");
   ARTEFACT_ROOT = process.env.POSTEL_SHOTS_ROOT
     ? resolve(process.env.POSTEL_SHOTS_ROOT)
     : (evidence ? SHOTS : out);

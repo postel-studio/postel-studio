@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 import { waitBotRow } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
@@ -152,7 +153,7 @@ async function main() {
   const chrome = await findChrome();
   if (!chrome) skip("没有可用的 Chrome");
 
-  const base = await mkdtemp(join(tmpdir(), "postel-s17-"));
+  const base = tmpRoot("postel-s17-");
   const stateHome = join(base, "postel-home");
   await mkdir(stateHome, { recursive: true });
   const repoMain = await makeRepo(base);

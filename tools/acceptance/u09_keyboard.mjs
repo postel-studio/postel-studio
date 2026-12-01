@@ -12,12 +12,13 @@
  * 退出码：0 = 全过（或环境不具备 SKIP）；1 = 有控件到不了 / 没有环 / 焦点逃逸。
  */
 
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { tmpRoot } from "./tmp_guard.mjs";
 import {
   bootSeededPage, makeReporter, probeEnvironment, REPO_ROOT, sleep,
 } from "./u_shared.mjs";
@@ -75,7 +76,7 @@ async function main() {
     else if (argv[i] === "--evidence") evidence = true;
   }
   if (evidence) outDir = OUT;
-  if (!outDir) outDir = mkdtempSync(join(tmpdir(), "postel-u09-evidence-"));
+  if (!outDir) outDir = tmpRoot("postel-u09-evidence-");
   process.stdout.write(`证据目录：${outDir}${evidence ? "（--evidence：写仓库）" : "（工作区外）"}\n`);
   const env = await probeEnvironment();
   const session = await bootSeededPage(env);

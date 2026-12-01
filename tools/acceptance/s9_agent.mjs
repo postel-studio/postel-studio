@@ -29,6 +29,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -181,7 +182,7 @@ async function waitAgentState(page, wanted, timeoutMs = 45000) {
 }
 
 async function runScenario({ chrome, puppeteer, label, extraEnv, expect }) {
-  const base = await mkdtemp(join(tmpdir(), `postel-s9-${label}-`));
+  const base = tmpRoot(`postel-s9-${label}-`);
   const stateHome = join(base, "postel-home");
   await mkdir(stateHome, { recursive: true });
   await writeFile(join(base, "seed.txt"), "x\n", "utf8");

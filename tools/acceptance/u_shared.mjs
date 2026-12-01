@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 export const HERE = dirname(fileURLToPath(import.meta.url));
@@ -132,7 +133,7 @@ export async function stopProcess(proc) {
  */
 export async function bootSeededPage({ puppeteer, chrome, viewport = { width: 1440, height: 900 },
   deviceScaleFactor = 2 } = {}) {
-  const work = await mkdtemp(join(tmpdir(), "postel-u-tokens-"));
+  const work = tmpRoot("postel-u-tokens-");
   const stateHome = join(work, "home");
   await mkdir(stateHome, { recursive: true });
   const repo = join(work, "postel-studio");

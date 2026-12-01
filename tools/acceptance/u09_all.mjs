@@ -32,11 +32,12 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { loadavg, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { formatBytes, freeBytes, preflight, tmpRoot } from "./tmp_guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
@@ -127,7 +128,7 @@ function parseArgs(argv) {
 function evidenceRoot(evidence) {
   if (evidence) return join(REPO_ROOT, "docs", "design", "shots");
   if (process.env.POSTEL_SHOTS_ROOT) return resolve(process.env.POSTEL_SHOTS_ROOT);
-  return mkdtempSync(join(tmpdir(), "postel-acceptance-shots-"));
+  return tmpRoot("postel-acceptance-shots-");
 }
 
 /** 扫描里 q03_ui 只验功能路径：性能预算按墙钟，机器一忙就红，不能给正确性门投票。 */
@@ -210,6 +211,15 @@ function verdict(record) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  // U09b §4：盘满不许伪装成竞态。开跑前先证明临时盘还在（真实事故：/tmp 满 → EDQUOT →
+  // 一堆 `SCRIPT ✗ x.mjs exit=1 checks=0 failed=0 (0.1s)`，看着像随机挂）。
+  const check = preflight({ label: "U09 扫描" });
+  process.stdout.write(`${check.line}\n`);
+  if (!check.ok) {
+    process.stdout.write("❌ 临时盘不可用，本次没有跑任何验收脚本（不是竞态，先清盘）\n");
+    return 2;
+  }
+  const startFree = freeBytes(tmpdir());
   const shotsRoot = evidenceRoot(args.evidence);
   process.env.POSTEL_SHOTS_ROOT = shotsRoot;
   const summaryPath = args.summary
@@ -308,6 +318,12 @@ async function main() {
   process.stdout.write(`all-scripts.json：${summaryPath}\n`);
   if (args.evidence) {
     process.stdout.write(`WROTE ${summaryPath}（截图证据已在 ${shotsRoot}；需要一起提交）\n`);
+  }
+  const endFree = freeBytes(tmpdir());
+  if (startFree !== null && endFree !== null) {
+    process.stdout.write(
+      `TEMP 本次扫描：≈ ${formatBytes(Math.max(startFree - endFree, 0))}`
+      + `（/tmp 现可用 ${formatBytes(endFree)}；成功退出会删掉本次的状态根与截图归档）\n`);
   }
   process.stdout.write(
     `\nU09-S01：${summary.green} 绿 / ${summary.red} 红 / ${summary.skipped} 跳过（共 ${records.length} 个脚本）\n`);

@@ -13,7 +13,7 @@ This slice does **not** add a check. It makes the existing gate's verdicts trust
 undiagnosable failure mode, one load-sensitive budget inside a correctness sweep, and one silent
 rewrite of the committed tree.
 
-## 0. Three measured defects
+## 0. Four measured defects
 
 ### D1 — the failure did not say what failed
 
@@ -60,6 +60,29 @@ One `node tools/acceptance/u09_all.mjs` on a clean checkout left **98 modified f
 `u09_gate` rewrote `u09/{parity,motion,keyboard,gate-report,reaudit}.json` plus every parity PNG.
 Two full `parity` runs → 143 changed files (the lead's measurement). Consequences: the next person
 commits 100+ binaries by accident, and a diff after a gate run means nothing.
+
+### D4 — the flake the gate could not explain was **disk exhaustion**, not timing
+
+The 1-in-6 failure that started this slice, and the runs that produced
+`SCRIPT ✗ x.mjs exit=1 checks=0 failed=0 (0.1s)`, were not a race: `/tmp` is a **16 GB tmpfs**, it
+was at 80 % with **1677 leftover `/tmp/postel-*` state roots** (every acceptance script creates one
+and most never removed it; each parity case also writes three 2× PNGs), and at that point the kernel
+refuses to create a state root:
+
+```text
+CHECK ✗ 1 正例跑到 ready  "Error: Unknown system error -122: Unknown system error -122, write"
+CHECK ✗ 1 场景执行中断  {"error":"内核启动失败：STATE_ROOT_UNAVAILABLE: 状态根不可用（/tmp/postel-s15-…）：Disk quota exceeded"}
+```
+
+`-122` is `EDQUOT`. A script that dies this way exits in ~0.1 s with **no `CHECK` line at all**, which
+is exactly the `checks=0 failed=0 exit=1` shape D1 could not describe — so the first fix (D1) is what
+makes this class legible at all. The second half is §4: **prove the disk before running, clean up
+after running**.
+
+The load-shaped races in §2.3/§2.4 are **real latent bugs** found while chasing this (each was
+reproduced with the DOM values it asserts, not with an error string), and they are fixed. They are
+**not** the explanation for the observed flake, and this document does not claim they were.
+
 
 ## 1. What changed for diagnosability (D1)
 
@@ -190,7 +213,44 @@ not sample the state and do not raise the timeout.
 - `check.sh parity` / `parity-assert` therefore write nothing into the checkout; CI's
   `ui-assertions` job is assertion-only, as its name says.
 
-## 4. What this slice deliberately does **not** do
+## 4. The temp-disk guard (the actual flake fix, D4)
+
+`tools/acceptance/tmp_guard.mjs` owns three things, and every 27-script sweep now depends on them:
+
+1. **Preflight — fail loudly before anything runs.** `u09_all.mjs` and `u09_gate.mjs` (both modes)
+   check the free bytes on the temp filesystem *and* really create + write + delete a probe state
+   root. If that fails they print one line and stop with exit 2, before a single script runs:
+
+   ```text
+   PREFLIGHT ✗ U09 静态门禁：临时目录 /tmp 只剩 42.0 MiB（需要 ≥ 512.0 MiB）。多半是历史状态根/截图攒满了：`rm -rf /tmp/postel-* /tmp/pytest-of-*` 后重跑；盘满时内核会报 Disk quota exceeded（EDQUOT），别把它当随机竞态
+   ❌ 临时盘不可用，本次没有跑任何检查（不是竞态，先清盘）
+   ```
+
+   (Reproduce with `POSTEL_TMP_MIN_MB=999999 node tools/acceptance/u09_gate.mjs --static`; the
+   threshold defaults to 512 MiB and is overridable for small runners.)
+
+2. **Cleanup — a green sweep leaves nothing behind.** Every script creates its state root through
+   `tmpRoot(prefix)` instead of `mkdtemp`, which removes the directory **on a successful exit** and
+   keeps it on a failure (a red run still has its kernel log and screenshots). `u09_gate` /
+   `u09_shots` / `u09_motion` / `u09_keyboard` do the same for their temporary evidence directory
+   when they made it themselves; an explicit `--out` / `--evidence` directory is never touched.
+
+3. **Accounting — say how much temp the run used.** The sweep and the full gate print
+
+   ```text
+   TEMP 本次扫描：≈ 361.4 MiB（/tmp 现可用 14.2 GiB；成功退出会删掉本次的状态根与截图归档）
+   ```
+
+   so a growing `≈` number is visible long before the disk is full.
+
+Before/after on the same command:
+
+| | Output |
+|---|---|
+| before | `SCRIPT ✗ s3_bind.mjs exit=1 checks=0 failed=0 (0.1s)` … `STATE_ROOT_UNAVAILABLE … Disk quota exceeded` |
+| after | `PREFLIGHT ✗ …只剩 42.0 MiB（需要 ≥ 512.0 MiB）… EDQUOT，别把它当随机竞态` (exit 2, nothing run) |
+
+## 5. What this slice deliberately does **not** do
 
 - **No retries, no raised timeouts, no raised thresholds, no `--skip` of a red script.** The one
   budget that moved out of the sweep stays visible as `CHECK ⚠`, and its authoritative guard
@@ -201,7 +261,7 @@ not sample the state and do not raise the timeout.
   refreshed with an explicit flag; nothing is committed silently.
 - **It does not touch product code** (`src/`), the checklist rows, or the pixel thresholds.
 
-## 5. Evidence
+## 6. Evidence
 
 Filled in by the commits that carry the fix (§5.1–§5.4 are quoted from the runs in the PR).
 
@@ -214,7 +274,7 @@ Filled in by the commits that carry the fix (§5.1–§5.4 are quoted from the r
 | Tree clean after the runs | `git status --short docs/design/shots` → 0 lines |
 | Diagnosability regression test | `tests/test_u09_parity_gate.py::test_a_red_inner_script_names_the_script_and_its_first_failing_line` |
 
-## 6. Not in scope
+## 7. Not in scope
 
 `q03_ui`'s browser rows are still not asserted in CI (no browser in pytest — T9); the budgets keep
 their numbers and are still measured by a standalone run of the script. The parity screenshot
