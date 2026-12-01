@@ -1919,6 +1919,44 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_defines_the_type_scale_tokens", file="test_u01c_rail"),
         "U01c #2：`--font` 未定义（T06：页面静默退回另一套字体族）",
     ),
+
+    # ---- D06：协议一致性套件自己的四条反向验证 ----
+    # 每一条都只该弄红 D06 的那**一个**检查（目标节点写在第四列）。这正是 D06 声称的
+    # "套件能失败"：不是"有测试"，而是"把这处改坏，这条测试就红"。
+    (
+        "postel_studio/api/gateway.py",
+        '    if method == "bot.get":\n        return providers.bot_get(params)',
+        '    if method == "bot.get.v2":\n        return providers.bot_get(params)',
+        _target_test("test_every_routed_method_is_documented", file="test_protocol_conformance"),
+        "D06 #1：路由表里把 bot.get 改名 → 出现 07 方法表外的路由方法",
+    ),
+    (
+        "postel_studio/domain/protocol.py",
+        "PAGE_SIZE_MAX: Final = 100",
+        "PAGE_SIZE_MAX: Final = 200",
+        _target_test(
+            "test_caps_are_enforced_at_the_contract_limits", file="test_protocol_conformance"
+        ),
+        "D06 #2：page 上限放宽到 200（契约写的是 ≤ 100，越界必须报错不夹紧）",
+    ),
+    (
+        "postel_studio/api/runs.py",
+        '        self._publish("run.updated", payload)',
+        '        self._publish("run.finished", payload)',
+        _target_test(
+            "test_no_publish_call_site_uses_an_unregistered_topic", file="test_protocol_conformance"
+        ),
+        "D06 #3：发布一个不在 KNOWN_TOPICS 里的 topic（订阅白名单外的名字没人收得到）",
+    ),
+    (
+        "postel_studio/api/worktree_rpc.py",
+        "            raise _fail(INVALID_PARAMS, MSG_BOT_ID_INVALID)",
+        '            raise _fail("BOT_ID_INVALID", MSG_BOT_ID_INVALID)  # D06 注入：表外的码',
+        _target_test(
+            "test_observed_error_codes_are_all_registered", file="test_protocol_conformance"
+        ),
+        "D06 #4：发出一个 07 §1.3 表外的错误码（客户端拿到一个没有文案的码）",
+    ),
 )
 
 

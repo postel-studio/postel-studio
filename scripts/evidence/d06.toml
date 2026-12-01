@@ -1,0 +1,23 @@
+slice = "D06"
+title = "protocol conformance over the shipped RPC/event surface"
+spec = "docs/design/issues/D06-protocol-conformance.md"
+
+# 正向 1：一致性套件（真内核 + 真 WS + 真 git/SQLite；83 个方法、106 条合法用例、81 条拒绝用例）
+[[command]]
+id = "conformance-suite"
+argv = ["uv", "run", "pytest", "tests/test_protocol_conformance.py", "--no-cov"]
+
+# 反向：四条注入（改名的路由 / 放宽的 cap / 白名单外的 topic / 表外的错误码）各自的目标用例必须变红
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "D06", "--no-cov"]
+
+# 契约回归：07 §1.3 表 = ERROR_TEXT = 源码里的码（与 D06 的码检查互补，必须仍然绿）
+[[command]]
+id = "code-registry"
+argv = ["uv", "run", "pytest", "tests/test_states.py", "tests/test_rpc_caps_errors.py", "--no-cov"]
+
+# D06 不能弄坏既有的按组契约测试
+[[command]]
+id = "group-suites"
+argv = ["uv", "run", "pytest", "tests/test_rpc_threads_runs.py", "tests/test_d04b_rpc_groups.py", "--no-cov"]

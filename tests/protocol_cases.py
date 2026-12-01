@@ -1,0 +1,1165 @@
+"""D06: the conformance case registry — one entry per method `07` documents, with its evidence.
+
+Every entry names the contract section that *documents* what it asserts, so a reviewer can check a
+case against the spec instead of against the implementation. The point of the file is the one thing
+a hand-written "smoke suite" cannot do: the list is **finite and enumerated**, so
+`tests/test_protocol_conformance.py` can compare it with the routing table and fail when a method
+ships without a case.
+
+Structure (the driver in `tests/test_protocol_conformance.py` runs them in this order):
+
+* :data:`BEFORE_RUN` — the ordered *valid* requests that set the world up and exercise every group
+  that does not involve a model run. Later params refer to ids the earlier responses captured
+  (`"$repoId"`), so the sequence is a realistic lifecycle rather than isolated calls.
+* :data:`RUN_CASES` / :data:`TASK_CASES` — the two phases whose *timing* is the point (a parked
+  approval, a cancel of a live run, a worker holding a workstream). The driver walks them with
+  explicit waits between; they are still ordinary cases as far as the shape check is concerned.
+* :data:`AFTER_RUN` — candidates, remote, and the deletes.
+* :data:`REFUSALS` — the documented *invalid* requests: `07`'s per-section error tables plus the
+  caps in §4.14.1/§4.14.3, each with the registered code the contract promises. Never a code the
+  suite invented.
+
+Field lists are transcribed from `07` (§4.1–4.13 for M3, §4.14.1/§4.14.3 for D04/D04b). ``exact``
+is only set where the contract freezes the key set ("恰好 N 个字段", or a closed union of fields) —
+§5 allows additive fields, so an unfrozen payload only has to contain its documented ones.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from tests.protocol_contract import (
+    Array,
+    Capture,
+    Case,
+    Effect,
+    Payload,
+    Refusal,
+)
+
+# ---------------------------------------------------------------------------
+# Payload shapes (all field names transcribed from 07)
+# ---------------------------------------------------------------------------
+
+HEALTH = Payload(("status", "version", "apiVersion", "stateRoot"))
+REPO_LIST_ITEM = Payload(("repoId", "name", "path", "originUrl", "defaultBranch"))
+REPO_BOUND = Payload(("repoId", "name", "path", "originUrl", "defaultBranch"))
+# 07 §4.14.1: `repo`（v10）lists sixteen fields.
+REPO_V10 = Payload(
+    (
+        "repoId",
+        "name",
+        "path",
+        "originUrl",
+        "defaultBranch",
+        "remoteKind",
+        "remoteOwner",
+        "remoteName",
+        "remoteId",
+        "defaultRemoteBranch",
+        "defaultRef",
+        "reviewPolicy",
+        "protectedPaths",
+        "capabilities",
+        "addedAt",
+        "updatedAt",
+    ),
+    exact=True,
+)
+TREE_ENTRY = Payload(("path", "type", "sha", "size"), exact=True)
+README = Payload(("path", "text", "truncated"), exact=True)
+COMMIT = Payload(("sha", "message", "author", "date", "parents"), exact=True)
+BRANCH = Payload(("name", "sha", "isCurrent", "upstream"), exact=True)
+DIFF = Payload(
+    ("stat", "patch", "truncated"),
+    exact=True,
+    nested={"stat": Payload(("filesChanged", "insertions", "deletions"), exact=True)},
+)
+# 07 §4.7: the M3 bot payload is **exactly** eight fields (S6 D1).
+BOT_M3 = Payload(
+    (
+        "botId",
+        "repoId",
+        "name",
+        "permission",
+        "agentKind",
+        "charterRev",
+        "charterSummary",
+        "memoryPath",
+    ),
+    exact=True,
+)
+# 07 §4.14.1: `bot`（v10）is exactly twelve fields.
+BOT_V10 = Payload(
+    (
+        "botId",
+        "name",
+        "permission",
+        "color",
+        "avatarSeed",
+        "provider",
+        "model",
+        "approvalMode",
+        "folderId",
+        "originRepoId",
+        "deletedAt",
+        "createdAt",
+    ),
+    exact=True,
+)
+FOLDER = Payload(("folderId", "name", "position", "createdAt"), exact=True)
+GROUP = Payload(("groupId", "name", "memberIds", "createdAt", "updatedAt"), exact=True)
+THREAD = Payload(
+    (
+        "threadId",
+        "kind",
+        "botId",
+        "groupId",
+        "repoId",
+        "title",
+        "createdAt",
+        "updatedAt",
+        "lastMessageAt",
+        "lastSeq",
+    ),
+    exact=True,
+)
+MESSAGE = Payload(
+    (
+        "messageId",
+        "threadId",
+        "seq",
+        "role",
+        "authorKind",
+        "botId",
+        "body",
+        "content",
+        "createdAt",
+    ),
+    exact=True,
+)
+THREAD_MESSAGES = Payload(
+    ("messages", "hasMore", "nextBefore"),
+    exact=True,
+    nested={"messages": Array(MESSAGE)},
+)
+THREAD_READ = Payload(
+    ("messages", "hasMore", "nextAfter"),
+    exact=True,
+    nested={"messages": Array(MESSAGE)},
+)
+EVENT_ENTRY = Payload(
+    ("seq", "type", "runId", "topic", "payload", "frame", "createdAt"), exact=True
+)
+THREAD_EVENTS = Payload(
+    ("events", "hasMore", "nextAfter"),
+    exact=True,
+    nested={"events": Array(EVENT_ENTRY)},
+)
+RUN = Payload(
+    ("runId", "threadId", "botId", "state", "origin", "provider", "model", "createdAt"),
+    optional=("errorCode", "startedAt", "finishedAt", "usage"),
+)
+SESSION = Payload(
+    (
+        "sessionId",
+        "threadId",
+        "botId",
+        "state",
+        "transcriptPath",
+        "lastCheckpoint",
+        "createdAt",
+        "updatedAt",
+    ),
+    exact=True,
+)
+SETTINGS = Payload(("defaultProvider", "defaultModel", "defaultApprovalMode", "theme"), exact=True)
+MODEL = Payload(
+    (
+        "provider",
+        "modelId",
+        "maxContext",
+        "tools",
+        "parallelToolCalls",
+        "reasoning",
+        "images",
+        "streaming",
+    ),
+    optional=("cost",),
+    exact=True,
+)
+AGENT_ITEM = Payload(("agentKind", "available"))
+AGENT_CAPABILITIES = Payload(("flags", "unsupported"))
+# 07 §2.8: the S7 `worktree` payload is exactly seven fields (six for list entries, no `reused`).
+WORKTREE_ACQUIRED = Payload(
+    ("repoId", "botId", "botName", "path", "branch", "headSha", "reused"), exact=True
+)
+WORKTREE_ITEM = Payload(("repoId", "botId", "botName", "path", "branch", "headSha"), exact=True)
+# 07 §4.14.3: `worktreeDetail` and its `checkouts` entries.
+CHECKOUT = Payload(("path", "branch", "headSha", "tracked", "name"), exact=True)
+WORKTREE_DETAIL = Payload(
+    (
+        "repoId",
+        "botId",
+        "worktreeId",
+        "path",
+        "branch",
+        "baseSha",
+        "state",
+        "leaseRunId",
+        "createdAt",
+        "updatedAt",
+        "dirty",
+        "checkouts",
+    ),
+    exact=True,
+    nested={"checkouts": Array(CHECKOUT)},
+)
+WORKTREE_RESET = Payload(
+    ("repoId", "botId", "reset", "discardedFiles", "discardedDiffSha256", "wipCommit"),
+    exact=True,
+)
+WORKTREE_FIX = Payload(
+    ("repoId", "botId", "purpose", "path", "branch", "baseSha", "index"), exact=True
+)
+FRESHNESS = Payload(
+    ("defaultBranch", "headSha", "mainMoved", "mainAdvanced", "checked"), exact=True
+)
+WORKSTREAM = Payload(
+    (
+        "workstreamId",
+        "repoId",
+        "botId",
+        "branch",
+        "baseSha",
+        "state",
+        "createdAt",
+        "updatedAt",
+        "freshness",
+    ),
+    exact=True,
+    nested={"freshness": FRESHNESS},
+)
+WORKSTREAM_ALLOCATED = Payload(
+    (*WORKSTREAM.fields, "created", "branchExisted"), exact=True, nested={"freshness": FRESHNESS}
+)
+WORKSTREAM_ABANDONED = Payload(
+    (*WORKSTREAM.fields, "changed"), exact=True, nested={"freshness": FRESHNESS}
+)
+SUBMISSION = Payload(
+    (
+        "submissionId",
+        "repoId",
+        "workstreamId",
+        "botId",
+        "title",
+        "body",
+        "state",
+        "headSha",
+        "baseSha",
+        "createdAt",
+        "updatedAt",
+    ),
+    exact=True,
+)
+ROUND = Payload(
+    (
+        "roundId",
+        "roundNo",
+        "state",
+        "reviewerBotId",
+        "startedAt",
+        "finishedAt",
+        "decision",
+        "headSha",
+        "baseSha",
+    ),
+    exact=True,
+)
+COMMENT = Payload(
+    (
+        "commentId",
+        "roundId",
+        "path",
+        "line",
+        "body",
+        "authorKind",
+        "botId",
+        "severity",
+        "createdAt",
+    ),
+    exact=True,
+)
+COMMENT_WITH_ROUND = Payload((*COMMENT.fields, "roundNo"), exact=True)
+STAT = Payload(("filesChanged", "insertions", "deletions"), exact=True)
+POLICY = Payload(
+    ("configured", "effective", "autoAllowed", "reviewerBotId", "gates", "blockers"), exact=True
+)
+INTEGRATION = Payload(
+    (
+        "submissionId",
+        "repoId",
+        "workstreamId",
+        "integrationSha",
+        "mainBefore",
+        "mainAfter",
+        "integratedBy",
+        "createdAt",
+    ),
+    exact=True,
+)
+SUBMISSION_DETAIL = Payload(
+    ("submission", "rounds", "comments", "stat", "policy", "integration"),
+    exact=True,
+    nested={"submission": SUBMISSION, "stat": STAT, "policy": POLICY},
+)
+SUBMISSION_LIST = Payload(("submissions", "counts"), exact=True)
+SUBMISSION_CREATED = Payload(
+    (*SUBMISSION.fields, "round", "stat", "squashed"),
+    exact=True,
+    nested={"round": ROUND, "stat": STAT},
+)
+SUBMISSION_DECIDED = Payload(
+    (*SUBMISSION.fields, "round", "decision", "decidedBy"), exact=True, nested={"round": ROUND}
+)
+SUBMISSION_DIFF = Payload(
+    (
+        "submissionId",
+        "roundNo",
+        "baseSha",
+        "headSha",
+        "stat",
+        "patch",
+        "truncated",
+        "available",
+        "reason",
+    ),
+    exact=True,
+    nested={"stat": STAT},
+)
+# 07 §4.14.3 `integrationOutcome`: fifteen fields; a refusal is still an `ok` answer.
+INTEGRATION_OUTCOME = Payload(
+    (
+        "integrated",
+        "submissionId",
+        "repoId",
+        "workstreamId",
+        "integrationSha",
+        "mainBefore",
+        "mainAfter",
+        "blockers",
+        "matchedPaths",
+        "nextStep",
+        "refusalCode",
+        "reconciled",
+        "worktreeReleased",
+        "worktreeDirty",
+        "gates",
+    ),
+    exact=True,
+)
+TASK_QUEUED = Payload(("taskId", "state", "botId"), exact=True)
+TASK = Payload(
+    ("taskId", "botId", "state", "prompt", "baseRef", "createdAt"),
+    optional=("startedAt", "endedAt", "errorCode", "candidateId"),
+)
+AUDIT_ROW = Payload(
+    ("at", "botId", "permission", "action", "resource", "effect", "source"), exact=True
+)
+CANDIDATE = Payload(
+    (
+        "candidateId",
+        "taskId",
+        "botName",
+        "branch",
+        "baseSha",
+        "headSha",
+        "filesChanged",
+        "insertions",
+        "deletions",
+        "reviewState",
+        "remote",
+        "target",
+        "createdAt",
+        "rejectReason",
+    ),
+    exact=True,
+)
+CHARTER = Payload(("content", "rev"), exact=True)
+PREVIEW_SOURCE = Payload(("path", "level", "bytes", "truncated", "injectedBytes"), exact=True)
+PREVIEW = Payload(
+    ("sources", "totalBytes", "omittedBytes", "conflict"),
+    exact=True,
+    nested={"sources": Array(PREVIEW_SOURCE)},
+)
+# 07 §4.14.1: `pr` and `account` (the account payload never carries a token).
+PR = Payload(
+    (
+        "repoId",
+        "number",
+        "title",
+        "body",
+        "state",
+        "draft",
+        "head",
+        "base",
+        "author",
+        "createdAt",
+        "updatedAt",
+    ),
+    exact=True,
+)
+PR_LIST = Payload(("pullRequests", "nextCursor"), exact=True, nested={"pullRequests": Array(PR)})
+ACCOUNT = Payload(
+    (
+        "accountId",
+        "platform",
+        "login",
+        "displayName",
+        "avatarUrl",
+        "scopes",
+        "connected",
+        "connectedAt",
+        "lastUsedAt",
+    ),
+    exact=True,
+)
+REMOTE_COMMENT = Payload(("commentId", "number", "author", "body", "createdAt"), exact=True)
+REMOVED = Payload(("removed",), optional=("repoId", "botId", "folderId", "groupId", "path"))
+DELETED_BOT = Payload(("removed", "botId", "deletedAt", "cancelledTaskIds"), exact=True)
+SUBSCRIBE_RESULT = Payload(("topics",), exact=True)
+THREAD_SUBSCRIBE_RESULT = Payload(("threadId", "topics"), exact=True)
+SEND_RESULT = Payload(("message", "run"), exact=True, nested={"message": MESSAGE, "run": RUN})
+RETRY_RESULT = Payload(("run",), exact=True, nested={"run": RUN})
+INTERRUPT_RESULT = Payload(("threadId", "runId", "interrupted"), exact=True)
+APPROVAL_DECISION = Payload(
+    ("approvalId", "runId", "threadId", "decision", "scope", "decidedAt", "decidedBy"), exact=True
+)
+REPO_BOUND_GROUP = Payload(("removed", "repoId"), exact=True)
+FOLDER_DELETED = Payload(("removed", "folderId"), exact=True)
+GROUP_DELETED = Payload(("removed", "groupId"), exact=True)
+REMOTE_DISCONNECT = Payload(("connected", "disconnected"), exact=True)
+
+
+# ---------------------------------------------------------------------------
+# Side effects (test-process writes between two cases; not frame calls)
+# ---------------------------------------------------------------------------
+
+
+def _git(checkout: str, *args: str) -> None:
+    import subprocess
+
+    result = subprocess.run(
+        ["git", "-C", checkout, *args], check=False, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _commit(checkout: str, name: str) -> None:
+    import pathlib
+
+    path = pathlib.Path(checkout)
+    (path / name).write_text(f"{name} contents\n", encoding="utf-8")
+    _git(checkout, "add", name)
+    _git(
+        checkout,
+        "-c",
+        "user.name=D06 Test",
+        "-c",
+        "user.email=d06@example.test",
+        "commit",
+        "-q",
+        "-m",
+        f"work: {name}",
+    )
+
+
+def _commit_on_the_branch(world: dict[str, object]) -> None:
+    """One real commit on the workstream's branch — what `submission.create` squashes."""
+    _commit(str(world["submissionCheckoutPath"]), "feature.txt")
+
+
+def _adopt_the_workstream_checkout(world: dict[str, object]) -> None:
+    """Ask V02's provider for the workstream's checkout — the row no shipped method creates.
+
+    `submission.create`'s service requires a `worktrees` row **on the workstream's branch**, and
+    nothing on the RPC surface produces one (`worktree.acquire` with `main` delegates to S7, which
+    is git-only; `purpose:"fix"` writes no row). D06 reports that gap; the scenario needs the state
+    a real workstream acquisition would have, so it asks the same provider the kernel would.
+    """
+    from postel_studio.gitops.worktree_provider import WorktreeProvider
+    from postel_studio.storage import paths
+    from postel_studio.storage.db import RepoStore
+    from postel_studio.storage.workstream_store import WorkstreamStore
+    from postel_studio.storage.worktree_store import WorktreeStore
+    from postel_studio.workstream_service import WorkstreamService
+
+    with (
+        RepoStore() as repos,
+        WorktreeStore() as worktree_store,
+        WorkstreamStore() as workstream_store,
+    ):
+        provider = WorktreeProvider(worktree_store, worktrees_root=paths.worktrees_root())
+        service = WorkstreamService(workstream_store, repos, worktrees=worktree_store)
+        request = service.acquire_request(str(world["workstreamId"]))
+        world["submissionCheckoutPath"] = provider.acquire(request).record.path
+
+
+def _write_conflicting_charter(world: dict[str, object]) -> None:
+    """The state a user can only reach by hand: `memory.charter.set` is not implemented (§2.6)."""
+    from postel_studio.storage import paths
+
+    directory = paths.bot_memory_dir(str(world["conflictRepoId"]), "conflicted")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / paths.CHARTER_FILE).write_text("# conflicted\n权限: L2\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Phase 1: everything that does not involve a model run
+# ---------------------------------------------------------------------------
+
+BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
+    # -- system: the channel self-checks -------------------------------------
+    Case(
+        "system.echo",
+        {"hello": "world"},
+        "§2.1",
+        Payload(("hello",), exact=True),
+        note="echo returns params verbatim (07 §2.1; codemap C7)",
+    ),
+    Case("system.health", {}, "§2.1", HEALTH),
+    Case("repo.list", {}, "§2.2", Array(REPO_LIST_ITEM)),
+    Case("subscribe", {"topics": ["task.updated"]}, "§2.1 / §4.3", SUBSCRIBE_RESULT),
+    # -- repos ---------------------------------------------------------------
+    Case(
+        "repo.bind",
+        {"path": "$repoPath"},
+        "§4.1",
+        REPO_BOUND,
+        save=(Capture("repoId", "repoId"),),
+    ),
+    Case("repo.get", {"repoId": "$repoId"}, "§4.14.1", REPO_V10),
+    Case(
+        "repo.tree",
+        {"repoId": "$repoId"},
+        "§4.14.1",
+        Payload(("entries", "truncated"), exact=True, nested={"entries": Array(TREE_ENTRY)}),
+    ),
+    Case("repo.readme", {"repoId": "$repoId"}, "§4.14.1", README),
+    Case(
+        "repo.commits",
+        {"repoId": "$repoId"},
+        "§4.14.1",
+        Payload(("commits", "nextCursor"), exact=True, nested={"commits": Array(COMMIT)}),
+    ),
+    Case("repo.branches", {"repoId": "$repoId"}, "§4.5", Array(BRANCH)),
+    Case("repo.diff", {"repoId": "$repoId", "base": "main", "head": "main"}, "§4.6", DIFF),
+    Case("repo.list", {}, "§2.2", Array(REPO_LIST_ITEM)),
+    Case("repo.update", {"repoId": "$repoId", "reviewPolicy": "manual"}, "§4.14.1", REPO_V10),
+    Case("remote.account.list", {}, "§4.14.1", Array(ACCOUNT)),
+    Case(
+        "remote.account.connect",
+        {"token": "$githubToken"},
+        "§4.14.1",
+        ACCOUNT,
+        save=(Capture("accountId", "accountId"),),
+    ),
+    Case(
+        "repo.bind",
+        {"path": "$remoteRepoPath", "remoteKind": "github"},
+        "§4.14.1",
+        REPO_V10,
+        save=(Capture("remoteRepoId", "repoId"),),
+    ),
+    Case(
+        "repo.bind",
+        {"path": "$conflictRepoPath"},
+        "§4.1",
+        REPO_BOUND,
+        save=(Capture("conflictRepoId", "repoId"),),
+    ),
+    # -- bots ----------------------------------------------------------------
+    Case("bot.create", {"name": "builder"}, "§4.14.1", BOT_V10, save=(Capture("botId", "botId"),)),
+    Case("bot.list", {}, "§4.14.1", Array(BOT_V10)),
+    Case("bot.get", {"botId": "$botId"}, "§4.14.1", BOT_V10),
+    Case("bot.update", {"botId": "$botId", "color": "#123456"}, "§4.14.1", BOT_V10),
+    Case(
+        "bot.create",
+        {"repoId": "$repoId", "name": "worker"},
+        "§4.10",
+        BOT_M3,
+        save=(Capture("workerBotId", "botId"),),
+    ),
+    Case(
+        "bot.create",
+        {"repoId": "$repoId", "name": "blocked"},
+        "§4.10",
+        BOT_M3,
+        save=(Capture("blockedBotId", "botId"),),
+    ),
+    Case(
+        "bot.create",
+        {"repoId": "$repoId", "name": "maker", "approvalMode": "auto"},
+        "§4.10",
+        BOT_M3,
+        save=(Capture("makerBotId", "botId"),),
+    ),
+    Case(
+        "bot.create",
+        {"repoId": "$repoId", "name": "spare"},
+        "§4.10",
+        BOT_M3,
+        save=(Capture("spareBotId", "botId"),),
+    ),
+    Case(
+        "bot.create",
+        {"repoId": "$conflictRepoId", "name": "conflicted"},
+        "§4.10",
+        BOT_M3,
+        save=(Capture("conflictedBotId", "botId"),),
+    ),
+    Effect("conflicting-charter", _write_conflicting_charter),
+    Case("bot.list", {"repoId": "$repoId"}, "§4.7", Array(BOT_M3)),
+    Case(
+        "bot.set_permission", {"botId": "$workerBotId", "permission": "L1"}, "§4.10 / §2.3", BOT_M3
+    ),
+    Case("memory.charter.get", {"botId": "$workerBotId"}, "§4.8", CHARTER),
+    Case("memory.context.preview", {"botId": "$workerBotId"}, "§2.6", PREVIEW),
+    # -- folders / groups ----------------------------------------------------
+    Case(
+        "folder.create",
+        {"name": "inbox"},
+        "§4.14.1",
+        FOLDER,
+        save=(Capture("folderId", "folderId"),),
+    ),
+    Case("folder.list", {}, "§4.14.1", Array(FOLDER)),
+    Case("folder.rename", {"folderId": "$folderId", "name": "inbox2"}, "§4.14.1", FOLDER),
+    Case("group.create", {"name": "crew"}, "§4.14.1", GROUP, save=(Capture("groupId", "groupId"),)),
+    Case("group.get", {"groupId": "$groupId"}, "§4.14.1", GROUP),
+    Case("group.list", {}, "§4.14.1", Array(GROUP)),
+    Case("group.update", {"groupId": "$groupId", "name": "crew2"}, "§4.14.1", GROUP),
+    Case("group.members.add", {"groupId": "$groupId", "botIds": ["$botId"]}, "§4.14.1", GROUP),
+    Case("group.members.remove", {"groupId": "$groupId", "botIds": ["$botId"]}, "§4.14.1", GROUP),
+    # -- threads -------------------------------------------------------------
+    Case(
+        "thread.create",
+        {"kind": "bot", "botId": "$botId"},
+        "§4.14.1",
+        THREAD,
+        save=(Capture("threadId", "threadId"),),
+    ),
+    Case("thread.list", {}, "§4.14.1", Array(THREAD)),
+    Case("thread.get", {"threadId": "$threadId"}, "§4.14.1", THREAD),
+    Case("thread.messages", {"threadId": "$threadId"}, "§4.14.1", THREAD_MESSAGES),
+    Case("thread.read", {"threadId": "$threadId"}, "§4.14.1", THREAD_READ),
+    Case("thread.events", {"threadId": "$threadId"}, "§4.14.3", THREAD_EVENTS),
+    Case("thread.subscribe", {"threadId": "$threadId"}, "§4.14.1", THREAD_SUBSCRIBE_RESULT),
+    # The last `subscribe` before the run covers **every** whitelisted topic, so the live-event
+    # check in the driver can only be satisfied by a real emission (07 §3 + §4.14.2).
+    Case("subscribe", {"topics": "$allTopics"}, "§2.1 / §4.3", SUBSCRIBE_RESULT),
+    # -- settings / models / channels ---------------------------------------
+    Case("settings.get", {}, "§4.14.3", SETTINGS),
+    Case(
+        "settings.set",
+        {"defaultProvider": "openai_chat", "defaultModel": "test-model"},
+        "§4.14.3",
+        SETTINGS,
+    ),
+    Case("model.list", {}, "§4.14.1", Array(MODEL)),
+    Case("agent.list", {}, "§4.11", Array(AGENT_ITEM)),
+    Case("agent.capabilities", {"agentKind": "native"}, "§4.11", AGENT_CAPABILITIES),
+    # -- worktrees (S7 semantics: git-derived, no M4 row) --------------------
+    Case(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "§4.9 / §2.8",
+        WORKTREE_ACQUIRED,
+        save=(Capture("checkoutPath", "path"),),
+    ),
+    # Before anything creates an M4 row, `worktree.get` can only say "absent" — the wiring gap the
+    # D06 spec reports; the driver records this answer for `test_m4_worktree_row_is_unreachable`.
+    Case(
+        "worktree.get", {"repoId": "$repoId", "botId": "$workerBotId"}, "§4.14.3", WORKTREE_DETAIL
+    ),
+    Case("worktree.list", {"repoId": "$repoId"}, "§2.8", Array(WORKTREE_ITEM)),
+    Case("worktree.release", {"repoId": "$repoId", "botId": "$workerBotId"}, "§2.8", REMOVED),
+    # -- workstreams (V03) + the M4 lifecycle the submission path needs ------
+    Case(
+        "workstream.allocate",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "§4.14.3",
+        WORKSTREAM_ALLOCATED,
+        save=(Capture("workstreamId", "workstreamId"),),
+    ),
+    Effect("acquire-the-workstream-checkout", _adopt_the_workstream_checkout),
+    Case(
+        "worktree.get", {"repoId": "$repoId", "botId": "$workerBotId"}, "§4.14.3", WORKTREE_DETAIL
+    ),
+    Case(
+        "worktree.reset",
+        {"repoId": "$repoId", "botId": "$workerBotId", "confirm": True},
+        "§4.14.3",
+        WORKTREE_RESET,
+    ),
+    Case(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId", "purpose": "fix"},
+        "§4.14.3",
+        WORKTREE_FIX,
+    ),
+    Refusal(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId", "purpose": "fix"},
+        "WORKTREE_LIMIT",
+        "§4.14.3 (doc 19 §1's cap: one fix checkout per workstream)",
+    ),
+    Case("workstream.get", {"workstreamId": "$workstreamId"}, "§4.14.3", WORKSTREAM),
+    Case("workstream.list", {"repoId": "$repoId"}, "§4.14.3", Array(WORKSTREAM)),
+    Effect("commit-on-the-workstream-branch", _commit_on_the_branch),
+    # -- submissions / review / integration (V04/V05) -----------------------
+    Case(
+        "submission.create",
+        {"workstreamId": "$workstreamId", "title": "Add the feature"},
+        "§4.14.3",
+        SUBMISSION_CREATED,
+        save=(Capture("submissionId", "submissionId"),),
+    ),
+    Case("submission.list", {"repoId": "$repoId"}, "§4.14.3", SUBMISSION_LIST),
+    Case("submission.get", {"submissionId": "$submissionId"}, "§4.14.3", SUBMISSION_DETAIL),
+    Case("submission.diff", {"submissionId": "$submissionId"}, "§4.14.3", SUBMISSION_DIFF),
+    Case("review.start", {"submissionId": "$submissionId"}, "§4.14.3", SUBMISSION),
+    Case(
+        "review.comment",
+        {"submissionId": "$submissionId", "body": "looks good", "authorKind": "user"},
+        "§4.14.3",
+        COMMENT_WITH_ROUND,
+    ),
+    Case(
+        "review.decide",
+        {"submissionId": "$submissionId", "decision": "accepted", "decidedBy": "human:reviewer"},
+        "§4.14.3",
+        SUBMISSION_DECIDED,
+    ),
+    Case(
+        "submission.integrate",
+        {"submissionId": "$submissionId", "integratedBy": "human:maintainer"},
+        "§4.14.3",
+        INTEGRATION_OUTCOME,
+    ),
+    Case(
+        "submission.integrate",
+        {"submissionId": "$submissionId", "integratedBy": "human:maintainer"},
+        "§4.14.3",
+        INTEGRATION_OUTCOME,
+        note="second click: still an ok answer, integrated:false + refusalCode INTEGRATION_BLOCKED",
+    ),
+    Case("worktree.release", {"repoId": "$repoId", "botId": "$workerBotId"}, "§2.8", REMOVED),
+    # A workstream nobody submitted to: `abandon` is a bookkeeping transition, not a merge step.
+    Case(
+        "workstream.allocate",
+        {"repoId": "$repoId", "botId": "$spareBotId"},
+        "§4.14.3",
+        WORKSTREAM_ALLOCATED,
+        save=(Capture("spareWorkstreamId", "workstreamId"),),
+    ),
+    Case(
+        "workstream.abandon",
+        {"workstreamId": "$spareWorkstreamId"},
+        "§4.14.3",
+        WORKSTREAM_ABANDONED,
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: the chat run (a real LoopRuntime, real tools, a real approval park)
+# ---------------------------------------------------------------------------
+
+#: The first send starts a run whose scripted tool call needs an approval (mode `ask`, permission
+#: L1): `approval.requested` is what makes `run.approve` a real case rather than a happy-path call.
+CHAT_SEND = Case(
+    "thread.send",
+    {"threadId": "$threadId", "body": "read the charter"},
+    "§4.14.1",
+    SEND_RESULT,
+    save=(Capture("runId", "run.runId"),),
+)
+APPROVAL = Case(
+    "run.approve",
+    {"runId": "$runId", "approvalId": "$approvalId", "decision": "allow"},
+    "§4.14.1",
+    APPROVAL_DECISION,
+)
+RUN_STATUS = Case("run.status", {"runId": "$runId"}, "§4.14.1", RUN)
+SESSION_GET = Case("session.get", {"threadId": "$threadId", "botId": "$botId"}, "§4.14.1", SESSION)
+MESSAGES_AFTER_RUN = Case("thread.messages", {"threadId": "$threadId"}, "§4.14.1", THREAD_MESSAGES)
+READ_AFTER_RUN = Case("thread.read", {"threadId": "$threadId"}, "§4.14.1", THREAD_READ)
+EVENTS_AFTER_RUN = Case("thread.events", {"threadId": "$threadId"}, "§4.14.3", THREAD_EVENTS)
+
+#: Second send: parked on the provider, so a second send is `RUN_BUSY` and the run can be cancelled.
+SECOND_SEND = Case(
+    "thread.send",
+    {"threadId": "$threadId", "body": "one more"},
+    "§4.14.1",
+    SEND_RESULT,
+    save=(Capture("secondRunId", "run.runId"),),
+)
+RUN_BUSY_SEND: Final[Refusal] = Refusal(
+    "thread.send",
+    {"threadId": "$threadId", "body": "while the last one is answering"},
+    "RUN_BUSY",
+    "§4.14.1 / §1.3",
+)
+RUN_STATUS_SECOND = Case("run.status", {"runId": "$secondRunId"}, "§4.14.1", RUN)
+INTERRUPT = Case("thread.interrupt", {"threadId": "$threadId"}, "§4.14.1", INTERRUPT_RESULT)
+
+#: Third run (a retry of the first): parked again so `run.cancel` has a live run to act on.
+RETRY = Case(
+    "run.retry",
+    {"runId": "$runId"},
+    "§4.14.1",
+    RETRY_RESULT,
+    save=(Capture("retryRunId", "run.runId"),),
+)
+CANCEL = Case("run.cancel", {"runId": "$retryRunId"}, "§4.14.1", RUN)
+
+RUN_CASES: Final[tuple[Case | Refusal, ...]] = (
+    CHAT_SEND,
+    APPROVAL,
+    RUN_STATUS,
+    SESSION_GET,
+    MESSAGES_AFTER_RUN,
+    READ_AFTER_RUN,
+    EVENTS_AFTER_RUN,
+    SECOND_SEND,
+    RUN_BUSY_SEND,
+    RUN_STATUS_SECOND,
+    INTERRUPT,
+    RETRY,
+    CANCEL,
+)
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: the M3 task surface (a real worker thread holding a real workstream)
+# ---------------------------------------------------------------------------
+
+TASK_DISPATCH = Case(
+    "task.dispatch",
+    {"botId": "$makerBotId", "prompt": "make a change"},
+    "§4.3",
+    TASK_QUEUED,
+    save=(Capture("taskId", "taskId"),),
+)
+BLOCKING_TASK = Case(
+    "task.dispatch",
+    {"botId": "$blockedBotId", "prompt": "hold the workstream"},
+    "§4.3",
+    TASK_QUEUED,
+    save=(Capture("blockedTaskId", "taskId"),),
+)
+BUSY_DISPATCH: Final[Refusal] = Refusal(
+    "task.dispatch", {"botId": "$blockedBotId", "prompt": "second one"}, "BUSY", "§4.3"
+)
+CONTEXT_CONFLICT_TASK = Case(
+    "task.dispatch",
+    {"botId": "$conflictedBotId", "prompt": "run into the charter conflict"},
+    "§4.3",
+    TASK_QUEUED,
+    save=(Capture("conflictTaskId", "taskId"),),
+)
+TASK_STATUS = Case("task.status", {"taskId": "$taskId"}, "§4.3", TASK)
+TASK_LATEST = Case("task.latest", {"botId": "$makerBotId"}, "§2.4", TASK)
+#: `task.cancel` needs a *live* task: cancelling a terminal one is INVALID_PARAMS by contract
+#: (§4.3), and that is the refusal below. The valid case runs against the parked worker.
+TASK_CANCEL = Case("task.cancel", {"taskId": "$blockedTaskId"}, "§4.3", TASK)
+AUDIT = Case("audit.list", {"botId": "$makerBotId"}, "§2.6", Array(AUDIT_ROW))
+CONFLICT_STATUS = Case("task.status", {"taskId": "$conflictTaskId"}, "§4.3", TASK)
+TERMINAL_CANCEL: Final[Refusal] = Refusal(
+    "task.cancel", {"taskId": "$taskId"}, "INVALID_PARAMS", "§4.3 (terminal task)"
+)
+
+TASK_CASES: Final[tuple[Case | Refusal, ...]] = (
+    TASK_DISPATCH,
+    TASK_STATUS,
+    TASK_LATEST,
+    TERMINAL_CANCEL,
+    AUDIT,
+    BLOCKING_TASK,
+    BUSY_DISPATCH,
+    TASK_CANCEL,
+    CONTEXT_CONFLICT_TASK,
+    CONFLICT_STATUS,
+)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: candidates (rows from a real orchestrator run) and the remote surface
+# ---------------------------------------------------------------------------
+
+AFTER_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
+    Case(
+        "candidate.list",
+        {"repoId": "$repoId"},
+        "§4.12",
+        Array(CANDIDATE),
+        save=(
+            Capture("candidateId", "0.candidateId"),
+            Capture("secondCandidateId", "1.candidateId"),
+        ),
+    ),
+    Case("candidate.approve", {"candidateId": "$candidateId"}, "§4.13", CANDIDATE),
+    Case(
+        "candidate.reject",
+        {"candidateId": "$secondCandidateId", "reason": "not needed"},
+        "§4.13",
+        CANDIDATE,
+    ),
+    Case("remote.pr.list", {"repoId": "$remoteRepoId"}, "§4.14.1", PR_LIST),
+    Case("remote.pr.get", {"repoId": "$remoteRepoId", "number": 1}, "§4.14.1", PR),
+    Case(
+        "remote.pr.create",
+        {"repoId": "$remoteRepoId", "head": "test", "base": "main", "title": "Add x"},
+        "§4.14.1",
+        PR,
+    ),
+    Case(
+        "remote.comment.post",
+        {"repoId": "$remoteRepoId", "number": 1, "body": "a real comment"},
+        "§4.14.1",
+        REMOTE_COMMENT,
+    ),
+    Case("remote.account.disconnect", {}, "§4.14.1", REMOTE_DISCONNECT),
+    Refusal(
+        "remote.pr.list",
+        {"repoId": "$remoteRepoId"},
+        "REMOTE_AUTH",
+        "§4.14.1 caps: the account was disconnected, so a remote read has no credential",
+    ),
+    # -- the deletes are cases too: their payloads are documented ------------
+    Case("folder.delete", {"folderId": "$folderId"}, "§4.14.1", FOLDER_DELETED),
+    Case("group.delete", {"groupId": "$groupId"}, "§4.14.1", GROUP_DELETED),
+    Case("bot.delete", {"botId": "$botId"}, "§4.14.1", DELETED_BOT),
+    Case("repo.unbind", {"repoId": "$remoteRepoId"}, "§4.14.1", REPO_BOUND_GROUP),
+)
+
+
+# ---------------------------------------------------------------------------
+# The refusals: documented invalid input → documented registered code
+# ---------------------------------------------------------------------------
+
+REFUSALS: Final[tuple[Refusal, ...]] = (
+    # -- §4.14.3's own error table ------------------------------------------
+    Refusal(
+        "thread.events", {"afterSeq": -1, "threadId": "$threadId"}, "INVALID_PARAMS", "§4.14.3"
+    ),
+    Refusal("thread.events", {"threadId": "$threadId", "limit": 101}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal("thread.events", {"threadId": "$threadId", "limit": 0}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal("thread.events", {}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal("worktree.get", {"botId": "$workerBotId"}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal(
+        "worktree.get",
+        {"repoId": "$unknownRepoId", "botId": "$workerBotId"},
+        "REPO_NOT_BOUND",
+        "§4.14.3",
+    ),
+    Refusal("worktree.get", {"repoId": "$repoId"}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal(
+        "worktree.get", {"repoId": "$repoId", "botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.14.3"
+    ),
+    Refusal(
+        "worktree.reset",
+        {"repoId": "$repoId", "botId": "$workerBotId", "confirm": "yes"},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId", "purpose": "bogus"},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$makerBotId", "purpose": "fix"},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "workstream.list",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal("workstream.list", {}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal(
+        "workstream.abandon",
+        {"workstreamId": "$workstreamId"},
+        "WORKTREE_CONFLICT",
+        "§4.14.3 (V03's state machine forwarded: the workstream is merged, not active)",
+    ),
+    Refusal(
+        "workstream.get", {"workstreamId": "$unknownWorkstreamId"}, "INVALID_PARAMS", "§4.14.3"
+    ),
+    Refusal(
+        "submission.list", {"repoId": "$repoId", "state": "banana"}, "INVALID_PARAMS", "§4.14.3"
+    ),
+    Refusal(
+        "submission.get", {"submissionId": "$unknownSubmissionId"}, "INVALID_PARAMS", "§4.14.3"
+    ),
+    Refusal(
+        "submission.diff",
+        {"submissionId": "$submissionId", "maxBytes": 0},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "review.decide",
+        {"submissionId": "$submissionId", "decision": "banana", "decidedBy": "human:x"},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "review.decide",
+        {"submissionId": "$submissionId", "decision": "accepted", "decidedBy": "  "},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal(
+        "review.comment",
+        {"submissionId": "$submissionId", "body": "x", "authorKind": "human", "line": 0},
+        "INVALID_PARAMS",
+        "§4.14.3",
+    ),
+    Refusal("submission.integrate", {"submissionId": "$submissionId"}, "INVALID_PARAMS", "§4.14.3"),
+    # -- §4.14.1's method rules ---------------------------------------------
+    Refusal("thread.messages", {"threadId": "$unknownThreadId"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal(
+        "thread.send",
+        {"threadId": "$threadId", "body": "$oversizeBody"},
+        "INVALID_PARAMS",
+        "§4.14.1 cap: body ≤ 200 000 chars",
+    ),
+    Refusal(
+        "thread.send",
+        {"threadId": "$threadId", "body": "hi", "mentions": "$tooManyMentions"},
+        "INVALID_PARAMS",
+        "§4.14.1 cap: mentions ≤ 10",
+    ),
+    Refusal("bot.get", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal("bot.create", {"name": "builder"}, "ALREADY_EXISTS", "§1.3"),
+    Refusal("bot.create", {"name": "l3bot", "permission": "L3"}, "NOT_SUPPORTED", "§4.10 / §1.3"),
+    Refusal("bot.create", {"name": "l4bot", "permission": "L4"}, "NOT_SUPPORTED", "§4.10 / §1.3"),
+    Refusal(
+        "folder.rename", {"folderId": "$unknownFolderId", "name": "x"}, "INVALID_PARAMS", "§4.14.1"
+    ),
+    Refusal("group.get", {"groupId": "$unknownGroupId"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal("settings.set", {"unknownKey": 1}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal("settings.set", {"theme": "purple"}, "INVALID_PARAMS", "§4.14.3"),
+    Refusal("run.status", {"runId": "$unknownRunId"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal(
+        "run.approve",
+        {"runId": "$runId", "approvalId": "$unknownApprovalId", "decision": "allow"},
+        "INVALID_PARAMS",
+        "§4.14.1",
+    ),
+    Refusal(
+        "run.approve",
+        {"runId": "$runId", "approvalId": "$approvalId", "decision": "maybe"},
+        "INVALID_PARAMS",
+        "§4.14.1",
+    ),
+    Refusal("repo.get", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
+    Refusal("repo.tree", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
+    Refusal("repo.readme", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
+    Refusal("repo.commits", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.1"),
+    Refusal(
+        "repo.update", {"repoId": "$repoId", "reviewPolicy": "banana"}, "INVALID_PARAMS", "§4.14.1"
+    ),
+    Refusal(
+        "remote.pr.get", {"repoId": "$unknownRepoId", "number": 1}, "REPO_NOT_BOUND", "§4.14.1"
+    ),
+    Refusal("remote.pr.get", {"repoId": "$remoteRepoId", "number": 0}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal(
+        "remote.comment.post", {"repoId": "$remoteRepoId", "number": 1}, "INVALID_PARAMS", "§4.14.1"
+    ),
+    Refusal("remote.account.connect", {"token": ""}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal(
+        "remote.pr.create",
+        {"repoId": "$repoId", "head": "x", "base": "main", "title": "t"},
+        "PERMISSION_DENIED",
+        "§4.14.1 caps: a local repository has no PR write",
+    ),
+    # -- M3 method rules (§4.1–§4.13) --------------------------------------
+    Refusal("repo.bind", {"path": "relative/path"}, "BAD_CWD", "§4.1 / §1.3"),
+    Refusal("repo.bind", {"path": "$plainDirPath"}, "NOT_A_REPO", "§4.1 / §1.3"),
+    Refusal("repo.bind", {}, "INVALID_PARAMS", "§4.1"),
+    Refusal("repo.branches", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.5"),
+    Refusal("repo.branches", {}, "INVALID_PARAMS", "§4.5"),
+    Refusal(
+        "repo.diff", {"repoId": "$repoId", "base": "main", "head": "no-such-ref"}, "BAD_REF", "§4.6"
+    ),
+    Refusal("repo.diff", {"repoId": "$repoId", "base": "main"}, "INVALID_PARAMS", "§4.6"),
+    Refusal("bot.list", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.7"),
+    Refusal("memory.charter.get", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.8"),
+    Refusal("memory.context.preview", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§2.6"),
+    Refusal(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId", "baseRef": "-x"},
+        "INVALID_PARAMS",
+        "§4.9 / S5 D3.1 ref shape",
+    ),
+    Refusal(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId", "baseRef": "no-such-branch"},
+        "BAD_BASE_REF",
+        "§4.9 / §1.3",
+    ),
+    Refusal(
+        "worktree.release",
+        {"repoId": "$repoId", "botId": "$unknownBotId"},
+        "INVALID_PARAMS",
+        "§4.9",
+    ),
+    Refusal(
+        "agent.capabilities", {"agentKind": "native", "target": "/tmp/x"}, "NOT_SUPPORTED", "§4.11"
+    ),
+    Refusal("agent.capabilities", {"agentKind": "no-such-channel"}, "INVALID_PARAMS", "§4.11"),
+    Refusal("task.dispatch", {"botId": "$unknownBotId", "prompt": "x"}, "INVALID_PARAMS", "§4.3"),
+    Refusal("task.dispatch", {"botId": "$makerBotId", "prompt": ""}, "INVALID_PARAMS", "§4.3"),
+    Refusal("task.status", {"taskId": "$unknownTaskId"}, "INVALID_PARAMS", "§4.3"),
+    Refusal("candidate.list", {}, "INVALID_PARAMS", "§4.12"),
+    Refusal("candidate.list", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.12"),
+    Refusal("candidate.approve", {"candidateId": "$unknownCandidateId"}, "INVALID_PARAMS", "§4.13"),
+    Refusal("candidate.reject", {"candidateId": "$unknownCandidateId"}, "INVALID_PARAMS", "§4.13"),
+    Refusal("thread.create", {"kind": "banana", "botId": "$botId"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal("thread.get", {"threadId": "$unknownThreadId"}, "INVALID_PARAMS", "§4.14.1"),
+    # -- documented but not implemented: an honest UNKNOWN_METHOD ----------
+    Refusal("task.list", {"botId": "$botId"}, "UNKNOWN_METHOD", "§2.4 (未实现)"),
+    Refusal(
+        "permission.check", {"botId": "$botId", "need": "write"}, "UNKNOWN_METHOD", "§2.7 (未实现)"
+    ),
+    Refusal(
+        "memory.charter.set",
+        {"botId": "$botId", "content": "x", "expectedRev": 0},
+        "UNKNOWN_METHOD",
+        "§2.6 (未实现)",
+    ),
+    Refusal("candidate.push", {"candidateId": "$candidateId"}, "UNKNOWN_METHOD", "§2.5 (未实现)"),
+    Refusal(
+        "candidate.open_pr", {"candidateId": "$candidateId"}, "UNKNOWN_METHOD", "§2.5 (未实现)"
+    ),
+    Refusal("no.such.method", {}, "UNKNOWN_METHOD", "§1.3"),
+)
+
+#: A provider that raises something the runtime does not recognise: the executor fails the run with
+#: `INTERNAL` (§4.3's table), which is the only public way to observe that code.
+CRASH_SEND = Case(
+    "thread.send",
+    {"threadId": "$threadId", "body": "this run will crash"},
+    "§4.14.1",
+    SEND_RESULT,
+    save=(Capture("crashRunId", "run.runId"),),
+)
+CRASH_STATUS = Case("run.status", {"runId": "$crashRunId"}, "§4.14.1", RUN)

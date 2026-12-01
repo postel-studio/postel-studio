@@ -187,9 +187,30 @@ S3 的五字段载荷。这样 D04 不重写已发布契约，只**加**新方�
 | 事件 topic 名 | `api/frames.py:KNOWN_TOPICS`（唯一白名单）、07 §3/§4.14、`tests/test_rpc_threads_runs.py` 的顺序断言、D04 spec D12 |
 | 运行时事件的映射 | `RunsService._drive`；顺序测试 + 反向注入 D04 #2；`events` 表的 type 列是 R06 重放的输入 |
 | `transition_run` 的迁移表 | D01 的 `runs.state` CHECK、`_finish` 的唯一终态、`tests/test_rpc_threads_runs.py::test_run_cancel_queued_and_terminal` |
-| 新增 RPC 方法 | gateway `Providers` + `dispatch` + `app.create_app` 注入 + 07 §4.14 + codemap 本页；**deferred 组不要加占位** |
+| 新增 RPC 方法 | gateway `Providers` + `dispatch` + `app.create_app` 注入 + 07 §4.14 + codemap 本页；**deferred 组不要加占位**；**D06 的一致性套件会当场变红**，直到 `tests/protocol_cases.py` 里加了它的合法用例（见下节） |
 | `api/protocol_store.py` 的 SQL | 07 §1.3 码、`tests/test_rpc_*`、R06 的吸收计划（U-D04-1）；不要写别的服务拥有的表 |
 | `REMOTE_AUTH` 投影 | 07 §1.3 表 + `api/errors.ERROR_TEXT` + `tests/test_rpc_caps_errors.py`；G01 的 `APP_ERROR_CODE` **不**改（U-D04-4） |
+
+## D06 协议一致性套件（`tests/test_protocol_conformance.py`）
+
+D04/D04b 的**表面**由 D06 守住，它不重写上面那些按组用例：方法清单、错误码表、topic 白名单都
+是**派生**出来的（AST 扫 `api/gateway.py`、解析 07 的表、扫 `publish()` 调用点），所以下面这些
+改动**不需要人去记得加测试**——套件自己会红：
+
+| 你动了什么 | D06 会怎么红 | 怎么修 |
+|---|---|---|
+| 加/删/改名一个 `dispatch` 分支 | `test_every_routed_method_is_documented` / `test_every_method_has_a_conformance_case` | 07 登记 + `tests/protocol_cases.py` 加一条 `Case`（形状写 07 的字段） |
+| 07 加一行方法但没实现 | `test_every_documented_method_is_routed_or_declared_not_implemented` | 加路由，或加进 `NOT_IMPLEMENTED`（并有一条 `UNKNOWN_METHOD` 拒绝用例） |
+| 改 caps 数字 | `test_caps_are_enforced_at_the_contract_limits`（按边界探，不看常量） | 同步 07 §4.14 caps 段 |
+| `publish()` 一个新 topic 名 | `test_no_publish_call_site_uses_an_unregistered_topic` | 先加 `frames.KNOWN_TOPICS` + 07 §4.14.2 |
+| 注册一个没人发布的 topic | `test_every_registered_topic_is_emitted_and_received` | 接上发布点，或写进 `NO_PRODUCER_TOPICS`（带理由，会 stale-fail） |
+| 发一个 07 表外的错误码 | `test_observed_error_codes_are_all_registered` | 先改 07 §1.3 + `api/errors.ERROR_TEXT`（S3 D6） |
+| 改一个载荷字段 | `test_method_cases_return_the_documented_payload`（字段集/嵌套对象） | 改 07 的字段表（`exact=True` 的载荷多一个键也算破坏契约） |
+| 改 `thread.events` 的重放投影 | `test_thread_events_replay_matches_the_live_subscriber`（泛型比对，不按事件类型分支） | `api/protocol_events.py` 的投影必须仍等于 live 帧 |
+
+契约来源与例外表都在 `tests/protocol_contract.py`（派生 + `NO_PRODUCER` / `NO_PRODUCER_TOPICS`
+/ `ROUTED_OUTSIDE_07` / `REPLAY_FRAME_EXCEPTIONS` 四张声明表）。**声明表是负债：被声明的东西一旦
+真的出现（或声明的字段不见了），套件同样红**——这不是"跳过"，是"记账"。
 
 ## 测试
 

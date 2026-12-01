@@ -322,6 +322,9 @@
 ⑤ 若错误码是新的          frames.py 常量 + 07 §1.3 表（**S3 D6：不许新造码**，先改表）
 ⑥ 把该方法的 matcher 从 tests/test_gateway.py::test_unknown_method_is_unknown_method_not_subscribe
                            的反例清单里**拿掉**（S3 实现 repo.bind 时踩过；S6 的 bot.list 同）
+⑥b D06 的一致性套件会在你加完路由后立刻变红：tests/protocol_cases.py 里给这个新方法补一条
+   Case（字段按 07 写，`exact=True` 表示契约冻结了键集）——这条不是可选的，它是"新方法必须
+   自带一致性证据"的执行处（见 [03 protocol](03-modules/protocol.md#d06-协议一致性套件tests_test_protocol_conformancepy)）
 ⑦ 若属于新的一族（如 S6 的 bot.* / memory.*）：新开 L3 handler 模块 + LAYERS 登记 +
                            02-layers 层表 + Providers 注入（照 api/bots.py 抄）
 ```
