@@ -3801,7 +3801,7 @@ INDEX_HTML: Final = """<!doctype html>
                   d="M8 1.5a6.5 6.5 0 1 1-6.29 8.13.75.75 0 1 1 1.45-.38A5 5 0 1 0 3.5
                     8v-1.5H2a.75.75 0 0 1 0-1.5h3.5v3.5H4A.75.75 0 0 1 3.25 8h.75A6.5 6.5 0 0 1 8
                     1.5Z"/></svg>更新</button>
-      <div class="st-nav-foot" id="st-nav-foot">Postel Studio · 0.2.0</div>
+      <div class="st-nav-foot" id="st-nav-foot">Postel Studio · %%VERSION%%</div>
     </aside>
     <div class="st-body">
       <div class="st-head">
@@ -14760,7 +14760,9 @@ INDEX_HTML: Final = """<!doctype html>
   var stWorktreeCount = document.getElementById("st-worktree-count");
   var stVersion = document.getElementById("st-version");
   var stNavFoot = document.getElementById("st-nav-foot");
-  var metaVersion = "0.2.0";
+  // Q05 D1：版本号的唯一来源是内核注入的 <meta name="postel-version">；这里是它的
+  // 渲染期缺省值，同样走占位符，不写字面量——写死的数字会在下一次 bump 后变成"页脚在撒谎"。
+  var metaVersion = "%%VERSION%%";
   (function () {
     // 版本号只有一个来源：内核渲染页面时注入的 meta（页面里不写死第二个版本）。
     var el = document.querySelector('meta[name="postel-version"]');

@@ -8,6 +8,21 @@ you see, that is a documentation bug and the state root is still yours to inspec
 The kernel keeps its state in one directory, the **state root** (`$POSTEL_HOME`, default
 `~/.postel`). Everything below is about that directory.
 
+**This release is `0.3.0` and speaks schema v10.** It upgrades a state root written by `0.2.0`
+(M3, schema **v7**) in place on first boot, leaving one snapshot per step (`.v7.bak`, `.v8.bak`,
+`.v9.bak`). Check what you have before and after with:
+
+```bash
+postel-studio --version     # the package you installed (0.3.0)
+postel-studio doctor        # the schema the state root is at (v10 after the first boot)
+```
+
+That upgrade path is not a paragraph, it is a command: `scripts/accept_q05.py` builds this
+wheel, installs it into a clean environment, and boots it on state roots seeded at **v7, v8 and
+v9** — asserting the snapshots appear and every row (repo, bot, thread, run, submission) is still
+readable, plus the `.v9.bak` rollback in [§4](#4-roll-back-a-bad-upgrade). Re-run it with
+`uv run python scripts/evidence.py q05`.
+
 | What | Where | In a backup? |
 |---|---|---|
 | Kernel database (bindings, bots, threads, transcripts index, submissions, remote refs) | `<state-root>/state.db` | **yes** (consistent SQLite snapshot) |
@@ -78,19 +93,23 @@ safe as long as you have a backup:
 ```bash
 postel-studio backup                              # 1. snapshot (see above)
 uv tool install --upgrade postel-studio           # 2. new package (or your usual upgrade command)
-postel-studio doctor                              # 3. look before you start
-postel-studio serve                               # 4. the first boot migrates the database
+postel-studio --version                           # 3. which release did I just get?
+postel-studio doctor                              # 4. look before you start (schema is still the OLD one here)
+postel-studio serve                               # 5. the first boot migrates the database
 ```
 
 The first boot of a newer kernel **migrates** `state.db` to the current schema. Before the first
 schema change it writes a snapshot of the previous version next to the database
 (`state.db.vN.bak`), so the upgrade always leaves its own way back:
 
-| Step | Snapshot written | When |
-|---|---|---|
-| v7 → v8 | `state.db.v7.bak` | first open of a v7 database that has user data |
-| v8 → v9 | `state.db.v8.bak` | first open of a v8 database that has user data |
-| v9 → v10 | `state.db.v9.bak` | first open of a v9 database that has user data |
+| Step | Snapshot written | When | Covered by |
+|---|---|---|---|
+| v7 → v8 | `state.db.v7.bak` | first open of a v7 database that has user data | `CHECK upgrade-v7` |
+| v8 → v9 | `state.db.v8.bak` | first open of a v8 database that has user data | `CHECK upgrade-v7`, `CHECK upgrade-v8` |
+| v9 → v10 | `state.db.v9.bak` | first open of a v9 database that has user data | `CHECK upgrade-v9` |
+
+"Covered by" means the command in `scripts/accept_q05.py` (evidence slice Q05) booted the **built
+wheel** on a state root at that step and asserted the snapshot file appeared.
 
 A fresh install creates `state.db` directly at the current version and writes **no** snapshot
 (nothing to preserve). The migration is one transaction per step: if it fails, the database stays at

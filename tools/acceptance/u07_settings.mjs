@@ -341,11 +341,15 @@ async function main() {
         titles: items.map((b) => b.dataset.title),
         descriptions: items.map((b) => b.dataset.desc),
         foot: (document.getElementById("st-nav-foot") || {}).textContent || "",
+        // Q05 D3：页脚版本号从页面**自己**的 meta 读，而不是在脚本里写死一个字面量。
+        // 写死的那个会在每一次发版后静默变红（而这条脚本不在 CI 里，等于没人发现）。
+        version: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
         expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
       };
     });
     check("S03 7 项导航、顺序/文案/图标/页脚版本号都对",
-      nav.count === 7 && nav.icons === 7 && nav.foot === "Postel Studio · 0.2.0"
+      nav.count === 7 && nav.icons === 7 && nav.version !== ""
+        && nav.foot === `Postel Studio · ${nav.version}`
         && nav.names.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
         && nav.titles.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
         && nav.descriptions.every((d) => d && d.length > 0)
@@ -862,11 +866,14 @@ async function main() {
     await sleepMs(80);
     const update = await page.evaluate(() => ({
       version: document.getElementById("st-version").textContent,
+      // Q05 D3：同样从页面自己的 meta 取版本，不写死一个字面量（每次发版都会变红）
+      meta: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
       text: document.querySelector('[data-stpane="update"]').textContent,
       disabled: document.querySelector('[data-stpane="update"] button').disabled,
     }));
-    check("S17 更新：版本取自内核注入的 meta（0.2.0 · M4）、本地构建、检查更新 disabled",
-      update.version === "0.2.0 · M4" && update.text.includes("本地构建")
+    check("S17 更新：版本取自内核注入的 meta（<version> · M4）、本地构建、检查更新 disabled",
+      update.meta !== "" && update.version === `${update.meta} · M4`
+        && update.text.includes("本地构建")
         && update.text.includes("已是最新") && update.disabled === true,
       update);
     await snap("08-settings-update");

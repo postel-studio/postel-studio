@@ -3,6 +3,7 @@
 `main()` 是 CLI 入口，接受 argv 以便测试直接调用而不必起子进程。
 M1 起提供 `serve` 子命令启动本地后端服务；S19 起提供 `doctor` 做只读自检；
 D05 起提供 `backup` / `restore` 管理状态根的备份与恢复（口径见 `docs/upgrade-guide.md`）。
+Q05 起 `--version` 与 `version` 子命令等价（发版探针的常规写法，见 Q05 D2）。
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import argparse
 import sys
 from pathlib import Path
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,6 +20,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="postel-studio",
         description="以仓库为第一视图的 Agent 工作台",
+    )
+    # Q05 D2：`--version` 是**约定**（包管理器、CI 探针、人工都先敲它），而 argparse 对未知
+    # 旗标退出码是 2——那看起来像"装坏了"，不像"装的是 0.3.0"。`action="version"` 直接打印
+    # 并退出 0，不经过子命令分发，所以不需要加载任何函数内 import 的模块。
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=__version__,
+        help="显示版本（等价于 `version` 子命令）",
     )
     sub = parser.add_subparsers(dest="cmd")
 
@@ -119,6 +129,16 @@ def main(argv: list[str] | None = None) -> int:
             return serve(args.port, force=args.force)
         except KernelBootError as exc:
             print(str(exc), file=sys.stderr)
+            return 1
+        except OSError as exc:
+            # Q05：状态根**不可用**（`POSTEL_HOME` 指向一个普通文件、父目录是文件、父目录只读…）
+            # 过去这里抛裸 traceback：退出码是 1，但「哪一步坏了、看哪儿」全靠读栈。发布物必须先
+            # 面对最差的环境，所以在这一层把它翻成稳定码（07 §1.3 的进程启动错误码表）。
+            # 只捕 `OSError`：其它异常仍应带栈出来——那是 bug，不是环境问题。
+            print(
+                f"STATE_ROOT_UNAVAILABLE: 状态根不可用（{_state_root()}）：{exc.strerror or exc}",
+                file=sys.stderr,
+            )
             return 1
 
     if args.cmd == "version":

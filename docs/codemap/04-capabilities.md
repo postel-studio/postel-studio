@@ -275,9 +275,9 @@
 | 入口 | `assets.py:1735` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:350`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:83`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
-| 主题 | `assets.py:14789` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
+| 主题 | `assets.py:14793` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 侧栏密度 / 语言 / 时区 / 四个聊天开关 / 编辑 / 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 连接应用：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24） |
-| 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14882` `saveSettings()`） |
+| 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14886` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:77`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
 | 由谁守住 | `tests/test_u07_settings.py`（文本契约 + 真帧 round trip + 坏文件退默认）；**真实行为**由 `node tools/acceptance/u07_settings.mjs` 在真 Chrome 里跑（32 项 CHECK：两档视口居中、7 项导航、控件度量、system 跟着 emulatedMediaFeatures 当场变、两套对比度、真 disabled、刷新后仍在、断连=未知、三条关闭路径、纯键盘）；反向注入 U07 #1/#2 |
 
@@ -308,6 +308,18 @@
 | 其它三步 | 上下文 `memory.context.preview` 只读（preview 前后仓库字节不变）；空态/错误帧脱敏；`doctor` 九项 + 新状态根跑完仍不存在 |
 | 由谁守住 | `tests/test_accept_m3.py`（真跑 + 失败语义 + 静态契约）；`tests/test_accept_native.py` 验 launcher 本身（plan 坏掉先报错、离线跑通、取消语义） |
 | 边界 | `src/` 零改动；PLAYWRIGHT 无关（不吃浏览器） |
+
+### Q05 收口 · 发布物验收（`0.3.0` / schema v10）
+
+| | |
+|---|---|
+| 验收入口 | `uv run python scripts/accept_q05.py`：18 条 `CHECK ✓ <id>`，成功 `Q05 OK (18/18 checks)`；`scripts/evidence.py q05` 是它的登记条目 |
+| 干净安装 | 真 `uv build` → **干净 venv** 装 wheel → 只用装好的 CLI（`cwd` 在 checkout 之外、`PYTHONPATH` 已剥、临时 `POSTEL_HOME`）。`--version` / `version` / `uvx --from <wheel>` 三条探针都必须是同一个号 |
+| wheel manifest | required 由**源码树推导**（`src/postel_studio/**/*.py` 与 wheel 里的模块集双向相等），forbidden 是 `tests/ docs/ scripts/ tools/ .github/ __pycache__ *.pyc`；`tests/test_q05_packaging.py` 从另一条路径验同一批规则（不进 venv、直接读 zip） |
+| 版本一致性 | 两个事实（`pyproject.toml:version`、包根 `__version__`）+ 每个"当前版本槽位"（页面 meta/页脚/设置面板、README 状态行与启动 banner、`01-overview` 的 `server.json` 样例）；`tests/test_q05_version.py` 还拒收任何历史清单之外的 `vX.Y.Z`。反向注入 Q05 #1–#3 |
+| 升级矩阵 | 用**装好的内核**去开 v7 / v8 / v9 三个旧状态根（由 shipped 的 `_MIGRATIONS` 前缀造出来，即 0.2.0 跑过的那些语句），断言 `.v7/.v8/.v9.bak` 出现、`user_version=10`、repo/bot/thread/run/submission 仍可读；v9 快照还能 `restore --force` 回滚 |
+| 备份/恢复 | `backup` → 复制 `vault/`+`master.key` → `rm -rf` 状态根 → `restore` → 内核起、页面出、`doctor` 0 fail；**令牌仍可用**（`git_credential()` 解回同一个 secret，不是"那一行还在"） |
+| 失败即停 | `STATE_ROOT_UNAVAILABLE`（`POSTEL_HOME` 是普通文件 / 父目录是文件 / 父目录只读）、`BACKUP_CORRUPT`、`BACKUP_EMPTY_STATE`、`BACKUP_INSIDE_STATE_ROOT`：非零退出 + 指名路径 + 不留 `server.json`（不半启动） |
 
 ---
 

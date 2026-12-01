@@ -1,0 +1,21 @@
+slice = "Q05"
+title = "the released wheel installs, upgrades old state roots, backs up/restores and fails closed"
+spec = "docs/design/issues/Q05-packaging-release.md"
+
+# 发布物的端到端证据：真 `uv build` → 干净 venv 装 wheel → 只用装好的 CLI（cwd 在 checkout 之外、
+# `PYTHONPATH` 已剥、临时 POSTEL_HOME）。跑一次约 20 s（含 5 次真内核启停、3 个旧 schema 状态根、
+# 一次备份/恢复往返）；输出只有 `CHECK ✓/✗ <id>` 判定行，所以同一棵树连跑两次摘要逐字节相同。
+[[command]]
+id = "release-round-trip"
+argv = ["uv", "run", "python", "scripts/accept_q05.py"]
+
+# 不需要 venv/内核的那一半：wheel manifest 规则（从源码树机械推导 required）与版本一致性槽位。
+# 这两条在 pytest 里跑，所以 `check.sh test` 也会覆盖它们。
+[[command]]
+id = "manifest-and-version"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_q05_packaging.py",
+  "tests/test_q05_version.py",
+  "--no-cov",
+]
