@@ -45,3 +45,20 @@ export async function waitReposRendered(page, { timeout = 15000 } = {}) {
     return (empty && empty.hidden === false) || rows.length > 0;
   }, { timeout });
 }
+
+/**
+ * 等左栏 Bot 列表里真的出现这个 Bot 行。
+ *
+ * 新建 Bot 的请求被接受时表单就收起了，但列表要等 `bot.list` 回来才重画（产品的表单提交
+ * 另发一次 `loadBots()`）。旧写法「表单收起 → 立刻 find 行」于是会在机器忙时抛
+ * `找不到 <name> 行`（U09b 里 s17/s18 就这么红过）。
+ */
+export async function waitBotRow(page, name, { timeout = 15000 } = {}) {
+  await page.waitForFunction((wanted) => {
+    const panel = document.getElementById("bots");
+    if (!panel || panel.dataset.state !== "ready") return false;
+    return Array.from(document.querySelectorAll("#bot-list li")).some(
+      (node) => ((node.textContent || "").includes(wanted)),
+    );
+  }, { timeout }, name);
+}

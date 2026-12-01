@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { waitStateSettled } from "./settle.mjs";
+import { waitBotRow, waitStateSettled } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -253,6 +253,8 @@ async function main() {
     await page.waitForFunction(
       () => document.getElementById("bot-create-form")?.hidden === true, { timeout: 15000 },
     );
+    // U09b：表单收起 ≠ 列表重画；等 reader 行真的出现再点（否则负载下抛「找不到 reader 行」）。
+    await waitBotRow(page, "reader");
     await page.evaluate(() => {
       const li = Array.from(document.querySelectorAll("#bot-list li")).find(
         (n) => (n.textContent || "").includes("reader"));

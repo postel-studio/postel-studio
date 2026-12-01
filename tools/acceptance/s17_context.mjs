@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { waitBotRow } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -193,6 +194,8 @@ async function main() {
     await page.waitForFunction(
       () => document.getElementById("bot-create-form").hidden === true, { timeout: 15000 },
     );
+    // U09b：表单收起 ≠ 列表重画；等 builder 行真的出现再点（否则负载下抛「找不到 builder 行」）。
+    await waitBotRow(page, "builder");
     await page.evaluate(() => {
       const li = Array.from(document.querySelectorAll("#bot-list li")).find(
         (n) => (n.textContent || "").includes("builder"));

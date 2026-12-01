@@ -48,8 +48,10 @@ CHECK ✗ Q03 U1 longest main-thread task while deltas stream (one turn) (budget
 Standalone on an idle machine the same row measures 0–2 ms; under load it measured 75 ms and
 135 ms in two runs. The number is dominated by the machine, which is exactly why Q03 built
 `tests/test_perf_budgets.py` to compare against a **same-test baseline** instead of a wall clock
-(`docs/design/issues/Q03-performance.md` §2/§9). Two more load-shaped races in the same sweep are
-fixed too — `u01b_shell.mjs` S22 and `s18_states.mjs` — see §2.3/§2.4.
+(`docs/design/issues/Q03-performance.md` §2/§9). A family of load-shaped **sampler races** in the
+same sweep is fixed too — `u01b_shell.mjs` S22, and `s18`/`s6`/`s7`/`s8`/`u07` sampling a state
+before it settles — see §2.3/§2.4. On `main` (`a79cbda9b`) two of them were red in CI's
+`ui-assertions` job, so this part is also a CI fix.
 
 ### D3 — running the gate rewrote the committed tree
 
@@ -127,7 +129,7 @@ not relax the assertion. Product verified first (the assignment's rule): the dia
 observes `{"closing":true,"animation":"popOut 0.14s"}`. The failure was the sampler, not a
 regression.
 
-### 2.4 The third race: `s18_states.mjs` sampled the panels before they settled
+### 2.4 The "sample before it settles" family: `s18`, `s6`, `s7`, `s8`, `u07`
 
 CI's `ui-assertions` lane on `main` (`a79cbda9b`) was red with:
 
@@ -139,18 +141,41 @@ CHECK ✗ 2 1 没选仓库时分支面板说「从左侧选择一个仓库」，
 ```
 
 `ready(page)` waited for `#status[data-state=connected]` — the **WebSocket handshake** — and then
-snapshotted. But the panels settle one round-trip later: `loadRepos()` has to return before
+snapshotted. The panels settle one round-trip later: `loadRepos()` has to return before
 `#branches-state` leaves 「正在连接内核…」 and becomes 「从左侧选择一个仓库」 (product:
 `setRepoState`/`resetBranches`). So the snapshot was of the instant after connect, not of the state
-under test. **Not a product regression** — the copy asserted is exactly what the product renders
-once the list returns (which is why the same page passed in `u09_all.mjs` most runs).
+under test.
 
-The fix makes `ready(page)` wait for the state the assertions are about (branch panel no longer
-"connecting"), which is "wait for the event", not "raise the timeout". Measured: the old sampler
-went red **1 in 4** runs under the load in §5; the fixed one was green in every run.
+Under a loaded sweep the same shape appeared four more times:
 
-The same class as T117–T120: a test that **samples a state** instead of **waiting for the event it
-asserts**. Two of the three races in this slice were exactly that; none of them was a product bug.
+| Script | Assertion that sampled too early | Observed |
+|---|---|---|
+| `s6_bots.mjs` | initial `#bots`/`#charter` idle copy | `{"state":"idle","text":"正在连接内核…"}` |
+| `s7_worktree.mjs` | initial `#workspace` idle copy | `{"state":"idle","text":"正在连接内核…"}` |
+| `s8_create_bot.mjs` | initial (and post-reload) `#bots` idle copy | `{"state":"idle","text":"正在连接内核…"}` |
+| `u07_settings.mjs` S14 | each repo row's current policy | `{"policy":undefined,"buttons":["manual","assisted","auto"]}` |
+
+`u07` is the same bug in a different disguise: the row is created synchronously, but its
+`button.on` is set by that repo's `repo.get` reply (`loadRepoPolicy`), so "two rows exist" is not
+"two rows are rendered".
+
+**Not a product regression.** The copy and the policy segmentation are exactly what the product
+renders once the data returns (the same pages passed in `u09_all.mjs` most runs, and the product
+markup/copy is unchanged by this slice).
+
+One helper now owns the two waits ([`settle.mjs`](../../../tools/acceptance/settle.mjs)):
+
+- `waitReposRendered(page)` — the first `renderRepos` landed: an empty list makes `#repo-empty`
+  visible (product: `repoEmpty.hidden = list.length !== 0` is its last step), a non-empty list has
+  rows in the rail;
+- `waitStateSettled(page, ids)` — the named `#*-state` nodes no longer read
+  「正在连接内核…」/「正在加载…」.
+
+**A wait never relaxes an assertion**: a product that never renders times the wait out, and the
+script still fails — red, but honest ("it never settled" instead of "I looked in between"). Measured:
+the old `s18` sampler went red 1 in 4 runs under the load in §5; the fixed scripts were green in
+every run. This is the same class as T118/T120: **wait for the event the assertion is about**, do
+not sample the state and do not raise the timeout.
 
 ## 3. What changed for tree mutation (D3)
 
