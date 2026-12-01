@@ -15,7 +15,9 @@ by responsibility and by layer:
   comment recorded with ``trusted = 1`` has its markers honoured, everything else renders as plain
   text (pure);
 - :mod:`postel_studio.markers.render` — ``active`` / ``deleted`` / ``unresolved`` Bot states and the
-  pure render model (no user-facing copy; U08 owns labels, doc 14 §5).
+  pure render model (no user-facing copy; U08 owns labels, doc 14 §5);
+:mod:`postel_studio.markers.view` — the same model as **JSON for the page** (U08): the one seam
+  between the pure pipeline and ``web/assets.py``, so the page has no marker grammar of its own.
 
 :mod:`postel_studio.markers.store` is **deliberately not re-exported**: it is the package's only
 storage boundary (it opens ``state.db`` to read the D03 tables) and importing this package must stay
@@ -75,11 +77,25 @@ from postel_studio.markers.trust import (
     markers_honoured,
     parse_comment,
 )
+from postel_studio.markers.view import (
+    KIND_CODE,
+    KIND_MENTION,
+    KIND_TEXT,
+    BotLookup,
+    body_model,
+    bot_ids,
+    identity,
+    page_models,
+)
 
 __all__ = [
     "BOT_MARKER_PREFIX",
     "BOT_TAG",
     "CROCKFORD_ALPHABET",
+    "GLOBAL_BOT_PREFIX",
+    "KIND_CODE",
+    "KIND_MENTION",
+    "KIND_TEXT",
     "MARKER_LIKE_RE",
     "MARKER_RE",
     "MENTION_MARKER_PREFIX",
@@ -87,6 +103,7 @@ __all__ = [
     "ULID_LENGTH",
     "BotHeaderSegment",
     "BotIdentity",
+    "BotLookup",
     "BotResolver",
     "BotState",
     "CodePart",
@@ -104,11 +121,16 @@ __all__ = [
     "TextPart",
     "TextSegment",
     "TrustedCommentLookup",
+    "body_model",
+    "bot_ids",
     "bot_marker",
+    "global_bot_id",
+    "identity",
     "is_ulid",
     "markers_honoured",
     "mention_marker",
     "new_ulid",
+    "page_models",
     "parse_body",
     "parse_comment",
     "render",

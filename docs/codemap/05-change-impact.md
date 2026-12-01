@@ -12,6 +12,8 @@
 |---|---|---|
 | `frames.py` 的 `MAX_FRAME_BYTES` | `02b §5`、`05 §3.1`、`test_gateway.py::test_oversized_frame_closes_the_connection` | 协议文档与实现对不上 |
 | 帧错误码常量 | `07-api-contract §1.3` 表 | 客户端按码分支会失配 |
+| 消息载荷的字段集（`api/protocol_payload.py::MESSAGE_FIELDS`）| `07 §4` 的 `message` 图例、`tests/protocol_cases.py::MESSAGE`（`exact=True`）、`tests/test_rpc_threads_runs.py`、`tests/test_url_redaction.py`、U08 规格 D2 | D06 一致性套件会红（`undocumented field`）；客户端的 `exact` 断言会红；页面读不到 `bodyModel` 时退回纯文本、**没有** chip |
+| `markers/view.py` 的模型形状 / 信任语义 | U08 规格 §2 D2/D4、`tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`、本文件 T101 | 不可信正文开始画 chip（伪装成 Bot）；墓碑降级成 active（历史被改写）；围栏里的 marker 变成 chip（GitHub 上却是字面量） |
 | `thread.events` 的条目键集 / 投影表（`api/protocol_events.py`） | D04b D1、`07 §4.14.3`、`tests/test_d04b_events_tools.py::test_event_entry_shape_is_frozen`、反向注入 D04b #1 | 刷新后卡片重建不出来；或投影里出现**落库 payload 里没有**的字段（合成的 `messageId` 就是这一类） |
 | `ToolDoneEvent.output` 与 `frame_output()`（`runtime/events.py` / `domain/protocol.py`） | doc 16 §2（additive-only）、`tests/test_runtime_events.py`、D04b 反向注入 #3 | 帧撞上 1 MiB 包络；或被截断的工具输出看起来是完整的（diff 卡画半个补丁） |
 | `worktree.reset` 的事实分类顺序（leased → dirty → clean） | D04b D5、`tests/test_d04b_rpc_groups.py`、反向注入 D04b #4 | 租约被占被报成「有未提交改动」→ 用户去确认丢弃一个正在被 run 写的工作区 |

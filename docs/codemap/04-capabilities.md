@@ -51,8 +51,8 @@
 
 | 项 | 位置 |
 |---|---|
-| 心跳判活 | `web/assets.py:7466` `startHeartbeat()` |
-| 唯一向下出口 | `web/assets.py:7402` `fail()` |
+| 心跳判活 | `web/assets.py:10803` `startHeartbeat()` |
+| 唯一向下出口 | `web/assets.py:10722` `fail()` |
 | 灰化规则 | `web/assets.py:169-171` `#content.stale` / `::after` |
 | 按钮显示 | `setState()` 里 `button.style.display = ...` |
 | 由谁守住 | `test_gateway.py::test_server_cleans_up_connection_after_client_disconnect`（**后端侧**）、`::test_page_has_stale_rule_and_toggles_it_on_disconnect`（**文本**） |
@@ -62,9 +62,9 @@
 
 | 项 | 位置 |
 |---|---|
-| 重连入口 | `web/assets.py:7531` `reconnect()` |
+| 重连入口 | `web/assets.py:10872` `reconnect()` |
 | 取新票 | `web/assets.py:7477` `freshTicket()` |
-| 端口校验 | `web/assets.py:7488` `PORT_CHANGED` |
+| 端口校验 | `web/assets.py:10825` `PORT_CHANGED` |
 | 建连 | `web/assets.py:10163` `connect()` |
 | 由谁守住 | `test_gateway.py::test_reconnect_after_disconnect_works_without_restart`（网关侧）、`::test_frontend_reports_port_change_and_does_not_guess`（文本） |
 | ⚠️ 边界 | **端口变了无法自动恢复**（D7），页面会明确告知 |
@@ -148,7 +148,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 点左栏仓库行（鼠标，或聚焦后 `Enter`/`Space`）→ 主区分支面板列出该仓库的**本地**分支：当前分支带「当前」徽章、每个 8 位 sha、有 upstream 才显示 |
-| 前端入口 | `web/assets.py:7341` `selectRepo()` → `:3487` `loadBranches()` → `:3443` `renderBranches()`；断连/切换的收口是 `:3417` `resetBranches()` |
+| 前端入口 | `web/assets.py:10661` `selectRepo()` → `:3487` `loadBranches()` → `:3443` `renderBranches()`；断连/切换的收口是 `:3417` `resetBranches()` |
 | DOM 契约 | `#branches[data-state]`（idle/loading/ready/error）+ `#branches-title` / `#branch-list` / `#branch-empty` / `#branches-error`（D6） |
 | 方法表 | `api/gateway.py:162` `dispatch()` 的 `repo.branches` 分支 |
 | 业务编排 | api/repository.py:269 `RepositoryService.branches()`；`repoId` → 允许根走 `:250` `_require_repo()`（与 `get()` / `diff()` 共用） |
@@ -274,7 +274,7 @@
 | 入口 | `assets.py:1733` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:350`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:78`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
-| 主题 | `assets.py:9415` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
+| 主题 | `assets.py:11003` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 侧栏密度 / 语言 / 时区 / 四个聊天开关 / 编辑 / 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 连接应用：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:7383` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:77`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
@@ -439,19 +439,19 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
-| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:77`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
+| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:84`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
 | C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:233`、`api/protocol_rpc.py:267` | 同上 |
 | C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
-| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:475` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
+| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:362`、`api/runs.py:495` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
 | C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:211`、`api/runs.py:219`、`api/runs.py:410` | 同上（含真 R03 协作式取消） |
-| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:368` | 同上 |
+| C46 | 查看会话 session、已配置模型表 | `api/runs.py:354`、`api/protocol_rpc.py:375` | 同上 |
 | C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:78` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:164` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
 | C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:38`、`domain/protocol.py:328` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
-| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:475`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
-| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:475`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:495`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
+| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:251`、`api/runs.py:495`、`api/app.py:139` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 
 ### D04b 仓库域能力
 
@@ -469,7 +469,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C60 | 集成到 main（ff-only）：成功给 sha、拒绝给 `blockers`/`nextStep`（拒绝是结果不是错误帧） | `api/submission_rpc.py:243` | 同上（`test_submission_integrate_*`） |
 | C60b | **分配一个工作区就能提交**：`worktree.acquire` 写 M4 行、在**工作流分支**上检出，于是 `get` = ready、`reset` 真的会 reset、`submission.create` 不再 `WORKTREE_CONFLICT`；租约由 `runId` 取得/`release` 交还 | `worktree_service.py:117`（`WorktreeLifecycle`）、`api/worktree_rpc.py:184` | `tests/test_v07_worktree_wiring.py`（真内核 + 真 WS + 真 git）；D06 的一致性场景 |
 | C60a | `defaultApprovalMode` 有消费者：新建 Bot 继承它，run 的 `approval_policy.mode` 用它 | `api/protocol_rpc.py:129`、`:183` | `tests/test_d04b_events_tools.py::test_the_approval_default_reaches_a_run` |
-| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:459`、`api/protocol_rpc.py:368` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
+| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:459`、`api/protocol_rpc.py:375` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
 
 ### U02 会话表面能力
 
@@ -477,11 +477,11 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 
 | # | 用户能做什么 | 位置 | 由谁守住 |
 |---|---|---|---|
-| C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets.py:5243`（`chatSurfaces`）、`:2598`（`openChat`）、`:2763`（`renderMessage`）、`:2859`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
+| C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets.py:5266`（`chatSurfaces`）、`:2598`（`openChat`）、`:2763`（`renderMessage`）、`:2859`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
 | C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets.py:5613`（`sendChatMessage`）、`:3082`（`onAssistantDelta`）、`:3151`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |
 | C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets.py:5696`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |
-| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets.py:6007`、`:3371` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
-| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets.py:6454`、`:2977`（`addressedBot`）、`:2632` | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
+| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets.py:7014`、`:3371` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
+| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets.py:6418`、`:2977`（`addressedBot`）、`:2632` | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
 | C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets.py:7414`、`:6965`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
 | C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets.py:6192`（`loadHistory`）、`:6965`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
 | C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets.py:6273`、`:3600`、`:3675`、`:3703` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
@@ -489,6 +489,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C70 | 仓库 chrome：`owner / repo` 面包屑 + 8 个 tab（Bots 第一），计数胶囊**只在真源存在时**追加 | `web/assets.py:3961`（`u04RenderChrome`）、`:3978`（`u04SetTabCount`） | `u04_repo.mjs` 的 `U04-S02…S06`；`tests/test_u04_repo_views.py::test_tab_counts_are_appended_only_when_a_source_exists` |
 | C71 | Code 页：ref 选择器（`repo.branches`）、递归树（`repo.tree`，目录先、截断行）、README（`repo.readme`，建节点渲染）、提交统计行（`repo.commits`）、About（`repo.get`） | `web/assets.py:4405`（`u04LoadCode`）、`:4209`（`u04RenderMarkdown`） | `u04_repo.mjs` 的 `U04-S15…S22` 与 B1–B4 边界；`tests/test_u04_repo_views.py::test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses` |
 | C72 | Pull requests = 本地提交（`candidate.list`）：三种状态计数、状态页签 / Bot 筛选、真实增删、`candidate.updated` 即时刷新 | `web/assets.py:4585`（`u04LoadPulls`）、`:3978` | `u04_repo.mjs` 的 `U04-S26…S33`；反向注入 **U04 #1** |
-| C73 | Security：`bot.list {repoId}` × `audit.list {botId}` 合并，渲染前脱敏（路径 / 凭据） | `web/assets.py:4749`（`u04LoadSecurity`）、`:4741`（`u04Redact`） | `u04_repo.mjs` 的 `U04-S38…S40`；反向注入 **U04 #3**；`tests/test_u04_repo_views.py::test_audit_rows_are_redacted_before_rendering` |
-| C74 | Insights：11 个子页；Pulse / Contributors / Commits（52 周柱）由 `repo.commits` 计算，缺帧的子页写「未提供」 | `web/assets.py:4909`（`u04LoadInsights`）、`:4771`（`u04RenderCommitBars`） | `u04_repo.mjs` 的 `U04-S41…S46`；反向注入 **U04 #2** |
-| C75 | 诚实空态与能力：缺帧写「（无：<frame> 未提供）」、写动作禁用且同屏给原因 | `web/assets.py:5188`（`u04EnterPage`）与七个页面根 | `u04_repo.mjs` 的 `U04-S13/S23/S36`；`tests/test_u04_repo_views.py` 的页面契约 5 条 |
+| C73 | Security：`bot.list {repoId}` × `audit.list {botId}` 合并，渲染前脱敏（路径 / 凭据） | `web/assets.py:4930`（`u04LoadSecurity`）、`:4741`（`u04Redact`） | `u04_repo.mjs` 的 `U04-S38…S40`；反向注入 **U04 #3**；`tests/test_u04_repo_views.py::test_audit_rows_are_redacted_before_rendering` |
+| C74 | Insights：11 个子页；Pulse / Contributors / Commits（52 周柱）由 `repo.commits` 计算，缺帧的子页写「未提供」 | `web/assets.py:4486`（`u04LoadInsights`）、`:4771`（`u04RenderCommitBars`） | `u04_repo.mjs` 的 `U04-S41…S46`；反向注入 **U04 #2** |
+| C75 | 诚实空态与能力：缺帧写「（无：<frame> 未提供）」、写动作禁用且同屏给原因 | `web/assets.py:5211`（`u04EnterPage`）与七个页面根 | `u04_repo.mjs` 的 `U04-S13/S23/S36`；`tests/test_u04_repo_views.py` 的页面契约 5 条 |
+| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:161`（`page_models`）、`api/protocol_payload.py:117`（`message_payload`）、`web/assets.py:6072`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |

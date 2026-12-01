@@ -1,6 +1,6 @@
 # 03 · markers — `src/postel_studio/markers/`
 
-> 层 L0（五个纯文件）+ L1（唯一的存储边界 `store.py`）· 1093 行 · 上游：
+> 层 L0（六个纯文件）+ L1（唯一的存储边界 `store.py`）· 1289 行 · 上游：
 > [模块索引](README.md) · 相关：[14 标记契约](../../design/14-agent-comment-markers.md)、
 > [17 §2/§8](../../design/17-remote-protocol.md)、
 > [G05 规格](../../design/issues/G05-markers.md)、
@@ -25,11 +25,15 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 4. **删除 Bot 不改写远端历史。** 远端评论的 marker 永远留着；解析身份时**包含墓碑**
    （`bots.deleted_at` 非空 → `deleted`），未知 id 降级 `unresolved`，正文一个字都不能丢
    （doc 14 §5.2）。
+5. **分段与信任是服务端的决定，不是页面的事（U08 D1）。** `view.py` 把上面四条合成一个 JSON
+   模型交给 `api/protocol_payload.message_payload` 的 `bodyModel` 字段；`web/assets.py` 只按段
+   建节点。U03 曾经在 JS 里镜像过 `markers.parse`，U08 把它删了——两份语法必然会漂移，而
+   「围栏里是字面量」这类规则的正确答案只有一份。**不要**在页面里重新引入 marker 正则。
 
 包内分工（按「谁允许碰什么」切，不按文件大小）：
 
-- `tokens.py` / `serializer.py` / `parser.py` / `trust.py` / `render.py`：**纯**（只依赖标准库与
-  同包模块；`gate-layers.py` 的 `_MARKERS_PURE_FORBIDDEN` 是这条的事实源）。
+- `tokens.py` / `serializer.py` / `parser.py` / `trust.py` / `render.py` / `view.py`：**纯**（只依赖
+  标准库与同包模块；`gate-layers.py` 的 `_MARKERS_PURE_FORBIDDEN` 是这条的事实源）。
 - `store.py`：**唯一**能 import `storage.db` 的文件（读 `remote_comment_refs` 的 trust 位与
   `bots` 的墓碑身份；写 `record_comment_ref` 一行）。`__init__.py` 故意不 re-export 它——
   `import postel_studio.markers` 不该把 SQLite 拉进来。
@@ -44,6 +48,7 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 | `parser.py` | 266 | 原始正文 → 有序分段（text / mention / code）；围栏与行内代码不透明；位置精确 |
 | `trust.py` | 62 | 注入式 `TrustedCommentLookup`；`parse_comment` = 先信任判定、再解析 |
 | `render.py` | 162 | `active` / `deleted` / `unresolved` 三态 + 纯渲染模型（不含面向用户的文案） |
+| `view.py` | 196 | **U08**：`parse_body` + `render` → 页面用的 JSON 模型 `{trusted, bot, parts}`；一页一次身份批解析 |
 | `store.py` | 142 | D03 两张表的绑定：`is_trusted` / `resolve` / `record_comment_ref` |
 
 ## 符号表（`markers/tokens.py`）
@@ -169,3 +174,26 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 | `tests/test_markers.py` | ULID 合法性/单调/与内核编码器一致；bot 标记首字节 + G04 前缀；mention 编码与 no-`@`；代码逐字节；拒绝不可逆文档；空正文/纯文本/CRLF/unicode；围栏与行内代码字面；畸形/大写 tag inert；bot header 只在 offset 0；round-trip 语料（重建字节一致）；信任位两种取值；三态渲染（active 改名 / deleted 墓碑 / unresolved 保留名字）；resolver 契约 |
 | `tests/test_markers_store.py` | 真实 v10 SQLite：trust 来自 `remote_comment_refs`（account + comment id + trusted=1）；未记录/未信任/他人账号都不可信；`record_comment_ref` 往返与校验；墓碑解析为 `deleted`、未知 id 为 `None`；绑定不写 `bots`/历史（行快照 + 源码无 UPDATE/DELETE）；端到端 active/deleted/unresolved 三态 |
 | `tests/test_reverse_checks.py` | G05 #1（信任判定被绕过）、#2（围栏识别被拆）、#3（bot 标记不再前缀正文）分别让对应测试变红 |
+
+## 符号表（`markers/view.py`）
+
+U08 的页面出口。它是**纯**的：只 import `parser` / `render`，不碰存储、框架或 `api/`。
+为什么在 `markers/` 而不是 `web/`：`api/protocol_payload.py`、`api/protocol_rpc.py`、
+`api/runs.py` 都禁止 import `postel_studio.web`（`gate-layers.py`），而 L4 页面只允许被组合根
+import。放在这里**不需要放宽任何一条层规则**（U08 规格 D1 记录了这次偏离）。
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `KIND_TEXT` / `KIND_CODE` / `KIND_MENTION` | 50 | 三个段名（模型里的 `kind` 词表） | `_part_payload`、页面 |
+| `GLOBAL_BOT_PREFIX` | 55 | `bot_`：marker 只带 ULID，页面要全局 id | `global_bot_id` |
+| `global_bot_id` | 58 | `01J8…` → `bot_01J8…`（唯一一处加前缀） | 模型、`bot_ids` |
+| `BotLookup` | 63 | 注入式身份缝：一个 id → 一行（**含墓碑**），未知回 `None` | `api/` 的 `_marker_lookup` |
+| `identity` | 74 | Bot 行 → `render.BotIdentity`（`deleted` → 墓碑态） | `api/` 的 lookup |
+| `_IdentityCache` | 83 | 一页一次的 `BotResolver`（doc 14 §5.4 的批解析） | `page_models` |
+| `bot_ids` | 98 | 这条正文需要解析的全局 id（去重、按出现顺序） | 想预取身份的调用方 |
+| `page_models` | 161 | N 条正文 → N 个模型，身份查一次 | `ThreadsService._message_payloads` |
+| `body_model` | 178 | 单条正文的模型（`page_models` 的 n=1） | `RunsService._message_payload`、`message_payload` 的兜底 |
+
+**不变式**（`tests/test_markers_view.py` 逐条锁住）：模型里任何 `text`/`code` 都不含标记原文；
+不可信正文**没有** mention 段（所以页面不可能画出 chip）；`mention.trusted` 恒为 `True`；
+围栏/行内代码逐字节保留。

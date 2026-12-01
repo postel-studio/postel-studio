@@ -74,15 +74,15 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `THREAD_TOPICS` | 49 | `thread.subscribe` 的会话级 topic 集合 | gateway 特判 |
-| `BotsService` | 77 | bot 的兼容铰链：`repoId` → 已发布 M3 路径；无 → v10 全局身份 | providers |
-| `BotsService.create` | 73 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
-| `BotsService.update` | 155 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
-| `BotsService.delete` | 195 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
+| `THREAD_TOPICS` | 56 | `thread.subscribe` 的会话级 topic 集合 | gateway 特判 |
+| `BotsService` | 84 | bot 的兼容铰链：`repoId` → 已发布 M3 路径；无 → v10 全局身份 | providers |
+| `BotsService.create` | 80 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
+| `BotsService.update` | 162 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
+| `BotsService.delete` | 202 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
 | `FoldersService` / `FoldersService.delete` | 233/260 | `bot_folders`；删文件夹后 Bot 由 FK 自动解绑（不删 Bot） | 帧 |
 | `GroupsService` / `GroupsService.add_members` | 267/305 | `chat_groups` + 成员（幂等加/删）；有会话时拒绝删除 | 帧 |
 | `SettingsService` / `ModelsService` | 350/370 | settings 文件 / `model.list`（无配置回 `[]`） | 帧 |
-| `ThreadsService` | 425 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
+| `ThreadsService` | 432 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
 | `ThreadsService.messages` / `ThreadsService.read` | 449/462 | 向后 / 向前分页（caps 生效） | 帧 |
 
 ## 符号表（`api/runs.py`）
@@ -92,16 +92,16 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
 | `EventPublisher` / `NullPublisher` | 104/112 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
 | `RunSpec` / `RunFactory` | 133/152 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
-| `RunsService` | 177 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
-| `RunsService.approve` | 251 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
-| `RunsService._decide` | 314 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
-| `RunsService.send` | 362 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
-| `RunsService.execute` | 435 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
-| `RunsService._drive` | 475 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；恰好一个终态 | `execute` |
-| `RunsService._finish` | 647 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 720 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 737 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
-| `RunsService._spec_for` | 751 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
+| `RunsService` | 179 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
+| `RunsService.approve` | 270 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
+| `RunsService._decide` | 333 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
+| `RunsService.send` | 381 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
+| `RunsService.execute` | 455 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
+| `RunsService._drive` | 495 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；恰好一个终态 | `execute` |
+| `RunsService._finish` | 667 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
+| `RunsService._fail_run` | 740 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
+| `RunsService._cancel` | 757 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
+| `RunsService._spec_for` | 771 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 
 ## 符号表（`api/repo_rpc.py`）
 

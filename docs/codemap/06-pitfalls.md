@@ -2359,3 +2359,34 @@ acquire → ready → commit → submit → diff → review → integrate → **
 **通用判据**：一个模块如果只在**自己的测试**里被构造，就问一句——**发布的内核里谁 new 它？**
 `git grep "<ClassName>("` 的答案只有测试文件时，它就是死的。反向同理：07 §1.3 里每个码都要能说出
 "哪条真实流程会产生它"（D06 #17 已把这条机械化）。
+
+---
+
+## U08 首次出现
+
+### T101 ⚠️ 同一份 marker 语法写两遍，第二遍一定会漂移（U08 已修）
+
+**症状**：U03 在页面里放了一份 `markers.parse` 的 JS 镜像（`parseBodyParts`），这样 UI 不必等
+内核就能把 `<postel-m-…>` 画成 chip。它当时是对的——但它是**第二份**语法：围栏的 CommonMark
+细节、可见名字的边界字符、marker 形状垃圾的处理，改 G05 的任何一条都要记得同步改 JS。U08 加
+信任位时这条债立刻到期：服务端说「这条正文不可信」时，页面那一份根本不认识这个参数。
+
+**正解（U08 D1）**：分段与信任**只**在服务端算（`markers/view.py` → 载荷的 `bodyModel` 字段），
+页面只按 `parts` 建节点。`web/assets.py` 里现在只剩三处 marker 形状的判断，且都不是解析：
+
+1. `streamSurfaceText`（D9）：流式期间**隐藏**标记形状的尾巴，从不产生 chip；
+2. `dropMarkerText`（D10）：不可信表面（README）把标记形状的标签当未知 HTML 标签丢掉；
+3. 输入条的序列化（U03 D6）：它**写** marker，不读。
+
+**判据**：往页面加任何 `/<postel-.../` 之前先问——这件事能不能由服务端说？如果不能，它是不是
+一个"只隐藏、不解释"的守卫？如果是"解释语义"，那就是第二份语法，别写。
+
+### T102 ⚠️ `surface.<flag>` 不会自己复位：墓碑状态会跟着导航漏到下一个 Bot（U08 已修）
+
+**症状**：`paintTombstone` 只在**命中墓碑**时执行，切回一个活着的 Bot 时 `surface.tombstone`
+还是 `true` → 输入框、发送钮、提及面板全是禁用的，页面上却没有任何横幅解释（横幅刚被复位）。
+
+**正解**：渲染函数负责**双向**：`paintTombstone(surface, bot)` 一进来就按 `bot.deletedAt`
+写 `surface.tombstone`、横幅、状态位与输入条 title，`deleted=false` 时把状态复位成 `idle`。
+任何时候"只在自己关心的分支里改状态"的渲染函数，都要检查它的反分支有没有复位——U02 的
+`setChatStatus` 也是同一形状（所以 `refreshTombstone` 必须排在它**之后**）。

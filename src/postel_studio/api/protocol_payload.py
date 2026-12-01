@@ -8,6 +8,7 @@ store imports beyond the row dataclasses.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Final
 
 from postel_studio.api.protocol_store import (
@@ -18,6 +19,7 @@ from postel_studio.api.protocol_store import (
     SessionRow,
     ThreadRow,
 )
+from postel_studio.markers import view as markers_view
 
 #: Field lists, in order. The contract tests assert the exact set (no more, no fewer) — that is how
 #: "the payload grew an accidental key" is caught in review instead of by a client bug.
@@ -44,6 +46,7 @@ MESSAGE_FIELDS: Final[tuple[str, ...]] = (
     "botId",
     "body",
     "content",
+    "bodyModel",
     "createdAt",
 )
 RUN_FIELDS: Final[tuple[str, ...]] = (
@@ -106,7 +109,32 @@ def thread_payload(row: ThreadRow) -> dict[str, object]:
     }
 
 
-def message_payload(row: MessageRow) -> dict[str, object]:
+def _unknown_bot(bot_id: str) -> None:
+    """The fail-safe identity source: every id is unknown (doc 14 §5.2 — degrade, never crash)."""
+    return None
+
+
+def message_payload(
+    row: MessageRow, *, body_model: Mapping[str, object] | None = None
+) -> dict[str, object]:
+    """One message row → the D04 frame payload (U08 adds exactly one field: ``bodyModel``).
+
+    ``body_model`` is the U08 render model for this body — server-composed segments plus the
+    identity state of every mention (``markers.view``). The page renders it verbatim and has no
+    marker grammar of its own (U08 spec D1/D2). Callers build it once per page with
+    ``markers.view.page_models`` so identity resolution stays **one batch per page** (doc 14 §5.4);
+    when it is omitted the model is built with no identity source, so every mention degrades to
+    ``unresolved`` with the visible name kept — the honest degradation, never a fabricated name.
+
+    ``trusted`` is not a parameter here on purpose: this builder is only ever used for bodies **our
+    kernel stored** (U08 D4 table, row 1). A remote body must not be routed through it until it can
+    carry the ``remote_comment_refs`` decision.
+    """
+    model = (
+        body_model
+        if body_model is not None
+        else markers_view.body_model(row.body, trusted=True, lookup=_unknown_bot)
+    )
     return {
         "messageId": row.message_id,
         "threadId": row.thread_id,
@@ -116,6 +144,7 @@ def message_payload(row: MessageRow) -> dict[str, object]:
         "botId": row.bot_id,
         "body": row.body,
         "content": row.content,
+        "bodyModel": model,
         "createdAt": row.created_at,
     }
 

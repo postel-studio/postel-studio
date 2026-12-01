@@ -58,7 +58,8 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/parser.py` | 266 | G05：正文 → text/mention/code 分段；围栏与行内代码不透明；位置精确 |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/trust.py` | 62 | G05：注入式信任边界——只有 `remote_comment_refs.trusted=1` 的评论采信 marker |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/render.py` | 162 | G05：active/deleted/unresolved 三态渲染模型（不含用户文案） |
-| L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 118 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/view.py` | 196 | U08：页面用的渲染模型（`{trusted, bot, parts}`）——唯一出口，页面不再自己解析 marker |
+| L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 140 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 207 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1019 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
@@ -99,14 +100,14 @@
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 133 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 11547 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 11559 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 594 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1146 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收） |
-| L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_payload.py` | 185 | D04：camelCase 载荷构造 + 字段表（契约测试断言"不多不少"） |
+| L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_payload.py` | 214 | D04：camelCase 载荷构造 + 字段表（契约测试断言"不多不少"） |
 | L1 | [protocol](protocol.md) | `src/postel_studio/api/protocol_errors.py` | 57 | D04：`ProtocolError` → 帧错误的类装饰器（纯层拒绝统一翻译） |
-| L3 | [protocol](protocol.md) | `src/postel_studio/api/protocol_rpc.py` | 558 | D04：bots/folders/groups/threads/settings/models 的 handler（bot 兼容铰链） |
-| L3 | [protocol](protocol.md) | `src/postel_studio/api/runs.py` | 868 | D04：run 编排 + 事件桥——先落库再发布、恰好一个终态、协作式取消 |
+| L3 | [protocol](protocol.md) | `src/postel_studio/api/protocol_rpc.py` | 589 | D04：bots/folders/groups/threads/settings/models 的 handler（bot 兼容铰链） |
+| L3 | [protocol](protocol.md) | `src/postel_studio/api/runs.py` | 888 | D04：run 编排 + 事件桥——先落库再发布、恰好一个终态、协作式取消 |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/repo_rpc.py` | 251 | D04：`repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/remote_rpc.py` | 323 | D04：账户列表/连接/断开 + PR 列表/单条/创建 + 评论（G02/G04 之上一薄层） |
 

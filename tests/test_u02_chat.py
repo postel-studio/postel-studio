@@ -241,7 +241,10 @@ def test_page_streaming_appends_to_one_text_node() -> None:
     assert "function onAssistantDelta(surface, data) {" in js
     delta = js[js.index("function onAssistantDelta(surface, data) {") :]
     delta = delta[: delta.index("function finishAssistant")]
-    assert 'last.data += String(data.delta || "");' in delta
+    # U08 D9 之后的形状：仍然是**一个** Text 节点，但它的内容来自累积缓冲区（流式守卫会隐藏
+    # 标记形状的尾巴，`finishAssistant` 一到就换成服务端模型）。节点没有重建。
+    assert "last.data = streamSurfaceText(buffer);" in delta
+    assert "node.__u08Buffer = buffer;" in delta
     assert "surface.thread.textContent" not in delta
     assert "innerHTML" not in js
     # 工具卡原地更新：同一 run 复用同一张卡，行按 callId 找
