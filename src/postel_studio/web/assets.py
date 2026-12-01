@@ -1607,6 +1607,10 @@ INDEX_HTML: Final = """<!doctype html>
   .pv-rrow .st-input { flex: 1; }
   .pv-probe-out { margin: 0 0 8px; font-size: 12px; line-height: 18px; }
   .pv-probe-out[hidden] { display: none; }
+  /* 三种结果长得不一样：失败是红的（不是"另一种灰"），进行中是灰的，成功是正文色。 */
+  .pv-probe-out[data-tone="error"] { color: var(--danger-text); }
+  .pv-probe-out[data-tone="loading"] { color: var(--muted); }
+  .pv-rlevels .grp-l { margin-top: 6px; }
   .pv-probe-list { max-height: 180px; overflow: auto; margin: 6px 0 0; }
   .pv-probe-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px;
     border-radius: 8px; font-family: var(--mono); font-size: 11.5px; }
