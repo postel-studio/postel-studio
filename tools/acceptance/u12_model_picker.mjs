@@ -2,22 +2,23 @@
 /*
  * U12 验收：真 Chrome + 真内核 + 真 WS + 真本地 provider，跑「模型选择」这一面。
  *
- * 为什么不在 tests/ 里：pytest 里没有浏览器。这个脚本补的是那一层——**点击、键盘、焦点、
- * 弹层几何**只能靠真浏览器；文本契约与反向注入在 `tests/test_u12_model_picker.py` /
- * `tests/test_reverse_checks.py`。
+ * **口径（用户改过一次主意，见规格 §0.1）**：模型选择只住在 Bot 右边的详情面板里。
+ * 输入条旁边**一个模型控件都没有**——本脚本专门断言这一点（`composer-has-no-model-control`），
+ * 而不是只"没测到"它。
  *
  * 覆盖（规格 docs/design/issues/U12-model-picker.md §2–§5）：
- *   1. 对话框底行 `模型 <current> Default ⌄`（真数据：provider.list + settings.get）；
- *   2. popover：搜索框 + 按 provider 分组 + 当前行高亮；
- *   3. 搜索按显示名与 id 过滤（大小写不敏感）；
- *   4. 选择写 `settings.set {defaultProvider, defaultModel}`，标签/面板同步、刷新后仍在；
- *   5. Bot 右栏 `模型 … ›` / `推理等级 … ›`，档位写 `settings.defaultReasoning`，
- *      并且**下一跑真的**带着 `reasoning_effort`（由本地 stub 捕获请求体证明）；
- *   6. 降级：`keyState:"missing"` / `"unreadable"` 的模型照列但不可选并写明原因；
- *   7. 空态：没有提供商时是「还没有模型提供商」+ 一条进 设置 → 模型 的入口，不是空列表；
- *   8. 键盘：打开即焦点在搜索框、↑/↓、End/Home、Enter、Esc 回触发器；
- *   9. ARIA：combobox + listbox + group + option + aria-activedescendant；
- *  10. 没有「团队协作」这一类入口（用户明确说不要）。
+ *   1. 输入条没有任何模型控件（没有触发器、没有标签、没有锚在那里的弹层）；
+ *   2. Bot 右栏设置页：`模型 <current> ›` / `推理等级 <current> ›` 两行，打开同一个 popover；
+ *   3. popover：搜索框 + 按 provider 分组 + 当前行高亮（`默认`）；
+ *   4. 搜索按显示名与 id 过滤（大小写不敏感）；
+ *   5. 选择写 `settings.set {defaultProvider, defaultModel}`，面板行同步、刷新后仍在；
+ *   6. 档位菜单只列模型登记的档位，写 `settings.defaultReasoning`，**下一跑真的**带
+ *      `reasoning_effort`（由本地 stub 捕获请求体证明）；
+ *   7. 降级：`keyState:"missing"` / `"unreadable"` 的模型照列但不可选并写明原因；
+ *   8. 空态：没有提供商时面板那一行说「还没有模型提供商」并给一条进 设置 → 模型 的路；
+ *   9. 键盘：打开即焦点在搜索框、↑/↓、End/Home、Enter、Esc 回那一行；
+ *  10. ARIA：combobox + listbox + group + option + aria-activedescendant；
+ *  11. 没有「团队协作」这一类入口（用户明确说不要）。
  *
  * **不进项目依赖**（与 s3…s18 / u01a / u01b / u02 / u03 同一裁决）：只需要本机已装的
  * puppeteer-core 与 Chrome；缺一样的就 SKIP 并 exit 0（跳过不是失败），所以它永远不会拖住 CI。
@@ -27,7 +28,7 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -238,29 +239,61 @@ async function openBot(page, name) {
   if (!picked) throw new Error(`左栏里没有 Bot 行（找的是 ${name}）`);
   await page.waitForFunction(
     () => document.getElementById("main-pane")?.dataset.view === "bot", { timeout: 20000 });
-  await page.waitForFunction(
-    () => {
-      const name = document.getElementById("bot-model-name");
-      return name && name.textContent && name.textContent !== "读取中…";
-    },
-    { timeout: 20000 });
-  await sleep(200);
+  await sleep(250);
 }
 
-async function triggerState(page) {
+async function openPanelTab(page, which) {
+  await page.evaluate((which) => {
+    const tab = Array.from(document.querySelectorAll("#bot-tabs .rkb-tab"))
+      .find((item) => item.dataset.rtab === which);
+    if (tab) tab.click();
+  }, which);
+  await page.waitForFunction(
+    (which) => {
+      const pane = document.querySelector(`#bot-panel .rkb-pane.on`);
+      return pane && pane.dataset.rpane === which;
+    },
+    { timeout: 10000 }, which);
+  await sleep(250);
+}
+
+async function panelState(page) {
   return page.evaluate(() => {
-    const trigger = document.getElementById("bot-model-trigger");
-    const name = document.getElementById("bot-model-name");
-    const tag = document.getElementById("bot-model-tag");
+    const rows = Array.from(document.querySelectorAll(".rkb-rowbtn[data-mp-row]"));
+    const add = document.querySelector(".mp-panel-add");
     return {
-      label: name ? name.textContent : null,
-      tag: tag && !tag.hidden ? tag.textContent : null,
-      source: trigger ? trigger.dataset.source : null,
-      title: trigger ? trigger.title : null,
-      expanded: trigger ? trigger.getAttribute("aria-expanded") : null,
-      focused: document.activeElement ? document.activeElement.id : null,
+      rows: rows.map((row) => ({
+        kind: row.dataset.mpRow,
+        key: (row.querySelector(".k") || {}).textContent,
+        value: (row.querySelector(".v") || {}).textContent,
+        chev: (row.querySelector(".chev") || {}).textContent,
+        team: /团队协作|智能体团队/.test(row.textContent || ""),
+      })),
+      addVisible: Boolean(add && !add.hidden),
+      addText: add ? add.textContent : "",
+      note: (document.querySelector(".mp-panel-note") || {}).textContent || "",
+      focused: document.activeElement ? document.activeElement.dataset.mpRow || "" : "",
     };
   });
+}
+
+async function openPickerFromPanel(page, kind) {
+  await page.evaluate((kind) => {
+    const row = document.querySelector(`.rkb-rowbtn[data-mp-row="${kind}"]`);
+    if (row) row.click();
+  }, kind);
+  await page.waitForFunction(
+    () => !document.getElementById("model-picker").hidden, { timeout: 10000 });
+  if (kind === "model") {
+    await page.waitForFunction(
+      () => document.getElementById("model-picker-search") === document.activeElement,
+      { timeout: 5000 });
+    await page.waitForFunction(
+      () => document.querySelectorAll("#model-picker .mp-group").length > 0
+        || document.querySelector("#model-picker .mp-empty"),
+      { timeout: 10000 });
+  }
+  await sleep(150);
 }
 
 async function pickerState(page) {
@@ -272,7 +305,7 @@ async function pickerState(page) {
     return {
       hidden: false,
       searchHidden: document.getElementById("model-picker-searchrow")?.hidden,
-      active: document.activeElement ? document.activeElement.id : null,
+      active: document.activeElement ? document.activeElement.id || document.activeElement.dataset.mpRow || "" : "",
       expanded: search ? search.getAttribute("aria-expanded") : null,
       activedescendant: document.activeElement
         ? document.activeElement.getAttribute("aria-activedescendant") : null,
@@ -280,7 +313,6 @@ async function pickerState(page) {
       groups: Array.from(pop.querySelectorAll(".mp-group")).map((group) => ({
         role: group.getAttribute("role"),
         label: group.getAttribute("aria-label"),
-        head: (group.querySelector(".mp-group-h") || {}).textContent,
         chip: (group.querySelector(".chip") || {}).textContent || "",
         options: Array.from(group.querySelectorAll(".mp-opt")).map((opt) => ({
           name: (opt.querySelector(".nm") || {}).textContent,
@@ -290,16 +322,17 @@ async function pickerState(page) {
           selected: opt.getAttribute("aria-selected"),
           disabled: opt.getAttribute("aria-disabled"),
           why: (opt.querySelector(".why") || {}).textContent || "",
+          tag: (opt.querySelector(".tag") || {}).textContent || "",
           on: opt.classList.contains("active"),
         })),
         note: (group.querySelector(".mp-group-note") || {}).textContent || "",
       })),
-      empty: (pop.querySelector(".mp-empty") || {}).textContent || "",
       levels: Array.from(list ? list.querySelectorAll(":scope > .mp-opt") : []).map((opt) => ({
         name: (opt.querySelector(".nm") || {}).textContent,
         selected: opt.getAttribute("aria-selected"),
         on: opt.classList.contains("active"),
       })),
+      empty: (pop.querySelector(".mp-empty") || {}).textContent || "",
       foot: (document.getElementById("model-picker-foot") || {}).textContent || "",
       links: Array.from(pop.querySelectorAll(".mp-link, .mp-btn")).map((b) => b.textContent),
     };
@@ -320,33 +353,23 @@ async function press(page, key) {
   await sleep(120);
 }
 
-async function openPickerFromComposer(page) {
-  await page.click("#bot-model-trigger");
-  await page.waitForFunction(
-    () => {
-      const pop = document.getElementById("model-picker");
-      return pop && !pop.hidden;
-    },
-    { timeout: 10000 });
-  await page.waitForFunction(
-    () => document.getElementById("model-picker-search") === document.activeElement,
-    { timeout: 5000 });
-  // popover 先画「读取中…」，`provider.list` 回来后才画分组；等它真的有分组再断言
-  // （否则断言打在一个正在加载的列表上，测的就不是选择器）。
-  await page.waitForFunction(
-    () => document.querySelectorAll("#model-picker .mp-group").length > 0
-      || document.querySelector("#model-picker .mp-empty"),
-    { timeout: 10000 });
-  await sleep(120);
+/** 关掉之后的两个事实：popover 真的关了、焦点回到哪一行（不靠"看起来没变"）。 */
+async function closedState(page) {
+  return page.evaluate(() => ({
+    pickerHidden: document.getElementById("model-picker").hidden,
+    focused: document.activeElement ? document.activeElement.dataset.mpRow || "" : "",
+  }));
 }
 
-async function openPanelTab(page, which) {
-  await page.evaluate((which) => {
-    const tab = Array.from(document.querySelectorAll("#bot-tabs .rkb-tab"))
-      .find((item) => item.dataset.rtab === which);
-    if (tab) tab.click();
-  }, which);
-  await sleep(250);
+async function clickOption(page, name) {
+  return page.evaluate((name) => {
+    const pop = document.getElementById("model-picker");
+    const row = Array.from(pop.querySelectorAll(".mp-opt"))
+      .find((opt) => (opt.querySelector(".nm") || {}).textContent === name);
+    if (!row) return false;
+    row.click();
+    return true;
+  }, name);
 }
 
 // ---------------------------------------------------------------------------
@@ -410,45 +433,89 @@ async function main() {
     await waitConnected(page);
     await openBot(page, "builder");
 
-    // ---- U12-S01：对话框底行 -------------------------------------------------
-    const first = await triggerState(page);
-    check("composer-trigger", first.label === "DeepSeek V4.1 Flash"
-      && first.tag === "Default" && first.source === "default" && first.expanded === "false");
-    const shotTrigger = await snap("01-composer-trigger");
+    // ---- U12-S01：输入条旁边**没有**模型控件（用户改过口径，这是可断言的） ----------
+    const composer = await page.evaluate(() => {
+      const composer = document.querySelector("#view-bot .rkb-composer");
+      const modelish = composer
+        ? Array.from(composer.querySelectorAll("*")).filter((node) => {
+          const text = (node.textContent || "").trim();
+          return node.getAttribute("aria-controls") === "model-picker"
+            || (node.className || "").toString().indexOf("rkb-model") >= 0
+            || (node.className || "").toString().indexOf("mp-") >= 0
+            || text === "模型" || text.indexOf("Default") >= 0;
+        }).map((node) => node.tagName + "." + String(node.className))
+        : null;
+      return {
+        exists: Boolean(composer),
+        modelish,
+        text: composer ? (composer.textContent || "").replace(/\s+/g, " ").trim() : "",
+        triggers: composer
+          ? composer.querySelectorAll('[aria-haspopup="listbox"][aria-controls="model-picker"]').length
+          : null,
+        pickerNearby: Boolean(document.querySelector(".rkb-composer #model-picker, .rkb-composer .mp-pop")),
+      };
+    });
+    check("composer-has-no-model-control", composer.exists === true
+      && composer.modelish.length === 0
+      && composer.triggers === 0
+      && composer.pickerNearby === false
+      && composer.text.indexOf("模型") < 0,
+      composer);
 
-    // ---- U12-S02/S11：popover 的分组与 ARIA ----------------------------------
-    await openPickerFromComposer(page);
+    // ---- U12-S02：右栏设置页的两行 ------------------------------------------
+    await openPanelTab(page, "settings");
+    await page.waitForFunction(
+      () => document.querySelectorAll(".rkb-rowbtn[data-mp-row]").length === 2, { timeout: 10000 });
+    await page.waitForFunction(
+      () => (document.querySelector('.rkb-rowbtn[data-mp-row="model"] .v') || {}).textContent
+        === "DeepSeek V4.1 Flash", { timeout: 10000 });
+    const panel = await panelState(page);
+    check("panel-rows", panel.rows.length === 2
+      && panel.rows[0].kind === "model" && panel.rows[0].key === "模型"
+      && panel.rows[0].value === "DeepSeek V4.1 Flash" && panel.rows[0].chev === "›"
+      && panel.rows[1].kind === "reasoning" && panel.rows[1].key === "推理等级"
+      && panel.rows[1].value === "默认" && panel.rows[1].chev === "›"
+      && panel.rows.every((row) => row.team === false)
+      && panel.addVisible === false
+      && panel.note.indexOf("新一跑的默认模型") >= 0, panel);
+    await snap("01-panel-rows");
+
+    // ---- U12-S03/S12：popover 的分组、当前高亮与 ARIA ------------------------
+    await openPickerFromPanel(page, "model");
     const opened = await pickerState(page);
     const groupLabels = opened ? opened.groups.map((group) => group.label).join("|") : "";
-    // 行序 = `provider.list` 的帧序（页面不重排服务端事实）；这里断言**集合与分组归属**，
-    // 不把 store 的排序当契约。
     const optionNames = opened
       ? opened.groups.flatMap((group) => group.options.map((opt) => opt.name)).sort().join("|") : "";
     const optionCounts = opened ? opened.groups.map((group) => group.options.length).join(",") : "";
+    const currentRow = opened
+      ? opened.groups.flatMap((group) => group.options)
+        .find((opt) => opt.selected === "true") : null;
     check("picker-groups", Boolean(opened)
       && opened.groups.length === 3
       && groupLabels === "DeepSeek 账号|commandcode|Broken 账号"
       && optionNames === "Broken Model|Command R+|DeepSeek Reasoner|DeepSeek V4.1 Flash"
       && optionCounts === "2,1,1"
-      && opened.groups[0].options.some((opt) => opt.selected === "true" && opt.on === true),
-      { groupLabels, optionNames, optionCounts });
+      && Boolean(currentRow) && currentRow.name === "DeepSeek V4.1 Flash"
+      && currentRow.tag === "默认" && currentRow.on === true,
+      { groupLabels, optionNames, optionCounts, current: currentRow });
     check("picker-aria", Boolean(opened)
       && opened.listRole === "listbox"
-      && opened.groups.every((group) => group.role === "group" && group.options.every((opt) => opt.role === "option"))
+      && opened.groups.every((group) => group.role === "group"
+        && group.options.every((opt) => opt.role === "option"))
       && opened.active === "model-picker-search"
       && opened.expanded === "true"
       && typeof opened.activedescendant === "string" && opened.activedescendant.length > 0
       && opened.activedescendant.startsWith("model-opt-"));
     await snap("02-picker-open");
 
-    // ---- U12-S03：搜索（显示名 + id，大小写不敏感） --------------------------
+    // ---- U12-S04：搜索（显示名 + id，大小写不敏感） --------------------------
     await typeSearch(page, "FLASH");
     const byName = await pickerState(page);
     await typeSearch(page, "REASONER");
     const byId = await pickerState(page);
     await typeSearch(page, "zzz-nothing");
     const noMatch = await pickerState(page);
-    const nameHits = byName ? byName.groups.flatMap((g) => g.options.map((o) => o.id)) : [];
+    const nameHits = byName ? byName.groups.flatMap((g) => g.options.map((o) => o.modelId)) : [];
     const idHits = byId ? byId.groups.flatMap((g) => g.options.map((o) => o.name)) : [];
     check("picker-search", nameHits.length === 1
       && nameHits[0] === "deepseek-v4.1-flash-1017"
@@ -469,13 +536,9 @@ async function main() {
       && broken.chip.indexOf("密钥不可读") >= 0
       && broken.options.every((opt) => opt.disabled === "true")
       && broken.options.every((opt) => opt.why.indexOf("密钥不可读") >= 0)
-      // 不可选的行点下去也不许静默：footer 要说原因
       && all.foot.indexOf("当前：DeepSeek 账号") >= 0);
-
-    // 点 disabled 行：不写、不关、footer 说明原因。
     await page.evaluate(() => {
-      const pop = document.getElementById("model-picker");
-      const opt = pop.querySelector('.mp-opt[data-provider-id="commandcode"]');
+      const opt = document.querySelector('#model-picker .mp-opt[data-provider-id="commandcode"]');
       if (opt) opt.click();
     });
     await sleep(200);
@@ -483,35 +546,48 @@ async function main() {
     check("degraded-click-explains", Boolean(afterDisabledClick)
       && afterDisabledClick.foot.indexOf("补这个提供商的密钥") >= 0);
 
-    // ---- U12-S10：键盘（End/Home/↑/↓/Enter/Escape + 焦点回落） --------------
+    // ---- U12-S10：键盘（End/↑/Enter/Escape + 焦点回落 + 面板行同步） ----------
     await press(page, "End");
     const atEnd = await pickerState(page);
     await press(page, "ArrowUp");
     const atUp = await pickerState(page);
-    const enterTarget = atUp ? atUp.groups.flatMap((g) => g.options).find((opt) => opt.on) : null;
+    const enterTarget = atUp
+      ? atUp.groups.flatMap((g) => g.options).find((opt) => opt.on) : null;
     await press(page, "Enter");
     await page.waitForFunction(
       () => document.getElementById("model-picker").hidden, { timeout: 10000 });
-    const afterKeyboard = await triggerState(page);
+    await page.waitForFunction(
+      (name) => (document.querySelector('.rkb-rowbtn[data-mp-row="model"] .v') || {}).textContent
+        === name,
+      { timeout: 10000 }, enterTarget ? enterTarget.name : "");
+    const afterKeyboard = await panelState(page);
     const settingsAfterKeyboard = await probeSettings(stateHome);
     check("picker-keyboard", Boolean(atEnd) && atEnd.activedescendant !== null
-      && Boolean(enterTarget) && enterTarget !== null
-      && afterKeyboard.label === enterTarget.name
-      && afterKeyboard.focused === "bot-model-trigger"
-      && afterKeyboard.expanded === "false"
+      && Boolean(enterTarget)
+      && afterKeyboard.rows[0].value === enterTarget.name
+      && afterKeyboard.focused === "model"
       && settingsAfterKeyboard.defaultProvider === "deepseek-account"
       && settingsAfterKeyboard.defaultModel === enterTarget.modelId,
       {
-        label: afterKeyboard.label, focused: afterKeyboard.focused,
         enterTarget: enterTarget ? enterTarget.name : null,
+        panel: afterKeyboard.rows[0].value, focused: afterKeyboard.focused,
         activedescendant: atEnd ? atEnd.activedescendant : null,
-        settings: settingsAfterKeyboard,
       });
 
-    // ---- U12-S04：选择持久化（点击**另一行** → 两把键 + 标签 + Default 跟着走） ----
-    // 点哪一行取决于键盘那一步留下了什么，所以期望值从 DOM 里取，不写死。
+    // 再验一次 Esc：不写、关掉、焦点回那一行。
+    const beforeEscape = await probeSettings(stateHome);
+    await openPickerFromPanel(page, "model");
+    await press(page, "Escape");
+    const afterEscape = await closedState(page);
+    const settingsAfterEscape = await probeSettings(stateHome);
+    check("picker-escape-returns-focus", afterEscape.pickerHidden === true
+      && afterEscape.focused === "model"
+      && settingsAfterEscape.defaultModel === beforeEscape.defaultModel,
+      { afterEscape, settings: settingsAfterEscape });
+
+    // ---- U12-S05：选择持久化（点击另一行 → 面板行更新 + 服务端两把键） ----
+    await openPickerFromPanel(page, "model");
     const beforeSelect = await probeSettings(stateHome);
-    await openPickerFromComposer(page);
     const chosen = await page.evaluate((currentModel) => {
       const pop = document.getElementById("model-picker");
       const rows = Array.from(pop.querySelectorAll(".mp-opt"))
@@ -528,14 +604,13 @@ async function main() {
     await page.waitForFunction(
       () => document.getElementById("model-picker").hidden, { timeout: 10000 });
     await page.waitForFunction(
-      (name) => (document.getElementById("bot-model-name") || {}).textContent === name,
+      (name) => (document.querySelector('.rkb-rowbtn[data-mp-row="model"] .v') || {}).textContent
+        === name,
       { timeout: 10000 }, chosen ? chosen.name : "");
-    const afterSelect = await triggerState(page);
     const persisted = await probeSettings(stateHome);
-    await openPickerFromComposer(page);
+    await openPickerFromPanel(page, "model");
     const selectedRow = await page.evaluate((modelId) => {
-      const pop = document.getElementById("model-picker");
-      const row = Array.from(pop.querySelectorAll(".mp-opt"))
+      const row = Array.from(document.querySelectorAll("#model-picker .mp-opt"))
         .find((opt) => opt.dataset.modelId === modelId);
       return row ? {
         selected: row.getAttribute("aria-selected"),
@@ -544,127 +619,65 @@ async function main() {
     }, chosen ? chosen.modelId : "");
     await press(page, "Escape");
     check("picker-select-persists", Boolean(chosen)
-      && afterSelect.label === chosen.name
-      && afterSelect.tag === "Default"
       && persisted.defaultProvider === "deepseek-account"
       && persisted.defaultModel === chosen.modelId
-      && Boolean(selectedRow) && selectedRow.selected === "true" && selectedRow.tag === "Default",
-      { chosen, label: afterSelect.label, tag: afterSelect.tag, settings: persisted });
+      && Boolean(selectedRow) && selectedRow.selected === "true" && selectedRow.tag === "默认",
+      { chosen, settings: persisted, selectedRow });
 
-    // ---- U12-S05：刷新后仍在（服务端真值，不是页面内存） --------------------
+    // ---- U12-S06：刷新后仍在（服务端真值，不是页面内存） --------------------
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
     await waitConnected(page);
     await openBot(page, "builder");
-    const afterReload = await triggerState(page);
-    check("picker-persists-reload", Boolean(chosen) && afterReload.label === chosen.name
-      && afterReload.tag === "Default" && afterReload.source === "default",
-      { label: afterReload.label, expected: chosen ? chosen.name : null });
-
-    // ---- U12-S06：Bot 右栏的两行 ------------------------------------------
     await openPanelTab(page, "settings");
     await page.waitForFunction(
-      () => document.querySelectorAll(".rkb-rowbtn[data-mp-row]").length === 2, { timeout: 10000 });
-    const panelRows = await page.evaluate(() => Array.from(
-      document.querySelectorAll(".rkb-rowbtn[data-mp-row]")).map((row) => ({
-      kind: row.dataset.mpRow,
-      key: (row.querySelector(".k") || {}).textContent,
-      value: (row.querySelector(".v") || {}).textContent,
-      chev: (row.querySelector(".chev") || {}).textContent,
-      // 用户明确说不要的入口：一行都不许有
-      team: /团队协作|智能体团队/.test(row.textContent || ""),
-    })));
-    const panelText = await page.evaluate(
-      () => (document.getElementById("rp-settings") || {}).textContent || "");
-    check("panel-rows", panelRows.length === 2
-      && panelRows[0].kind === "model" && panelRows[0].key === "模型"
-      && panelRows[0].value === (chosen ? chosen.name : panelRows[0].value)
-      && panelRows[0].chev === "›"
-      && panelRows[1].kind === "reasoning" && panelRows[1].key === "推理等级"
-      && panelRows[1].value === "Default" && panelRows[1].chev === "›"
-      && panelRows.every((row) => row.team === false)
-      && !/团队协作|智能体团队/.test(panelText),
-      { rows: panelRows });
-    await snap("04-panel-settings");
-
-    // 面板行打开的是**同一个** popover（不是第二套选择器）。
-    await page.evaluate(() => {
-      document.querySelector('.rkb-rowbtn[data-mp-row="model"]').click();
-    });
-    await page.waitForFunction(
-      () => !document.getElementById("model-picker").hidden, { timeout: 10000 });
-    const fromPanel = await pickerState(page);
-    check("panel-shares-the-picker", Boolean(fromPanel)
-      && fromPanel.groups.length === 3
-      && fromPanel.active === "model-picker-search");
-    await press(page, "Escape");
-    const focusBackFromPanel = await page.evaluate(
-      () => document.activeElement ? document.activeElement.dataset.mpRow || document.activeElement.id : null);
-    check("panel-focus-returns", focusBackFromPanel === "model",
-      { focused: focusBackFromPanel });
+      (name) => (document.querySelector('.rkb-rowbtn[data-mp-row="model"] .v') || {}).textContent
+        === name,
+      { timeout: 10000 }, chosen ? chosen.name : "");
+    const afterReload = await panelState(page);
+    check("picker-persists-reload", Boolean(chosen)
+      && afterReload.rows[0].value === chosen.name
+      && afterReload.rows[1].value === "默认", { afterReload });
 
     // ---- U12-S07：推理档位 → 下一跑真的发 reasoning_effort --------------------
-    // 先显式选回没有 reasoning 映射的 reasoner：菜单必须**诚实**（只有「默认」+ 一句实话），
-    // 不能摆一个永远到不了线上的档位（Q13）。
-    await openPickerFromComposer(page);
-    await page.evaluate(() => {
-      const pop = document.getElementById("model-picker");
-      const row = Array.from(pop.querySelectorAll(".mp-opt"))
-        .find((opt) => (opt.querySelector(".nm") || {}).textContent === "DeepSeek Reasoner");
-      if (row) row.click();
-    });
+    // 先显式选回没有 reasoning 映射的 reasoner：菜单必须**诚实**（只有「默认」+ 一句实话）。
+    await openPickerFromPanel(page, "model");
+    await clickOption(page, "DeepSeek Reasoner");
     await page.waitForFunction(
       () => document.getElementById("model-picker").hidden, { timeout: 10000 });
-    await page.evaluate(() => {
-      document.querySelector('.rkb-rowbtn[data-mp-row="reasoning"]').click();
-    });
-    await page.waitForFunction(
-      () => !document.getElementById("model-picker").hidden, { timeout: 10000 });
-    const reasoningMenu = await pickerState(page);
-    const reasonerLevels = reasoningMenu ? reasoningMenu.levels.map((opt) => opt.name).join("|") : "";
-    const reasonerMenuHonest = reasoningMenu !== null
-      && reasoningMenu.searchHidden === true && reasonerLevels === "默认（不选）"
-      && reasoningMenu.foot.indexOf("没有登记推理档位") >= 0;
+    await openPickerFromPanel(page, "reasoning");
+    const reasonerMenu = await pickerState(page);
+    const reasonerLevels = reasonerMenu
+      ? reasonerMenu.levels.map((opt) => opt.name).join("|") : "";
+    const reasonerMenuHonest = reasonerMenu !== null
+      && reasonerMenu.searchHidden === true && reasonerLevels === "默认（不选）"
+      && reasonerMenu.foot.indexOf("没有登记推理档位") >= 0;
     await press(page, "Escape");
 
     // 换回带映射的模型，再设档位 —— 这才是「设了会发出去」的那条路。
-    await openPickerFromComposer(page);
-    await page.evaluate(() => {
-      const pop = document.getElementById("model-picker");
-      const row = Array.from(pop.querySelectorAll(".mp-opt"))
-        .find((opt) => (opt.querySelector(".nm") || {}).textContent === "DeepSeek V4.1 Flash");
-      if (row) row.click();
-    });
+    await openPickerFromPanel(page, "model");
+    await clickOption(page, "DeepSeek V4.1 Flash");
     await page.waitForFunction(
       () => document.getElementById("model-picker").hidden, { timeout: 10000 });
-    await page.evaluate(() => {
-      document.querySelector('.rkb-rowbtn[data-mp-row="reasoning"]').click();
-    });
-    await page.waitForFunction(
-      () => !document.getElementById("model-picker").hidden, { timeout: 10000 });
+    await openPickerFromPanel(page, "reasoning");
     const flashMenu = await pickerState(page);
     const flashLevels = flashMenu ? flashMenu.levels.map((opt) => opt.name).join("|") : "";
-    await snap("05-reasoning-menu");
-    await page.evaluate(() => {
-      const pop = document.getElementById("model-picker");
-      const row = Array.from(pop.querySelectorAll(".mp-opt"))
-        .find((opt) => (opt.querySelector(".nm") || {}).textContent === "中");
-      if (row) row.click();
-    });
+    await snap("04-reasoning-menu");
+    await clickOption(page, "中");
     await page.waitForFunction(
       () => document.getElementById("model-picker").hidden, { timeout: 10000 });
-    const afterLevel = await page.evaluate(() => {
-      const row = document.querySelector('.rkb-rowbtn[data-mp-row="reasoning"]');
-      return row ? (row.querySelector(".v") || {}).textContent : null;
-    });
+    await page.waitForFunction(
+      () => (document.querySelector('.rkb-rowbtn[data-mp-row="reasoning"] .v') || {}).textContent
+        === "中",
+      { timeout: 10000 });
     const withLevel = await probeSettings(stateHome);
     check("reasoning-menu-levels", Boolean(flashMenu)
       && flashLevels === "默认（不选）|关闭|低|中|高"
       && reasonerMenuHonest
-      && afterLevel === "中"
       && withLevel.defaultReasoning === "medium",
-      { flashLevels, reasonerLevels, reasonerMenuHonest, afterLevel, settings: withLevel });
+      { flashLevels, reasonerLevels, reasonerMenuHonest, settings: withLevel });
 
-    // 真的发一条消息：stub 捕获的请求体里必须有 reasoning_effort=medium 和选中的模型。
+    // 真的发一条消息（输入条只负责发消息，不承载模型选择）：stub 捕获的请求体里必须有
+    // `reasoning_effort=medium` 和选中的模型。
     await page.focus("#rkc-input");
     await page.evaluate(() => document.getElementById("rkc-input").focus());
     await page.keyboard.type("模型与档位验收", { delay: 8 });
@@ -676,27 +689,35 @@ async function main() {
     check("reasoning-wire", wire.model === "deepseek-v4.1-flash-1017"
       && wire.reasoningEffort === "medium"
       && wire.hasReasoningKey === true
-      && wire.messageCount >= 1);
+      && wire.messageCount >= 1, wire);
 
-    // ---- U12-S12：没有任何团队协作入口（整页文本 + 面板行都查过） -------------
-    const teamScan = await page.evaluate(() => {
-      const html = document.body.innerText || "";
-      return {
-        teamWords: /团队协作|智能体团队|团队成员|邀请成员/.test(html),
-        rows: document.querySelectorAll(".rkb-rowbtn").length,
-      };
-    });
+    // ---- U12-S12：没有团队协作入口（整页文本 + 面板行都查过） -----------------
+    const teamScan = await page.evaluate(() => ({
+      teamWords: /团队协作|智能体团队|团队成员|邀请成员/.test(document.body.innerText || ""),
+      rows: document.querySelectorAll(".rkb-rowbtn").length,
+    }));
     check("no-team-row", teamScan.teamWords === false, teamScan);
 
-    // ---- U12-S09：没有提供商 → 不是空列表，而是一条进 设置 → 模型 的入口 -------
+    // ---- U12-S09：没有提供商 → 面板行说清楚 + 一条进 设置 → 模型 的路 ----------
     const removed = await runPython(stateHome, "u12_probe.py", ["delete-providers"]);
     process.stdout.write(`清空提供商：${removed}\n`);
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
     await waitConnected(page);
     await openBot(page, "builder");
-    await page.click("#bot-model-trigger");
+    await openPanelTab(page, "settings");
     await page.waitForFunction(
-      () => !document.getElementById("model-picker").hidden, { timeout: 10000 });
+      () => (document.querySelector('.rkb-rowbtn[data-mp-row="model"] .v') || {}).textContent
+        === "还没有模型提供商",
+      { timeout: 10000 });
+    const emptyPanel = await panelState(page);
+    await snap("05-empty-panel");
+    check("empty-state-panel-row", emptyPanel.rows[0].value === "还没有模型提供商"
+      && emptyPanel.addVisible === true
+      && emptyPanel.addText.indexOf("打开 设置") >= 0,
+      emptyPanel);
+
+    // 那一行仍然打开选择器（里面是同一句实话 + 一个进设置的按钮），不是"点了没反应"。
+    await openPickerFromPanel(page, "model");
     await page.waitForFunction(
       () => {
         const empty = document.querySelector("#model-picker .mp-empty");
@@ -704,13 +725,13 @@ async function main() {
       },
       { timeout: 10000 });
     const emptyState = await pickerState(page);
-    await snap("06-empty-state");
     const affordance = emptyState
       ? emptyState.links.find((text) => text.indexOf("打开 设置") >= 0) : undefined;
     check("empty-state", Boolean(emptyState)
       && emptyState.empty.indexOf("还没有模型提供商") >= 0
       && emptyState.empty.indexOf("先去设置里添加一个模型提供商") >= 0
       && typeof affordance === "string");
+    await snap("06-empty-picker");
 
     await page.evaluate(() => {
       const pop = document.getElementById("model-picker");
@@ -739,7 +760,7 @@ async function main() {
       && modelPane.title === "模型" && modelPane.pickerClosed === true, modelPane);
 
     check("no-console-errors", consoleErrors.length === 0, consoleErrors.slice(0, 4));
-    process.stdout.write(`截图：${shotTrigger} 等 ${SHOTS}\n`);
+    process.stdout.write(`截图：${join(SHOTS, "01-panel-rows.png")} 等 ${SHOTS}\n`);
   } finally {
     await stopAll();
   }

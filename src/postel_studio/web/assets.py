@@ -1372,20 +1372,6 @@ INDEX_HTML: Final = """<!doctype html>
      不另起一套选择器。**唯一的结构差别**：这里是 `position: fixed`（右栏 `.rkb-pane` 有
      overflow:auto，absolute 的弹层会被裁掉），并且列表按 provider 分组。
      ===================================================================== */
-  .rkb-modelbar { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
-  .rkb-model-trigger { display: inline-flex; align-items: center; gap: 6px; height: 26px;
-    max-width: 100%; padding: 0 8px; border-radius: 999px; border: 0; background: none;
-    color: var(--rk-fg); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
-  .rkb-model-trigger:hover:not(:disabled) { background: var(--rk-secondary); }
-  .rkb-model-trigger:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
-  .rkb-model-trigger:disabled { opacity: .55; cursor: not-allowed; }
-  .rkb-model-trigger .k { color: var(--rk-muted-fg); flex: none; }
-  .rkb-model-trigger .v { font-family: var(--rk-mono); font-size: 11.5px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rkb-model-trigger .tag { flex: none; padding: 0 6px; border-radius: 999px;
-    border: 1px solid var(--rk-border); color: var(--rk-muted-fg);
-    font-size: 10px; line-height: 15px; }
-  .rkb-model-trigger .chev { flex: none; color: var(--rk-muted-fg); font-size: 11px; }
   /* 右栏的两行（`模型` / `推理等级`）：整行是按钮，右侧 `›` 与原型信息栏同形。 */
   .rkb-rowbtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 4px;
     border: 0; border-top: 1px solid var(--rk-border); border-radius: 8px; background: none;
@@ -1401,6 +1387,8 @@ INDEX_HTML: Final = """<!doctype html>
   .rkb-rowbtn .chev { flex: none; color: var(--rk-muted-fg); }
   .mp-panel-note { padding: 2px 0 0; font-size: 11px; line-height: 16px;
     color: var(--rk-muted-fg); }
+  .mp-panel-add { margin-top: 4px; font-size: 11px; }
+  .mp-panel-add[hidden] { display: none; }
   /* 面板本体：fixed（见上），宽度由 JS 量视口夹取。 */
   .mp-pop { position: fixed; z-index: 70; display: flex; flex-direction: column;
     max-height: 360px; padding: 8px; background: var(--bg); color: var(--text);
@@ -2570,19 +2558,6 @@ INDEX_HTML: Final = """<!doctype html>
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
                 data-icon="stop" hidden><rect x="1" y="1" width="8" height="8" rx="1.5"
                   fill="currentColor"/></svg>
-            </button>
-          </div>
-          </div>
-          <!-- U12 · 输入条底行的模型选择（仿 dsh 的 `模型 <current> Default ⌄`）。
-               数据 = `provider.list` + `settings.get`；选择写 `settings.set`（规格 U12 D1）。
-               群聊输入条**没有**这一行：一次群聊会派给多个 Bot，一个共同的模型选择会是假承诺。 -->
-          <div class="rkb-modelbar" data-source="provider.list · settings.get">
-            <button class="rkb-model-trigger" id="bot-model-trigger" type="button"
-                    aria-haspopup="listbox" aria-expanded="false" aria-controls="model-picker">
-              <span class="k">模型</span>
-              <span class="v" id="bot-model-name">读取中…</span>
-              <span class="tag" id="bot-model-tag" hidden></span>
-              <span class="chev" aria-hidden="true">⌄</span>
             </button>
           </div>
         </div>
@@ -10495,6 +10470,14 @@ INDEX_HTML: Final = """<!doctype html>
     modelsNote.className = "mp-panel-note";
     modelsNote.textContent = MP_UI.panelNote;
     models.appendChild(modelsNote);
+    // 没有提供商（或全都读不出密钥）时，光有一行「还没有模型提供商」不够：给一条真能走的路。
+    var addProvider = document.createElement("button");
+    addProvider.type = "button";
+    addProvider.className = "mp-link mp-panel-add";
+    addProvider.textContent = MP_UI.panelAdd;
+    addProvider.hidden = true;
+    addProvider.addEventListener("click", function () { mpOpenSettingsModel(); });
+    models.appendChild(addProvider);
     mpPaintPanelRows();
     var body = panelCard(pane, "权限与评审");
     if (bot) {
@@ -16725,8 +16708,9 @@ INDEX_HTML: Final = """<!doctype html>
   // =========================================================================
   // U12 · 模型选择（规格 docs/design/issues/U12-model-picker.md）
   // -------------------------------------------------------------------------
-  // 一个 popover，两个入口：Bot 输入条底行的 `模型 … Default ⌄`，和右栏设置页的两行
-  // `模型 … ›` / `推理等级 … ›`。四条纪律：
+  // **一个 popover，一个入口**：Bot 右栏设置页的两行 `模型 … ›` / `推理等级 … ›`。
+  // 用户明确改过口径（规格 §0.1）：模型选择不留在输入条旁边——两处选择只会让「当前模型」
+  // 有两个说法。输入条侧一个模型控件都没有（U12-S01 断言这一点）。四条纪律：
   //   1. **数据只走帧**：`provider.list`（有哪些提供商/模型、密钥读不读得出来）+
   //      `settings.get`（当前默认）。选择写 `settings.set {defaultProvider, defaultModel}`
   //      或 `{defaultReasoning}` —— 这就是 D08 D5 的 level 2，不另开一份存储（U12 D1）。
@@ -16735,10 +16719,11 @@ INDEX_HTML: Final = """<!doctype html>
   //   3. **写失败/断连不装成功**（Q13）：请求发不出去时 footer 说「内核未连接，设置不可写」，
   //      不关面板、不改标签。
   //   4. **键盘/ARIA 与 U03 的候选面板同一条路**（D4）：combobox + listbox + option，
-  //      ↑/↓ 走、Enter 选、Esc 关、焦点回触发器。
+  //      ↑/↓ 走、Enter 选、Esc 关、焦点回**打开它的那一行**。
   // =========================================================================
-  var MP_TAG_DEFAULT = "Default";
-  var MP_TAG_BOT = "Bot";
+  // 参考图（DSH）这里写的是英文 `Default`；本页是中文界面，U11 的「默认」徽标已经用了同一个
+  // 词。两个面用**同一个**标记 = 同一个事实只有一个说法（规格 U12 §1.1）。
+  var MP_TAG_DEFAULT = "默认";
   var MP_LEVEL_TEXT = { off: "关闭", low: "低", medium: "中", high: "高" };
   var MP_UI = {
     model: "模型",
@@ -16776,9 +16761,9 @@ INDEX_HTML: Final = """<!doctype html>
     reasoningReset: "默认（不选）",
     reasoningNoMapping: "这个模型没有登记推理档位",
     reasoningNote: "只对新一跑生效。",
-    triggerDefaultTitle: "当前默认模型（新一跑用它）",
-    triggerBotTitle: "这个 Bot 固定了模型（Bot 配置优先）",
-    triggerNoDefaultTitle: "还没有选默认模型：新一跑由 Bot 或环境决定"
+    noProvidersShort: "还没有模型提供商",
+    readFailedShort: "读取失败",
+    panelAdd: "打开 设置 → 模型"
   };
   var mpProviders = null;      // null = 还没读到；[] = 读到了 0 个提供商
   var mpSettings = null;       // settings.get 的最近一次应答（null = 未知）
@@ -16798,9 +16783,18 @@ INDEX_HTML: Final = """<!doctype html>
   var mpList = document.getElementById("model-picker-list");
   var mpFoot = document.getElementById("model-picker-foot");
 
+  // 读注册表失败要说**这个语境**的原因：共享表里 `ADAPTER_UNAVAILABLE` 是「内核找不到 Git
+  // 或 Agent 命令」（U11 的 `PROBE_ERROR_TEXT` 是同一个教训），在这里说那句话就是骗人。
+  var MP_ERROR_TEXT = {
+    ADAPTER_UNAVAILABLE: "内核读不到模型提供商注册表",
+    INTERNAL: "内核内部错误，读不到模型提供商",
+    INVALID_PARAMS: "请求参数不合法，读不到模型提供商"
+  };
   function mpErrorText(code) {
     if (code === "OFFLINE") { return MP_UI.offline; }
-    return errorText(String(code || "INTERNAL"));
+    var known = String(code || "");
+    if (MP_ERROR_TEXT[known]) { return MP_ERROR_TEXT[known]; }
+    return errorText(known || "INTERNAL");
   }
   function mpSettingsNow() { return mpSettings || currentSettings || {}; }
   function mpProvider(providerId) {
@@ -16855,12 +16849,20 @@ INDEX_HTML: Final = """<!doctype html>
     }
     return { providerId: "", modelId: "", source: "none" };
   }
-  function mpTriggerLabel(eff) {
-    if (eff.source !== "none") {
-      return mpModelLabel(eff.providerId, eff.modelId) || eff.modelId || MP_UI.unset;
+  // 右栏那一行的**唯一**画法（U12 不再有输入条触发器：用户改主意了，模型选择只住在 Bot 的
+  // 详情里）。空态/读失败/未选择都在这里各说各的实话，不共用一句「未选择」。
+  function mpPanelModelText() {
+    if (mpSettings === null && mpProviders === null) {
+      return mpLoading ? MP_UI.loading : MP_UI.unknownSettings;
     }
-    if (mpSettings === null) { return mpLoading ? MP_UI.loading : MP_UI.unknownSettings; }
-    return MP_UI.unset;
+    if (mpProviders === null) {
+      return mpError ? MP_UI.readFailedShort : MP_UI.loading;
+    }
+    if (mpProviders.length === 0) { return MP_UI.noProvidersShort; }
+    var eff = mpEffective();
+    if (eff.source === "none") { return MP_UI.unset; }
+    var label = mpModelLabel(eff.providerId, eff.modelId) || eff.modelId || MP_UI.unset;
+    return eff.source === "bot" ? label + MP_UI.botPinnedTail : label;
   }
   function mpCanWrite() {
     return mpSettings !== null && socket !== null && socket.readyState === 1;
@@ -16877,7 +16879,6 @@ INDEX_HTML: Final = """<!doctype html>
       queued -= 1;
       if (queued > 0) { return; }
       mpLoading = false;
-      mpRenderTriggers();
       mpPaintPanelRows();
       if (mpOpenMode !== null) { mpRender(); }
       if (typeof done === "function") { done(); }
@@ -16903,37 +16904,6 @@ INDEX_HTML: Final = """<!doctype html>
       settle();
     });
     if (sid === null) { settle(); }
-  }
-  function mpRenderTriggers() {
-    var trigger = document.getElementById("bot-model-trigger");
-    if (!trigger) { return; }
-    var name = document.getElementById("bot-model-name");
-    var tag = document.getElementById("bot-model-tag");
-    var eff = mpEffective();
-    var label = mpTriggerLabel(eff);
-    if (name) { name.textContent = label; }
-    if (tag) {
-      if (eff.source === "default") {
-        tag.hidden = false;
-        tag.textContent = MP_TAG_DEFAULT;
-        tag.title = "新一跑的默认模型";
-      } else if (eff.source === "bot") {
-        tag.hidden = false;
-        tag.textContent = MP_TAG_BOT;
-        tag.title = "这个 Bot 固定的模型（Bot 配置优先）";
-      } else {
-        tag.hidden = true;
-        tag.textContent = "";
-        tag.title = "";
-      }
-    }
-    trigger.dataset.source = eff.source;
-    var detail = mpProviderLabel(eff.providerId) + " / "
-      + mpModelLabel(eff.providerId, eff.modelId);
-    trigger.title = eff.source === "default" ? MP_UI.triggerDefaultTitle + "：" + detail
-      : (eff.source === "bot" ? MP_UI.triggerBotTitle + "：" + detail
-        : MP_UI.triggerNoDefaultTitle);
-    trigger.setAttribute("aria-label", MP_UI.model + "：" + label + "（打开模型选择）");
   }
   // 右栏设置页的两行（`模型` / `推理等级`）：整行是按钮，样式与信息栏的 `kv` 同形。
   function mpPanelRow(host, key, kind) {
@@ -16963,6 +16933,11 @@ INDEX_HTML: Final = """<!doctype html>
     return btn;
   }
   function mpPaintPanelRows() {
+    // 没有任何可运行的提供商时，那一行自己说清楚 + 给一条进 设置 → 模型 的路（D3）。
+    var blocked = mpProviders !== null && (mpProviders.length === 0
+      || mpProviders.every(function (row) { return String(row.keyState || "") !== "ok"; }));
+    var add = document.querySelector(".mp-panel-add");
+    if (add) { add.hidden = !blocked; }
     var rows = document.querySelectorAll(".rkb-rowbtn[data-mp-row]");
     for (var i = 0; i < rows.length; i++) {
       var value = rows[i].querySelector(".v");
@@ -16971,7 +16946,7 @@ INDEX_HTML: Final = """<!doctype html>
         value.textContent = mpReasoningLabel();
         rows[i].title = MP_UI.reasoning + "：新一跑发给模型的档位";
       } else {
-        value.textContent = mpTriggerLabel(mpEffective());
+        value.textContent = mpPanelModelText();
         rows[i].title = MP_UI.model + "：新一跑的默认模型";
       }
     }
@@ -17404,7 +17379,6 @@ INDEX_HTML: Final = """<!doctype html>
       mpNote = null;
       if (typeof renderSettings === "function") { renderSettings(); }
       mpClose(true);
-      mpRenderTriggers();
       mpPaintPanelRows();
     });
     if (id === null) {
@@ -17445,11 +17419,9 @@ INDEX_HTML: Final = """<!doctype html>
       if (entry) { entry.el.click(); }
     }
   }
+  // 输入条侧**没有**任何模型控件（U12 的口径：模型选择只住在 Bot 的详情面板里）；这里只剩
+  // popover 自身的接线。面板两行由 `mpPanelRow` 在渲染设置页时接线。
   (function wireModelPicker() {
-    var trigger = document.getElementById("bot-model-trigger");
-    if (trigger) {
-      trigger.addEventListener("click", function () { mpOpen("model", trigger); });
-    }
     if (mpPop) {
       // 行是 `role="option"` 的 div：mousedown 的默认行为会把焦点从搜索框抢走，
       // 所以只在行上 preventDefault（搜索框本身要能点进去放光标）。
@@ -17492,7 +17464,6 @@ INDEX_HTML: Final = """<!doctype html>
       if (ev.target && mpPop.contains(ev.target)) { return; }
       mpClose(false);
     }, true);
-    mpRenderTriggers();
     mpPaintPanelRows();
   }());
 

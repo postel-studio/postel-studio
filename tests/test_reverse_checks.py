@@ -3057,6 +3057,7 @@ def test_d08_injected_defect_turns_the_target_test_red(
     finally:
         _restore_patches(patched_source, pristine)
 
+
 # ---------------------------------------------------------------------------
 # U11 · 模型面板：两条"这段代码最容易被写错、而错法都长得很合理"的不变式
 #

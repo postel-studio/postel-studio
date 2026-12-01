@@ -1,9 +1,13 @@
-"""U12 · 模型选择（对话框底行 + Bot 右栏）：页面文本契约。
+"""U12 · 模型选择（Bot 右侧详情面板）：页面文本契约。
 
 这一层只证明**意图在页面上**（id / 类名 / 文案 / 写哪把键），不证明点击与键盘——那些由
 `tools/acceptance/u12_model_picker.mjs` 在真 Chrome + 真内核里证明（06-pitfalls T9）。
 每一条 `test_` 都对应规格 [`U12-model-picker.md`](../../docs/design/issues/U12-model-picker.md)
-的一节，清单行见 [22 §20](../../docs/design/22-ui-parity-checklist.md)。
+的一节，清单行见 [22 §21](../../docs/design/22-ui-parity-checklist.md)。
+
+**这一刀的口径变过一次**（规格 §0.1）：模型选择**只在 Bot 的右侧详情面板**里，输入条旁边
+一个模型控件都没有。`test_page_composer_has_no_model_control` 是这次改口径的机械守卫——它专门
+断言"没有"，所以下一个人把选择器加回输入条时会先红。
 
 **为什么这里没有"再测一遍 settings.set"**：D08 已经用真帧证明了 `settings.set` 的合并语义与
 `defaultReasoning → reasoning_effort` 的落地；U12 这层要证明的是「页面确实调用了它、而且只用它」
@@ -44,56 +48,59 @@ def _u12_js(page: str) -> str:
     return js[start:end]
 
 
-def test_page_composer_trigger_and_panel_rows_ship() -> None:
-    """D2：输入条底行有一颗触发器；右栏设置页有 `模型` / `推理等级` 两行。"""
+def _bot_composer_html(page: str) -> str:
+    """Bot 输入条那一段 HTML（从 `.rkb-composer` 到 `</div>` 之前的右栏）。"""
+    start = page.index('<div class="rkb-composer">')
+    end = page.index('<aside class="rkb-panel" id="bot-panel"', start)
+    return page[start:end]
+
+
+def test_page_composer_has_no_model_control() -> None:
+    """§0.1：模型选择不在输入条旁边——**一个控件都没有**，不是"藏起来"。"""
+    page = _page()
+    composer = _bot_composer_html(page)
+    assert "model-picker" not in composer
+    assert "rkb-model" not in composer
+    assert "mp-" not in composer
+    assert "模型" not in composer
+    # 整页也没有那个触发器/标签的 id（删干净了，不是停了样式）
+    assert "bot-model-trigger" not in page
+    assert "bot-model-name" not in page
+    assert "rkb-modelbar" not in page
+    # 输入条仍然只有三件东西：+ / 输入框 / 发送
+    assert 'id="bot-plus"' in composer
+    assert 'id="rkc-input"' in composer
+    assert 'id="rkc-send"' in composer
+
+
+def test_page_panel_rows_open_one_shared_popover() -> None:
+    """D2：右栏设置页的两行；popover 只有一个，且由它们打开。"""
     page = _page()
     js = _js(page)
-    assert 'id="bot-model-trigger"' in page
-    assert 'id="bot-model-name"' in page
-    assert 'id="bot-model-tag"' in page
-    assert 'data-source="provider.list · settings.get"' in page
-    # 触发器是原生 button + aria 三件套（键盘与屏幕阅读器都靠它）
-    assert 'aria-haspopup="listbox"' in page
-    assert 'aria-controls="model-picker"' in page
-    assert 'aria-expanded="false"' in page
-    # 右栏两行由统一工厂建：`模型` 与 `推理等级`（不是写死的两段 HTML）
-    assert 'mpPanelRow(models, MP_UI.model, "model");' in js
-    assert 'mpPanelRow(models, MP_UI.reasoning, "reasoning");' in js
-    assert 'MP_UI.panelTitle = "模型与推理"' in js or 'panelTitle: "模型与推理"' in js
-
-
-def test_page_picker_is_one_shared_popover_with_search_and_grouped_list() -> None:
-    """D2：一个 popover、顶部搜索框、按 provider 分组（不是两套选择器）。"""
-    page = _page()
-    js = _u12_js(page)
-    # 骨架在 HTML 里各一次：id 与 JS 的 getElementById 一次对得上（不靠 createElement 的 id）
+    # 骨架在 HTML 里各一次
     assert page.count('id="model-picker"') == 1
     assert page.count('id="model-picker-search"') == 1
     assert page.count('id="model-picker-list"') == 1
     assert 'placeholder="搜索模型…"' in page
     assert 'role="combobox"' in page
     assert 'role="listbox"' in page
-    # 分组：provider 是 role=group + 静音的 header；行是 role=option
-    assert 'group.setAttribute("role", "group");' in js
-    assert 'group.setAttribute("aria-label"' in js
-    assert 'opt.setAttribute("role", "option");' in js
-    # 两个入口用的是同一个 mpOpen
-    assert 'mpOpen("model", trigger)' in js
-    assert 'mpOpen(kind === "reasoning" ? "reasoning" : "model", btn)' in js
+    # 两行由统一工厂建（模型 / 推理等级），点击走同一个 mpOpen
+    assert 'mpPanelRow(models, MP_UI.model, "model");' in js
+    assert 'mpPanelRow(models, MP_UI.reasoning, "reasoning");' in js
+    assert 'mpOpen(kind === "reasoning" ? "reasoning" : "model", btn);' in js
+    # 页面里**没有**第二个入口：旧的输入条触发器连字符串都不在
+    assert 'mpOpen("model", trigger)' not in js
 
 
 def test_selecting_a_model_writes_the_two_settings_keys_and_never_a_third_store() -> None:
     """D1：选择只写 `settings.set {defaultProvider, defaultModel}` —— 没有第三份存储。"""
-    page = _page()
-    js = _u12_js(page)
+    js = _u12_js(_page())
     assert "mpWrite({ defaultProvider: String(providerId), defaultModel: String(modelId) });" in js
     assert 'request("settings.set", patch' in js
     # 不写 localStorage / sessionStorage，也不发明新的帧方法
     assert "localStorage" not in js and "sessionStorage" not in js
-    assert 'request("settings.set"' in js
     assert 'request("settings.get"' in js
     assert 'request("provider.list"' in js
-    # 除了这两把键与 defaultReasoning，没有第四个设置键被写
     for key in ("defaultProvider", "defaultModel", "defaultReasoning"):
         assert f"{key}:" in js
     assert "defaultTheme" not in js and "defaultApproval" not in js
@@ -110,7 +117,7 @@ def test_the_picker_never_invents_a_model_id_the_provider_does_not_have() -> Non
     assert 'var id = String(model.modelId || "");' in js
     assert "if (!id) { continue; }" in js
     assert 'modelId || "default"' not in js
-    # 过滤只按显示名与 id（大小写不敏感），不按 provider 名或别的字段
+    # 过滤只按显示名与 id（大小写不敏感）
     assert "name.toLowerCase().indexOf(query) < 0" in js
     assert "id.toLowerCase().indexOf(query) < 0" in js
 
@@ -122,7 +129,6 @@ def test_reasoning_levels_come_from_the_model_mapping_and_default_clears() -> No
     assert "mpWrite({ defaultReasoning: level === null ? null : String(level) });" in js
     assert 'reasoningReset: "默认（不选）"' in js
     assert 'reasoningNoMapping: "这个模型没有登记推理档位"' in js
-    # 只列映射里真的有的档位（Q13：不摆一个永远到不了线上的档位）
     assert (
         "if (!levels.length) { mpList.appendChild(mpGroupNote(MP_UI.reasoningNoMapping)); }" in js
     )
@@ -140,34 +146,43 @@ def test_degraded_rows_are_visible_disabled_and_explain_why() -> None:
     assert 'keyUnreadable: "密钥不可读"' in js
     assert 'rowMissing: "密钥缺失 · 不能运行"' in js
     assert 'rowUnreadable: "密钥不可读 · 重新填一次"' in js
-    # 点击不可选的行不是静默 no-op：把原因放进 footer
     assert 'mpNote = { tone: "error", text: MP_UI.keyFix };' in js
     assert 'emptyProvider: "这个提供商还没有模型"' in js
+    # `provider.list` 读失败说**注册表语境**的原因，不复用跑那条路的 ADAPTER_UNAVAILABLE 文案
+    assert 'ADAPTER_UNAVAILABLE: "内核读不到模型提供商注册表"' in js
 
 
-def test_no_providers_state_links_into_the_settings_model_pane() -> None:
-    """D3：没有提供商 = 一句实话 + 一条进 设置 → 模型 的入口，不是空列表。"""
-    js = _u12_js(_page())
+def test_no_providers_state_points_at_settings_model_pane() -> None:
+    """D3：没有提供商 = 面板那一行说实话 + 一条进 设置 → 模型 的路。"""
+    page = _page()
+    js = _u12_js(page)
+    whole = _js(page)
     assert 'noProvidersTitle: "还没有模型提供商"' in js
+    assert 'noProvidersShort: "还没有模型提供商"' in js
     assert 'noProvidersBody: "先去设置里添加一个模型提供商。"' in js
     assert 'openSettings: "打开 设置 → 模型"' in js
-    assert 'footerLink: "管理提供商和模型（设置 → 模型）"' in js
+    assert 'panelAdd: "打开 设置 → 模型"' in js
+    # 面板卡片里真的挂了这个入口，且只在没有可运行提供商时显示（卡片在 renderSettingsPane 里）
+    assert 'addProvider.className = "mp-link mp-panel-add";' in whole
+    assert "add.hidden = !blocked;" in js
     assert 'showSettingsPane("model")' in js
     assert "openSettings()" in js
     # 写失败/断连不装成功（Q13）
     assert 'saveFailed: "保存失败："' in js
     assert 'notWritable: "内核未连接，设置不可写"' in js
+    assert whole.count("mp-panel-add") >= 2
 
 
 def test_picker_keyboard_and_aria_contract() -> None:
-    """D4：combobox + listbox + aria-activedescendant；↑/↓/Enter/Esc；焦点回触发器。"""
+    """D4：combobox + listbox + aria-activedescendant；↑/↓/Enter/Esc；焦点回那一行。"""
     js = _u12_js(_page())
     assert 'focused.setAttribute("aria-activedescendant", entry.el.id);' in js
     for key in ('"ArrowDown"', '"ArrowUp"', '"Home"', '"End"', '"Enter"', '"Escape"'):
         assert key in js
+    # 关掉之后焦点回**打开它的那一行**（不是输入条——那里已经没有触发器）
     assert "if (restoreFocus) { mpAnchor.focus(); }" in js
     assert "mpOpenMode = mode;\n    mpAnchor = anchor || null;" in js
-    # 搜索框自动获得焦点（打开即可打字）
+    # 搜索框自动获得焦点
     assert 'var focusTarget = mode === "model" ? mpSearch : mpList;' in js
     assert "if (focusTarget) { focusTarget.focus(); }" in js
 
@@ -178,6 +193,5 @@ def test_no_team_collaboration_affordance_ships() -> None:
     for word in ("团队协作", "智能体团队", "团队成员", "启动团队"):
         assert word not in page
     js = _js(page)
-    rows = js.count("mpPanelRow(")
     # 工厂定义 1 次 + 右栏两行各 1 次 = 3；没有第三行可摆
-    assert rows == 3
+    assert js.count("mpPanelRow(") == 3
