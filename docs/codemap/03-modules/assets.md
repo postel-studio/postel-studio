@@ -95,6 +95,31 @@ CSS 侧：`.chat-pill` / `.rkb-msg` / `.rkb-act` / `.rkb-diff` / `.rkb-approval`
 （`P:541–576`、`P:760–767`、`P:896–901`、`P:941–960`、`P:988–997`）。**U02 的新面单独声明
 `box-sizing:border-box`**（原型的全局 reset 本页没有，见 06 T64）。
 
+## U03 · 提及 → marker、排队规则、重试
+
+一个输入条、三种状态（active / deleted / unresolved）、一套 chip。编码是**可见的纯名字 + 不可见
+的 `<postel-m-ULID>`**（doc 14 §2，D27）：页面上的 `@` 只是显示，正文里一个 `@` 都没有。
+规格：[`docs/design/issues/U03-mentions.md`](../../design/issues/U03-mentions.md)。
+
+| 元素/函数 | 行 | 做什么 |
+|---|---|---|
+| `mentionUlidOf(botId)` / `mentionMarkerFor(botId)` | 5462 / 5467 | `bot_<ULID>` ⇄ `<postel-m-ULID>`（历史 id 没有 ULID → 不可提及） |
+| `serializeDraft(text, mentions)` | 5473 | 草稿 → 正文：名字 + marker，锚点升序；前面没空白就补一个（G05 §9.3） |
+| `mentionCandidates(surface)` / `mentionCandidateRows` | 5502 / 5537 | 作用域候选（bot=自己+同分组 / group=成员 / repo=仓库 Bot；墓碑不列） |
+| `renderMentionPicker` / `closeMentionPicker` | 5577 / 5557 | 面板（`.newmenu` 语言）；空态、历史 id 禁用 + 原因 |
+| `mentionTriggerAt` / `syncMentionTrigger` | 5624 / 5633 | `@query` 触发与过滤（`^|空白` 之后才算） |
+| `insertMention(surface, bot)` | 5645 | 删掉 `@query`（**绝不发 @**）、锚点定在 `@` 处、10 个上限的诚实拒绝 |
+| `renderMentionChips` / `applyCaretDelta` | 5684 / 5718 | 输入条 chip（头像 + 名字 + ×）；锚点跟 caret delta 走（`>` 才平移） |
+| `parseBodyParts(raw)` | 5809 | `markers.parse` 的 JS 镜像：围栏/行内代码不透明，位置精确 |
+| `paintMentionChip` / `appendBody` | 5889 / 5958 | 三态 chip（active 可点、deleted 灰、unresolved 保留可见名字）；正文渲染 |
+| `queueItems` / `renderQueue` | 5981 / 6002 | 排队（FIFO + 位置 chip + `×` 移出）；按会话保留 |
+| `enqueueDraft` / `flushQueue` | 6041 / 6067 | 回合中发送 = 排队；终态发队头，停止则 `held`，失败放回队头 |
+| `renderRunFailure` / `retryRun` | 6121 / 6139 | 失败卡片 + `run.retry{runId}`（新 run，失败行不动，消息不复制） |
+
+CSS：`.rkb-mentions` / `.rkb-mention` / `.rkb-pick` / `.rkb-mchip` / `.rkb-queue` / `.rkb-fail` /
+`.rkb-code`——chip 复用 `.rkb-tag` 的 `border:1px solid currentColor` + 999 圆角，不是第二套
+chip 系统（清单 §17 Q10）。验收接缝：`window.__u03LastSend`（只读，浏览器脚本拿它比字节）。
+
 ## 符号表
 
 | 符号 | 行 | 做什么 |
@@ -104,8 +129,8 @@ CSS 侧：`.chat-pill` / `.rkb-msg` / `.rkb-act` / `.rkb-diff` / `.rkb-approval`
 | `REQUIRED_PARAMS` | 53 | 全部占位符元组（10 个；S18 加 `%%UNKNOWN_CODE_TEXT%%`） |
 | `ERROR_TEXT_FALLBACK` | 69 | **绑定表单专用**的兜底（「绑定失败」）；全局码表已搬到 `api/errors.py`（S18 D1） |
 | `INDEX_HTML` | 71 | 页面本体（CSS 变量 + 八个面板 + 内联 JS） |
-| `error_text_json(error_text)` | 9931 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
-| `render_index(...)` | 9940 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
+| `error_text_json(error_text)` | 10837 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
+| `render_index(...)` | 10846 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
 
 页面内的 DOM / JS（S3 左栏仓库区）：
 
@@ -451,20 +476,20 @@ U01a · 聊天优先壳（左栏三段 + 选择模型 + 主区壳）：
 |---|---|---|
 | `u04Repo` / `u04Tab` / `u04Tokens` | 3884 / 3885 / 3886 | 当前仓库载荷（`repo.get`）、当前页、五个加载器各自的代次号 |
 | `u04Code` / `u04Pulls` / `u04Insights` / `u04Security` | 3887 / 3889 / 3890 / 3891 | 四页的缓存（换仓库时整体重置） |
-| `u04RenderChrome()` | 3961 | 面包屑（GitHub 用 `remoteOwner/remoteName`，本地用 `local/<name>`）+ 可见性胶囊 |
-| `u04SetTabCount(tab, count)` | 3978 | 计数胶囊的唯一写入口；`count === null` 时**删掉**胶囊（没有真源就不画「0」） |
-| `u04PageState(page, state)` | 4017 | 每页一个 `data-state`（idle / loading / ready / empty / error） |
+| `u04RenderChrome()` | 4044 | 面包屑（GitHub 用 `remoteOwner/remoteName`，本地用 `local/<name>`）+ 可见性胶囊 |
+| `u04SetTabCount(tab, count)` | 4061 | 计数胶囊的唯一写入口；`count === null` 时**删掉**胶囊（没有真源就不画「0」） |
+| `u04PageState(page, state)` | 4100 | 每页一个 `data-state`（idle / loading / ready / empty / error） |
 | `u04Error(page, code, retry)` / `u04ClearError(page)` | 4022 / 4041 | 错误块（按码取文案 + 重试按钮）/ 清空错误块 |
-| `u04RenderMarkdown(host, text)` | 4209 | 极小 Markdown 子集渲染器：**只建节点 + `textContent`**，链接不做成 `href`（出口没审过） |
-| `u04LoadCode()` | 4405 | `repo.branches → repo.tree → repo.readme → repo.commits` 四级串联，token 拦旧回包 |
-| `u04LoadPulls()` | 4585 | `candidate.list` → 三种状态计数 + 行；`candidate.updated` 触发刷新 |
-| `u04Redact(text)` | 4658 | 渲染前擦绝对路径 / `ghp_…` 凭据（与 `api/errors.message_safe` 同词：`<路径>` / `<凭据>`） |
-| `u04LoadSecurity()` | 4666 | `bot.list {repoId}` × `audit.list {botId}` 合并成审计表；DENY 数进 tab 计数 |
-| `u04RenderCommitBars()` | 4771 | 52 周柱：桶来自 `repo.commits` 的 `date`，高度按当周最大值归一，空周 `min-height:2px` |
-| `u04LoadInsights()` | 4909 | Pulse / Contributors / Commits / Community 一次填充（Community 的清单读 `repo.tree`） |
-| `u04EnterPage(page)` | 4947 | 切页入口：chrome + 该页自己的读帧；断连恢复后只重取**当前**页 |
-| `u04ResetPanels()` | 5006 | 换仓库的整体重置（清缓存 + 让在途回包作废 + 删掉计数胶囊） |
-| `u04OnConnection(state)` | 5033 | 断连横幅；断连时收起骨架（内容保留），恢复后重取当前页 |
+| `u04RenderMarkdown(host, text)` | 4292 | 极小 Markdown 子集渲染器：**只建节点 + `textContent`**，链接不做成 `href`（出口没审过） |
+| `u04LoadCode()` | 4156 | `repo.branches → repo.tree → repo.readme → repo.commits` 四级串联，token 拦旧回包 |
+| `u04LoadPulls()` | 4668 | `candidate.list` → 三种状态计数 + 行；`candidate.updated` 触发刷新 |
+| `u04Redact(text)` | 4719 | 渲染前擦绝对路径 / `ghp_…` 凭据（与 `api/errors.message_safe` 同词：`<路径>` / `<凭据>`） |
+| `u04LoadSecurity()` | 4749 | `bot.list {repoId}` × `audit.list {botId}` 合并成审计表；DENY 数进 tab 计数 |
+| `u04RenderCommitBars()` | 4854 | 52 周柱：桶来自 `repo.commits` 的 `date`，高度按当周最大值归一，空周 `min-height:2px` |
+| `u04LoadInsights()` | 4992 | Pulse / Contributors / Commits / Community 一次填充（Community 的清单读 `repo.tree`） |
+| `u04EnterPage(page)` | 5030 | 切页入口：chrome + 该页自己的读帧；断连恢复后只重取**当前**页 |
+| `u04ResetPanels()` | 5089 | 换仓库的整体重置（清缓存 + 让在途回包作废 + 删掉计数胶囊） |
+| `u04OnConnection(state)` | 5116 | 断连横幅；断连时收起骨架（内容保留），恢复后重取当前页 |
 
 **没有帧的地方是页面的一部分**：Issues / Actions / Projects、Security 的 advisories 与四项质量行、
 Insights 的 overview 图 / dependency graph / forks / usage / perf 都写「（无：<frame> 未提供）」，
@@ -597,28 +622,28 @@ node tools/acceptance/s4_branches.mjs
 | 符号 | 行 | 做什么 |
 |---|---|---|
 | `FLIP_EASE` / `FLIP_MS` | 2624 / 2625 | `transform .18s cubic-bezier(.2,.8,.2,1)` / 清理内联样式的 `260ms`（原型逐值） |
-| `captureRowPositions()` | 6600 | 抓每一行的 `getBoundingClientRect()`（FLIP 的"首帧"） |
-| `playRowFlip(before)` | 6609 | 内联 `transition:none` + 反位位移 → `raf` 里归零 → 260ms 清场 |
-| `dragAfterElement(container, y, selector)` | 6639 | 落点：指针在行中线以上就插到它前面（原型 `P:2704–2711`） |
-| `updateFolderCounts()` | 6656 | 拖完立刻更新 `.fcnt` 与「空分组」提示（不靠重渲染） |
-| `commitRowMove(row, container)` | 6731 | 落点唯一收口：跨分组 → `bot.update` + 延迟重读；其余 → 如实还原 |
-| `scheduleRailRevert(kind, message)` | 6590 | 没有内核帧的移动：先让动效跑完，再还原 + 说明 |
-| `moveRowWithin(row, dir)` | 6861 | 键盘：列表内上下移动（同一个 `commitRowMove`） |
-| `moveRowAcrossFolder(row, dir)` | 6876 | 键盘：跨分组移动（会自动展开目标分组） |
-| `railRowClick(kind, id)` | 6912 | 行点击的唯一入口；拖完 300ms 内的 click 不选中（U01b-S11） |
-| `toast(text)` | 6918 | 追加 `.toast`，2400ms 后移除；只进 `textContent` |
-| `filterNewMenu()` | 6957 | `+` 菜单搜索：按子串隐藏条目 + 「没有匹配的条目」 |
+| `captureRowPositions()` | 7506 | 抓每一行的 `getBoundingClientRect()`（FLIP 的"首帧"） |
+| `playRowFlip(before)` | 7515 | 内联 `transition:none` + 反位位移 → `raf` 里归零 → 260ms 清场 |
+| `dragAfterElement(container, y, selector)` | 7544 | 落点：指针在行中线以上就插到它前面（原型 `P:2704–2711`） |
+| `updateFolderCounts()` | 7561 | 拖完立刻更新 `.fcnt` 与「空分组」提示（不靠重渲染） |
+| `commitRowMove(row, container)` | 7637 | 落点唯一收口：跨分组 → `bot.update` + 延迟重读；其余 → 如实还原 |
+| `scheduleRailRevert(kind, message)` | 7496 | 没有内核帧的移动：先让动效跑完，再还原 + 说明 |
+| `moveRowWithin(row, dir)` | 7767 | 键盘：列表内上下移动（同一个 `commitRowMove`） |
+| `moveRowAcrossFolder(row, dir)` | 7782 | 键盘：跨分组移动（会自动展开目标分组） |
+| `railRowClick(kind, id)` | 3697 | 行点击的唯一入口；拖完 300ms 内的 click 不选中（U01b-S11） |
+| `toast(text)` | 692 | 追加 `.toast`，2400ms 后移除；只进 `textContent` |
+| `filterNewMenu()` | 7863 | `+` 菜单搜索：按子串隐藏条目 + 「没有匹配的条目」 |
 | `openNewMenu()` / `closeNewMenu(restoreFocus)` | 3032 / 3040 | 开（清搜索、聚焦输入框）/ 关（还焦点给 `#new-menu`） |
-| `openDialog(dlg, field)` | 7051 | 打开：记 invoker、30ms 后聚焦第一个字段 |
-| `closeDialog(dlg, restoreFocus)` | 7063 | 关闭：`.closing` 跑 ~140ms 退出动画后 `hidden` + 还焦点 |
-| `renderNewBot()` | 7148 | 预览头像：形状类名 + `--av` + mini 形状同色（原型 `P:2245–2253`） |
-| `buildMemberPicker(host)` | 7218 | 群聊/仓库弹窗共用的成员选择器（按分组 + 整组三态） |
-| `applyGroupVisibility()` | 7326 | 群聊弹窗的筛选 + 「显示已选」叠加过滤 |
-| `syncGroupForm()` | 7348 | `(n)` 计数 + `#grp-create` 的 2–10 校验 |
-| `SIDE_STORAGE_KEY` | 7544 | `postel.side.hidden`（按界面记的视图偏好） |
-| `loadSideState()` | 7547 | 读偏好 + `?side=hidden` 演示钩子 |
-| `syncSideToggles()` | 7576 | `.on` / `title` / `aria-expanded` 三处同步（原型 `syncSideToggles`） |
-| `applySideState()` | 7588 | 只改 `body.side-hidden` 一个类，显隐交给 CSS |
+| `openDialog(dlg, field)` | 7957 | 打开：记 invoker、30ms 后聚焦第一个字段 |
+| `closeDialog(dlg, restoreFocus)` | 7969 | 关闭：`.closing` 跑 ~140ms 退出动画后 `hidden` + 还焦点 |
+| `renderNewBot()` | 8054 | 预览头像：形状类名 + `--av` + mini 形状同色（原型 `P:2245–2253`） |
+| `buildMemberPicker(host)` | 8124 | 群聊/仓库弹窗共用的成员选择器（按分组 + 整组三态） |
+| `applyGroupVisibility()` | 8232 | 群聊弹窗的筛选 + 「显示已选」叠加过滤 |
+| `syncGroupForm()` | 8254 | `(n)` 计数 + `#grp-create` 的 2–10 校验 |
+| `SIDE_STORAGE_KEY` | 8450 | `postel.side.hidden`（按界面记的视图偏好） |
+| `loadSideState()` | 8453 | 读偏好 + `?side=hidden` 演示钩子 |
+| `syncSideToggles()` | 8482 | `.on` / `title` / `aria-expanded` 三处同步（原型 `syncSideToggles`） |
+| `applySideState()` | 7409 | 只改 `body.side-hidden` 一个类，显隐交给 CSS |
 ## U07 · 设置弹窗与主题（`#settings-modal` / `#open-settings` / 三套主题 token）
 
 改这一块之前先读 [`U07-settings.md`](../../design/issues/U07-settings.md)：**五个真设置**各走各的

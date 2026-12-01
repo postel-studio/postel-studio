@@ -1867,6 +1867,33 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "D04b #4：worktree.reset 的租约拒绝报成 WORKTREE_CONFLICT（用户拿到错误的下一步）",
     ),
+    # ---- U03 #1：mention 的可见名字旁边**绝不出现 `@`**（spec §2 D1；doc 14 §2，冻结 D27）----
+    # 注入把 `@` 放回可见名字前面。这正是 doc 14 §1 量过的那件事：`@Name<marker>` 在 GitHub 上
+    # 会渲染成一个真正的 user-mention 链接（`fixtures/gfm_postel_markers.json` 的
+    # `at_before_marker_would_be_wrong` 就是同一串字节的实测响应），等于替用户 ping 了一个
+    # 真人。序列化器的自校验会让它直接拒绝（ValueError），目标测试因此变红——红的成因是
+    # 「这条约束被拆」，不是注入把代码改坏了。
+    (
+        "postel_studio/markers/serializer.py",
+        "            output.append(part.visible_name + mention_marker(part.bot_id))",
+        '            output.append("@" + part.visible_name + mention_marker(part.bot_id))',
+        _target_test("test_serializer_matches_the_documented_bytes", file="test_u03_mentions"),
+        "U03 #1：提及的可见名字前被加回 `@`（GitHub 上会 ping 一个真人，D1 被拆）",
+    ),
+    # ---- U03 #2：marker 必须**真的在正文里**（spec §2 D1/D6；任务书要求 2）----
+    # 注入只写可见名字、不写 marker：人眼看上去正文完全正常（`请 Reviewer 看一下`），
+    # 但 `markers.parse` 再也认不出这是一个提及——提及的身份（bot_id）在传输里丢了。
+    # 目标测试就是那条「写死的字节 → 真帧 → state.db → parse 还原」的 round-trip：
+    # 它同时断言 `serialize` 对同一文档产出的字节等于那条写死的串，所以这里变红。
+    (
+        "postel_studio/markers/serializer.py",
+        "            output.append(part.visible_name + mention_marker(part.bot_id))",
+        "            output.append(part.visible_name)  # U03 注入：marker 被吞掉",
+        _target_test(
+            "test_a_mention_round_trips_through_the_real_kernel_frame", file="test_u03_mentions"
+        ),
+        "U03 #2：marker 不再写进正文（提及的身份在 round-trip 里丢失）",
+    ),
 )
 
 

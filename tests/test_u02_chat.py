@@ -270,9 +270,11 @@ def test_page_composer_multiline_and_control_states() -> None:
     assert 'if (ev.key !== "Enter" || ev.isComposing) { return; }' in js  # 输入法不误发
     # 三态：有文字=发送 / 无文字且回合中=停止 / 都没有=禁用
     assert "var isStop = !hasText && surface.running;" in js
+    # U03 在同一个表达式里补了「有排队消息且空闲时可发送」一项（点击=继续发送排队消息）；
+    # 三种状态语义不变：有文字=发送 / 无文字且回合中=停止 / 都没有=禁用。
     assert (
-        "surface.send.disabled = surface.stopping || (!hasText && !surface.running) || !connected;"
-        in js
+        "surface.send.disabled = surface.stopping\n"
+        "      || (!hasText && !surface.running && !hasQueue) || !connected;" in js
     )
     assert "paintSendIcon(surface.send, isStop);" in js
     assert 'button.dataset.icon = isStop ? "stop" : "send";' in js
