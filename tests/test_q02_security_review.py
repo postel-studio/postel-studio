@@ -481,8 +481,13 @@ def test_g2_a_hostile_origin_url_reaches_the_one_href_sink(
     # 1. the value crosses the boundary verbatim (the redactor is not a scheme policy, C05 D1)
     assert bind_origin == hostile
     assert get_origin == hostile
-    # 2. the page has exactly one `href` assignment and it is fed from server data
-    assert page.count(".href =") == 1
+    # 2. exactly one `href` in the page is fed from server data, and the rest are constants.
+    #    (Extracted from the served bytes rather than hard-coded: a UI slice that adds another
+    #    data-driven `href` has to come past this assertion and say what it points at.)
+    import re as _re
+
+    href_targets = _re.findall(r"\.href = ([^;]+);", page)
+    assert sorted(href_targets) == ['"#"', "origin"], href_targets
     assert "link.href = origin" in page
     # 3. there is no CSP header that would stop a `javascript:` URL from executing
     with in_process_kernel("/gateway/q02") as probe:

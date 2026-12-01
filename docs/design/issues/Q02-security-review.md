@@ -144,6 +144,9 @@ shapes — it is a redactor, not a scheme policy, and C05 D1 says it must stay o
 `.git/config` says `javascript:alert(document.cookie)//` therefore yields exactly that in
 `repo.bind`/`repo.get`, and clicking the About link executes it in the kernel page's origin. The page
 sets **no** CSP (`api/server.py` sends no `Content-Security-Policy` header), so nothing else stops it.
+Of the page's two `href` assignments (the second, `title.href = "#"`, arrives with U06's inbox and is
+a constant), this is the only one fed from server data — the characterising test derives that from
+the served bytes, so a future data-driven `href` has to come past the same assertion.
 
 Not fixed here: `web/assets.py` is off-limits for this slice (D6 — three UI slices are editing it),
 and the alternative server-side fix lives in `domain/protocol.py`, also outside this slice's write
@@ -319,8 +322,8 @@ goes red. Both fail **on an assertion**, which the harness enforces (`_RUNTIME_B
 === lint ===      All checks passed!                                        ✅ lint
 === format ===    424 files already formatted                                ✅ format
 === types ===     Success: no issues found in 250 source files               ✅ types
-=== test ===      2701 passed, 1 skipped in 126.83s (0:02:06)
-                  Required test coverage of 60.0% reached. Total coverage: 90.17%   ✅ test
+=== test ===      2715 passed, 1 skipped in 119.82s (0:01:59)
+                  Required test coverage of 60.0% reached. Total coverage: 90.20%   ✅ test
 === docs ===      ✅ 文档门禁通过（md 文件 150 / 内联行号 186 / 内联行号跳过 1 / 模块符号行 1586 /
                   模块符号跳过 265 / 符号行 18 / 行数表 103 / 链接 915 / 页面 id 1）
 === layers ===    ✅ 层依赖门禁通过（118 个模块，118 条登记）
@@ -332,19 +335,19 @@ goes red. Both fail **on an assertion**, which the harness enforces (`_RUNTIME_B
 ### 9.2 Diffstat
 
 ```text
- 12 files changed, 2030 insertions(+), 20 deletions(-)
-  docs/codemap/03-modules/README.md           |    4 +-
-  docs/codemap/03-modules/github.md           |   29 +-
-  docs/codemap/05-change-impact.md            |    2 +
-  docs/codemap/06-pitfalls.md                 |   34 +
-  docs/design/issues/Q02-security-review.md   |  341 ++++
-  src/postel_studio/remote/github/adapter.py  |   38 +-
-  src/postel_studio/remote/github/service.py  |   22 +-
-  tests/conformance/profiles.py               |    4 +
-  tests/q02_corpus.py                         |  283 ++++
-  tests/test_github_write.py                  |    4 +
-  tests/test_q02_security_review.py           | 1236 ++++++++++++++++++
-  tests/test_reverse_checks.py                |   53 ++
+ docs/codemap/03-modules/README.md          |    4 +-
+ docs/codemap/03-modules/github.md          |   29 +-
+ docs/codemap/05-change-impact.md           |    2 +
+ docs/codemap/06-pitfalls.md                |   34 +
+ docs/design/issues/Q02-security-review.md  |  356 ++++++++
+ src/postel_studio/remote/github/adapter.py |   38 +-
+ src/postel_studio/remote/github/service.py |   22 +-
+ tests/conformance/profiles.py              |    4 +
+ tests/q02_corpus.py                        |  283 +++++++
+ tests/test_github_write.py                 |    4 +
+ tests/test_q02_security_review.py          | 1241 ++++++++++++++++++++++++++++
+ tests/test_reverse_checks.py               |   56 ++
+ 12 files changed, 2053 insertions(+), 20 deletions(-)
 ```
 
 ### 9.3 Where each number came from
