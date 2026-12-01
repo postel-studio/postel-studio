@@ -67,11 +67,11 @@ introduces network in a *new* module and re-decides the layer table rather than 
 | `Issue` | 205 | `number` / `title` / `body` / `state` / `labels` / `author` | `list_issues`、`get_issue` |
 | `Comment` | 217 | `id` / `raw_body` / `author` / `created_at`：**只存一个 body 字段**，原样不渲染（D3） | `list_comments`、`post_comment` |
 | `body` | 231 | property： `Comment` 的只读别名 → `raw_body`；两处恒等，不会漂 | 展示层（G05/UI） |
-| `MarkerEnvelope` | 237 | `marker` / `mentions`：已序列化的 marker token，**只**供适配器重试时查找既有评论 | `post_comment`（G04/G05） |
-| `CreatePullRequestInput` | 251 | `head` / `base` / `title` / `body` / `draft`：`createPullRequest` 的入参 | `create_pull_request` |
-| `Page` | 265 | 泛型页：`items` / `next_cursor`（`None` = 最后一页） | 所有分页读操作 |
-| `has_more` | 276 | property： `Page.next_cursor is not None` | 调用方循环 |
-| `Page.empty()` | 281 | 空且最后一页，避免每个适配器各写一遍 `Page((), None)` | 适配器、测试 |
+| `MarkerEnvelope` | 237 | `marker` / `mentions`：已序列化的 marker token，供适配器按**attempt 前缀**（V08）查找既有评论；适配器不解析正文其余部分 | `post_comment`（G04/G05） |
+| `CreatePullRequestInput` | 253 | `head` / `base` / `title` / `body` / `draft`：`createPullRequest` 的入参 | `create_pull_request` |
+| `Page` | 267 | 泛型页：`items` / `next_cursor`（`None` = 最后一页） | 所有分页读操作 |
+| `has_more` | 278 | property： `Page.next_cursor is not None` | 调用方循环 |
+| `Page.empty()` | 283 | 空且最后一页，避免每个适配器各写一遍 `Page((), None)` | 适配器、测试 |
 
 ## 符号表（`remote/errors.py`）
 
@@ -102,12 +102,14 @@ introduces network in a *new* module and re-decides the layer table rather than 
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `READ_OPS` | 53 | 12 个读操作名（文档顺序）；MCP tool 面与测试共用 | 契约测试、G07、G05 的 MCP server |
-| `WRITE_OPS` | 69 | 3 个写操作名 | 同上 |
-| `WRITE_OP_CAPABILITY` | 77 | 写操作 → 所需能力；**门控的唯一事实源**（新写操作不会漏门控） | `require_capability`、适配器 |
-| `require_capability(caps, needed, *, op)` | 86 | 缺能力 → `forbidden`（D11：不返回布尔值，避免静默成功） | 三个写操作 |
-| `RemoteAdapter` | 101 | PRP 接口 Protocol：12 读 + 3 写（17 §3），结构类型，假/真适配器都实现它 | 调用方（G02+）、契约测试 |
-| `capabilities` | 108 | 方法： `RemoteAdapter` 实际实现的能力；**静态**，认证前也可问 | 装配层、契约测试 |
+| `READ_OPS` | 56 | 12 个读操作名（文档顺序）；MCP tool 面与测试共用 | 契约测试、G07、G05 的 MCP server |
+| `WRITE_OPS` | 72 | 3 个写操作名 | 同上 |
+| `WRITE_OP_CAPABILITY` | 80 | 写操作 → 所需能力；**门控的唯一事实源**（新写操作不会漏门控） | `require_capability`、适配器 |
+| `IDEMPOTENCY_PREFIX_RE` | 92 | bot 标记前缀的语法（冻结形式 + V08 的可选 attempt 段）；与 `markers/tokens.MARKER_RE` 对账 | `idempotency_prefix` |
+| `idempotency_prefix(body, marker)` | 97 | 取正文自己的 attempt 级前缀（V08）：调用方给了 Bot-only marker 时也能认出 `-ATTEMPT` 段，两条新评论不会共用键 | `GitHubAdapter`、`FakeRemoteAdapter` |
+| `require_capability(caps, needed, *, op)` | 125 | 缺能力 → `forbidden`（D11：不返回布尔值，避免静默成功） | 三个写操作 |
+| `RemoteAdapter` | 140 | PRP 接口 Protocol：12 读 + 3 写（17 §3），结构类型，假/真适配器都实现它 | 调用方（G02+）、契约测试 |
+| `capabilities` | 147 | 方法： `RemoteAdapter` 实际实现的能力；**静态**，认证前也可问 | 装配层、契约测试 |
 
 ## 符号表（`remote/fake.py`）
 
@@ -128,6 +130,7 @@ introduces network in a *new* module and re-decides the layer table rather than 
 | `expire_auth()` | 368 | `FakeRemoteAdapter` 凭据失效：产出 `auth` | D7 测试 |
 | `restore_auth()` | 372 | `FakeRemoteAdapter` 恢复凭据（证明 `auth` 不是永久态） | D7 测试 |
 | `list_commits` | 469 | `FakeRemoteAdapter` 分页示例：夹具存最新在后，返回最新在前 | 分页测试 |
+| `post_comment` | 527 | 参考实现的幂等（V08/Q02 G3）：正文 **startswith** attempt 前缀 **且** 作者是当前账号才算重试；子串与陌生人都不是键 | 契约测试、G07 conformance |
 
 ## 符号表（`remote/local.py`）
 

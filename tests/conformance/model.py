@@ -42,6 +42,13 @@ type GatedFactory = Callable[[], tuple[RemoteAdapter, RequestCounter | None]]
 #: fresh instance so a per-instance read cache cannot mask the platform state.
 type ReadBack = Callable[[RemoteAdapter], RemoteAdapter]
 
+#: Seeds a comment authored by **somebody else** whose body starts with ``body`` and returns its
+#: platform id. Used by ``write_idempotency:authorship`` (V08) to prove the adapter does not accept
+#: a stranger's marker copy as its own attempt. ``None`` means the platform cannot be seeded from a
+#: test; a profile that advertises ``comment`` + marker idempotency must provide one (D4: a check
+#: may not weaken silently).
+type ForeignCommentSeeder = Callable[[RemoteAdapter, int, str], str | None]
+
 
 def same_instance(adapter: RemoteAdapter) -> RemoteAdapter:
     """The default read-back: the adapter itself owns the state (the deterministic fake)."""
@@ -163,6 +170,9 @@ class AdapterProfile:
     expected_skips: Mapping[str, str] = field(default_factory=dict)
     #: True when retry-by-marker is part of the platform's write contract (17 §4).
     marker_idempotency: bool = False
+    #: How to seed a third-party marker copy (V08's authorship check); required when the profile
+    #: advertises ``comment`` and marker idempotency.
+    seed_foreign_comment: ForeignCommentSeeder | None = None
     #: How to observe a write's effect (default: the same instance; see :data:`ReadBack`).
     read_back: ReadBack = same_instance
 
@@ -223,6 +233,15 @@ class AdapterProfile:
         ):
             raise ValueError(
                 f"{self.name}: a create_pull_request capability needs create_head/create_base"
+            )
+        if (
+            Capability.COMMENT in self.capabilities
+            and self.marker_idempotency
+            and self.seed_foreign_comment is None
+        ):
+            raise ValueError(
+                f"{self.name}: marker idempotency needs a seed_foreign_comment hook, otherwise "
+                "write_idempotency:authorship (V08) could silently skip the author-blind case"
             )
 
 

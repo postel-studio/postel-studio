@@ -62,12 +62,18 @@ class MentionSegment:
 
 @dataclass(frozen=True, slots=True)
 class BotHeaderSegment:
-    """The Bot-authored body marker, present **only** when it is the first bytes of the body."""
+    """The Bot-authored body marker, present **only** when it is the first bytes of the body.
+
+    ``attempt_id`` is V08's additive suffix (doc 14 §2.1): ``None`` for the frozen
+    ``<postel-b-ULID>``, the second ULID for ``<postel-b-ULID-ATTEMPT_ULID>``. It is identity
+    evidence for the write path's idempotency lookup, never rendered.
+    """
 
     marker: str
     bot_id: str
     marker_start: int
     marker_end: int
+    attempt_id: str | None = None
 
 
 #: Segments that can appear inside :attr:`ParsedBody.segments`. The Bot header is separate.
@@ -225,7 +231,7 @@ def parse_body(raw_body: str, *, honoured: bool) -> ParsedBody:
             continue
         marker = MARKER_RE.match(raw_body, index)
         if marker is not None:
-            tag_name, bot_id = marker.group(1), marker.group(2)
+            tag_name, bot_id, attempt_id = marker.group(1), marker.group(2), marker.group(3)
             end = marker.end()
             if tag_name == BOT_TAG:
                 if honoured and index == 0 and bot is None:
@@ -235,10 +241,15 @@ def parse_body(raw_body: str, *, honoured: bool) -> ParsedBody:
                         bot_id=bot_id,
                         marker_start=index,
                         marker_end=end,
+                        attempt_id=attempt_id,
                     )
                 else:
                     # A body marker anywhere but the first bytes is not a header (doc 14 §3).
                     flush(index)
+            elif attempt_id is not None:
+                # doc 14 §2.1: the attempt suffix exists on bot markers only; a suffixed mention
+                # is marker-shaped garbage, not a mention (inert, like any unknown tag).
+                flush(index)
             elif honoured:
                 name_start = _visible_name_start(raw_body, text_start, index)
                 flush(name_start)

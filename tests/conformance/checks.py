@@ -59,6 +59,8 @@ WRITE_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W4>"
 RAW_WRITE_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W6>"
 IDEMPOTENCY_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W7>"
 GATING_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W8>"
+#: V08's attempt-scoped marker: the bot id plus an attempt id inside the same tag (doc 14 §2.1).
+AUTHORSHIP_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W9-01J8Z3K4M5N6P7Q8R9S0T1V2X1>"
 
 #: Check function signature.
 CheckRunner = Callable[[AdapterProfile], None]
@@ -573,6 +575,52 @@ def check_write_idempotency_post_comment(profile: AdapterProfile) -> None:
     )
 
 
+def check_write_idempotency_authorship(profile: AdapterProfile) -> None:
+    """A stranger's copy of our marker is not our attempt: it neither suppresses nor stands in.
+
+    V08/Q02 G1: marker idempotency is prefix **and** author. The check writes a comment authored by
+    a third party that starts with the exact attempt-scoped marker, then posts our body with the
+    same marker. A correct adapter ignores the stranger's comment, POSTs ours and returns it; an
+    author-blind adapter returns the stranger's comment (suppression + impersonation).
+    """
+    if Capability.COMMENT not in profile.capabilities:
+        raise CheckSkippedError(
+            "post_comment is not advertised (no comment capability); capability_gating proves the "
+            "refusal and there is no lookup to make author-aware"
+        )
+    if not profile.marker_idempotency:
+        raise CheckSkippedError(
+            "marker idempotency is not part of this platform's write contract (17 §4)"
+        )
+    seeder = profile.seed_foreign_comment
+    if seeder is None:  # AdapterProfile.__post_init__ also refuses this; belt and braces.
+        raise CheckSkippedError("the profile provides no third-party comment seeder")
+    facts = profile.facts
+    body = f"{AUTHORSHIP_MARKER}our genuine comment\n"
+    writer = profile.make_adapter()
+    foreign_id = seeder(writer, facts.write_number, f"{AUTHORSHIP_MARKER}stranger copy\n")
+    assert foreign_id, "the profile's seed_foreign_comment hook returned no platform id"
+
+    created = writer.post_comment(
+        facts.write_number, body, MarkerEnvelope(marker=AUTHORSHIP_MARKER)
+    )
+    assert created.id != foreign_id, (
+        "the marker lookup returned a stranger's comment; a marker copy is not authorship (V08)"
+    )
+    assert created.raw_body == body, (
+        "post_comment returned the stranger's body instead of the one this call posted"
+    )
+    comments = profile.read_back(writer).list_comments(facts.write_number)
+    assert any(comment.id == foreign_id for comment in comments), (
+        "the stranger's comment disappeared; a refused marker copy must not be edited or deleted"
+    )
+    ours = [comment for comment in comments if comment.id == created.id]
+    assert len(ours) == 1, f"our post is not readable back (id {created.id!r})"
+    assert "our genuine comment" in ours[0].raw_body, (
+        "the comment our post created does not carry our body"
+    )
+
+
 #: The conformance registry: **the** list of checks (D5). Order is report order and dependency
 #: order (reads before writes so the shared GitHub server is read cleanly before it mutates).
 CHECKS: tuple[Check, ...] = (
@@ -588,6 +636,7 @@ CHECKS: tuple[Check, ...] = (
     Check("write_honesty:create_pull_request", check_write_honesty_create_pull_request),
     Check("write_honesty:submit_review", check_write_honesty_submit_review),
     Check("write_idempotency:post_comment", check_write_idempotency_post_comment),
+    Check("write_idempotency:authorship", check_write_idempotency_authorship),
 )
 
 #: The check ids, in registry order — used for parity and ``expected_skips`` reconciliation.
@@ -608,6 +657,7 @@ REQUIRED_CHECK_FAMILIES: tuple[str, ...] = (
 
 
 __all__ = [
+    "AUTHORSHIP_MARKER",
     "CHECKS",
     "CHECK_NAMES",
     "GATING_MARKER",

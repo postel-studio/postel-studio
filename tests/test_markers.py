@@ -220,6 +220,46 @@ def test_bot_body_starts_with_the_body_marker_and_g04_prefix_holds() -> None:
     assert body.startswith(envelope.marker)
 
 
+def test_an_attempt_suffix_is_additive_and_parses_back() -> None:
+    """V08 / doc 14 §2.1: the bot marker may carry an attempt id; the frozen token is unchanged."""
+    attempt = "01J8Z3K4M5N6P7Q8R9S0T1V2X1"
+    # Additivity: without an attempt the token is byte-identical to the frozen §2 form.
+    assert bot_marker(BOT_A) == f"<postel-b-{BOT_A}>"
+    # With one, it is the same bot id plus a second ULID inside the same tag.
+    assert bot_marker(BOT_A, attempt) == f"<postel-b-{BOT_A}-{attempt}>"
+
+    document = MessageDoc(bot_id=BOT_A, attempt_id=attempt, parts=(TextPart("收到。"),))
+    assert document.body_marker() == bot_marker(BOT_A, attempt)
+    body = serialize(document)
+    assert body == f"{bot_marker(BOT_A, attempt)}收到。"
+    parsed = parse_body(body, honoured=True)
+    assert parsed.bot is not None
+    assert parsed.bot.bot_id == BOT_A
+    assert parsed.bot.attempt_id == attempt
+    # The visible text is unchanged: the suffix is invisible identity, not content.
+    assert parsed.visible_text() == "收到。"
+
+
+def test_an_invalid_or_misplaced_attempt_id_is_refused() -> None:
+    """An attempt id is a ULID and it scopes a Bot body — neither rule may be skipped."""
+    with pytest.raises(ValueError):
+        bot_marker(BOT_A, "not-a-ulid")
+    with pytest.raises(ValueError):
+        serialize(MessageDoc(attempt_id="01J8Z3K4M5N6P7Q8R9S0T1V2X1", parts=()))
+    # A malformed suffix is marker-shaped garbage: inert, and the Bot body is not recoverable.
+    parsed = parse_body(f"<postel-b-{BOT_A}-short>hi", honoured=True)
+    assert parsed.bot is None
+
+
+def test_a_suffixed_mention_marker_is_inert() -> None:
+    """Doc 14 §2.1: the attempt suffix belongs to bot markers only."""
+    parsed = parse_body(
+        f"Reviewer<postel-m-{BOT_B}-01J8Z3K4M5N6P7Q8R9S0T1V2X1> 看一下", honoured=True
+    )
+    assert parsed.bot is None
+    assert not any(isinstance(segment, MentionSegment) for segment in parsed.segments)
+
+
 def test_serializer_emits_visible_name_immediately_before_the_mention_marker() -> None:
     body = serialize(
         MessageDoc(

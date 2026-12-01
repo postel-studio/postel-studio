@@ -15,12 +15,15 @@ Signature notes (all rulings are in ``docs/design/issues/G01-prp-adapter.md``):
 - ``listComments`` / ``listReviews`` take no cursor: doc 17 §3 gives them none, so they return
   complete tuples (D9). The three paginated lists take a ``Cursor | None`` and return ``Page[T]``.
 - ``getTree`` returns a recursive flat tuple (D6).
-- ``postComment`` takes a :class:`MarkerEnvelope` that the adapter only uses to find an existing
-  comment on retry; it never parses or serialises markers (D3/G05).
+- ``postComment`` takes a :class:`MarkerEnvelope` whose ``marker`` is the body's leading token; the
+  adapter derives the **attempt-scoped** prefix from the body (V08: the Bot's marker now carries an
+  optional attempt id, doc 14 §2.1) and never parses or re-serialises the rest of the body
+  (D3/G05).
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final, Protocol
@@ -81,6 +84,42 @@ WRITE_OP_CAPABILITY: Final[Mapping[str, Capability]] = MappingProxyType(
         "submit_review": Capability.REVIEW,
     }
 )
+
+#: The bot header's idempotency prefix: the frozen ``<postel-b-ULID>`` plus V08's optional attempt
+#: suffix (doc 14 §2.1). Mirrors :data:`postel_studio.markers.tokens.MARKER_RE`; it is duplicated
+#: here because ``remote/types.py`` and this seam must stay importable without the marker package
+#: (02-layers: PRP is IO-free and does not depend on the marker package).
+IDEMPOTENCY_PREFIX_RE: Final = re.compile(
+    r"<postel-b-[0-9A-HJKMNP-TV-Z]{26}(?:-[0-9A-HJKMNP-TV-Z]{26})?>"
+)
+
+
+def idempotency_prefix(body: str, marker: str) -> str:
+    """The prefix of ``body`` that identifies **this attempt** (V08, doc 14 §2.1).
+
+    ``marker`` is the caller's hint — normally ``MessageDoc.body_marker()``, i.e. exactly the
+    body's leading token. The body wins: when it starts with an attempt-scoped
+    ``<postel-b-BOT-ATTEMPT>`` while the caller handed the Bot-only ``<postel-b-BOT>``, the suffix
+    is part of the key. Without that, every attempt by one Bot would share a key and a new comment
+    would be silently suppressed by the previous one (the Q02 G1 functional half).
+
+    A caller that hands the **frozen Bot-only** marker for an attempt-scoped body (the two differ
+    only by the ``-ATTEMPT`` suffix inside the tag) is recognised too, so the old envelope shape
+    cannot re-create the per-Bot collision. An empty/absent hint keeps the documented "no
+    idempotency key, no retry" behaviour: a human comment is not deduplicated.
+    """
+    if not marker:
+        return marker
+    match = IDEMPOTENCY_PREFIX_RE.match(body)
+    if match is None:
+        return marker
+    prefix = match.group(0)
+    if prefix.startswith(marker):
+        return prefix
+    # `<postel-b-ULID>` handed for a `<postel-b-ULID-ATTEMPT>` body: the suffix is the key.
+    if marker.endswith(">") and prefix.startswith(marker[:-1] + "-"):
+        return prefix
+    return marker
 
 
 def require_capability(capabilities: Capabilities, needed: Capability, *, op: str) -> None:
@@ -177,9 +216,11 @@ class RemoteAdapter(Protocol):
 
 
 __all__ = [
+    "IDEMPOTENCY_PREFIX_RE",
     "READ_OPS",
     "WRITE_OPS",
     "WRITE_OP_CAPABILITY",
     "RemoteAdapter",
+    "idempotency_prefix",
     "require_capability",
 ]

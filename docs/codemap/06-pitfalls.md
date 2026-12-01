@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:10926` 的 `setRepoState()`）。
+（`assets.py:11956` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -2442,7 +2442,37 @@ comments added by us : []                # ← 我们的评论被抑制，一条
 三个里任一答案是"是/后者/声称"，那么这个值只能用来**缩小候选集**，判定还要另一条证据（作者、
 我们自己的记录、或签名）。
 
-### T105 ❌ 把用户数据直接写进 `href`：About 的 origin 能让 `javascript:` 执行（Q02 G2，U10 已修）
+### T105 ❌ 同一个「公开身份」当幂等键：一个 Bot 的第二次评论被它自己的第一次挡住（V08 已修）
+
+**症状**：T104 修掉了「陌生人的 marker 副本被当成我们的」之后，键**仍然只是 Bot 的 marker**
+`<postel-b-<BOT_ULID>>`。于是同一个 Bot 在同一个 PR 上的**第二条**评论命中了它自己的第一条：
+
+```text
+$ PYTHONPATH=src:. uv run python /tmp/v08/probe_idem.py     # 分支基线（d90a87401），改之前
+first call  -> id 2001 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A
+second call -> id 2001 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A
+second post suppressed: True
+comments stored: ['<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>round 1: please fix A']
+```
+
+Q02 的测试只发一次，所以是绿的；V04/V05 的多轮评审一上线，第 2 轮的 Bot 评论就永远发不出去。
+
+**为什么**：「幂等」回答的是「**这次尝试**是不是已经落地了」，而 marker 回答的是「这是哪个
+Bot 说的」。两个问题共用一个值，重试正确、新评论错误。任何「每个作者一个身份、每个动作一次
+调用」的写路径都会踩到同一形状（通知、审计、webhook 投递）。
+
+**正解（V08）**：键 = 正文里的 **attempt 段**：`<postel-b-BOT-ATTEMPT>`（doc 14 §2.1 的追加式
+扩写；`bot_marker(bot_id)` 仍逐字节返回冻结形式）。attempt id 在评论**入队时**铸造并持久化
+（评审流里就是 `review_comments.comment_id`），重试复用同一行 → 同一个键；新评论是新行 → 新键。
+`idempotency_prefix(body, marker)` 从**正文**取键（调用方只给 Bot-only marker 也不会退化成每个
+Bot 一个键），作者校验（T104）原样保留。参考 fake 也按同一规则实现，否则一致性套件会照着错的
+契约写（06 T98 的同一类分叉）。
+
+**通用判据**：给写操作加幂等键时，先给**那次尝试**起个名字（队列行的 id / 调用方传入的
+idempotency-key），再看这个值能不能从重试里拿回来；**不要**拿作者、URL 或内容摘要当键——
+作者会重复、URL 会复用、内容相等不代表同一次尝试。
+
+### T106 ❌ 把用户数据直接写进 `href`：About 的 origin 能让 `javascript:` 执行（Q02 G2，U10 已修）
 
 **症状**：`u04RenderAbout` 做 `link.href = repo.originUrl`，而 `originUrl` 是
 `git config remote.origin.url` 的**逐字**值。仓库自己的 `.git/config` 写
@@ -2466,7 +2496,7 @@ scheme 策略是**渲染层的 sink 策略**，不是"这条数据长什么样"�
 看起来像 URL"，而是**代码里的一条 allowlist**）？Q02 的 C4 口径值得抄：从**服务字节**里数
 `.href =` 的赋值，数据驱动的那些必须逐个说清楚它指哪、怎么过滤。
 
-### T106 ❌ 共用的渲染尾巴把专属 placeholder 盖掉：群聊一直显示「给 这个会话 发消息」（U02-S28，U10 顺带修）
+### T107 ❌ 共用的渲染尾巴把专属 placeholder 盖掉：群聊一直显示「给 这个会话 发消息」（U02-S28，U10 顺带修）
 
 **症状**：`openChat(kind, targetId, name)` 已经按选中项把 placeholder 填成
 `给 postel 维护组 发消息`，但它的最后一行 `refreshTombstone(surface, …)` 又跑了一遍

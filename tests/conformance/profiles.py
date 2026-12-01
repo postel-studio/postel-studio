@@ -17,7 +17,9 @@ from pathlib import Path
 
 from postel_studio.remote import (
     READ_ONLY_CAPABILITIES,
+    Actor,
     Capability,
+    Comment,
     MarkerEnvelope,
     RemoteAdapter,
     RemoteErrorKind,
@@ -182,6 +184,20 @@ def _marker() -> MarkerEnvelope:
     return MarkerEnvelope(marker="<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>")
 
 
+def _fake_seed_foreign(adapter: RemoteAdapter, number: int, body: str) -> str | None:
+    """Append a third-party comment to the fake's live dataset (V08 authorship check)."""
+    if not isinstance(adapter, FakeRemoteAdapter):
+        return None
+    comment = Comment(
+        id="9101",
+        raw_body=body,
+        author=Actor(platform_id="666", login="mallory", display_name="Mallory"),
+        created_at="2026-11-29T12:00:00Z",
+    )
+    adapter.dataset.comments.setdefault(number, []).append(comment)
+    return comment.id
+
+
 def _fake_facts() -> ConformanceFacts:
     return ConformanceFacts(
         repo_name="example",
@@ -229,6 +245,7 @@ def _fake_profile(name: str, factory: FakeFactory) -> AdapterProfile:
         error_scenarios=_fake_error_scenarios(factory),
         unreachable_kinds={},
         marker_idempotency=True,
+        seed_foreign_comment=_fake_seed_foreign,
     )
 
 
@@ -358,6 +375,10 @@ def local_profile(
             "write_idempotency:post_comment": (
                 "no comment capability, so there is no post_comment retry contract to prove"
             ),
+            "write_idempotency:authorship": (
+                "no comment capability, so there is no marker lookup whose authorship could be "
+                "tested"
+            ),
         },
     )
 
@@ -443,6 +464,12 @@ def github_profile(server: FakeGitHub) -> AdapterProfile:
         # platform state without a per-instance ETag cache masking it (see G07 spec Q6).
         return make()
 
+    def seed_foreign_comment(_adapter: RemoteAdapter, number: int, body: str) -> str | None:
+        """Seed a third-party marker copy on the stateful loopback server (V08)."""
+        seeded = server.seed_comment(number, body)
+        seeded["user"] = {"login": "mallory", "id": 666, "name": "Mallory"}
+        return str(seeded["id"])
+
     return AdapterProfile(
         name="github",
         make_adapter=make,
@@ -497,6 +524,7 @@ def github_profile(server: FakeGitHub) -> AdapterProfile:
             ),
         },
         marker_idempotency=True,
+        seed_foreign_comment=seed_foreign_comment,
     )
 
 

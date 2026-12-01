@@ -47,12 +47,34 @@ Examples (raw body):
 No `@` character is ever emitted next to a Bot name. Names, avatars and colours come from the local
 Bot row, not from the marker.
 
+### 2.1 Amendment (V08, 2026-12-01): the bot marker may carry the attempt id
+
+Doc 14 §2's bot token `<postel-b-<BOT_ULID>>` identifies **a Bot**, which is the wrong key for
+comment idempotency (G04 D3): a Bot that commented in review round 1 and again in round 2 found its
+own round-1 comment and skipped the round-2 post — the functional half of Q02 §5 G1 fixed by
+[V08](issues/V08-comment-idempotency.md). The token is therefore **extended additively**:
+
+- `<postel-b-<BOT_ULID>-<ATTEMPT_ULID>>` — the same bot id plus a second 26-character Crockford
+  ULID, the id of the **queued comment** (minted once, reused by a retry; in the shipped review flow
+  it is the persisted `review_comments.comment_id`);
+- `<postel-b-<BOT_ULID>>` remains valid and is still exactly what `bot_marker(bot_id)` returns, byte
+  for byte: existing bodies, parsers, renderers, fixtures and the frozen §2 examples are unchanged;
+- mention markers are unchanged (`<postel-m-<BOT_ULID>>`); the suffix exists on bot markers only,
+  and a suffixed mention is inert marker-shaped text;
+- both ids are ULIDs, so the tag name is still letters/digits/hyphens and GitHub still strips it.
+
+Readers keep only `bot_id` for identity and rendering. The attempt id is write-path evidence for the
+idempotency lookup (prefix **and** author, §4), never a displayed value. The reason for the
+amendment is the bug: the frozen token identifies a Bot, and an idempotency key must identify an
+attempt.
+
 ## 3. Serialization rules
 
 - The composer serializes a `@Bot` chip into **visible plain text + the marker tag** (e.g.
   `Reviewer<postel-m-…>`). GitHub readers see the plain name; our renderer shows an `@` chip. The
   visible name is a snapshot; the marker id resolves renames and deletions.
-- A Bot-authored body starts with exactly one bot marker; a body without it is a user message.
+- A Bot-authored body starts with exactly one bot marker (optionally carrying the §2.1 attempt id);
+  a body without it is a user message.
 - Bot names are never `@`-prefixed in the raw body (that would render a real mention on GitHub).
 - Markers must not appear inside code spans or fenced code blocks: GitHub shows those literally.
 - One marker per mention; no nested angle brackets; lowercase tag names.
@@ -128,9 +150,11 @@ markers are stripped there.
 ## 6. Tests
 
 - Serializer: a mention produces exactly `<postel-m-<ULID>>` and the body contains no `@` next to a
-  Bot name; a bot body starts with exactly one `<postel-b-<ULID>>`.
+  Bot name; a bot body starts with exactly one `<postel-b-<ULID>>`. With an attempt id the same
+  serializer emits `<postel-b-<ULID>-<ATTEMPT_ULID>>` and the body parses back to that id (V08).
 - Parser: markers inside fenced code and inline code are ignored; malformed/uppercase ids are
-  ignored; unknown tags behave like plain Markdown.
+  ignored; unknown tags behave like plain Markdown; a suffixed **mention** is inert, while a
+  suffixed **bot** marker yields the same bot id plus its attempt id (V08).
 - Trust: a marker in a README or a comment not created by the integration is dropped.
 - Deleted: soft-deleted Bot renders the tombstone state; purged/unknown id renders `unresolved`
   with the text intact; mention chip cannot dispatch.

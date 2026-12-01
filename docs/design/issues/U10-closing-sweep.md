@@ -169,7 +169,7 @@ Drive-by fixes recorded rather than hidden:
 - `U02-S28` (the group composer's placeholder) was **already red on `main`**: `refreshTombstone`
   re-wrote the `{name}` placeholder from the (absent) Bot even for a group surface, so the group
   chat always read `给 这个会话 发消息`. The browser script is not in CI, which is why nobody saw
-  it. U10 guards that write with `surface.kind === "bot"` (pitfall T106) and the U02 run is green.
+  it. U10 guards that write with `surface.kind === "bot"` (pitfall T107) and the U02 run is green.
 - `tools/acceptance/u04_seed.py` grew the U10 fixtures (origins, a 205-commit repo, 12 tasks, two
   folders, one real submission). `u04_repo.mjs`'s seeded expectations were updated accordingly
   (PR counts 2/1/1, Security policy ✓, last-touch columns).
