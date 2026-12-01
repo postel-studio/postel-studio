@@ -116,6 +116,13 @@ INDEX_HTML: Final = """<!doctype html>
     --link: #58a6ff; --ok: #3fb950; --warn: #d29922;
     --danger: #f85149; --danger-text: #ffb4ab;
     --shadow: rgb(0 0 0 / 45%);
+    /* U01c · 字体三段（原型 `:root` P:11–13 逐字）。U00b F4：这三个 token 以前**根本没定义**，
+       页面用的是字面栈，于是「`--mono` 给 id/code」这条契约在页面上不存在。取值抄原型，
+       不在这里另造一套；`--cjk` 与 `--mono` 引用 `--font`，与原型同一套继承关系。 */
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial,
+      sans-serif;
+    --cjk: "Noto Sans SC", var(--font);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     /* U01b / Q18（= U01a-T05）：原型在 `P:664`（搜索框聚焦边框）与 `P:791`（`#nb-perm`）用了
        `--input` 却从未定义，那两条声明在原型里是无效的。这里按原型 `--rk-input` 的取值
        （`P:480` 暗 / `P:490` 浅）把它定义成真实 token，两处边框才真的看得见。 */
@@ -128,7 +135,7 @@ INDEX_HTML: Final = """<!doctype html>
       --field: #f6f8fa; --field-alt: #eef1f4; --link: #0969da; --ok: #1a7f37;
       --warn: #9a6700; --danger: #cf222e; --danger-text: #a40e26;
       --shadow: rgb(31 35 40 / 16%);
-      --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
+      --sel: rgb(28 28 28 / 8%); --row-hover: rgb(28 28 28 / 4%);
       --input: #1c1c1c3d;
     }
   }
@@ -138,13 +145,13 @@ INDEX_HTML: Final = """<!doctype html>
     --field: #f6f8fa; --field-alt: #eef1f4; --link: #0969da; --ok: #1a7f37;
     --warn: #9a6700; --danger: #cf222e; --danger-text: #a40e26;
     --shadow: rgb(31 35 40 / 16%);
-    --sel: rgb(9 105 218 / 10%); --row-hover: rgb(89 99 110 / 6%);
+    --sel: rgb(28 28 28 / 8%); --row-hover: rgb(28 28 28 / 4%);
     --input: #1c1c1c3d;
   }
 
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
     background: var(--bg); color: var(--text);
-    font: 16px/1.7 -apple-system, "Noto Sans CJK SC", "PingFang SC", sans-serif; }
+    font-size: 16px; line-height: 1.7; font-family: var(--cjk); }
   main { padding: 40px; border: 1px solid var(--line); border-radius: 14px;
     background: var(--panel); box-shadow: 0 10px 40px var(--shadow); }
   h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: .5px; }
@@ -167,7 +174,7 @@ INDEX_HTML: Final = """<!doctype html>
   #reconnect:disabled { opacity: .5; cursor: progress; }
   dl { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 0; }
   dt { color: var(--muted); }
-  dd { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  dd { margin: 0; font-family: var(--mono);
     transition: opacity .2s; }
   /* 断连期间已加载的数据是过期的：灰化 + 右上角角标，不假装仍是最新 */
   #content { position: relative; transition: opacity .2s; }
@@ -210,7 +217,7 @@ INDEX_HTML: Final = """<!doctype html>
       box-shadow: inset 2px 0 var(--ok); }
   #repo-list li[data-selected="true"] .repo-name { color: var(--ok); }
   #repo-list li:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
-  .repo-name { display: block; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .repo-name { display: block; font-family: var(--mono); }
   .repo-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
   #repo-empty { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
   #repo-state { margin: 12px 0 0; font-size: 13px; color: var(--warn); }
@@ -239,8 +246,8 @@ INDEX_HTML: Final = """<!doctype html>
   #branch-list li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0;
     font-size: 14px; border-top: 1px solid var(--field); }
   #branch-list li:first-child { border-top: none; }
-  .branch-name { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  .branch-sha { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
+  .branch-name { font-family: var(--mono); }
+  .branch-sha { font-family: var(--mono); font-size: 12px;
     color: var(--muted); }
   .branch-upstream { font-size: 12px; color: var(--muted); }
   .branch-current { margin-left: auto; padding: 1px 8px; font-size: 12px; color: #1f2328;
@@ -280,10 +287,10 @@ INDEX_HTML: Final = """<!doctype html>
   #diff-truncated { margin: 10px 0 0; padding: 7px 10px; font-size: 13px; color: #1f2328;
     background: var(--warn); border-radius: 6px; }
   #diff-stat { margin: 10px 0 0; font-size: 13px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    font-family: var(--mono); }
   /* 不设固定宽度、不假设中文宽度（D9）：等宽字体 + 可换行 + 自身滚动。 */
   #diff-patch { margin: 10px 0 0; max-height: 60vh; overflow: auto; white-space: pre-wrap;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; line-height: 1.5; }
+    font-family: var(--mono); font-size: 12px; line-height: 1.5; }
   .diff-add { color: var(--ok); }
   .diff-del { color: var(--danger); }
   .diff-hunk { color: var(--link); }
@@ -321,7 +328,7 @@ INDEX_HTML: Final = """<!doctype html>
   #bot-list li[data-selected="true"] { background: var(--field-alt);
       box-shadow: inset 2px 0 var(--ok); }
   #bot-list li:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
-  .bot-name { display: block; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .bot-name { display: block; font-family: var(--mono); }
   .bot-permission { display: inline-block; margin-right: 6px; padding: 0 6px; font-size: 11px;
     color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; }
   .bot-permission[data-unavailable="true"] { color: var(--danger-text);
@@ -378,9 +385,9 @@ INDEX_HTML: Final = """<!doctype html>
   #charter-permission-row { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   #charter-permission { margin-left: 8px; }
   #charter-memory { margin: 8px 0 0; font-size: 13px; color: var(--muted);
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+    font-family: var(--mono); word-break: break-all; }
   #charter-content { margin: 10px 0 0; max-height: 60vh; overflow: auto;
-    white-space: pre-wrap; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    white-space: pre-wrap; font-family: var(--mono);
     font-size: 12px; line-height: 1.6; }
   #charter[data-state="idle"] #charter-memory,
   #charter[data-state="idle"] #charter-content,
@@ -414,7 +421,7 @@ INDEX_HTML: Final = """<!doctype html>
       color: var(--danger-text);
     background: rgb(248 81 73 / 12%); border: 1px solid rgb(248 81 73 / 45%); border-radius: 6px; }
   #workspace-bot, #workspace-path, #workspace-branch { margin: 6px 0 0; font-size: 13px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+    font-family: var(--mono); word-break: break-all; }
   #workspace[data-state="idle"] #workspace-form,
   #workspace[data-state="idle"] #workspace-details,
   #workspace[data-state="idle"] #workspace-bot,
@@ -444,11 +451,11 @@ INDEX_HTML: Final = """<!doctype html>
     background: rgb(248 81 73 / 12%); border: 1px solid rgb(248 81 73 / 45%); border-radius: 6px; }
   #agent-detail { margin: 10px 0 0; }
   #agent-kind, #agent-version, #agent-protocol, #agent-elapsed { margin: 4px 0 0;
-    font-size: 13px; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px; font-family: var(--mono);
     word-break: break-all; }
   #agent-flags-title { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
   #agent-flags { margin: 4px 0 0; padding-left: 20px; font-size: 13px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    font-family: var(--mono); }
   #agent-flags li { margin: 2px 0; }
   #agent[data-state="idle"] #agent-detail,
   #agent[data-state="loading"] #agent-detail,
@@ -473,7 +480,7 @@ INDEX_HTML: Final = """<!doctype html>
     background: rgb(248 81 73 / 12%); border: 1px solid rgb(248 81 73 / 45%); border-radius: 6px; }
   #task-details { margin: 10px 0 0; }
   #task-id, #task-status-line { margin: 4px 0 0; font-size: 13px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+    font-family: var(--mono); word-break: break-all; }
   /* S15：重跑按钮只在 interrupted 出现；其它态一律收起。 */
   #task:not([data-state="interrupted"]) #task-rerun { display: none; }
   #task[data-state="idle"] #task-form,
@@ -487,7 +494,7 @@ INDEX_HTML: Final = """<!doctype html>
      状态由 data-state 决定；打开 diff 复用 #diff 面板，不在这里画第二份。 */
   #candidate-detail { margin-top: 8px; }
   #candidate-branch, #candidate-stat { margin: 4px 0 0; font-size: 13px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; word-break: break-all; }
+    font-family: var(--mono); word-break: break-all; }
   #candidate-error { margin: 8px 0 0; padding: 7px 10px; font-size: 13px; color: var(--danger-text);
     background: rgb(248 81 73 / 12%); border: 1px solid rgb(248 81 73 / 45%); border-radius: 6px; }
   #candidate-open { margin-top: 8px; padding: 7px 14px; font-size: 14px; color: inherit;
@@ -562,29 +569,52 @@ INDEX_HTML: Final = """<!doctype html>
   /* 选中/悬停底色：原型用 `--sel` / `--row-hover` 两个 token；这里是它们的取值，
      **不**另开一段浅色媒体查询——整页只能有一处浅色覆盖块（`@media` 里那个）。 */
   :root { --rail: 300px; --tr: 200ms cubic-bezier(.25,.46,.45,.94);
-    --sel: rgb(88 166 255 / 14%); --row-hover: rgb(139 149 167 / 8%); }
+    --sel: rgb(245 245 245 / 10%); --row-hover: rgb(245 245 245 / 6%);
+    /* U01c：`.cnt` 两色（原型 P:940 `.cnt` 的 `--attention` + 16% 底）。底是半透明叠加，
+       两套主题共用一个值——那正是原型自己的写法（它也没有第二份）。 */
+    --cnt-fg: var(--warn); --cnt-bg: rgb(226 134 0 / 16%); }
   body.shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
     grid-template-rows: 100vh; overflow: hidden; place-items: stretch;
-    min-height: 100vh; font-size: 14px; }
+    min-height: 100vh; font-size: 14px;
+    /* 原型 P:618 的 body 覆盖：壳里用 `--font`（无 CJK 首选），页面其余部分用 `--cjk`。 */
+    font-family: var(--font); }
   /* ---- 左栏 ---- */
   .rail { min-width: 0; min-height: 0; display: flex; flex-direction: column;
     background: var(--bg); border-right: 1px solid var(--line); }
-  /* U07：页脚钉在左栏底部（`.crail-body` 抢走剩余高度，页脚 `flex:none`）。 */
-  .crail { position: relative; }
+  /* U07：页脚钉在左栏底部（`.crail-body` 抢走剩余高度，页脚 `flex:none`）。
+     U01c：`line-height:1.5` 与原型 `body` 的 1.5 对齐——本页 body 是 1.7，而左栏里
+     `.folder-h` / `.fcnt` / `.caret` 都**继承**行高（只有名字/摘要/段头显式给了行高），
+     1.7 会让每个分组头高 2px，逐段累积成整栏下移（实测第一行 117→119px）。 */
+  .crail { position: relative; line-height: 1.5; }
   .crail-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 8px 10px; }
-  .rail-brand { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px;
-    min-height: 56px; flex: none; }
-  .rail-brand .logo { width: 30px; height: 30px; border-radius: 10px; background: var(--text);
-    color: var(--bg); display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  /* U01c · 左栏顶行（原型 P:1019–1024）：搜索 / 通知 / `+`，右对齐，三个 32px 圆钮。
+     U01a 的品牌块是**替代品**（原型左栏没有品牌）——U01c 按原型换成顶行（规格 D5）。 */
+  .crail-top { display: flex; align-items: center; gap: 6px; padding: 12px 10px 6px;
     flex: none; }
-  .rail-brand .bn { font-size: 13.5px; font-weight: 600; line-height: 18px; }
-  .rail-brand .bs { font-size: 10.5px; line-height: 14px; color: var(--muted); }
-  .crail-sec { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .05em;
-    color: var(--muted); padding: 10px 8px 4px; text-transform: uppercase; }
+  /* 原型 P:860 的 `.crail-ibtn{background:var(--bg-muted)}`：顶行与页脚齿轮都有底色
+     （对话浮钮/右栏开关另有自己的底色，所以这里只挑左栏这两处，不动 `.side-toggle`）。 */
+  .crail-top .crail-ibtn, #rail-foot .crail-ibtn { background: var(--bg-muted); }
+  .crail-top .spacer { flex: 1; }
+  .crail-sec { display: flex; align-items: center; font-size: 11px; line-height: 16px;
+    font-weight: 600; letter-spacing: .05em; color: var(--muted); padding: 10px 8px 4px;
+    /* U01c 修掉 U00b F3：原型没有 `text-transform`（P:863），多出来的 uppercase 把
+       「Bots」渲染成「BOTS」——逐字对齐原型，不加这条声明。
+       `display:flex` 也是原型的（P:863）：没有它，段头里那颗 20px 的 `+` 会换行，
+       段头高度从 34px 变 50px（实测），整栏版式跟着漂。 */
+  }
+  /* 段头的 `+`（原型 P:864–865）：20px / 6px 圆角 / 15px 字号。 */
+  .csec-add { margin-left: auto; width: 20px; height: 20px; border-radius: 6px;
+    display: grid; place-items: center; color: var(--muted); font-size: 15px;
+    line-height: 1; background: none; border: none; font: inherit; font-size: 15px;
+    cursor: pointer; }
+  .csec-add:hover { background: var(--bg-muted); color: var(--text); }
   .crail-list { display: flex; flex-direction: column; gap: 2px; }
   .cbot, .cgroup, .crepo, .folder-h { display: flex; align-items: center; gap: 10px;
     padding: 8px; border-radius: 12px; width: 100%; text-align: left; font: inherit;
-    font-size: 13.5px; color: var(--text); background: none; border: none; cursor: pointer; }
+    font-size: 13.5px; color: var(--text); background: none; border: none; cursor: pointer;
+    /* U01c 修掉 U00b F2：原型 P:998 有 `transition:background .14s ease`，本页原来没有，
+       于是 hover 是硬跳。逐值补上（`.folder-h` 单独那条在下面，值相同）。 */
+    transition: background .14s ease; }
   .cbot:hover, .cgroup:hover, .crepo:hover, .folder-h:hover { background: var(--row-hover); }
   .cbot.sel, .cgroup.sel, .crepo.sel { background: var(--sel); }
   .cbot .mid, .cgroup .mid, .crepo .mid { min-width: 0; flex: 1; display: block; }
@@ -592,6 +622,22 @@ INDEX_HTML: Final = """<!doctype html>
     font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cbot .snip, .cgroup .snip, .crepo .grp { display: block; font-size: 11.5px; line-height: 16px;
     color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* U01c · 行右侧列（原型 P:876–880）：时间 10.5px + 状态点 7px。`--muted-2` 是时间色
+     （原型用 `--fg-faint`；本页最接近的语义名是 `--muted-2`，两套主题下均 ≥4.5:1）。 */
+  .cbot .right, .cgroup .right { display: flex; flex-direction: column; align-items: flex-end;
+    gap: 6px; flex: none; }
+  .cbot .t, .cgroup .t { font-size: 10.5px; line-height: 14px; color: var(--muted-2);
+    white-space: nowrap; }
+  .rkb-dot { width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: var(--muted); }
+  .rkb-dot.run { background: var(--rk-working); }
+  .rkb-dot.wait { background: var(--rk-warning); }
+  .rkb-dot.idle { background: var(--muted); }
+  /* 仓库行的待审计数（原型 P:940 / P:78 的 `.cnt` 逐值）。没有待审项时 JS 不建这个节点：
+     0 不是「读不到」，0 就是没有——所以不显示，而不是显示一个 0。 */
+  .crepo .cnt { font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px;
+    background: var(--cnt-bg); color: var(--cnt-fg); margin-left: auto; line-height: 17px;
+    flex: none; }
   .crepo .rt { width: 32px; height: 32px; border-radius: 10px; background: var(--panel);
     color: var(--muted); display: grid; place-items: center; font-size: 11px; font-weight: 600;
     border: 1px solid var(--line); flex: none; }
@@ -638,6 +684,50 @@ INDEX_HTML: Final = """<!doctype html>
   .rail-state, .rail-empty, .rail-error { margin: 4px 8px; font-size: 12px; line-height: 17px;
     color: var(--muted); }
   .rail-error { color: var(--danger-text); }
+  /* U01c-S19：空态自带「新建」动作。单独一个节点、单独一条显隐规则——不塞进
+     `.rail-empty`（那个 `<p>` 的可见性是 u01a 已有的断言口径，textContent 里也不该多出按钮
+     文案）。`data-state` 不是 empty 时它就不在。 */
+  .rail-empty-act { margin: 2px 8px 6px; font-size: 12px; line-height: 17px; }
+  .rail-sec:not([data-state="empty"]) .rail-empty-act { display: none; }
+  .rail-empty-act button { padding: 2px 10px; height: 24px; border-radius: 999px;
+    border: 1px solid var(--line); background: none; color: var(--text); font: inherit;
+    font-size: 11.5px; cursor: pointer; }
+  .rail-empty-act button:hover { background: var(--bg-muted); }
+  /* 搜索（U01c-S11）：原型只画了那颗钮（P:1021），没有输入框；这是**实现出来的**筛选面
+     （规格 §3.2），所以样式按同一套左栏语言写，不发明第二种外观。 */
+  .crail-search { padding: 2px 10px 6px; flex: none; }
+  .crail-search[hidden] { display: none; }
+  .crail-search input { width: 100%; box-sizing: border-box; height: 30px;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--bg-muted);
+    color: var(--text); padding: 0 10px; font: inherit; font-size: 12.5px; outline: none; }
+  .crail-search input:focus { border-color: var(--input); }
+  /* 筛选后的「没有匹配」：它**不是**空态（`data-state` 仍是 ready），所以不共用 `.rail-empty`
+     的显隐规则，只由 `#rail[data-filtering]` 与本节点自己的「有没有匹配行」决定。 */
+  .rail-nomatch { display: none; margin: 4px 8px; font-size: 12px; line-height: 17px;
+    color: var(--muted); }
+  #rail[data-filtering="1"] .rail-sec[data-nomatch="1"] .rail-nomatch { display: block; }
+  .cbot[hidden], .cgroup[hidden], .crepo[hidden], .bot-folder[hidden] { display: none; }
+  /* 通知角标（U01c-S11）：真实计数才有数字，读不到就不显示假的 0。 */
+  .crail-ibtn { position: relative; }
+  .crail-badge { position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px;
+    padding: 0 3px; border-radius: 999px; background: var(--cnt-bg); color: var(--cnt-fg);
+    font-size: 9.5px; line-height: 14px; font-weight: 600; text-align: center; }
+  .crail-badge[hidden] { display: none; }
+  /* 通知浮层：与 `+` 菜单同一套语言（P:931），只是从右上角那颗钮往下挂。 */
+  .crail-pop { position: absolute; left: 8px; top: 52px; width: 270px; z-index: 31;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 22%); padding: 8px; }
+  .crail-pop[hidden] { display: none; }
+  .crail-pop-h { padding: 4px 8px 6px; font-size: 11px; font-weight: 600; color: var(--muted);
+    letter-spacing: .04em; }
+  .crail-pop-item { display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 7px 8px; border-radius: 8px; font: inherit; font-size: 12.5px;
+    color: var(--text); text-align: left; background: none; border: none; cursor: pointer; }
+  .crail-pop-item:hover { background: var(--bg-muted); }
+  .crail-pop-item .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .crail-pop-item .c { font-size: 10.5px; color: var(--muted-2); flex: none; }
+  .crail-pop-empty { padding: 6px 8px 8px; font-size: 12px; color: var(--muted); }
   .folder-body .grp-hint { padding: 2px 10px 8px; font-size: 11px; color: var(--muted); }
   /* 焦点环：原型是点击稿没有焦点样式，这里用原型自己的 --link 推导（规格 D7） */
   .rail :is(button, [tabindex]):focus-visible { outline: 2px solid var(--link);
@@ -899,7 +989,10 @@ INDEX_HTML: Final = """<!doctype html>
   /* 切换按钮：原型那条指向 id `side-toggle` 的规则（P:755）是死规则（元素带的是 class），
      本页**不抄**（U01b-S35）；过渡挂在类上，
      与 `.chat-float` 的按下缩放（P:999–1000）一起。 */
-  .side-toggle { transition: color .12s ease, background .12s ease, transform .15s ease; }
+  /* U01c：原型 `.chat-float`（P:999）给的过渡是 150ms 三连；本页原来把 color/background
+     写成 .12s（那是 `.rkb-icobtn` 的值），于是按下缩放与变色不同步。逐值改回原型的 150ms
+     （U01a-S29 量的就是这条）。 */
+  .side-toggle { transition: color .15s ease, background .15s ease, transform .15s ease; }
   .side-toggle.on { background: var(--field); color: var(--text); }
   .side-toggle:active { transform: scale(.94); }
   .chat-float { position: absolute; top: 12px; right: 14px; z-index: 3; background: var(--bg);
@@ -965,7 +1058,7 @@ INDEX_HTML: Final = """<!doctype html>
     --rk-link: var(--link);
     --rk-working: var(--ok);
     --rk-eye: #101014;
-    --rk-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --rk-mono: var(--mono);
   }
   .rkb, .rkb * { box-sizing: border-box; }
   .rkb-thread, .grp-thread, .rkb-composer, .repo-chat, .rkb-bubble,
@@ -1386,11 +1479,11 @@ INDEX_HTML: Final = """<!doctype html>
     border: 1px solid var(--line); color: var(--muted); flex: none; }
   .st-tag.ok { color: var(--ok); border-color: var(--ok); }
   .st-tag.m5 { letter-spacing: .04em; }
-  .st-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px;
+  .st-mono { font-family: var(--mono); font-size: 11.5px;
     color: var(--muted); white-space: nowrap; max-width: 46%; overflow: hidden;
     text-overflow: ellipsis; }
   .st-pre { margin: 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; line-height: 17px;
+    font-family: var(--mono); font-size: 11.5px; line-height: 17px;
     white-space: pre-wrap; max-height: 220px; overflow: auto; color: var(--text); }
   .st-pre[hidden] { display: none; }
   .st-note { margin: 0; padding: 8px 26px 14px; font-size: 11.5px; color: var(--muted);
@@ -1729,21 +1822,43 @@ INDEX_HTML: Final = """<!doctype html>
 </head>
 <body class="shell" id="app">
 <aside class="rail crail" id="rail" aria-label="Bots、群聊与仓库">
-  <div class="rail-brand">
-    <span class="logo" aria-hidden="true">P</span>
-    <span class="brand-txt">
-      <span class="bn">Postel Studio</span>
-      <span class="bs">本地 Agent 工作台</span>
-    </span>
-    <!-- U01b · `+` 菜单入口（原型 P:1026 的 #new-menu）。菜单绝对定位在左栏里，
-         覆盖行而不是把行推下去（P:931）。 -->
+  <!-- U01c · 左栏顶行（原型 P:1019–1024）：spacer + 搜索 / 通知 / `+`，三个 32px 圆钮。
+       U01a 的品牌块是替代品（原型左栏没有品牌），U01c 按原型换回来（规格 §3.1 / D5）。
+       三颗钮都同时有 `title` 与 `aria-label`（U01a-S27）。 -->
+  <div class="crail-top">
     <span class="spacer" aria-hidden="true"></span>
+    <button class="crail-ibtn" id="rail-search-btn" type="button" title="搜索"
+            aria-label="搜索" aria-expanded="false" aria-controls="rail-search">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"
+        aria-hidden="true"><path
+        d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1
+          -.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0
+          0 0 11.5 7Z"/></svg></button>
+    <button class="crail-ibtn" id="rail-notify" type="button" title="通知"
+            aria-label="通知" aria-expanded="false" aria-controls="rail-notify-pop">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"
+        aria-hidden="true"><path
+        d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0-.252.113-.235.25A2
+          2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0
+          0 1 13.482 13H2.518a1.516 1.516 0 0 1-1.263-2.36l1.703-2.554A.255.255 0 0 0 3
+          7.947Z"/></svg><span class="crail-badge" id="rail-notify-count" hidden></span></button>
     <button class="crail-ibtn" id="new-menu" type="button" title="新建" aria-label="新建"
             aria-haspopup="menu" aria-expanded="false" aria-controls="newmenu">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
         d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5
           0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg>
     </button>
+  </div>
+  <!-- U01c-S11 的搜索：原型只画了那颗钮、没有输入框（P:1021），所以筛选面是**实现出来的**
+       （规格 §3.2）。它筛的是已经在内存里的三段行，不发帧（D3）。 -->
+  <div class="crail-search" id="rail-search" hidden>
+    <input id="rail-search-input" type="search" placeholder="搜索 Bot、群聊、仓库"
+           aria-label="搜索左栏" autocomplete="off" spellcheck="false">
+  </div>
+  <!-- U01c-S11 的通知：真实计数（每个仓库的 `local_only` 候选之和）或诚实空态。 -->
+  <div class="crail-pop" id="rail-notify-pop" role="dialog" aria-label="通知" hidden>
+    <div class="crail-pop-h">待审变更</div>
+    <div id="rail-notify-body"></div>
   </div>
   <div class="newmenu" id="newmenu" role="menu" aria-label="新建" hidden>
     <input class="newmenu-search" id="newmenu-search" type="text" placeholder="至: 搜索"
@@ -1766,17 +1881,23 @@ INDEX_HTML: Final = """<!doctype html>
     <!-- 左栏三段（规格 D1）：Bots（含分组，可折叠）/ 群聊 / 仓库。每段的 data-state 归**段**所有，
          行容器只是容器——显隐由上面的 CSS 决定，JS 只写 data-state（T8）。 -->
     <section class="rail-sec" id="sec-bots" data-state="loading" aria-live="polite">
-      <div class="crail-sec">Bots</div>
+      <div class="crail-sec">Bots<button class="csec-add" id="new-bot" type="button"
+        title="新建 Bot" aria-label="新建 Bot">+</button></div>
       <div class="crail-list" id="rail-bots-list"></div>
       <p class="rail-state" id="rail-bots-state">正在加载…</p>
       <p class="rail-empty" id="rail-bots-empty">还没有 Bot。</p>
+      <div class="rail-empty-act"><button id="rail-bots-add" type="button">新建 Bot</button></div>
+      <p class="rail-nomatch" id="rail-bots-nomatch">没有匹配的 Bot</p>
       <p class="rail-error" id="rail-bots-error" role="alert"></p>
     </section>
     <section class="rail-sec" id="sec-groups" data-state="loading" aria-live="polite">
-      <div class="crail-sec">群聊</div>
+      <div class="crail-sec">群聊<button class="csec-add" id="new-group-inline" type="button"
+        title="新建群聊" aria-label="新建群聊">+</button></div>
       <div class="crail-list" id="rail-groups-list"></div>
       <p class="rail-state" id="rail-groups-state">正在加载…</p>
       <p class="rail-empty" id="rail-groups-empty">还没有群聊。</p>
+      <div class="rail-empty-act"><button id="rail-groups-add" type="button">新建群聊</button></div>
+      <p class="rail-nomatch" id="rail-groups-nomatch">没有匹配的群聊</p>
       <p class="rail-error" id="rail-groups-error" role="alert"></p>
     </section>
     <section class="rail-sec" id="sec-repos" data-state="loading" aria-live="polite">
@@ -1784,6 +1905,8 @@ INDEX_HTML: Final = """<!doctype html>
       <div class="crail-list" id="rail-repos-list"></div>
       <p class="rail-state" id="rail-repos-state">正在加载…</p>
       <p class="rail-empty" id="rail-repos-empty">还没有绑定仓库。</p>
+      <div class="rail-empty-act"><button id="rail-repos-add" type="button">添加仓库</button></div>
+      <p class="rail-nomatch" id="rail-repos-nomatch">没有匹配的仓库</p>
       <p class="rail-error" id="rail-repos-error" role="alert"></p>
     </section>
   </div>
@@ -3665,6 +3788,7 @@ INDEX_HTML: Final = """<!doctype html>
       section.nodes.list.textContent = "";      // 不留旧行装新鲜
       setRailState(kinds[i], "disconnected", "已断开：" + section.name + "未知");
     }
+    railResetMeta();     // U01c：状态点 / 时间 / 计数也属于上一次连接，一起清
   }
 
   function railErrorText(kind, code) {
@@ -3678,6 +3802,10 @@ INDEX_HTML: Final = """<!doctype html>
     btn.className = "cbot";
     btn.dataset.railBotId = String(bot.botId || "");
     btn.dataset.railBotFolderId = bot.folderId ? String(bot.folderId) : "";   // U01b：拖拽用
+    // U01c：右列的时间与状态点在 `applyRailMeta()` 里按**真实帧**填（Q22：绝不从名字推）。
+    // 行先建出来、元数据随后到——`data-rail-meta="pending"` 就是"还不知道"的显式标记，
+    // 它不显示任何状态文案，也不给状态点任何颜色类，免得用「空闲」骗一帧。
+    btn.dataset.railMeta = "pending";
     btn.draggable = true;                                                       // U01b-S01
     btn.appendChild(makeBotAvatar(bot, false));
     var mid = document.createElement("span");
@@ -3692,6 +3820,16 @@ INDEX_HTML: Final = """<!doctype html>
     mid.appendChild(nm);
     mid.appendChild(snip);
     btn.appendChild(mid);
+    var right = document.createElement("span");
+    right.className = "right";
+    var t = document.createElement("span");
+    t.className = "t";
+    var dot = document.createElement("span");
+    dot.className = "rkb-dot";
+    dot.title = "状态读取中";
+    right.appendChild(t);
+    right.appendChild(dot);
+    btn.appendChild(right);
     (function (botId) {
       // U01b-S11：刚拖完的那一下 click 不选中（拖拽不是选择手势）。
       btn.addEventListener("click", function () { railRowClick("bot", botId); });
@@ -3779,6 +3917,11 @@ INDEX_HTML: Final = """<!doctype html>
     }
     setRailState("bot", railBots.length === 0 ? "empty" : "ready");
     applyRailSelection();
+    applyRailMeta();     // U01c：整份重建后把真实状态/时间/计数贴回去
+    applyRailFilter();   // 重建会把行换掉，筛选态要重新贴
+    // 名册比元数据晚到是常态：到这里再补一轮（去重，重复渲染不会重复发帧）。
+    railLoadPerBot(railMetaToken);
+    loadRailSessions(railMetaToken);
     refreshOpenView();
   }
 
@@ -3811,6 +3954,14 @@ INDEX_HTML: Final = """<!doctype html>
       mid.appendChild(nm);
       mid.appendChild(snip);
       btn.appendChild(mid);
+      // U01c-S06：群聊行也有时间（原型 `.cgroup .t`，P:876）。成员数留在 `.snip` 里，
+      // 时间单独进右列，两件事互不挤压。
+      var right = document.createElement("span");
+      right.className = "right";
+      var t = document.createElement("span");
+      t.className = "t";
+      right.appendChild(t);
+      btn.appendChild(right);
       (function (groupId) {
         btn.addEventListener("click", function () { railRowClick("group", groupId); });
       }(String(group.groupId || "")));
@@ -3818,6 +3969,8 @@ INDEX_HTML: Final = """<!doctype html>
     }
     setRailState("group", railGroups.length === 0 ? "empty" : "ready");
     applyRailSelection();
+    applyRailMeta();
+    applyRailFilter();
     refreshOpenView();
   }
 
@@ -3861,6 +4014,9 @@ INDEX_HTML: Final = """<!doctype html>
       mid.appendChild(nm);
       mid.appendChild(grp);
       btn.appendChild(mid);
+      // U01c-S09：`.cnt` 只在**真的**有待审候选时出现，数字来自 `candidate.list`
+      // （`applyRailMeta()` 填）。读不到 ≠ 0：读失败就不出现，而不是显示一个假的 0。
+      btn.dataset.railPending = "";
       (function (id, name) {
         btn.addEventListener("click", function () { railRowClick("repo", id, name); });
       }(repoId, String(repo.name || "")));
@@ -3868,6 +4024,8 @@ INDEX_HTML: Final = """<!doctype html>
     }
     setRailState("repo", railRepos.length === 0 ? "empty" : "ready");
     applyRailSelection();
+    applyRailMeta();
+    applyRailFilter();
   }
 
   // 选中标记的唯一打/清点：列表整体重建后必须恢复（同 applyRepoSelection 的纪律）。
@@ -8561,7 +8719,510 @@ INDEX_HTML: Final = """<!doctype html>
     loadRailBots();
     loadRailGroups();
     loadRailRepos();
+    loadRailMeta();     // U01c：行之外的那一半（状态点 / 时间 / 计数）
   }
+
+  // =========================================================================
+  // U01c · 左栏的「元数据」那一半（规格 docs/design/issues/U01c-rail-completeness.md）
+  // -------------------------------------------------------------------------
+  // 三件事，全部来自真实帧，一个都不从名字推（Q22）：
+  //   1. 状态点 + 时间戳（S06/S07）：`thread.list` 给每个 Bot / 群聊的最新会话与 `lastMessageAt`；
+  //      `session.get` 给会话状态；`task.latest` 给派活状态；`run.started` / `run.updated`
+  //      事件覆盖它们（活数据优先，重连时再按帧重读）。
+  //   2. 仓库待审数 `.cnt` 与通知角标（S09/S11）：`candidate.list {repoId, reviewState:
+  //      "local_only"}` —— 帧没有全局形式，所以一个仓库一次；读失败就不出数字。
+  //   3. 搜索/通知两个面（S11）的显隐与内容。
+  // 读不到就说读不到：`null` 不渲染成 0，`pending` 不渲染成「空闲」。
+  // =========================================================================
+  var railMetaToken = 0;
+  var railThreads = { bot: {}, group: {}, repo: {} };   // key → thread 载荷
+  var railSessionState = {};      // botId → "active" | "idle"（最近一次读到的会话状态）
+  var railTaskState = {};         // botId → task.state（最近一次读到的派活状态）
+  var railLiveRun = {};           // botId → {dot, text}：比任何读到的旧值都新
+  var railRunBot = {};            // runId → botId（run.updated 不带 botId，用它接上）
+  var railPending = {};           // repoId → int（只在读成功时存在）
+  var railPendingFailed = {};     // repoId → true（读失败：未知不是 0）
+  var railFilter = "";            // 小写搜索串；空 = 不筛
+  var railSessionAsked = {};      // botId → 已经问过会话状态（去重，名册/会话先后无序）
+  var railTaskAsked = {};         // botId → 已经问过派活状态
+
+  var RAIL_RUN_TEXT = {
+    running: { dot: "run", text: "运行中" },
+    queued: { dot: "wait", text: "排队中" },
+    waiting_approval: { dot: "wait", text: "等待审批" },
+    done: { dot: "idle", text: "空闲" },
+    failed: { dot: "idle", text: "运行失败" },
+    cancelled: { dot: "idle", text: "已停止" },
+    interrupted: { dot: "idle", text: "已中断" }
+  };
+
+  function railResetMeta() {
+    railMetaToken += 1;
+    railThreads = { bot: {}, group: {}, repo: {} };
+    railSessionState = {};
+    railTaskState = {};
+    railLiveRun = {};
+    railRunBot = {};
+    railPending = {};
+    railPendingFailed = {};
+    railSessionAsked = {};
+    railTaskAsked = {};
+    setNotifyCount(null);
+    applyRailMeta();
+  }
+
+  function railBotIdForThread(threadId) {
+    var id = String(threadId || "");
+    for (var botId in railThreads.bot) {
+      if (Object.prototype.hasOwnProperty.call(railThreads.bot, botId)
+          && String(railThreads.bot[botId].threadId || "") === id) { return botId; }
+    }
+    return "";
+  }
+
+  // 一个 Bot 的状态：活事件 > 派活任务 > 会话 > 空闲。
+  // 「没有会话行」确实是空闲：内核在 run 开始执行之前就 `ensure_session`，所以真有回合在跑时
+  // 一定读得到 active。这里不猜、也不看名字。
+  function railStatusFor(botId) {
+    if (railLiveRun[botId]) { return railLiveRun[botId]; }
+    var task = railTaskState[botId];
+    if (task === "running") { return RAIL_RUN_TEXT.running; }
+    if (task === "queued") { return RAIL_RUN_TEXT.queued; }
+    if (railSessionState[botId] === "active") { return RAIL_RUN_TEXT.running; }
+    return { dot: "idle", text: "空闲" };
+  }
+
+  function railTimeText(epochSeconds) {
+    if (!epochSeconds) { return ""; }
+    // 复用收件箱那个相对时间（同一个页面里只有一份时间文案）。
+    return relativeTime(Number(epochSeconds), Date.now());
+  }
+
+  // 把读到的/事件带来的元数据贴到**已经存在的行**上（不重建 DOM，不打断焦点与选中）。
+  function applyRailMeta() {
+    var rows = railEl.querySelectorAll(".cbot");
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var botId = String(row.dataset.railBotId || "");
+      var bot = botById(botId);
+      var status = railStatusFor(botId);
+      var dot = row.querySelector(".rkb-dot");
+      if (dot) {
+        dot.className = "rkb-dot " + status.dot;
+        dot.title = "状态：" + status.text;
+      }
+      var snip = row.querySelector(".snip");
+      if (snip && bot) {
+        var folder = bot.folderId ? folderNameOf(String(bot.folderId)) : "";
+        // 状态是文字，不只是颜色（U01a-S07）：snippet 第一段就是它。
+        snip.textContent = status.text + " · 权限 " + String(bot.permission || "—")
+          + (folder ? " · " + folder : "");
+      }
+      var time = row.querySelector(".t");
+      var thread = railThreads.bot[botId];
+      if (time) {
+        time.textContent = thread ? railTimeText(thread.lastMessageAt) : "";
+        time.title = thread
+          ? (thread.lastMessageAt ? "最近一条消息" : "这个 Bot 还没有消息")
+          : "还没有会话";
+      }
+      row.dataset.railMeta = "ready";
+    }
+    var groups = railEl.querySelectorAll(".cgroup");
+    for (var g = 0; g < groups.length; g++) {
+      var groupRow = groups[g];
+      var groupId = String(groupRow.dataset.railGroupId || "");
+      var groupTime = groupRow.querySelector(".t");
+      if (groupTime) {
+        var groupThread = railThreads.group[groupId];
+        groupTime.textContent = groupThread ? railTimeText(groupThread.lastMessageAt) : "";
+      }
+    }
+    var repos = railEl.querySelectorAll(".crepo");
+    for (var r = 0; r < repos.length; r++) {
+      applyRepoCount(repos[r], String(repos[r].dataset.railRepoId || ""));
+    }
+  }
+
+  function applyRepoCount(row, repoId) {
+    var count = railPending[repoId];
+    var existing = row.querySelector(".cnt");
+    if (typeof count !== "number" || count <= 0) {
+      if (existing && existing.parentNode) { existing.parentNode.removeChild(existing); }
+      row.dataset.railPending = railPendingFailed[repoId] ? "unknown"
+        : (typeof count === "number" ? "0" : "");
+      return;
+    }
+    var pill = existing;
+    if (!pill) {
+      pill = document.createElement("span");
+      pill.className = "cnt";
+      row.appendChild(pill);
+    }
+    pill.textContent = String(count);
+    pill.title = count + " 个待审变更";
+    row.dataset.railPending = String(count);
+  }
+
+  function railPendingTotal() {
+    var total = 0;
+    var known = false;
+    var failed = false;
+    for (var repoId in railPending) {
+      if (!Object.prototype.hasOwnProperty.call(railPending, repoId)) { continue; }
+      total += railPending[repoId];
+      known = true;
+    }
+    for (var key in railPendingFailed) {
+      if (Object.prototype.hasOwnProperty.call(railPendingFailed, key)) { failed = true; }
+    }
+    return { total: total, known: known, failed: failed };
+  }
+
+  function setNotifyCount(total) {
+    var badge = document.getElementById("rail-notify-count");
+    if (!badge) { return; }
+    if (typeof total === "number" && total > 0) {
+      badge.textContent = String(total);
+      badge.hidden = false;
+    } else {
+      badge.textContent = "";
+      badge.hidden = true;   // 0 或未知都不出数字
+    }
+  }
+
+  function renderNotifyBody() {
+    var body = document.getElementById("rail-notify-body");
+    if (!body) { return; }
+    body.textContent = "";
+    if (railRepos.length === 0) {
+      var none = document.createElement("p");
+      none.className = "crail-pop-empty";
+      none.textContent = "还没有绑定仓库";
+      body.appendChild(none);
+      return;
+    }
+    var shown = 0;
+    for (var i = 0; i < railRepos.length; i++) {
+      var repo = railRepos[i];
+      var repoId = String(repo.repoId || "");
+      var count = railPending[repoId];
+      if (typeof count !== "number" || count <= 0) { continue; }
+      shown += 1;
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "crail-pop-item";
+      var name = document.createElement("span");
+      name.className = "n";
+      name.textContent = String(repo.name || "（未命名仓库）");
+      var c = document.createElement("span");
+      c.className = "c";
+      c.textContent = count + " 待审";
+      item.appendChild(name);
+      item.appendChild(c);
+      (function (id, repoName) {
+        item.addEventListener("click", function () {
+          closeRailNotify();
+          selectRail("repo", id, repoName);
+        });
+      }(repoId, String(repo.name || "")));
+      body.appendChild(item);
+    }
+    var failed = false;
+    for (var key in railPendingFailed) {
+      if (Object.prototype.hasOwnProperty.call(railPendingFailed, key)) { failed = true; }
+    }
+    if (shown === 0) {
+      var empty = document.createElement("p");
+      empty.className = "crail-pop-empty";
+      empty.textContent = failed ? "读取待审变更失败：数量未知" : "没有待审变更";
+      body.appendChild(empty);
+    }
+  }
+
+  function refreshNotify() {
+    var info = railPendingTotal();
+    // 有任何一个仓库读失败 → 总数未知，不出数字（未知不渲染成 0）。
+    setNotifyCount(info.failed ? null : info.total);
+    renderNotifyBody();
+  }
+
+  function loadRailMeta() {
+    var token = ++railMetaToken;
+    request("thread.list", { limit: 100 }, function (err, data) {
+      if (token !== railMetaToken) { return; }
+      if (!err && Array.isArray(data)) {
+        for (var i = 0; i < data.length; i++) {
+          var thread = data[i] || {};
+          var kind = String(thread.kind || "");
+          var key = kind === "bot" ? String(thread.botId || "")
+            : kind === "group" ? String(thread.groupId || "")
+              : kind === "repo" ? String(thread.repoId || "") : "";
+          if (!key) { continue; }
+          // thread.list 已按 lastMessageAt desc 排好：每个键的第一条就是最新的。
+          if (!railThreads[kind] || railThreads[kind][key]) { continue; }
+          railThreads[kind][key] = thread;
+        }
+      }
+      loadRailSessions(token);
+      loadRailPending(token);
+      applyRailMeta();
+    });
+  }
+
+  // 会话状态：每个「有会话」的 Bot 一次 `session.get`（帧没有批量形式）。按 botId 去重，
+  // 所以名册先到还是会话先到都能补齐；重连时 `railResetMeta` 清空重来。
+  function loadRailSessions(token) {
+    for (var botId in railThreads.bot) {
+      if (!Object.prototype.hasOwnProperty.call(railThreads.bot, botId)) { continue; }
+      if (railSessionAsked[botId]) { continue; }
+      var thread = railThreads.bot[botId];
+      if (!thread || !thread.threadId) { continue; }
+      railSessionAsked[botId] = true;
+      (function (id, threadId) {
+        request("session.get", { threadId: String(threadId), botId: id }, function (err, data) {
+          if (token !== railMetaToken) { return; }
+          if (!err && data && typeof data.state === "string") {
+            railSessionState[id] = data.state;
+          }
+          applyRailMeta();
+        });
+      }(botId, thread.threadId));
+    }
+  }
+
+  // 派活状态：每个 Bot 一次 `task.latest`。同样按 botId 去重（名册到了再补一轮）。
+  function railLoadPerBot(token) {
+    for (var i = 0; i < railBots.length; i++) {
+      var botId = String(railBots[i].botId || "");
+      if (!botId || railTaskAsked[botId]) { continue; }
+      railTaskAsked[botId] = true;
+      (function (id) {
+        request("task.latest", { botId: id }, function (err, data) {
+          if (token !== railMetaToken) { return; }
+          if (!err && data && typeof data.state === "string") {
+            railTaskState[id] = data.state;
+          }
+          applyRailMeta();
+        });
+      }(botId));
+    }
+  }
+
+  // 每个仓库的待审计数（也是通知角标的来源）。一个仓库一次，失败单独记账。
+  function loadRailPending(token) {
+    for (var i = 0; i < railRepos.length; i++) {
+      (function (repoId) {
+        request("candidate.list", { repoId: repoId, reviewState: "local_only" },
+          function (err, data) {
+            if (token !== railMetaToken) { return; }
+            if (err) {
+              delete railPending[repoId];
+              railPendingFailed[repoId] = true;
+            } else if (Array.isArray(data)) {
+              delete railPendingFailed[repoId];
+              railPending[repoId] = data.length;
+            }
+            applyRailMeta();
+            refreshNotify();
+          });
+      }(String(railRepos[i].repoId || "")));
+    }
+    refreshNotify();
+  }
+
+  // 活数据：`run.started` / `run.updated` 一到就改点（不等下一次读帧）。
+  // 注意：这两个 topic 也可能被会话渲染器认领（打开的那个会话），所以这个钩子挂在上游，
+  // 与认领无关——左栏的状态不该取决于你正开着哪个会话。
+  function railNoteRun(topic, data) {
+    if (!data) { return; }
+    var runId = String(data.runId || "");
+    var botId = data.botId ? String(data.botId) : (railRunBot[runId] || "");
+    if (!botId && data.threadId) { botId = railBotIdForThread(String(data.threadId)); }
+    if (!botId && topic === "run.started") {
+      var threadId = String(data.threadId || "");
+      if (threadId) {
+        for (var b = 0; b < railBots.length; b++) {
+          var candidate = railThreads.bot[String(railBots[b].botId || "")];
+          if (candidate && String(candidate.threadId || "") === threadId) {
+            botId = String(railBots[b].botId || "");
+            break;
+          }
+        }
+      }
+    }
+    if (!botId) { return; }
+    if (runId) { railRunBot[runId] = botId; }
+    var state = String(data.state || "");
+    railLiveRun[botId] = RAIL_RUN_TEXT[state] || { dot: "idle", text: "空闲" };
+    applyRailMeta();
+  }
+
+  // ---- 搜索（U01c-S11）：筛已经渲染好的行，不发帧（D3） ----
+  // `data-state` 仍归「加载/空/错」那一轴；筛选是第二根轴（`#rail[data-filtering]`），
+  // 两根轴互不改写，所以「筛不到」永远不会被显示成「没有数据」。
+  function railRowHaystack(row) {
+    var parts = [];
+    var nm = row.querySelector(".nm");
+    var sub = row.querySelector(".snip") || row.querySelector(".grp");
+    if (nm) { parts.push(nm.textContent || ""); }
+    if (sub) { parts.push(sub.textContent || ""); }
+    return parts.join(" ").toLowerCase();
+  }
+
+  function applyRailFilter() {
+    var query = railFilter.toLowerCase();
+    var filtering = query !== "";
+    if (filtering) { railEl.dataset.filtering = "1"; }
+    else { delete railEl.dataset.filtering; }
+    var kinds = [
+      { section: "sec-bots", rows: "#rail-bots-list .cbot", folders: true },
+      { section: "sec-groups", rows: "#rail-groups-list .cgroup", folders: false },
+      { section: "sec-repos", rows: "#rail-repos-list .crepo", folders: false }
+    ];
+    for (var k = 0; k < kinds.length; k++) {
+      var spec = kinds[k];
+      var section = document.getElementById(spec.section);
+      if (!section) { continue; }
+      // 第一轮：每行自己是否命中。
+      var rows = section.querySelectorAll(spec.rows);
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].dataset.railHit = (!filtering
+          || railRowHaystack(rows[i]).indexOf(query) >= 0) ? "1" : "0";
+      }
+      // 第二轮：分组。命中分组名 = 命中这个分组的全部行（用户找的是"那个分组里的东西"）；
+      // 否则分组只在有命中行时留场。
+      if (spec.folders) {
+        var folders = section.querySelectorAll(".bot-folder");
+        for (var f = 0; f < folders.length; f++) {
+          var folderName = folders[f].querySelector(".fn");
+          var byName = folderName && filtering
+            && String(folderName.textContent || "").toLowerCase().indexOf(query) >= 0;
+          var keep = !filtering || byName;
+          var kids = folders[f].querySelectorAll(".cbot");
+          if (byName) {
+            for (var c = 0; c < kids.length; c++) { kids[c].dataset.railHit = "1"; }
+          }
+          if (!keep) {
+            for (var d = 0; d < kids.length; d++) {
+              if (kids[d].dataset.railHit === "1") { keep = true; break; }
+            }
+          }
+          folders[f].hidden = !keep;
+        }
+      }
+      // 第三轮：按命中标记真正显隐，并数出可见行。
+      var visible = 0;
+      for (var r = 0; r < rows.length; r++) {
+        var hitRow = rows[r].dataset.railHit !== "0";
+        rows[r].hidden = !hitRow;
+        if (hitRow) { visible += 1; }
+      }
+      section.dataset.nomatch = filtering && visible === 0 ? "1" : "0";
+    }
+  }
+
+  function setRailFilter(value) {
+    railFilter = String(value || "").trim();
+    applyRailFilter();
+  }
+
+  function openRailSearch() {
+    var box = document.getElementById("rail-search");
+    var input = document.getElementById("rail-search-input");
+    var btn = document.getElementById("rail-search-btn");
+    if (!box || !input) { return; }
+    box.hidden = false;
+    if (btn) { btn.setAttribute("aria-expanded", "true"); }
+    input.focus();
+    input.select();
+  }
+
+  function closeRailSearch() {
+    var box = document.getElementById("rail-search");
+    var input = document.getElementById("rail-search-input");
+    var btn = document.getElementById("rail-search-btn");
+    if (!box || !input) { return; }
+    box.hidden = true;
+    input.value = "";
+    setRailFilter("");
+    if (btn) { btn.setAttribute("aria-expanded", "false"); }
+  }
+
+  function closeRailNotify() {
+    var pop = document.getElementById("rail-notify-pop");
+    var btn = document.getElementById("rail-notify");
+    if (!pop) { return; }
+    pop.hidden = true;
+    if (btn) { btn.setAttribute("aria-expanded", "false"); }
+  }
+
+  function toggleRailNotify() {
+    var pop = document.getElementById("rail-notify-pop");
+    var btn = document.getElementById("rail-notify");
+    if (!pop) { return; }
+    var open = pop.hidden;
+    pop.hidden = !open;
+    if (btn) { btn.setAttribute("aria-expanded", open ? "true" : "false"); }
+    if (open) {
+      renderNotifyBody();
+      // 打开时重读一次：角标是连接那一刻的账，用户点开时它应该是最新的。
+      loadRailPending(railMetaToken);
+    }
+  }
+
+  // 左栏外设的接线（U01c）。三个入口共用 U01b 已有的四个弹窗——这里不新建任何创建路径。
+  (function wireRailPeripherals() {
+    var searchBtn = document.getElementById("rail-search-btn");
+    var searchInput = document.getElementById("rail-search-input");
+    var notifyBtn = document.getElementById("rail-notify");
+    var notifyPop = document.getElementById("rail-notify-pop");
+    var newBot = document.getElementById("new-bot");
+    var newGroup = document.getElementById("new-group-inline");
+    var botsAdd = document.getElementById("rail-bots-add");
+    var groupsAdd = document.getElementById("rail-groups-add");
+    var reposAdd = document.getElementById("rail-repos-add");
+
+    function open(kind) {
+      if (kind === "bot") { openNewBotDialog(); }
+      else if (kind === "group") { openGroupDialog(); }
+      else if (kind === "repo") { openRepoDialog(); }
+    }
+    if (newBot) { newBot.addEventListener("click", function () { open("bot"); }); }
+    if (newGroup) { newGroup.addEventListener("click", function () { open("group"); }); }
+    if (botsAdd) { botsAdd.addEventListener("click", function () { open("bot"); }); }
+    if (groupsAdd) { groupsAdd.addEventListener("click", function () { open("group"); }); }
+    if (reposAdd) { reposAdd.addEventListener("click", function () { open("repo"); }); }
+
+    if (searchBtn) {
+      searchBtn.addEventListener("click", function () {
+        var box = document.getElementById("rail-search");
+        closeRailNotify();
+        if (box && !box.hidden) { closeRailSearch(); } else { openRailSearch(); }
+      });
+    }
+    if (searchInput) {
+      searchInput.addEventListener("input", function () { setRailFilter(searchInput.value); });
+      searchInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") { ev.preventDefault(); closeRailSearch(); }
+      });
+    }
+    if (notifyBtn) {
+      notifyBtn.addEventListener("click", function () {
+        closeRailSearch();
+        toggleRailNotify();
+      });
+    }
+    document.addEventListener("click", function (ev) {
+      if (!notifyPop || notifyPop.hidden) { return; }
+      var target = ev.target;
+      if (notifyPop.contains(target) || (notifyBtn && notifyBtn.contains(target))) { return; }
+      closeRailNotify();
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && notifyPop && !notifyPop.hidden) { closeRailNotify(); }
+    });
+  }());
 
   // S18 D6：`hint` 是「为什么断了 / 下一步做什么」。连上或重连中必须清掉，
   // 否则上一次的「内核不可达」会留在屏幕上给一次成功的连接陪跑。
@@ -9984,7 +10645,10 @@ INDEX_HTML: Final = """<!doctype html>
 
   function subscribeTopics() {
     // 02b §2.3：重连后必须重新订阅（内核不保存订阅状态，订阅随连接死）。
-    send("subscribe", { topics: ["task.updated", "candidate.proposed", "candidate.updated"] });
+    // U01c：`run.started` / `run.updated` 也订阅——左栏的状态点必须对**任何** Bot 的回合有反应，
+    // 不只是你正开着的那个会话（会话渲染器只认自己那一个 surface）。
+    send("subscribe", { topics: ["task.updated", "candidate.proposed", "candidate.updated",
+      "run.started", "run.updated"] });
   }
 
   function selectRepo(repoId, name) {
@@ -10076,6 +10740,12 @@ INDEX_HTML: Final = """<!doctype html>
   function onMessage(ev) {
     var frame;
     try { frame = JSON.parse(ev.data); } catch (e) { return; }
+    // U01c：左栏的状态点先吃一口 run 事件（**不 return**）。必须放在会话渲染器之前：
+    // 打开着的那一路 `onChatEvent` 会认领并 return，左栏就再也拿不到这个回合了。
+    if (frame && frame.type === "evt"
+        && (frame.topic === "run.started" || frame.topic === "run.updated")) {
+      railNoteRun(frame.topic, frame.data);
+    }
     // U02：会话 topic（thread.message.* / run.* / agent.tool.* / approval.* / workspace.updated）
     // 先给会话渲染器，认领了就结束（它只处理**当前**打开的三个会话之一）。
     if (frame && frame.type === "evt" && typeof onChatEvent === "function"

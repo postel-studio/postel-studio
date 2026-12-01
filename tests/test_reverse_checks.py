@@ -1894,6 +1894,31 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "U03 #2：marker 不再写进正文（提及的身份在 round-trip 里丢失）",
     ),
+    # ---- U01c #1：左栏状态点必须是**真实 run/turn 状态**，不能从 Bot 名字推（Q22）----
+    # 原型自己就犯过这个错（`selectRailBot` 按 `data-switch` 名字给状态）。把会话状态分支
+    # 换成名字分支，`test_rail_status_dot_comes_from_frame_state` 必须红：它会同时丢掉
+    # "读的是 session 状态"这条断言，并撞上"函数体里不许出现 .name"这条。
+    (
+        "postel_studio/web/assets.py",
+        '    if (railSessionState[botId] === "active") { return RAIL_RUN_TEXT.running; }\n',
+        "    // U01c 注入：状态点改成按名字推（原型自己的 bug）\n"
+        '    var _injectedName = (botById(botId) || {}).name || "";\n'
+        '    if (_injectedName === "builder") { return RAIL_RUN_TEXT.running; }\n',
+        _target_test("test_rail_status_dot_comes_from_frame_state", file="test_u01c_rail"),
+        "U01c #1：状态点按 Bot 名字推（Q22 明令禁止；原型自己犯过的错）",
+    ),
+    # ---- U01c #2：`--font` / `--cjk` / `--mono` 必须真的定义（U00b F4 / T06）----
+    # 删掉 `--font` 的定义：`--cjk` 里那个 `var(--font)` 就回退到继承值，页面字体族悄悄变掉，
+    # 而肉眼与字符串 grep 都不一定看得出来。目标测试断言的是定义本身。
+    (
+        "postel_studio/web/assets.py",
+        '    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",'
+        " Helvetica, Arial,\n"
+        "      sans-serif;\n",
+        "    /* U01c 注入：--font 定义被删（--cjk 的 var(--font) 静默回退） */\n",
+        _target_test("test_page_defines_the_type_scale_tokens", file="test_u01c_rail"),
+        "U01c #2：`--font` 未定义（T06：页面静默退回另一套字体族）",
+    ),
 )
 
 
