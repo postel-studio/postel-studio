@@ -4,7 +4,7 @@
 
 1. **文本契约**：页面字符串里必须有的 id / 类名 / 帧调用 / 文案。它证明「意图在」，不能证明
    「浏览器里看得见」；真实 Chrome 里的显隐、几何与整条点击路径由
-   `tools/acceptance/u05_submission.mjs` 证明（42 项 CHECK + 9 张截图）。
+   `tools/acceptance/u05_submission.mjs` 证明（40+ 项 CHECK + 9 张截图）。
 2. **反向注入的两个靶子**（`tests/test_reverse_checks.py` 的 U05 段）：
    `test_delta_and_full_are_distinct_over_real_frames` 与
    `test_refusals_are_rendered_as_data_not_as_a_generic_error` 必须能在注入后变红。

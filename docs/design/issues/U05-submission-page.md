@@ -203,18 +203,56 @@ bash scripts/check.sh all                        # once, on the final tree
 python scripts/check-spec-first.py --base origin/main
 ```
 
+Observed on `feat/u05-submission`:
+
+| Artefact | Result |
+|---|---|
+| `u05_submission.mjs` | **43/43 CHECK**, 9 screenshots archived to `docs/design/shots/u05/` |
+| `tests/test_u05_submission_page.py` | 12 passed（文本契约 / CSS 度量 / 真帧：两轮增量 vs 全量、拒绝是 `ok` 帧、没有 `submission.resubmit` 行） |
+| `u00_coverage.mjs` | 8/8 checks；`U05` 19 done / 1 todo，Total 34 todo / 224 done |
+| reverse injections | `test_reverse_checks.py` 的 U05 #1/#2 红在各自的靶子测试上 |
+| `bash scripts/check.sh all` | lint / format / types / test / docs / layers / codemap / secrets 全绿 |
+
+**从页面上驱动出来的帧序列**（一次真实运行；sha 为 `git rev-parse` 输出，已截断）：
+
+```
+worktree.acquire   → bot/bot_01m8rr2vnq…/01m8rr2w0f… · checkout /tmp/…/worktrees/<repo>/<bot>
+worker commit      → （worker 自己的编辑，未记入页面）
+submission.create  → sub_01M8RR2W1YG9NM98ANWJJ6QGV6 · round 1 · head e2e093cffb
+review.start       → in_review      （页面按钮「开始评审」之前的 Bot 帧，见下）
+review.comment     → round 1 · path src/app.py · line 2   （主 Bot 的锚点评论）
+页面：评论 / 回复   → 线程不刷新地长出 2 条评论 + 1 条回复（`U05-S10`/`S09`）
+review.decide      → changes_requested（页面「要求修改」+ 说明）
+submission.resubmit→ round 2 · head 82a9b3c2b4   （V04 service；D04b 无此帧，见 §5）
+submission.diff    → round 2 增量 only round-*.txt ≠ 全量 base..head（含 feature.txt）
+review.decide      → accepted（页面「通过评审」）
+submission.integrate → integrated:true · mainBefore a1e0763 → mainAfter 82a9b3c2b49c
+git rev-parse main → 82a9b3c2b49c2173795b2fda0c93221deae37ab0（与页面显示的 sha 相同）
+```
+
+四种拒绝各被页面渲染成 blocker 明细 + 下一步（同一次运行）：
+
+```
+MAIN_MOVED             → 「MAIN_MOVED：the recorded base is not contained by main (…)」 + 下一步：rebase 后开新一轮
+NOT_FAST_FORWARD       → 「NOT_FAST_FORWARD：main is at …, head is at …」            + 下一步：rebase 后开新一轮
+PROTECTED_PATH_TOUCHED → 命中 .github/workflows/ci.yml（策略行也早已写出）            + 下一步：需要人工评审
+REVIEWER_IS_WORKER     → 「the submitting Bot accepted its own submission」           + 下一步：需要人工评审
+```
+
+## 8. Row results
+
+See §10 of [`22-ui-parity-checklist.md`](../22-ui-parity-checklist.md) — 19 rows are `done`
+(the artefact is in the browser run and/or the pytest file above); **U05-S20 stays `todo`**: the
+chat-side `查看提交` card does not exist in this kernel (§5 gap 4), although the deep link that card
+will use (`/?submission=<id>`) is implemented and asserted by `U05-S06`'s scenario. The summary
+counts are recomputed there and asserted by `tools/acceptance/u00_coverage.mjs#counts`.
+
 Reverse injections (§8 of `tests/test_reverse_checks.py`, appended at the end):
 
 | # | Injection | Must fail |
 |---|---|---|
-| 1 | Make the delta view request the full patch (`roundNo` dropped in the delta branch) | `dom:u05_submission.mjs#U05-S06` (the two patches become equal) + `test:…test_delta_and_full_are_distinct` |
-| 2 | Replace the refusal renderer with a generic `集成失败` toast | `dom:u05_submission.mjs#U05-S12` + `test:…test_refusals_render_blockers_and_next_step` |
-
-## 8. Row results
-
-See §10 of [`22-ui-parity-checklist.md`](../22-ui-parity-checklist.md) — this slice flips every row
-whose artefact exists to `done` and leaves U05-S20 at `todo` with the reason in §5. The summary
-counts are recomputed there and asserted by `tools/acceptance/u00_coverage.mjs#counts`.
+| 1 | Make the delta view request the full patch (`roundNo` dropped in the delta branch) | `test:test_u05_submission_page.py::test_the_delta_view_requests_a_round_and_the_full_view_does_not`（浏览器侧同一处会让 `#U05-S06` 的两份补丁相等） |
+| 2 | Collapse the refusal renderer to a generic `集成失败` message | `test:test_u05_submission_page.py::test_refusals_are_rendered_as_data_not_as_a_generic_error`（浏览器侧同一处会让 `#U05-S12` 的 blocker 列表消失） |
 
 ## 9. Split decision
 
