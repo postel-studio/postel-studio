@@ -2697,3 +2697,92 @@ def test_q02_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# V08 · comment idempotency keys on the attempt, not the Bot
+#
+# 09 §2.1：这一刀把幂等键从「Bot」改成「这一次尝试」，所以必须有注入证明新测试真的守住它。
+#   1. 摘掉 marker 里的 attempt 判别符（连同 round-trip 的核对）→「两条评论」测试必须红；
+#   2. 参考 fake 退回作者盲 →「陌生人的 marker 副本」测试必须红；
+#   3. 参考 fake 退回子串匹配 →「围栏里的引用」测试必须红（Q02 G3）。
+# 与 Q02 段同一纪律：append-only，不夹进上面的元组。
+# ---------------------------------------------------------------------------
+
+_V08_INJECTIONS: tuple[tuple[tuple[tuple[str, str, str], ...], str, str], ...] = (
+    (
+        (
+            (
+                "postel_studio/markers/tokens.py",
+                '    if attempt_id is None:\n        return f"{BOT_MARKER_PREFIX}{bot_id}>"\n',
+                "    if True:  # V08 注入：attempt 判别符被丢掉（幂等键退回「每个 Bot 一个」）\n"
+                '        return f"{BOT_MARKER_PREFIX}{bot_id}>"\n',
+            ),
+            (
+                "postel_studio/markers/serializer.py",
+                "    parsed_attempt = None if parsed.bot is None else parsed.bot.attempt_id\n"
+                "    if parsed_attempt != message.attempt_id:\n",
+                "    parsed_attempt = message.attempt_id  # V08 注入：round-trip 不再核对 attempt\n"
+                "    if False:\n",
+            ),
+        ),
+        _target_test(
+            "test_two_comments_from_the_same_bot_are_two_comments",
+            file="test_comment_idempotency",
+        ),
+        "V08 #1：marker 丢掉 attempt 判别符（同一 Bot 的新评论被上一条挡住）",
+    ),
+    (
+        (
+            (
+                "postel_studio/remote/fake.py",
+                "            if comment.author.login.casefold() == account:\n"
+                "                return comment  # idempotent retry (17 §4): our attempt "
+                "already landed\n",
+                "            if True:  # V08 注入：参考 fake 退回作者盲\n"
+                "                return comment\n",
+            ),
+        ),
+        _target_test(
+            "test_the_fake_rejects_a_strangers_marker_copy",
+            file="test_comment_idempotency",
+        ),
+        "V08 #2：参考 fake 不再核对作者（陌生人的 marker 副本被当成本次尝试）",
+    ),
+    (
+        (
+            (
+                "postel_studio/remote/fake.py",
+                "            if not comment.raw_body.startswith(marker):\n"
+                "                continue\n",
+                "            if marker not in comment.raw_body:  # V08 注入：退回子串匹配\n"
+                "                continue\n",
+            ),
+        ),
+        _target_test(
+            "test_the_fake_matches_a_prefix_not_a_fenced_substring",
+            file="test_comment_idempotency",
+        ),
+        "V08 #3 / Q02 G3：参考 fake 退回子串匹配（围栏里引用的 marker 也算已发）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("patches", "test_node", "description"),
+    _V08_INJECTIONS,
+    ids=[item[2] for item in _V08_INJECTIONS],
+)
+def test_v08_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    patches: tuple[tuple[str, str, str], ...],
+    test_node: str,
+    description: str,
+) -> None:
+    """V08's attempt-scoped key and the fake alignment each have an injection proving a test."""
+    pristine = _apply_patches(patched_source, patches)
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

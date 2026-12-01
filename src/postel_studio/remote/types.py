@@ -239,8 +239,10 @@ class MarkerEnvelope:
 
     G05's serialiser produces these tokens; G01 only carries them so an adapter can look the
     comment up again on retry (17 §4 "comment lookup by marker before posting on retry"). The
-    adapter treats ``marker`` as opaque: it searches raw bodies for the exact substring and never
-    parses or re-serialises markers.
+    adapter treats ``marker`` as a prefix hint: the key it looks for is the body's own
+    **attempt-scoped** bot header (V08, doc 14 §2.1), so the same Bot's second comment is not
+    mistaken for a retry of its first. The adapter never parses or re-serialises the rest of the
+    marker/body.
     """
 
     marker: str

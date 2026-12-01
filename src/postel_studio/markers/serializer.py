@@ -74,10 +74,28 @@ _NAME_BOUNDARY_CHARS: Final = frozenset("<>`")
 
 @dataclass(frozen=True, slots=True)
 class MessageDoc:
-    """A message about to become a raw body: an optional Bot author plus ordered parts."""
+    """A message about to become a raw body: an optional Bot author plus ordered parts.
+
+    ``attempt_id`` (V08, doc 14 §2.1) is the idempotency identity of **this attempt** when the body
+    is posted to a remote platform. Mint it once, when the comment is queued (the persisted queue
+    row's ULID), and reuse it on every retry: :meth:`body_marker` is then the exact prefix both the
+    body and the remote adapter's ``MarkerEnvelope.marker`` must carry. ``None`` keeps the frozen
+    ``<postel-b-ULID>`` shape for local transcript bodies.
+    """
 
     bot_id: str | None = None
     parts: tuple[Part, ...] = ()
+    attempt_id: str | None = None
+
+    def body_marker(self) -> str | None:
+        """The body's leading bot marker (``None`` for a user body), attempt suffix included.
+
+        This is the single source of the prefix: a producer that serializes this document and puts
+        ``body_marker()`` in the ``MarkerEnvelope`` cannot have the two disagree (V08).
+        """
+        if self.bot_id is None:
+            return None
+        return bot_marker(self.bot_id, self.attempt_id)
 
     def visible_text(self) -> str:
         """The reader-visible text of the document (markers invisible, visible names kept)."""
@@ -189,6 +207,12 @@ def _verify_round_trip(rendered: str, message: MessageDoc) -> None:
             "the document does not round-trip: its Bot header is not recoverable from the rendered "
             "body (a Bot body must start with exactly one <postel-b-…> marker)"
         )
+    parsed_attempt = None if parsed.bot is None else parsed.bot.attempt_id
+    if parsed_attempt != message.attempt_id:
+        raise ValueError(
+            "the document does not round-trip: its attempt id is not recoverable from the rendered "
+            "body (doc 14 §2.1's additive bot-marker suffix)"
+        )
     if _parsed_signature(parsed) != _expected_signature(message.parts):
         raise ValueError(
             "the document does not round-trip: parsing the rendered body does not reproduce the "
@@ -212,6 +236,11 @@ def serialize(message: MessageDoc) -> str:
         raise ValueError(f"a Bot body id must be a ULID: {message.bot_id!r}")
     body = _render_parts(message.parts)
     if message.bot_id is not None:
-        body = bot_marker(message.bot_id) + body
+        body = bot_marker(message.bot_id, message.attempt_id) + body
+    elif message.attempt_id is not None:
+        raise ValueError(
+            "an attempt id belongs to a Bot body: a document without a Bot id has no marker to "
+            "scope (V08, doc 14 §2.1)"
+        )
     _verify_round_trip(body, message)
     return body

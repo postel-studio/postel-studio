@@ -5,6 +5,11 @@ Bot-authored body and ``<postel-m-ULID>`` identifies a mention target. A ULID is
 (26 characters, ``[0-9A-HJKMNP-TV-Z]``), which is a valid tag-name character set after the
 ``postel-b-`` / ``postel-m-`` prefix — that is why the marker format works at all.
 
+V08's additive amendment (doc 14 §2.1) lets a **bot** marker carry a second ULID, the **attempt
+id**: ``<postel-b-BOT_ULID-ATTEMPT_ULID>``. The base token is unchanged (``bot_marker(bot_id)``
+still returns exactly ``<postel-b-BOT_ULID>``); the suffix exists so G04's idempotency key can
+identify one *attempt* instead of the Bot. Mention markers keep exactly one ULID.
+
 This module is pure: stdlib only (``re``, ``time``, ``threading``, ``secrets``), no IO, no network,
 no other :mod:`postel_studio` package. It deliberately owns its own ULID encoder rather than
 importing
@@ -44,8 +49,11 @@ MENTION_TAG: Final = "postel-m"
 BOT_MARKER_PREFIX: Final = "<postel-b-"
 MENTION_MARKER_PREFIX: Final = "<postel-m-"
 
-#: Exactly a marker: lowercase tag name + a valid ULID (D2). Case-sensitive on purpose.
-MARKER_RE: Final = re.compile(r"<(postel-[bm])-([0-9A-HJKMNP-TV-Z]{26})>")
+#: Exactly a marker: lowercase tag name + a valid ULID (D2), plus the optional bot-attempt suffix
+#: of V08 (doc 14 §2.1). Case-sensitive on purpose. Group 3 is ``None`` for the frozen form.
+MARKER_RE: Final = re.compile(
+    r"<(postel-[bm])-([0-9A-HJKMNP-TV-Z]{26})(?:-([0-9A-HJKMNP-TV-Z]{26}))?>"
+)
 
 #: Anything tag-shaped with our prefix (any case, any "id"): recognised only to be rendered inert.
 MARKER_LIKE_RE: Final = re.compile(r"</?postel-[bm]-[^<>]*>", re.IGNORECASE)
@@ -112,11 +120,22 @@ def ulid_timestamp_ms(value: str) -> int:
     return _decode_value(value) >> 80
 
 
-def bot_marker(bot_id: str) -> str:
-    """The body marker of a Bot-authored comment: ``<postel-b-ULID>`` (doc 14 §2)."""
+def bot_marker(bot_id: str, attempt_id: str | None = None) -> str:
+    """The body marker of a Bot-authored comment (doc 14 §2/§2.1).
+
+    ``attempt_id=None`` returns the frozen token ``<postel-b-BOT_ULID>`` byte for byte — the form
+    every pre-V08 body has and every reader must keep accepting. An ``attempt_id`` appends the
+    optional suffix: ``<postel-b-BOT_ULID-ATTEMPT_ULID>``. The suffix is the idempotency identity
+    of **one attempt**, so the same Bot's next comment cannot collide with this one (V08); the
+    attempt id is minted once when the comment is queued and reused by a retry.
+    """
     if not is_ulid(bot_id):
         raise ValueError(f"a Bot id used in a marker must be a ULID: {bot_id!r}")
-    return f"{BOT_MARKER_PREFIX}{bot_id}>"
+    if attempt_id is None:
+        return f"{BOT_MARKER_PREFIX}{bot_id}>"
+    if not is_ulid(attempt_id):
+        raise ValueError(f"an attempt id used in a marker must be a ULID: {attempt_id!r}")
+    return f"{BOT_MARKER_PREFIX}{bot_id}-{attempt_id}>"
 
 
 def mention_marker(bot_id: str) -> str:

@@ -55,21 +55,21 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `CROCKFORD_ALPHABET` | 31 | Crockford base32 表（无 `I`/`L`/`O`/`U`） | `_encode_value` / `_decode_value`、测试 |
-| `ULID_LENGTH` | 34 | 26：契约长度（doc 14 §2） | `is_ulid`、测试 |
-| `ULID_MAX_MS` | 37 | 48 位毫秒时间戳上限；越界是 `ValueError` 而不是溢出 | `ulid` |
-| `BOT_TAG` | 40 | bot tag 名（lowercase，doc 14 §3） | 序列化器 / 解析器 |
-| `MENTION_TAG` | 41 | mention tag 名（lowercase） | 序列化器 / 解析器 |
-| `BOT_MARKER_PREFIX` | 44 | `<postel-b-` 原文前缀 | `bot_marker` |
-| `MENTION_MARKER_PREFIX` | 45 | `<postel-m-` 原文前缀 | `mention_marker` |
-| `MARKER_RE` | 48 | **精确**标记（大小写敏感 + 合法 ULID） | 解析器、`serialize` 的自校验 |
-| `MARKER_LIKE_RE` | 51 | 任何 tag 形状（大小写不敏感）：只用于识别 inert 文本 | 解析器（未信任/畸形标记） |
-| `is_ulid` | 61 | 一个 str 是否恰好是 26 位 Crockford ULID | 序列化器、store、测试 |
-| `ulid` | 82 | 从显式/生成的 `(now_ms, randomness)` 编 ULID（测试注入缝） | `new_ulid`、测试 |
-| `new_ulid` | 99 | 进程内**严格递增**的 ULID（同毫秒撞车时 +1） | `MarkersStore.record_comment_ref`、后续 D04 |
-| `ulid_timestamp_ms` | 110 | 从 ULID 解出 48 位毫秒时间戳 | 测试、排序检查 |
-| `bot_marker` | 115 | `<postel-b-ULID>`，非法 id 抛 `ValueError` | 序列化器、G04 的 `MarkerEnvelope` 调用方 |
-| `mention_marker` | 122 | `<postel-m-ULID>`，非法 id 抛 `ValueError` | 序列化器、测试 |
+| `CROCKFORD_ALPHABET` | 36 | Crockford base32 表（无 `I`/`L`/`O`/`U`） | `_encode_value` / `_decode_value`、测试 |
+| `ULID_LENGTH` | 39 | 26：契约长度（doc 14 §2） | `is_ulid`、测试 |
+| `ULID_MAX_MS` | 42 | 48 位毫秒时间戳上限；越界是 `ValueError` 而不是溢出 | `ulid` |
+| `BOT_TAG` | 45 | bot tag 名（lowercase，doc 14 §3） | 序列化器 / 解析器 |
+| `MENTION_TAG` | 46 | mention tag 名（lowercase） | 序列化器 / 解析器 |
+| `BOT_MARKER_PREFIX` | 49 | `<postel-b-` 原文前缀 | `bot_marker` |
+| `MENTION_MARKER_PREFIX` | 50 | `<postel-m-` 原文前缀 | `mention_marker` |
+| `MARKER_RE` | 54 | **精确**标记（大小写敏感 + 合法 ULID）；bot 标记可有第二段 ULID（V08 的 attempt 判别符，doc 14 §2.1） | 解析器、`serialize` 的自校验 |
+| `MARKER_LIKE_RE` | 59 | 任何 tag 形状（大小写不敏感）：只用于识别 inert 文本 | 解析器（未信任/畸形标记） |
+| `is_ulid` | 69 | 一个 str 是否恰好是 26 位 Crockford ULID | 序列化器、store、测试 |
+| `ulid` | 90 | 从显式/生成的 `(now_ms, randomness)` 编 ULID（测试注入缝） | `new_ulid`、测试 |
+| `new_ulid` | 107 | 进程内**严格递增**的 ULID（同毫秒撞车时 +1） | `MarkersStore.record_comment_ref`、后续 D04 |
+| `ulid_timestamp_ms` | 118 | 从 ULID 解出 48 位毫秒时间戳 | 测试、排序检查 |
+| `bot_marker` | 123 | `<postel-b-ULID>`，可选 `attempt_id` 追加成 `<postel-b-ULID-ATTEMPT>`（V08：幂等键指向一次尝试）；非法 id 抛 `ValueError` | 序列化器、G04 的 `MarkerEnvelope` 调用方 |
+| `mention_marker` | 141 | `<postel-m-ULID>`，非法 id 抛 `ValueError`；mention 标记**没有** attempt 段 | 序列化器、测试 |
 
 ## 符号表（`markers/serializer.py`）
 
@@ -79,8 +79,8 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 | `CodePart` | 47 | 代码，逐字节写出（必须自带反引号/围栏；`fenced` 仅声明形状） | U03 composer |
 | `MentionPart` | 55 | `(bot_id, visible_name)`：可见名快照 + 隐形标记 | U03 composer |
 | `Part` | 67 | 三种 part 的联合（`type` 语句） | `MessageDoc` |
-| `MessageDoc` | 76 | 一条待序列化的消息（可选 bot 作者 + 有序 parts）+ `visible_text()` | 调用方、测试 |
-| `serialize` | 200 | 渲染成原始正文；渲染后**再解析回来自校验**，不可逆就 `ValueError`（D3） | G04 发评论前的唯一入口、U03 |
+| `MessageDoc` | 76 | 一条待序列化的消息（可选 bot 作者、可选 `attempt_id` + 有序 parts）+ `visible_text()` / `body_marker()`（V08：正文与 `MarkerEnvelope.marker` 的唯一来源） | 调用方、测试 |
+| `serialize` | 224 | 渲染成原始正文（bot 标记带 attempt 时按 doc 14 §2.1）；渲染后**再解析回来自校验**（含 attempt id），不可逆就 `ValueError`（D3） | G04 发评论前的唯一入口、U03 |
 
 ## 符号表（`markers/parser.py`）
 
@@ -89,10 +89,10 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
 | `TextSegment` | 34 | 普通文本分段（原文逐字节） | 渲染器、测试 |
 | `CodeSegment` | 41 | 代码分段（`fenced` 区分围栏/行内），**不透明**：里面的 marker 是字面文本 | 渲染器、测试 |
 | `MentionSegment` | 53 | `(marker, bot_id, visible_name, marker_start, marker_end)`：位置精确的可见名 + 隐形标记 | `render`、测试 |
-| `BotHeaderSegment` | 64 | 正文首字节的 bot 标记（只在 offset 0 成立） | `render`、测试 |
-| `Segment` | 74 | text/code/mention 的联合（bot header 单独放，正文里最多一个） | `ParsedBody` |
-| `ParsedBody` | 80 | `bot` + `segments` + `visible_text()`（member 标记不可见、可见名保留） | 渲染器、搜索/alt 文本 |
-| `parse_body` | 187 | `parse_body(raw, *, honoured=…)`：`honoured` **必填**（D5，防忘记信任位） | `parse_comment`、测试 |
+| `BotHeaderSegment` | 64 | 正文首字节的 bot 标记（只在 offset 0 成立）；`attempt_id` 是 V08 的可选判别符（不渲染） | `render`、测试 |
+| `Segment` | 80 | text/code/mention 的联合（bot header 单独放，正文里最多一个） | `ParsedBody` |
+| `ParsedBody` | 86 | `bot` + `segments` + `visible_text()`（member 标记不可见、可见名保留） | 渲染器、搜索/alt 文本 |
+| `parse_body` | 193 | `parse_body(raw, *, honoured=…)`：`honoured` **必填**（D5，防忘记信任位）；带 attempt 的 mention 是 inert | `parse_comment`、测试 |
 
 ## 符号表（`markers/trust.py`）
 
@@ -149,7 +149,8 @@ doc 14「Bot 用用户的账号说话，身份靠看不见的 HTML 标记传递�
    `domain.models.ulid` 逐字符对账（防止两个格式漂移）。`new_ulid` 进程内严格递增；
    `domain.models.ulid` 仍负责 task id（那里 2^-80 随机足够，不需要单调）。
 
-## 修改须知
+
+7. **幂等键在正文里，且指向一次尝试**（V08）。G04 的幂等键原来只是 Bot 的 marker，所以同一 Bot 的第二条评论会被第一条挡住。修法是把 attempt 段**追加**进 bot 标记：`<postel-b-ULID-ATTEMPT>`，`bot_marker(bot_id)` 仍逐字节返回冻结形式；`MessageDoc.body_marker()` 是正文与 `MarkerEnvelope.marker` 的唯一来源，避免两处漂移。解析器只把 `bot_id` 交给渲染器，attempt 段不渲染；mention 标记不带 attempt。## 修改须知
 
 - **改标记语法 / 前缀 / tag 名**：doc 14 §2/§3、G04 的 `raw_body.startswith(marker)` 契约、
   `tests/test_markers.py` 全套、反向注入 G05 #3 一起改。任何"看起来等价"的改动（加空格、

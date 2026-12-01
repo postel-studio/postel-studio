@@ -37,11 +37,13 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 - **body 逐字节**：评论正文原样进 JSON 的 `body` 字段，不 strip、不折叠换行、不渲染、不插 `@`；
   doc 14 的 `<postel-b-…>` / `<postel-m-…>` 因此原样到达 GitHub。
-- **按 marker 幂等**：`MarkerEnvelope.marker` 当**前缀身份**用（`raw_body.startswith(marker)`），
-  POST 之前先查、丢应答之后再查；同一个 marker 重试只有 1 个 POST。用**子串**会误伤：别人在代码
-  围栏里引用我们的 marker 不该让我们放弃发帖（06 T57）。
-- **前缀匹配还不够：还要是我们写的**（Q02 G1）。marker 是 **Bot 的 id**，对同一个 Bot 的每条评论
-  都一样长一样，而且它就在每条评论的 raw body 里——**公开、可复制**。只按前缀认「已经发过」时，
+- **按 attempt 幂等**：真正的键是正文自己的 **attempt 级** bot 前缀（V08，doc 14 §2.1：
+  `<postel-b-ULID-ATTEMPT>`），由 `idempotency_prefix(body, marker)` 取出——调用方若只给了
+  Bot-only 的 `MarkerEnvelope.marker`，`-ATTEMPT` 段仍然进键，所以同一 Bot 的**新**评论不会被
+  上一条挡住。POST 之前先查、丢应答之后再查；同一次尝试重试只有 1 个 POST。用**子串**会误伤：
+  别人在代码围栏里引用我们的 marker 不该让我们放弃发帖（06 T57/T105）。
+- **前缀匹配还不够：还要是我们写的**（Q02 G1）。V08 之后键是 attempt 级，但 marker 本身仍就
+  在每条评论的 raw body 里——**公开、可复制**：陌生人可以照抄**当前**这次尝试的前缀。只按前缀认「已经发过」时，
   第三方抢先发一条以我们 marker 开头的话：我们的评论被抑制，而他那条被当成我们的结果**返回**；
   调用方若拿这个 id 写 `remote_comment_refs.trusted = 1`（doc 14 §4 说那条记录才是证明），他的
   正文就会被当成我们的话来渲染——即冒名。所以 `_find_comment_by_marker` 现在还要求作者是
@@ -122,11 +124,11 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `_JSON_CONTENT_TYPE` | 792 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
 | `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者） | service、测试、G07 |
 | `capabilities()` | 258 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
-| `post_comment(number, body, marker_envelope)` | 865 | 能力门 → marker 前缀查询 → `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
-| `create_pull_request(params)` | 921 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
-| `_send_write(op, path, payload)` | 966 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
-| `_find_comment_by_marker(number, marker)` | 989 | 找 `raw_body` **以 marker 开头**、**且作者是我们**的评论（前缀身份；围栏里的 marker 不算；Q02 G1） | `post_comment` |
-| `_validate_pull_request(params)` | 1017 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
+| `post_comment(number, body, marker_envelope)` | 866 | 能力门 → attempt 前缀查询（V08）→ `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
+| `create_pull_request(params)` | 926 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
+| `_send_write(op, path, payload)` | 971 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
+| `_find_comment_by_marker(number, marker)` | 994 | 找 `raw_body` **以 attempt 前缀开头**、**且作者是我们**的评论（V08 的 attempt 键；围栏里的 marker 不算；Q02 G1 的作者校验） | `post_comment` |
+| `_validate_pull_request(params)` | 1025 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
 
 ## 符号表（`remote/github/retry.py`）
 

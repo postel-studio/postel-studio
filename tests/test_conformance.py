@@ -155,6 +155,7 @@ def test_local_read_only_shape_is_the_documented_exception(
         "write_honesty:create_pull_request",
         "write_honesty:submit_review",
         "write_idempotency:post_comment",
+        "write_idempotency:authorship",
     }
     # The *supported* half still has to be real, not skipped away.
     assert "read_surface" in report.passed

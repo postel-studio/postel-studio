@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
-from postel_studio.remote.adapter import require_capability
+from postel_studio.remote.adapter import idempotency_prefix, require_capability
 from postel_studio.remote.errors import RemoteError, RemoteErrorKind
 from postel_studio.remote.pagination import Cursor, page_of, query_fingerprint, resolve_offset
 from postel_studio.remote.types import (
@@ -525,15 +525,27 @@ class FakeRemoteAdapter:
 
     # -- write operations (doc 17 §3, capability-gated) --------------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
+        """Post a comment; a retry of the same attempt returns the existing one (17 §4).
+
+        Same key as the real GitHub adapter (V08, Q02 G3): the body's **attempt-scoped** bot header
+        as a *prefix* (not a substring — a marker quoted inside a fence is not a key), and the
+        comment must have been authored by the account this adapter posts as. The reference
+        implementation the conformance suite certifies must not pass a contract the real adapter
+        no longer honours.
+        """
         self._guard("post_comment")
         require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")
         self._pull(number, op="post_comment")
         if not marker_envelope.marker:
             raise ValueError("post_comment requires a non-empty MarkerEnvelope.marker")
+        marker = idempotency_prefix(body, marker_envelope.marker)
+        account = self._dataset.account.login.casefold()
         existing = self._dataset.comments.setdefault(number, [])
         for comment in existing:
-            if marker_envelope.marker in comment.raw_body:
-                return comment  # idempotent retry (17 §4): the comment already exists
+            if not comment.raw_body.startswith(marker):
+                continue
+            if comment.author.login.casefold() == account:
+                return comment  # idempotent retry (17 §4): our attempt already landed
         self._comment_seq += 1
         comment = Comment(
             id=str(self._comment_seq),
