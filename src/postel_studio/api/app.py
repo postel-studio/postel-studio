@@ -200,7 +200,6 @@ def create_app(
         factory=factory,
         spawn=spawn,
         park=approval_park,
-        resolver=provider_service,
     )
 
     def cancel_bot_work(bot_id: str) -> list[str]:

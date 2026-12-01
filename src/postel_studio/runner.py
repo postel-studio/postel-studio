@@ -434,6 +434,9 @@ class NativeSession:
         self._limits = limits if limits is not None else limits_for(spec)
         self._approval_timeout = approval_timeout_seconds
         self._provider_factory = provider_factory or build_provider
+        # An injected factory is the test/acceptance seam (it supplies the provider itself), so it
+        # must not be gated on the registry holding a usable key: the old env-identity path applies.
+        self._injected_factory = provider_factory is not None
         self._cancel_requested = False
         self._loop: asyncio.AbstractEventLoop | None = None
         self._runtime: object | None = None
@@ -530,7 +533,7 @@ class NativeSession:
 
     def _resolve(self) -> tuple[ResolvedProvider, ProviderConfig]:
         """One resolution for this run (D08 D5). Pre-flight failures become `RunStartError`."""
-        if self._resolver is None:
+        if self._resolver is None or self._injected_factory:
             model = self._config.model_for_new_run(self._spec)
             resolved = ResolvedProvider(
                 provider=model.provider,

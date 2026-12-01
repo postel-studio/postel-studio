@@ -1590,7 +1590,7 @@
       "anchor": "else:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 364
+      "last_line": 363
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1605,7 +1605,7 @@
       "anchor": "self._fail_run(running, ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 501
+      "last_line": 496
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1620,7 +1620,7 @@
       "anchor": "def lookup(bot_id: str) -> markers_view.BotIdentity | None:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 217
+      "last_line": 212
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1635,7 +1635,7 @@
       "anchor": "def _message_payload(self, row: MessageRow) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 225
+      "last_line": 220
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1650,7 +1650,7 @@
       "anchor": "if self._store.active_run_for_bot(bot_id) is not None:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 416
+      "last_line": 411
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1665,7 +1665,7 @@
       "anchor": "approval_id,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 356
+      "last_line": 355
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1830,7 +1830,7 @@
       "anchor": "self._fail_run(running, ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 501
+      "last_line": 496
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1860,7 +1860,7 @@
       "anchor": "try:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 253
+      "last_line": 252
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1875,7 +1875,7 @@
       "anchor": "self._fail_run(running, ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 501
+      "last_line": 496
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2085,7 +2085,7 @@
       "anchor": "elif isinstance(event, ToolUpdatedEvent):",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 580
+      "last_line": 575
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2730,7 +2730,7 @@
       "anchor": "bot = self._bots.get_global(bot_id)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 409
+      "last_line": 408
     },
     {
       "doc": "docs/design/issues/C03-lease-reclaim.md",
@@ -2790,7 +2790,7 @@
       "anchor": "sent = frame",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 287
+      "last_line": 290
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2820,7 +2820,7 @@
       "anchor": "sent = frame",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 287
+      "last_line": 290
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2850,7 +2850,7 @@
       "anchor": "bot = self._bots.get_global(bot_id)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 409
+      "last_line": 408
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",

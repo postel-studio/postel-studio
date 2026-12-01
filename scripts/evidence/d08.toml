@@ -1,0 +1,35 @@
+slice = "D08"
+title = "provider/model persistence (schema v11), vault-held keys, the real model probe and the run resolution order"
+spec = "docs/design/issues/D08-provider-models.md"
+
+# 正向 1：这一刀自己的三套验收（真 SQLite / 真 vault / 真 loopback HTTP / 真 LoopRuntime）
+[[command]]
+id = "slice-tests"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_schema_v11.py",
+  "tests/test_provider_rpc.py",
+  "tests/test_provider_resolution.py",
+  "--no-cov",
+]
+
+# 正向 2：D06 一致性套件（八个新方法按构造被枚举；`PROVIDER_AUTH` 由真 401 端点产生）
+[[command]]
+id = "conformance-suite"
+argv = ["uv", "run", "pytest", "tests/test_protocol_conformance.py", "--no-cov"]
+
+# 反向：三条注入（密钥三态 / 探针吞失败 / 推理档位丢弃）各自的目标用例必须变红
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "D08", "--no-cov"]
+
+# 契约回归：settings 从四个键变五个键、会话 run 的 provider 解析改走同一 resolver
+[[command]]
+id = "settings-and-runner-regressions"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_u07_settings.py",
+  "tests/test_runner.py",
+  "tests/test_u02_chat.py",
+  "--no-cov",
+]

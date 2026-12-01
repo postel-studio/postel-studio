@@ -29,6 +29,7 @@ from postel_studio.runner import ProviderConfig
 from postel_studio.security.vault import Vault
 from postel_studio.storage.db import ProviderStore
 from postel_studio.storage.paths import VAULT_DIR
+from postel_studio.web.assets import render_index
 
 API_KEY = "sk-d08-top-secret-value-0123456789"
 BASE_URL = "https://gateway.example/v1"
@@ -415,6 +416,19 @@ def test_the_key_appears_in_no_frame_database_log_or_page(world, caplog) -> None
     messages = "\n".join(errors.ERROR_TEXT.values())
     assert "PROVIDER_AUTH" in errors.ERROR_TEXT
     assert API_KEY not in messages
+    # The rendered page itself: the key is not in `INDEX_HTML`, the injected constant table or the
+    # per-request ticket/frame. (U11 renders status from `keyState`, never from a value.)
+    page = render_index(
+        version="0.0.0",
+        api_version="1",
+        state_root=str(tmp_path),
+        handshake_ticket="a" * 64,
+        ws_path="/gateway/" + "b" * 8,
+        error_text=errors.ERROR_TEXT,
+        unknown_code_text=errors.UNKNOWN_CODE_TEXT,
+    )
+    assert API_KEY not in page
+    assert API_KEY + "-rotated" not in page
 
 
 # ---------------------------------------------------------------------------

@@ -55,7 +55,7 @@ saturation, 0 in 203 idle/secondary runs:
 E       KeyError: 'ok'
 ```
 
-The assertion is `tests/test_rpc_caps_errors.py:287`.
+The assertion is `tests/test_rpc_caps_errors.py:290`.
 
 ## 2. Reproduction before the fix (counts and commands)
 
@@ -81,7 +81,7 @@ The first and third are **not** this chore's scope: #98 already fixed the C04b b
 | 1 | `pytest tests/test_recovery.py::test_rerun_creates_new_task_id tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps -n 2 --dist loadfile`, 50 rounds, then the two files together, 100 rounds | **2/150** (1/50 + 1/100) |
 | 1 | the same test, `-n 2 --dist loadfile`, 8 lanes × 10 rounds | **36/80** — all 36 are the `orchestrator.py:314` `INVALID_PARAMS` above |
 | 2 | the same test alone, `-n 2 --dist loadfile`, 100 rounds; with `--cov`, 100 rounds; full suite `-n auto`, 3 rounds | **0/203** |
-| 2 | the same test, 8 lanes × 10 rounds (saturated) | **4/80**, all four `KeyError: 'ok'` at `tests/test_rpc_caps_errors.py:287` |
+| 2 | the same test, 8 lanes × 10 rounds (saturated) | **4/80**, all four `KeyError: 'ok'` at `tests/test_rpc_caps_errors.py:290` |
 
 The asymmetry is the lesson, not an accident: flake 1 is won by the *worker* (any scheduling noise
 lets it finish first), while flake 2 needs the *event loop* to be starved long enough for the
@@ -107,7 +107,7 @@ the old task is left terminal. `cancel`'s reply was never part of that claim.
 
 The gateway sends `res` from the receive loop and `evt` from a separate `pump` task; both are
 serialised only by `send_lock` (`src/postel_studio/api/gateway.py:480`). `thread.send` answers as
-soon as the run is *queued* (`src/postel_studio/api/runs.py:409`) and the run executes on another
+soon as the run is *queued* (`src/postel_studio/api/runs.py:408`) and the run executes on another
 thread, so the interleaving of `res{id:"t2"}` and the events is a scheduling outcome, **not** a
 protocol guarantee. 02b §2.2 only promises that `evt` frames are strictly increasing in `seq`; it
 does not promise where the response lands among them.

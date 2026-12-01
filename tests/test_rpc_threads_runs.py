@@ -652,7 +652,13 @@ def test_model_list_returns_descriptors_and_empty_when_unconfigured(env: D04Env)
 
 
 def test_unconfigured_provider_fails_the_run_honestly(state_home: Path) -> None:
-    environment = new_env(scripts=[canonical_script()], settings=None)
+    # D08 (D5): "nothing configured" now means *all three* levels — no registered provider, no
+    # settings default, no environment key. The real factory is what turns that into
+    # `ADAPTER_UNAVAILABLE` (a scripted fake factory would supply a credential the kernel does not
+    # have, so it cannot prove this), and the kernel must not fabricate an assistant answer.
+    from postel_studio.api.native_runs import NativeRunFactory
+
+    environment = new_env(factory=NativeRunFactory(), settings=None)
     try:
         # Clear the configured provider/model: the run must fail, not invent an answer.
         environment.settings.write(

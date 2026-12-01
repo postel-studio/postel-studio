@@ -106,6 +106,7 @@ class NativeRunFactory:
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._provider_factory = provider_factory
+        self._injected_factory = provider_factory is not None
         self._park = park
         self._limits = limits or DEFAULT_LIMITS
         self._approval_timeout = approval_timeout_seconds
@@ -125,7 +126,7 @@ class NativeRunFactory:
     def build(self, spec: RunSpec) -> tuple[AgentRuntime, RunRequest]:
         """Build the runtime + request for ``spec`` (D04 fails the run if this raises)."""
         resolved = None
-        if self._resolver is not None:
+        if self._resolver is not None and not self._injected_factory:
             try:
                 resolved = self._resolver.resolve(spec.provider, spec.model)
             except ProviderUnavailableError as exc:

@@ -377,14 +377,33 @@ rm -f ~/.postel/state.db-wal ~/.postel/state.db-shm
 
 ## 8. Executable evidence
 
-Filled after the implementation lands; the commands are `scripts/evidence/d08.toml` and the branch's
-CI run. Expected shape (09 §3.4: tails pasted from the real commands, never from memory):
+The runnable set is `scripts/evidence/d08.toml`. Tails below are pasted from the commands on this
+branch (09 §3.4 — numbers copied from the command, never from memory).
 
 ```bash
+# 1. The slice's own acceptance tests (real SQLite, real vault, real loopback HTTP, real LoopRuntime).
 $ uv run pytest tests/test_schema_v11.py tests/test_provider_rpc.py tests/test_provider_resolution.py
-# … passed
+32 passed in 3.82s
+
+# 2. D06 conformance: the eight provider methods + the `PROVIDER_AUTH` producer.
+$ uv run pytest tests/test_protocol_conformance.py
+22 passed in 4.64s
+
+# 3. Reverse locks: each injected defect turns its named test red for an assertion reason.
+$ uv run pytest tests/test_reverse_checks.py -k D08
+3 passed, 223 deselected in 2.30s
+
+# 4. The tests the settings/provider resolution retargeted.
+$ uv run pytest tests/test_u07_settings.py tests/test_runner.py tests/test_u02_chat.py
+72 passed in 3.87s
+
+# 5. The mechanical key scan is part of test 1:
+#    `test_the_key_appears_in_no_frame_database_log_or_page` greps the key in every provider frame,
+#    `state.db` (plus its `-wal`), the vault file, the captured log records and the rendered error
+#    text — zero hits.
+
 $ bash scripts/check.sh fast
-# ✅ …
+✅ lint / format / types / docs / layers / codemap / secrets
 ```
 
 ## 9. DoD

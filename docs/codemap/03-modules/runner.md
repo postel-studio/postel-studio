@@ -43,9 +43,9 @@ R05 的 `RuleApprovalGate`/`InMemoryApprovalPark` 与审计接缝接上，然后
 | `limits_for` | 285 | 预留 per-Bot override 的签名（本刀用 `DEFAULT_LIMITS`） |
 | `RunAudit` | 304 | R04 `AuditSink`：内存条目 + `audit.jsonl` 行；`record_denial` 覆盖 gate 拒绝 |
 | `NativeSession` | 410 | 一次 run 的适配器：构造 seams、驱动 `LoopRuntime`、折终态、跨线程取消 |
-| `NativeSession.prompt` | 447 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
-| `NativeSession.cancel` | 459 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
-| `NativeSessionFactory` | 561 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝 |
+| `NativeSession.prompt` | 450 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
+| `NativeSession.cancel` | 462 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
+| `NativeSessionFactory` | 564 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝 |
 
 ## 3. 关键决策与理由
 
