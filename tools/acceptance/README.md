@@ -379,8 +379,8 @@ node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违�
 （U09-S01…S12）由**一条命令**证明：
 
 ```bash
-bash scripts/check.sh parity         # 全量：27 个验收脚本 + artefact 反推 + 截图 parity + motion + 键盘
-bash scripts/check.sh parity-assert  # CI 那道：27 个脚本 + motion + 键盘 + 静态门禁（不跑像素）
+bash scripts/check.sh parity         # 全量：28 个验收脚本 + artefact 反推 + 截图 parity + motion + 键盘
+bash scripts/check.sh parity-assert  # CI 那道：28 个脚本 + motion + 键盘 + 静态门禁（不跑像素）
 node tools/acceptance/u09_gate.mjs --static   # 无浏览器：S03/S04/S09/S10/S12（CI 可跑）
 node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须变红
 ```
@@ -406,7 +406,7 @@ main 上 32 条脚本已有 11 条红，这个 job 就是防止它再发生。
 | 命令 | 证明什么 | 退出码 |
 |---|---|---|
 | `u09_gate.mjs --static` | 每行状态能从 artefact 反推（`dom:`/`run:`/`css:` 的脚本与 label、`test:` 的测试节点、`shot:` 的图片）；占位话术与原型 mock 字符串的扫描；§1 计数与两个允许 gap | 0 全绿 / 1 有红 |
-| `u09_gate.mjs` | 上面的全部 + `u09_all.mjs`（14 个切片脚本）+ 截图 parity + reduced motion + 键盘路径 | 同上 |
+| `u09_gate.mjs` | 上面的全部 + `u09_all.mjs`（全部切片脚本，含 U12）+ 截图 parity + reduced motion + 键盘路径 | 同上 |
 | `u09_all.mjs` | 每个切片的验收脚本逐个跑；一个红不提前退出，最后一次列出全部失败；`--record` 落 run-record，`--summary` 落机读汇总（`/tmp` 或 `docs/design/shots/u09/all-scripts.json`），`--evidence` 把截图写回仓库 | 0 / 1 |
 | `u09_shots.mjs` | 每个 `shot:` 表面在 1440×900 与 1280×800（rail 另加 light）上，冻结原型 vs 真页面的逐像素差 ≤ **0.5%**；`--evidence` 时更新 `docs/design/shots/u09/parity.json` 与 `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` | 0 / 1 |
 | `u09_motion.mjs` | 17 条动效行在 `prefers-reduced-motion: reduce` 下**真的触发一次**：过渡/动画 ≤0.01ms 且状态仍改变 | 0 / 1 |
