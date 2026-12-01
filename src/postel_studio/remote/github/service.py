@@ -593,7 +593,13 @@ class GitHubService:
 
     # -- internals -------------------------------------------------------------------------------
     def adapter(self) -> GitHubAdapter:
-        """Build the write-capable adapter whose token provider refreshes when needed."""
+        """Build the write-capable adapter whose token provider refreshes when needed.
+
+        ``expected_author`` is the connected account's login (Q02 G1): the comment idempotency key
+        is the Bot marker, which is public, so "a comment that starts with our marker" is only our
+        earlier attempt when *we* wrote it. :meth:`_author_login` never raises — when the account
+        cannot be read the lookup proves nobody's authorship, which is the fail-closed direction.
+        """
         return GitHubAdapter(
             self._owner,
             self._name,
@@ -606,7 +612,21 @@ class GitHubService:
             retry_policy=self._retry_policy,
             sleep=self._sleep,
             rand=self._rand,
+            expected_author=self._author_login(),
         )
+
+    def _author_login(self) -> str | None:
+        """The connected account's login, or ``None`` when it is unknown (never raises).
+
+        Read on demand from the token-free account file the same way :meth:`status` does; a
+        corrupt/missing file means "not connected", and a caller that cannot name the account simply
+        cannot prove authorship of a comment (Q02 G1).
+        """
+        try:
+            account = self._account_store.load()
+        except AccountStoreError:
+            return None
+        return None if account is None else account.login
 
     def _call(self, op: str, action: Callable[[GitHubAdapter], T]) -> T:
         """One operation with exactly one refresh-and-replay when GitHub answers 401 (17 §6).

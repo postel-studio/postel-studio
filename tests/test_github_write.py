@@ -193,6 +193,10 @@ def _adapter(
         retry_policy=policy or RetryPolicy(jitter=0.0),
         sleep=recorder.sleep,
         rand=lambda: 0.0,
+        # Q02 G1: production passes the connected login; the fake account and the fake
+        # server's `GET /user` both say "octo", so the marker lookup behaves as it does in
+        # the kernel.
+        expected_author="octo",
     )
 
 
