@@ -34,6 +34,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -645,7 +647,7 @@ async function main() {
     skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-u01c-acceptance-"));
+  const work = tmpRoot("postel-u01c-acceptance-");
   const stateHome = join(work, "postel-home");
   const emptyHome = join(work, "empty-home");
   const shots = join(work, "shots");
@@ -668,6 +670,7 @@ async function main() {
 
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: "new",
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
@@ -1207,7 +1210,7 @@ async function main() {
     await page.screenshot({ path: join(shots, "04-rail-light.png") });
 
     // ---- 截图归档（docs/design/shots/u01c/）----
-    const archive = join(REPO_ROOT, "docs", "design", "shots", "u01c");
+    const archive = shotsDir("u01c");
     await mkdir(archive, { recursive: true });
     for (const name of ["01-rail-dark.png", "02-status-running.png", "03-empty-dark.png",
       "04-rail-light.png"]) {

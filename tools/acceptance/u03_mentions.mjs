@@ -28,13 +28,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
 const CLI = join(REPO_ROOT, ".venv", "bin", "postel-studio");
 const PYTHON = join(REPO_ROOT, ".venv", "bin", "python");
-const SHOTS = join(REPO_ROOT, "docs", "design", "shots", "u03");
+const SHOTS = shotsDir("u03");
 const BOOT_SECONDS = 40;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -327,7 +329,7 @@ async function main() {
     skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-u03-acceptance-"));
+  const work = tmpRoot("postel-u03-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -367,6 +369,7 @@ async function main() {
 
     browser = await puppeteer.launch({
       executablePath: chrome.path,
+    userDataDir: chromeProfile(),
       headless: "new",
       args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"],
       protocolTimeout: 120000,

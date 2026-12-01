@@ -32,6 +32,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -271,7 +273,7 @@ async function main() {
     skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-u07-acceptance-"));
+  const work = tmpRoot("postel-u07-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -285,6 +287,7 @@ async function main() {
   let kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: "new",
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"],
   });
@@ -752,18 +755,34 @@ async function main() {
     // U07-S14：每个仓库的评审策略（repo.list count + repo.update）
     // =====================================================================
     await page.click('#st-nav .st-nav-item[data-st="repo"]');
-    await page.waitForFunction(
-      () => document.querySelectorAll("#st-repo-policies [data-st-repo-row]").length >= 2,
-      { timeout: 15000 },
-    );
-    const repoPane = await page.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll("#st-repo-policies [data-st-repo-row]"));
+    // U09b：行渲染与「当前策略」是两拍——`[data-st-repo-row]` 先出现，每行的 `button.on`
+    // 要等该仓库的 `repo.get` 回来（产品按仓库异步取），而且面板**会重画**（每次 repo.list
+    // 都会走一遍 renderRepoPolicies），所以"先 await 一个写在外面 waitForFunction、再另发一次
+    // evaluate 去读"中间还有被重画清空的口子（CI 上就这样红过一次：两行都在、就是没有 .on）。
+    // 正确做法：**等待与读取放在同一次 evaluate 里**——JS 单线程，条件成立后紧接着读，
+    // 中间没有任务能插进来。产品真不设 .on 时这里会等到 timeout → 脚本照样红。
+    const repoPane = await page.evaluate(async () => {
+      const ROWS = "#st-repo-policies [data-st-repo-row]";
+      const rowsOf = () => Array.from(document.querySelectorAll(ROWS));
+      const policies = ["manual", "assisted", "auto"];
+      const settled = () => {
+        const rows = rowsOf();
+        return rows.length >= 2 && rows.every((row) => {
+          const on = row.querySelector("button.on");
+          return policies.includes(on && on.dataset ? on.dataset.repoPolicy : undefined);
+        });
+      };
+      const deadline = Date.now() + 15000;
+      while (!settled() && Date.now() < deadline) {
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      const rows = rowsOf();
       return {
-        count: document.getElementById("st-repo-count").textContent,
+        count: (document.getElementById("st-repo-count") || {}).textContent,
         rows: rows.map((r) => ({
           repoId: r.dataset.stRepoRow,
           name: r.querySelector(".st-lab")?.childNodes[0]?.textContent?.trim(),
-          policy: r.querySelector("button.on")?.dataset.repoPolicy,
+          policy: (r.querySelector("button.on") || {}).dataset?.repoPolicy,
           buttons: Array.from(r.querySelectorAll("[data-repo-policy]")).map((b) => b.textContent),
         })),
       };
@@ -1086,7 +1105,7 @@ async function main() {
       { console: consoleErrors.slice(0, 3), page: pageErrors.slice(0, 3) });
 
     // ---- 截图归档（docs/design/shots/u07/）----
-    const archive = join(REPO_ROOT, "docs", "design", "shots", "u07");
+    const archive = shotsDir("u07");
     await mkdir(archive, { recursive: true });
     for (const name of [
       "01-settings-dark-1440.png", "02-settings-light-1440.png", "03-settings-system-light.png",

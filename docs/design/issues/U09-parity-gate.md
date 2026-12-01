@@ -153,8 +153,10 @@ The re-audit is mechanical, not a reread:
 3. Re-confirm the two ruled gaps still have no artefact and still carry `gap`.
 4. Any prototype surface added after the checklist freeze needs a row **before** the gate can pass
    (`u00_coverage.mjs#surface-coverage` + `motion-coverage`).
-5. The gate writes `docs/design/shots/u09/reaudit.json` (row → status → artefact → verdict) so the
-   next run can diff it.
+5. The gate writes `reaudit.json` (row → status → artefact → verdict) so the next run can diff it.
+   Since U09b it writes into a temporary run directory by default; `--evidence` refreshes
+   `docs/design/shots/u09/` and prints a `WROTE …` line
+   ([U09b-gate-reliability.md](U09b-gate-reliability.md) §3).
 
 ## 7. What the gate deliberately does **not** prove
 
@@ -171,10 +173,14 @@ The re-audit is mechanical, not a reread:
 - **Not a fixer.** It fails; it does not edit the product or the checklist.
 - **Not CI-default, but the assertion half is.** `parity` (screenshots) needs Chrome + a stable
   font/DPR and stays opt-in; `parity-assert` (all live scripts + reduced motion + keyboard + static
-  gate) runs in CI's `ui-assertions` job with Chrome + puppeteer-core installed. The one exception
-  is `q03_ui`'s performance budgets: shared-runner scheduling makes a 50 ms long-task budget a
-  measurement of the runner, not the code, so it runs in local `parity` only (its own pytest guard
-  stays in `check.sh all`). `check.sh all` never calls either.
+  gate) runs in CI's `ui-assertions` job with Chrome + puppeteer-core installed. `q03_ui`'s
+  performance budgets are a **wall-clock** measurement, so since U09b the sweep invokes it with
+  `--no-budgets`: a miss prints `CHECK ⚠` and does not fail the correctness gate, while a standalone
+  `node tools/acceptance/q03_ui.mjs` still exits 1 on a miss and `tests/test_perf_budgets.py`
+  (a same-test baseline) stays the authoritative guard in `check.sh all`
+  ([U09b-gate-reliability.md](U09b-gate-reliability.md) §2). `check.sh all` never calls either.
+  A gate run also writes its evidence outside the working tree unless `--evidence` is passed
+  (U09b §3), so running it cannot dirty a checkout.
 
 ## 8. Results on this tree
 
@@ -255,7 +261,9 @@ all 27 live scripts, so a re-rot fails `S01` the next time anyone runs the gate 
 ## 9. Evidence
 
 - `docs/design/shots/u09/` — the parity matrix (`parity.json`, per-case `prototype/shipped/diff`
-  PNGs, a side-by-side contact sheet), motion/keyboard transcripts, and `reaudit.json`.
+  PNGs, a side-by-side contact sheet), motion/keyboard transcripts, and `reaudit.json`
+  (refreshed with `bash scripts/check.sh parity --evidence`; a plain run writes them to a temp
+  directory, U09b §3).
 - `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` — the canonical side-by-side tree the
   checklist's `shot:` vocabulary points at.
 - `tools/acceptance/README.md` §U09 — how to run it, what each mode does, the SKIP contract.

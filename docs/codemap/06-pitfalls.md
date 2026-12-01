@@ -2646,3 +2646,91 @@ M5 文案反而被噪声淹掉。
 
 **通用判据**：替换一个后端（ACP → 原生）时，错误码可以不变，但**面向用户的解释**必须跟着换。
 码是稳定的，文案不是。
+
+### T117 ❌ 门禁的 `CHECK` 行有两种以上的形状：第三种（标记在前）等于"没失败"（U09b 已修）
+
+**症状**：D29 全量门禁红了一次，`artefact-proof` 只说
+`run:u09_all.mjs → u09_all.mjs 这次是红的（exit 1）`；而 `q03_ui.mjs` 在 run-record 里是
+`checks=0 failed=0 exit=1` **——记录自己否认有检查失败过**。原因不是 q03 没打 `CHECK ✗`，
+而是它打的形状是 `CHECK ✓ Q03 U1 …`（标记在前），解析器只认 `CHECK ✓ <n> <label>` 与
+`CHECK <name> ✓ …` 两种。
+
+**正解**：解析三种形状，并且把失败行（`failedLines`/`firstFailLine`）一路带到门禁的失败信息里
+（最多 8 条）。"exit 1"不是诊断，**哪条断言先红**才是。
+
+**通用判据**：门禁的输入是**子进程的自由文本**；任何新脚本的打印格式都是一份隐式契约。
+解析器要么覆盖它，要么在解析不到时**报出来**（`checks=0` 而 exit≠0 本身就是异常信号），
+不要让它安静地记成"零检查"。
+
+### T118 ❌ 让墙钟预算给正确性扫描投票：机器一忙，门禁就红（U09b 已修）
+
+**症状**：`check.sh parity` 一次跑里 `q03_ui.mjs` 的 U1 长任务 **51.0 ms**（预算 50 ms）→ exit 1
+→ 整个 D29 门禁红。同一行空机上 0–2 ms，加 10 个 CPU 忙循环后 75 ms / 135 ms。**数字测的是
+机器，不是代码。**
+
+**正解**：正确性扫描里用 `--no-budgets` 调它：超预算打 `CHECK ⚠ Q03 … MISSED` + 汇总
+`BUDGETS ⚠ n 项超预算`，不判红；单独跑仍然 exit 1。权威守门留给
+`tests/test_perf_budgets.py`（同测试基线，不看墙钟，见 [T108](#t108--流式-delta-一个事件写一次-dom--读一次-scrollheight主线程被切成-6070-ms-的片段q03-已修) 那次修复）。
+
+**通用判据**：一个门禁只能有一个被判的对象。**"对不对"**与**"这台机器快不快"**必须分开；
+把后者塞进前者，第一次抖动之后大家就会开始忽略这个门禁——而忽略之后它抓到的真红也没人看。
+也不要靠"重试一次"把它糊过去：重试同样会糊掉真的红。
+
+### T119 ❌ 跑门禁会**改写**已提交的证据：一次全量 98 个文件变脏（U09b 已修）
+
+**症状**：干净的 checkout 上跑一次 `node tools/acceptance/u09_all.mjs`，`git status` 出现
+**98 个已修改文件**，全是 `docs/design/shots/**`：12 个切片脚本把截图归档**原地重写**，
+`u09_shots`/`u09_gate` 又把 `u09/*.json` 与每个 parity PNG 重画一遍。跑两次 → 143 个文件。
+后果：下一个人不小心提交 100 多个二进制；而且"跑完门禁看 diff"这个动作**彻底失去意义**
+（diff 里全是证据图，看不出代码改了什么）。
+
+**正解**：证据默认写到工作区外的 `mktemp` 目录（`POSTEL_SHOTS_ROOT` 指过去），脚本打印
+`ARTEFACTS <dir>`；要刷新提交的证据用一个**显式**的 `--evidence`，它打印 `WROTE …（n 个文件变化）`。
+CI 的断言车道因此一个字节都不写树。
+
+**通用判据**：**门禁是只读的**。任何"跑一次就改树"的工具，至少要在结尾说清它改了什么、
+改到哪儿；最好是默认不写，写入要一个动词。
+
+### T120 ⚠️ 先按键盘、后装观察者：两条 CDP 通道之间没有顺序（U09b 已修，u01b S22）
+
+**症状**：`u01b_shell.mjs` 的 S22 探针写成
+`const probe = page.evaluate(() => new Promise(装 MutationObserver…)); await page.keyboard.press("Escape")`。
+`page.evaluate` 走 **Runtime** 通道，`keyboard.press` 走 **Input** 通道；渲染进程一忙，
+keydown 会**插到** `Runtime.evaluate` 前面。`.closing` 加完 140 ms 后又摘掉，观察者从未装上，
+探针只能解析成 `{"closing":false}` —— 那是**探针的竞态**，不是退出动画没做。
+
+**正解**：把"装好"与"取结果"拆成两步：先 `await page.evaluate(装观察者并把 promise 挂到 window)`，
+再按键，最后 `await page.evaluate(() => window.__probe)`。装完才按键，断言一个都不放宽。
+
+**通用判据**：任何"在页面里埋探针，再用真实输入触发"的验收，**先 await 埋好**再触发；
+跨通道（Runtime / Input / Page）的先后顺序不是靠代码上相邻就有的。
+
+### T121 ⚠️ 网络恢复是异步的：`offline:false` 之后立刻 fetch，会撞在"还没恢复"上（U09b 已修，s3 D1）
+
+**症状**：`s3_bind.mjs` 的 D1 用 CDP `Network.emulateNetworkConditions` 断网 → 等
+`disconnected` → `offline:false` → 立刻 `.click(#reconnect)`。三台并发 lane 各红一次，都卡在
+「重连后列表回来」那 20s 超时上。原因是"恢复网络"和"页面能发请求"不是同一件事：重连的
+`freshTicket()` 先 `fetch("/api/where")`；这次 fetch 撞在还没恢复的网络上 → 产品走
+`fail("unreachable")`，而它**不会自动重试**（重连是显式动作），脚本就白等。
+
+**正解**：点重连之前先等一次页面内请求真的成功（`fetch` 返回 ok 再看），再点。
+等的是"网络真的回来了"这个事件，不是把超时从 20s 调到 60s。
+
+**通用判据**：任何"改环境 → 立刻触发动作"的验收，都要先证明环境真的到位（一次成功的
+读），否则你测的是环境生效的延迟，不是产品。与 T117–T120 同族：**等事件，别抢拍**。
+
+### T122 ❌ 盘满会伪装成竞态：`checks=0 failed=0 (0.1s)` 不是"随机挂"，是 EDQUOT（U09b 已修）
+
+**症状**：一次 `parity-assert` 里若干脚本 0.1–0.2s 就 `exit=1 checks=0 failed=0`，另有
+`Error: Unknown system error -122`（= `EDQUOT`）与内核的
+`STATE_ROOT_UNAVAILABLE … Disk quota exceeded`。看着像"随机某个脚本挂"，于是大家去猜竞态、
+加重试、调超时——全都错了：`/tmp` 是 16 GB tmpfs，被 **1677 个残留 `/tmp/postel-*` 状态根**
+（每个验收脚本一个，多数跑完不删）和像素截图攒到 80 %。
+
+**正解**：两件事，缺一不可——**开跑前证明盘还在**（`tools/acceptance/tmp_guard.mjs` 的
+`preflight()`：查可用字节 + 真建一次状态根，不够就一行 `PREFLIGHT ✗ …` 并以 2 退出，一个脚本
+都不跑），**跑完自己扫干净**（`tmpRoot()`：成功删、失败留现场；`TEMP …` 行报告本次用了多少）。
+
+**通用判据**：`exit=1 checks=0 failed=0` 这种"什么都没跑就红了"的形状，第一个怀疑对象是**环境**
+（盘/端口/权限/二进制缺失），不是产品逻辑。门禁必须把"环境不可用"和"断言失败"分开展示——
+把前者报成后者，下一个人就会去修一个不存在的竞态。

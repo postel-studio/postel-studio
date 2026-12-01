@@ -28,6 +28,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,11 @@ const CLI = join(REPO_ROOT, ".venv", "bin", "postel-studio");
 const PYTHON = join(REPO_ROOT, ".venv", "bin", "python");
 const PROTOTYPE = join(REPO_ROOT, "docs", "design", "prototype", "postel-studio-proto-v3.html");
 const SHOTS = join(REPO_ROOT, "docs", "design", "shots");
+/**
+ * 本次运行的证据根（U09b §3）：默认在工作区外的临时目录；`--evidence` 或
+ * `POSTEL_SHOTS_ROOT=<repo>/docs/design/shots` 才写回已提交的树。main() 里决定。
+ */
+let ARTEFACT_ROOT = SHOTS;
 const DPR = 2;
 const THRESHOLD = 0.005;
 const VIEWPORTS = [{ id: "1440x900", width: 1440, height: 900 },
@@ -808,6 +814,7 @@ async function bootWorld(env, id) {
 
     world.browser = await env.puppeteer.launch({
       executablePath: env.chrome.path,
+    userDataDir: chromeProfile(),
       headless: "new",
       args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"],
       protocolTimeout: 120000,
@@ -901,7 +908,7 @@ async function captureCase(browser, world, surface, viewport, theme) {
     `data:image/png;base64,${shippedPng.toString("base64")}`, masks);
 
   const name = `${viewport.id}/${theme}/${surface.id}`;
-  const dir = join(SHOTS, "u09", "parity", viewport.id, theme, surface.id);
+  const dir = join(ARTEFACT_ROOT, "u09", "parity", viewport.id, theme, surface.id);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "prototype.png"), protoPng);
   await writeFile(join(dir, "shipped.png"), shippedPng);
@@ -909,7 +916,7 @@ async function captureCase(browser, world, surface, viewport, theme) {
   await writeFile(join(dir, "diff.png"), diffPng);
 
   // 清单 §0.1 的 shot: 路径：prototype | shipped | diff 三联图。
-  const canonical = join(SHOTS, "parity", viewport.id, theme);
+  const canonical = join(ARTEFACT_ROOT, "parity", viewport.id, theme);
   await mkdir(canonical, { recursive: true });
   const side = await browser.newPage();
   await side.setViewport({ width: 3 * Math.round(viewport.size.width * DPR / 2), height: 40, deviceScaleFactor: 1 });
@@ -973,16 +980,26 @@ async function captureCase(browser, world, surface, viewport, theme) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  let out = join(SHOTS, "u09");
+  let out = "";
+  let evidence = false;
   let only = [];
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--out") out = resolve(argv[++i] ?? out);
+    else if (argv[i] === "--evidence") evidence = true;
     else if (argv[i] === "--only") only = String(argv[++i] ?? "").split(",").filter(Boolean);
     else if (argv[i] === "--help" || argv[i] === "-h") {
-      process.stdout.write("用法：node tools/acceptance/u09_shots.mjs [--out DIR] [--only rail,code]\n");
+      process.stdout.write("用法：node tools/acceptance/u09_shots.mjs [--out DIR] [--evidence] "
+        + "[--only rail,code]\n");
       process.exit(0);
     }
   }
+  // U09b §3：默认不写工作区。`--evidence` = 有意刷新提交的证据（写回 docs/design/shots）。
+  if (evidence) out = join(SHOTS, "u09");
+  if (!out) out = tmpRoot("postel-u09-shots-");
+  ARTEFACT_ROOT = process.env.POSTEL_SHOTS_ROOT
+    ? resolve(process.env.POSTEL_SHOTS_ROOT)
+    : (evidence ? SHOTS : out);
+  process.stdout.write(`证据根：${ARTEFACT_ROOT}${evidence ? "（--evidence：写仓库）" : "（工作区外）"}\n`);
   const puppeteer = await findPuppeteer();
   if (!puppeteer) skip("找不到 puppeteer-core（npm 包，本机没装）");
   const chrome = await findChrome();
@@ -1048,6 +1065,11 @@ async function main() {
     + `每张截图 ≤ ${(THRESHOLD * 100).toFixed(1)}%，共 ${cases.length} 个 case\n`);
   process.stdout.write(`\nPARITY 矩阵：${cases.length} 个 case，${failed} 个超阈值/失败\n`);
   process.stdout.write(`manifest：${join(out, "parity.json")}\n`);
+  if (evidence) {
+    process.stdout.write(`WROTE ${ARTEFACT_ROOT}（截图证据已写回仓库，需要一起提交）\n`);
+  } else {
+    process.stdout.write(`ARTEFACTS ${out}（工作区外；刷新已提交的证据用 --evidence）\n`);
+  }
   if (failed > 0) {
     process.stdout.write("\n❌ U09-S06：有截图超过 0.5% 或没有产出\n");
     process.exit(1);

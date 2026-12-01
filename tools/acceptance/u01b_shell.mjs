@@ -33,6 +33,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -298,7 +300,7 @@ async function main() {
     skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-u01b-acceptance-"));
+  const work = tmpRoot("postel-u01b-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -312,6 +314,7 @@ async function main() {
   let kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: "new",
     args: ["--no-sandbox", "--disable-dev-shm-usage", "--window-size=1440,900"],
   });
@@ -864,21 +867,30 @@ async function main() {
       trapped.inside === true, trapped);
 
     // S22：Escape 关 + 退出动画（.closing）
-    const exitProbe = page.evaluate(() => new Promise((done) => {
+    //
+    // **先等观察者装好，再按 Escape**（U09b）：`page.evaluate` 装观察者走的是 Runtime 通道，
+    // `keyboard.press` 走的是 Input 通道，两条通道之间没有顺序保证。旧写法
+    // `const probe = page.evaluate(…)` 后立刻 `await keyboard.press(...)`，机器一忙（D29 全量
+    // 门禁里 27 个脚本连着跑就是这种场面）keydown 会插到安装之前：`.closing` 加完又在 140ms
+    // 后摘掉，探针只能看到 `{closing:false}` —— 那是**探针的竞态**，不是动画没做。
+    // 现在把 ready 与 result 拆成两步：`await` 到安装完成才按键。
+    await page.evaluate(() => {
       const modal = document.getElementById("group-modal");
       const panel = modal.querySelector(".modal-panel");
-      const observer = new MutationObserver(() => {
-        if (modal.classList.contains("closing")) {
-          const cs = getComputedStyle(panel);
-          done({ closing: true, animation: cs.animationName + " " + cs.animationDuration });
-          observer.disconnect();
-        }
+      window.__u01bExitProbe = new Promise((done) => {
+        const observer = new MutationObserver(() => {
+          if (modal.classList.contains("closing")) {
+            const cs = getComputedStyle(panel);
+            done({ closing: true, animation: cs.animationName + " " + cs.animationDuration });
+            observer.disconnect();
+          }
+        });
+        observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
+        setTimeout(() => { observer.disconnect(); done({ closing: false }); }, 600);
       });
-      observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
-      setTimeout(() => { observer.disconnect(); done({ closing: false }); }, 600);
-    }));
+    });
     await page.keyboard.press("Escape");
-    const exitState = await exitProbe;
+    const exitState = await page.evaluate(() => window.__u01bExitProbe);
     check("S22 / Q5 Escape 关闭时补 ~140ms 的退出动画（.closing + popOut .14s）",
       exitState.closing === true && exitState.animation === "popOut 0.14s", exitState);
     await sleep(250);
@@ -1527,7 +1539,7 @@ async function main() {
     await snap("10-disconnected", shots);
 
     // ---- 截图归档（docs/design/shots/u01b/）----
-    const archive = join(REPO_ROOT, "docs", "design", "shots", "u01b");
+    const archive = shotsDir("u01b");
     await mkdir(archive, { recursive: true });
     for (const name of [
       "01-after-drop.png", "02-newmenu-dark.png", "03-group-dialog.png",

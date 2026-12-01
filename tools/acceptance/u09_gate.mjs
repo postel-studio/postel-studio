@@ -28,13 +28,14 @@
  */
 
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { formatBytes, freeBytes, preflight, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -119,10 +120,13 @@ function parseArgs(argv) {
   const options = {
     static: false,
     selftest: false,
+    evidence: false,
     checklist: join(REPO_ROOT, "docs", "design", "22-ui-parity-checklist.md"),
     assets: join(REPO_ROOT, "src", "postel_studio", "web", "assets.py"),
     shotsRoot: join(REPO_ROOT, "docs", "design", "shots"),
-    outDir: join(REPO_ROOT, "docs", "design", "shots", "u09"),
+    // U09b §3：证据默认写到**工作区之外**，跑门禁不改写已提交的树。`--evidence` 才写回
+    // `docs/design/shots/u09`（并打印 WROTE 行），`--out` 指到哪儿就写到哪儿。
+    outDir: "",
     record: "",
     manifest: "",
     motion: "",
@@ -135,6 +139,7 @@ function parseArgs(argv) {
     if (arg === "--static") options.static = true;
     else if (arg === "--selftest") options.selftest = true;
     else if (arg === "--skip-scripts") options.skipScripts = true;
+    else if (arg === "--evidence") options.evidence = true;
     else if (arg === "--checklist") options.checklist = resolve(next());
     else if (arg === "--assets") options.assets = resolve(next());
     else if (arg === "--shots-root") options.shotsRoot = resolve(next());
@@ -145,7 +150,7 @@ function parseArgs(argv) {
     else if (arg === "--keyboard") options.keyboard = resolve(next());
     else if (arg === "--help" || arg === "-h") {
       process.stdout.write(
-        "用法：node tools/acceptance/u09_gate.mjs [--static] [--selftest] "
+        "用法：node tools/acceptance/u09_gate.mjs [--static] [--selftest] [--evidence] "
         + "[--checklist F] [--assets F] [--shots-root D] [--out D] "
         + "[--record F] [--manifest F] [--motion F] [--keyboard F] [--skip-scripts]\n");
       process.exit(0);
@@ -153,6 +158,12 @@ function parseArgs(argv) {
       process.stderr.write(`未知参数：${arg}\n`);
       process.exit(2);
     }
+  }
+  if (options.evidence) options.outDir = join(REPO_ROOT, "docs", "design", "shots", "u09");
+  if (!options.outDir) {
+    // 自动临时目录：成功退出自动删（失败保留现场）。--out / --evidence 指定的目录不动。
+    options.outDir = tmpRoot("postel-u09-gate-out-");
+    options.outDirAuto = true;
   }
   return options;
 }
@@ -306,6 +317,49 @@ function labelInRecord(record, label) {
       || text.includes(variant)));
 }
 
+/** 失败行最多引多少条：够定位"哪个脚本、哪条断言"，不把门禁输出淹掉。 */
+const MAX_FAILURE_LINES = 8;
+
+/**
+ * 一个红了的内层脚本，到底红在哪？（U09b §1）
+ *
+ * 旧输出只有 `u09_all.mjs 这次是红的（exit 1）`——27 个脚本里谁红的、哪条 `CHECK ✗`，
+ * 读完这句一个都不知道，只能整轮重跑。现在把 run-record 里的 `failedLines`（u09_all 已经
+ * 抓到的 `SCRIPT ✗ …` / `CHECK ✗ …` / `TIMEOUT …`）与 `all-scripts.json` 里的
+ * `firstFailLine` 一起引出来，最多 8 条；连 `CHECK ✗` 都没有（崩溃/超时）时退到 stderr/tail。
+ */
+function describeRunFailure(run) {
+  const lines = [];
+  if (Array.isArray(run.failedScripts)) {
+    for (const item of run.failedScripts) {
+      lines.push(`${item.script} → ${item.firstFailLine || `exit ${item.exit}`}`);
+    }
+  }
+  // `failedScripts` 的第一条失败行就是 `failedLines` 的第一条；别把同一句引两遍。
+  for (const line of run.failedLines ?? []) {
+    const text = String(line).trim();
+    if (text && !lines.some((existing) => existing.includes(text))) lines.push(text);
+  }
+  const unique = [...new Set(lines.map((line) => String(line).trim()).filter(Boolean))];
+  const parts = [`exit ${run.exitCode}`, `${run.failedChecks ?? 0} 条 CHECK ✗`];
+  if (run.seconds) parts.push(`${run.seconds}s`);
+  let text = parts.join("，");
+  if (unique.length === 0) {
+    // 崩溃/超时：优先"带消息的那一行"，不要栈顶（`at wrappedFn (node:internal/errors:537:14)`
+    // 什么也说明不了——U09b 的诊断就栽在这上面）。
+    const raw = [run.stderrTail, run.tail].filter(Boolean).join("\n");
+    const lines = raw.split("\n").map((line) => line.trim())
+      .filter((line) => line && !/^at\s/.test(line) && !line.includes("node:internal"));
+    const hint = lines.find((line) => /(EDQUOT|Disk quota exceeded|Unknown system error|STATE_ROOT_UNAVAILABLE|Error)/i.test(line));
+    const fallback = (hint || lines.at(-1) || "").slice(0, 400);
+    return fallback ? `${text}；没有 CHECK ✗ 行，消息：${fallback}` : text;
+  }
+  const shown = unique.slice(0, MAX_FAILURE_LINES);
+  text += `：${shown.join("；")}`;
+  if (unique.length > shown.length) text += `（另有 ${unique.length - shown.length} 条，见 all-scripts.json）`;
+  return text;
+}
+
 /**
  * 解析一条 artefact。
  * ctx: { record, manifest, shotsRoot, staticMode }
@@ -390,7 +444,7 @@ export function resolveRef(ref, ctx) {
       if (!run) return { ok: false, detail: `本次 run-record 没跑 ${ref.script}` };
       if (run.missing) return { ok: false, detail: `${ref.script} 缺失` };
       if (run.exitCode !== 0 || run.failedChecks > 0) {
-        return { ok: false, detail: `${ref.script} 这次是红的（exit ${run.exitCode}）` };
+        return { ok: false, detail: `${ref.script} 这次是红的（${describeRunFailure(run)}）` };
       }
       if (run.skipped && run.checks === 0) {
         return { ok: false, detail: `${ref.script} 这次跳过了：${run.skipped}` };
@@ -599,12 +653,17 @@ function checkReaudit(doc, artefact) {
     else if (row.status !== "todo") problems.push(`gap ${id} 不再是 todo（${why}）`);
   }
   const demoted = artefact.resolved.filter((item) => item.status === "done" && !item.ok);
-  for (const item of demoted) problems.push(`${item.id}：artefact 不再解析 → 应降为 todo`);
+  for (const item of demoted) {
+    // 降级理由要带上"哪一条 artefact、为什么解析不了"，否则读者只有一句"应降为 todo"。
+    const bad = item.refs.filter((ref) => !ref.ok)
+      .map((ref) => `${ref.ref.raw} → ${ref.detail}`).join("；");
+    problems.push(`${item.id}：artefact 不再解析 → 应降为 todo（${bad}）`);
+  }
   return {
     name: "reaudit",
     ok: problems.length === 0,
     summary: `${actual.rows} 行 = ${actual.done} done / ${actual.todo} todo / ${actual.na} n/a；`
-      + `两个 gap 仍是 todo；0 行需要降级`,
+      + `两个 gap 仍是 todo；${demoted.length} 行需要降级`,
     problems,
     actual,
     claimed,
@@ -624,7 +683,27 @@ function loadJson(path) {
   }
 }
 
+/** `--evidence` 跑完，仓库里到底有多少证据文件被这次运行改了（U09b §3 的 WROTE 行）。 */
+async function changedEvidenceFiles() {
+  try {
+    const { stdout } = await execFileP(
+      "git", ["status", "--porcelain", "--", "docs/design/shots"], { cwd: REPO_ROOT },
+    );
+    return stdout.split("\n").filter((line) => line.trim()).length;
+  } catch {
+    return null;
+  }
+}
+
 async function runGate(options) {
+  // U09b §4：盘满会伪装成竞态（EDQUOT 让脚本 0.1s 就 exit 1、checks=0）。开跑前先证明盘还在。
+  const guard = preflight({ label: options.static ? "U09 静态门禁" : "U09 门禁" });
+  process.stdout.write(`${guard.line}\n`);
+  if (!guard.ok) {
+    if (options.outDirAuto) await rm(options.outDir, { recursive: true, force: true });
+    process.stdout.write("❌ 临时盘不可用，本次没有跑任何检查（不是竞态，先清盘）\n");
+    return 2;
+  }
   const checklistText = readFileSync(options.checklist, "utf8");
   const doc = parseChecklist(checklistText);
   if (doc.rows.length === 0) {
@@ -719,6 +798,21 @@ async function runGate(options) {
   await writeFile(out, JSON.stringify(reaudit, null, 2), "utf8");
   await writeFile(join(options.outDir, "gate-report.json"), JSON.stringify(report, null, 2), "utf8");
   process.stdout.write(`\nREAUDIT ${out}（${doc.rows.length} 行）\n`);
+  // U09b §3：一次门禁运行要么**说清**它没有写工作区，要么说清它写了多少。
+  // 静默改写已提交的截图纸是错的（下一次 `git status` 说不清谁改了什么）。
+  if (options.evidence) {
+    const changed = await changedEvidenceFiles();
+    process.stdout.write(
+      `WROTE ${options.outDir}（docs/design/shots 有 ${changed === null ? "?" : changed} 个文件变化：`
+      + "证据已刷新，需要一起提交）\n",
+    );
+  } else {
+    process.stdout.write(
+      `ARTEFACTS ${options.outDir}（工作区外，本次没有写仓库；`
+      + (options.outDirAuto ? "成功退出会自动清理，失败保留现场；" : "")
+      + "刷新已提交的证据用 `--evidence`）\n",
+    );
+  }
   if (failed > 0) {
     process.stdout.write(`\n❌ U09 门禁未通过：${failed} 项红（共 ${results.length} 项）\n`);
     return 1;
@@ -865,11 +959,11 @@ async function selfTest(baseOptions) {
 // 全量：跑切片脚本 + 三个"眼睛那层"脚本
 // ---------------------------------------------------------------------------
 
-function nodeRun(script, extraArgs = [], timeoutMs = 1_800_000) {
+function nodeRun(script, extraArgs = [], timeoutMs = 1_800_000, extraEnv = {}) {
   return new Promise((resolvePromise) => {
     const proc = spawn(process.execPath, [join(HERE, script), ...extraArgs], {
       cwd: REPO_ROOT,
-      env: { ...process.env },
+      env: { ...process.env, ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
@@ -896,10 +990,20 @@ async function runFull(options) {
   const manifestPath = join(options.outDir, "parity.json");
   const motionPath = join(options.outDir, "motion.json");
   const keyboardPath = join(options.outDir, "keyboard.json");
+  const summaryPath = join(options.outDir, "all-scripts.json");
   await mkdir(options.outDir, { recursive: true });
+  // 子脚本的截图归档根：默认在本次运行的证据目录里，`--evidence` 才写回仓库。
+  const childEnv = {
+    POSTEL_SHOTS_ROOT: options.evidence
+      ? join(REPO_ROOT, "docs", "design", "shots")
+      : join(options.outDir, "shots"),
+  };
 
+  const tempBefore = freeBytes(tmpdir());
   process.stdout.write("=== U09-S01/S02：跑全部切片验收脚本 ===\n");
-  const all = await nodeRun("u09_all.mjs", ["--record", recordPath]);
+  const allArgs = ["--record", recordPath, "--summary", summaryPath];
+  if (options.evidence) allArgs.push("--evidence");
+  const all = await nodeRun("u09_all.mjs", allArgs, 1_800_000, childEnv);
   if (all.code !== 0) {
     process.stdout.write("\n❌ 有切片验收脚本红了（见上）；门禁按真实状态判红\n");
     // 仍然跑静态检查，把 artefact 解析的情况打印出来。
@@ -907,13 +1011,15 @@ async function runFull(options) {
 
   let browserOk = true;
   process.stdout.write("\n=== U09-S05/S06：截图 parity ===\n");
-  const shots = await nodeRun("u09_shots.mjs", ["--out", options.outDir]);
+  const shotsArgs = ["--out", options.outDir];
+  if (options.evidence) shotsArgs.push("--evidence");
+  const shots = await nodeRun("u09_shots.mjs", shotsArgs, 1_800_000, childEnv);
   if (shots.code !== 0) browserOk = false;
   process.stdout.write("\n=== U09-S07：reduced motion ===\n");
-  const motion = await nodeRun("u09_motion.mjs", ["--out", options.outDir]);
+  const motion = await nodeRun("u09_motion.mjs", ["--out", options.outDir], 1_800_000, childEnv);
   if (motion.code !== 0) browserOk = false;
   process.stdout.write("\n=== U09-S08：keyboard-only ===\n");
-  const keyboard = await nodeRun("u09_keyboard.mjs", ["--out", options.outDir]);
+  const keyboard = await nodeRun("u09_keyboard.mjs", ["--out", options.outDir], 1_800_000, childEnv);
   if (keyboard.code !== 0) browserOk = false;
 
   // 把 U09 自己的三个 harness 也写进 run-record（清单里 U09-S05/06/07/08 的 proof 指向它们）。
@@ -923,30 +1029,54 @@ async function runFull(options) {
   const labelsOf = (output) => {
     const labels = [];
     let failed = 0;
+    const failedLines = [];
     for (const line of String(output).split("\n")) {
       const text = line.trim();
       const match = /^CHECK\s+([✓✗])\s+(\d+)\s+(.*)$/.exec(text);
       if (match) {
         labels.push(match[3]);
-        if (match[1] === "✗") failed += 1;
+        if (match[1] === "✗") { failed += 1; failedLines.push(text); }
         continue;
       }
       const named = /^CHECK\s+(\S+)\s+([✓✗])(?:\s|$)/.exec(text);
       if (named && named[1] !== "✓" && named[1] !== "✗") {
         labels.push(named[1]);
-        if (named[2] === "✗") failed += 1;
+        if (named[2] === "✗") { failed += 1; failedLines.push(text); }
+        continue;
+      }
+      // 标记在前的格式：`CHECK ✓ Q03 U1 …`（q03_ui）
+      const marked = /^CHECK\s+([✓✗])\s+(\S+)(?:\s+(\S+))?(?:\s|$)/.exec(text);
+      if (marked) {
+        labels.push([marked[2], marked[3]].filter(Boolean).join(" "));
+        if (marked[1] === "✗") { failed += 1; failedLines.push(text); }
       }
     }
-    return { labels, failed };
+    return { labels, failed, failedLines };
   };
+  // 内层脚本谁红了：u09_all 已经写了机读汇总（U09b §1），门禁直接引它，
+  // 不必让读者拿 "u09_all.mjs exit 1" 去猜是 27 个脚本里的哪一个。
+  const machine = loadJson(summaryPath) ?? {};
+  const failedScripts = (machine.scripts ?? [])
+    .filter((item) => !item.skipped && (item.exit !== 0 || (item.failed ?? 0) > 0))
+    .map((item) => ({
+      script: item.script,
+      exit: item.exit,
+      failed: item.failed ?? 0,
+      firstFailLine: item.firstFailLine ?? "",
+    }));
   merged.scripts.push({ slice: "U09", name: "u09_all.mjs", exitCode: all.code,
-    checks: 0, labels: [], failedChecks: 0, skipped: null });
+    checks: (machine.scripts ?? []).reduce((sum, item) => sum + (item.checks ?? 0), 0),
+    labels: [], failedChecks: failedScripts.reduce((sum, item) => sum + item.failed, 0),
+    failedScripts, failedLines: failedScripts.map((item) => item.firstFailLine).filter(Boolean),
+    skipped: null, seconds: (machine.scripts ?? []).reduce((sum, item) => sum + (item.seconds ?? 0), 0),
+    tail: all.output.split("\n").slice(-6).join("\n") });
   for (const [name, run] of [["u09_shots.mjs", shots], ["u09_motion.mjs", motion],
     ["u09_keyboard.mjs", keyboard]]) {
     const parsed = labelsOf(run.output);
     merged.scripts.push({ slice: "U09", name, exitCode: run.code,
       checks: parsed.labels.length, labels: parsed.labels, failedChecks: parsed.failed,
-      skipped: null });
+      failedLines: parsed.failedLines, firstFailLine: parsed.failedLines[0] ?? "",
+      skipped: null, tail: run.output.split("\n").slice(-6).join("\n") });
   }
   await writeFile(recordPath, JSON.stringify(merged, null, 2), "utf8");
 
@@ -959,6 +1089,13 @@ async function runFull(options) {
     keyboard: keyboardPath,
   });
   await rm(work, { recursive: true, force: true });
+  const tempAfter = freeBytes(tmpdir());
+  if (tempBefore !== null && tempAfter !== null) {
+    process.stdout.write(
+      `\nTEMP 本次全量门禁：≈ ${formatBytes(Math.max(tempBefore - tempAfter, 0))}`
+      + `（/tmp 现可用 ${formatBytes(tempAfter)}）\n`,
+    );
+  }
   if (!browserOk) {
     process.stdout.write("\nSKIP 浏览器门禁的一部分没有运行（见上）；静态门禁的结论仍然有效\n");
     return code === 0 ? 0 : code;

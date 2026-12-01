@@ -38,6 +38,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { waitReposRendered, waitStateSettled } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -318,7 +320,7 @@ async function main() {
     await skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-s8-acceptance-"));
+  const work = tmpRoot("postel-s8-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -331,6 +333,7 @@ async function main() {
   const kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
@@ -345,10 +348,8 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
+    await waitStateSettled(page, ["bots-state"]);
 
     // ---- 0. 初始态：没选仓库，不装作能建 ----
     const initial = await snapshot(page);
@@ -513,10 +514,8 @@ async function main() {
 
     // ---- 8. 刷新后仍在（持久化的真凭据）----
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
+    await waitStateSettled(page, ["bots-state"]);
     const afterReloadIdle = await snapshot(page);
     check(
       "8 刷新后回到 idle（页面状态不落盘，仓库要重选）",

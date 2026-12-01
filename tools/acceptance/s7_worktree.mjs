@@ -39,6 +39,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { waitReposRendered } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -317,7 +319,7 @@ async function main() {
     await skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-s7-acceptance-"));
+  const work = tmpRoot("postel-s7-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -331,6 +333,7 @@ async function main() {
   const kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
@@ -345,10 +348,7 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
 
     // ---- 1. 初始态：没选仓库 → idle，不装成「这个仓库还没有工作区」 ----
     const initial = await snapshot(page);

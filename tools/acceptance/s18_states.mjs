@@ -19,6 +19,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
+import { waitBotRow, waitStateSettled } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -182,6 +184,8 @@ async function ready(page) {
   await page.waitForFunction(
     () => document.getElementById("status")?.dataset.state === "connected", { timeout: 20000 },
   );
+  // U09b：连接就绪 ≠ 面板就绪；等被测面板的文案落定再取样（见 settle.mjs）。
+  await waitStateSettled(page, ["branches-state"]);
 }
 
 async function main() {
@@ -190,13 +194,15 @@ async function main() {
   const chrome = await findChrome();
   if (!chrome) skip("没有可用的 Chrome");
 
-  const base = await mkdtemp(join(tmpdir(), "postel-s18-"));
+  const base = tmpRoot("postel-s18-");
   const stateHome = join(base, "postel-home");
   await mkdir(stateHome, { recursive: true });
   const repoMain = await makeRepo(base);
   const kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
-    executablePath: chrome.path, headless: "new",
+    executablePath: chrome.path,
+    userDataDir: chromeProfile(), headless: "new",
+    userDataDir: chromeProfile(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
   const page = await browser.newPage();
@@ -250,6 +256,8 @@ async function main() {
     await page.waitForFunction(
       () => document.getElementById("bot-create-form")?.hidden === true, { timeout: 15000 },
     );
+    // U09b：表单收起 ≠ 列表重画；等 reader 行真的出现再点（否则负载下抛「找不到 reader 行」）。
+    await waitBotRow(page, "reader");
     await page.evaluate(() => {
       const li = Array.from(document.querySelectorAll("#bot-list li")).find(
         (n) => (n.textContent || "").includes("reader"));

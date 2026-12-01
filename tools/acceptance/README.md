@@ -386,9 +386,18 @@ node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须�
 ```
 
 `parity-assert` 在 CI 的 `ui-assertions` job 里跑（装 Chrome + puppeteer-core）；像素那半留在
-本地 opt-in：字体/DPR 不同会让 diff 变得不可复现。`q03_ui` 的性能预算也只在本地 `parity` 跑——
-共享 runner 的调度抖动会让「50ms 长任务」变成测机器（它的 pytest 守门在 `check.sh all` 里）。浏览器验收不进 CI 就会腐烂——U09 接手时
+本地 opt-in：字体/DPR 不同会让 diff 变得不可复现。浏览器验收不进 CI 就会腐烂——U09 接手时
 main 上 32 条脚本已有 11 条红，这个 job 就是防止它再发生。
+
+**两条 U09b 口径**（[`U09b-gate-reliability.md`](../../docs/design/issues/U09b-gate-reliability.md)）：
+
+1. **`q03_ui` 在扫描里带 `--no-budgets`**。50 ms 长任务预算是墙钟测量，机器一忙就红；扫描是
+   **正确性**门，所以超预算只打 `CHECK ⚠ Q03 … MISSED` 与 `BUDGETS ⚠ n 项超预算`，不判红。
+   单独 `node tools/acceptance/q03_ui.mjs` 仍然是超预算 exit 1；权威性能守门是
+   `tests/test_perf_budgets.py`（同测试基线，不看墙钟），在 `check.sh all` 里。
+2. **跑门禁不改写工作区**。截图归档与证据 JSON 默认写到 `mktemp` 目录（脚本会打印路径）；
+   要刷新仓库里已提交的证据，加 `--evidence`（`bash scripts/check.sh parity --evidence`），
+   它会打印 `WROTE …` 行说明写了什么。所以 `git status` 在一次门禁运行之后仍然是干净的。
 
 它**不进** `check.sh fast` / `all`：全量门禁要 Chrome，跑一次是分钟级。**跳过不是失败**：
 缺 node / Chrome / puppeteer-core / `uv sync` 时，脚本打印 `SKIP 浏览器门禁未运行：<原因>`
@@ -398,8 +407,8 @@ main 上 32 条脚本已有 11 条红，这个 job 就是防止它再发生。
 |---|---|---|
 | `u09_gate.mjs --static` | 每行状态能从 artefact 反推（`dom:`/`run:`/`css:` 的脚本与 label、`test:` 的测试节点、`shot:` 的图片）；占位话术与原型 mock 字符串的扫描；§1 计数与两个允许 gap | 0 全绿 / 1 有红 |
 | `u09_gate.mjs` | 上面的全部 + `u09_all.mjs`（14 个切片脚本）+ 截图 parity + reduced motion + 键盘路径 | 同上 |
-| `u09_all.mjs` | 每个切片的验收脚本逐个跑；一个红不提前退出，最后一次列出全部失败；`--record` 落 run-record | 0 / 1 |
-| `u09_shots.mjs` | 每个 `shot:` 表面在 1440×900 与 1280×800（rail 另加 light）上，冻结原型 vs 真页面的逐像素差 ≤ **0.5%**；输出 `docs/design/shots/u09/parity.json` 与 `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` | 0 / 1 |
+| `u09_all.mjs` | 每个切片的验收脚本逐个跑；一个红不提前退出，最后一次列出全部失败；`--record` 落 run-record，`--summary` 落机读汇总（`/tmp` 或 `docs/design/shots/u09/all-scripts.json`），`--evidence` 把截图写回仓库 | 0 / 1 |
+| `u09_shots.mjs` | 每个 `shot:` 表面在 1440×900 与 1280×800（rail 另加 light）上，冻结原型 vs 真页面的逐像素差 ≤ **0.5%**；`--evidence` 时更新 `docs/design/shots/u09/parity.json` 与 `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` | 0 / 1 |
 | `u09_motion.mjs` | 17 条动效行在 `prefers-reduced-motion: reduce` 下**真的触发一次**：过渡/动画 ≤0.01ms 且状态仍改变 | 0 / 1 |
 | `u09_keyboard.mjs` | 纯键盘走左栏、`+` 菜单、弹窗（焦点夹住）、设置、8 个 repo tab；记录焦点路径与环 | 0 / 1 |
 

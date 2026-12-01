@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -193,7 +194,7 @@ async function main() {
     await skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
 
-  const work = await mkdtemp(join(tmpdir(), "postel-s3-acceptance-"));
+  const work = tmpRoot("postel-s3-acceptance-");
   const stateHome = join(work, "postel-home");
   const shots = join(work, "shots");
   await mkdir(stateHome, { recursive: true });
@@ -206,6 +207,7 @@ async function main() {
   const kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
@@ -291,6 +293,18 @@ async function main() {
     await cdp.send("Network.emulateNetworkConditions", {
       offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
     });
+    // U09b：**网络恢复是异步的**。先等页面里的请求真的成功，再点重连——否则 `freshTicket()`
+    // 的 fetch 会撞在还没恢复的网络上，产品走 `fail("unreachable")` 且**不自动重试**，
+    // 于是这一等就是 20s 超时（U09b 里 3 条并发 lane 各红一次，都是这一步）。
+    // 等的是"网络真的回来了"这个事件，不是把超时调大。
+    await page.waitForFunction(async () => {
+      try {
+        const response = await fetch("/api/where", { cache: "no-store" });
+        return response.ok === true;
+      } catch (error) {
+        return false;
+      }
+    }, { timeout: 20000 });
     await page.evaluate(() => document.getElementById("reconnect").click());
     await page.waitForFunction(
       () => document.getElementById("repos").dataset.state === "ready"
