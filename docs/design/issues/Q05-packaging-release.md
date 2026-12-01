@@ -144,7 +144,7 @@ by looking for the files the kernel writes *before* it would fail.
 |---|---|---|
 | bad `POSTEL_HOME` (parent is a regular file) | `POSTEL_HOME=<tmp>/afile/sub` | exit ≠ 0, the path appears on stderr, no `server.json` |
 | `POSTEL_HOME` is a regular file | `POSTEL_HOME=<tmp>/afile` | same |
-| read-only state root (an existing database, dir `0500`) | `chmod 0500` | exit ≠ 0 with a readable reason; kernel does not stay up (skipped with a reason when the suite runs as root, where `chmod` cannot deny) |
+| read-only **parent** directory (the state root cannot be created at all) | `chmod 0500` on the parent, `POSTEL_HOME=<parent>/state` | `STATE_ROOT_UNAVAILABLE`, exit 1, no `server.json`; skipped with a reason under root |
 | corrupt backup | flip one byte of the backed-up `state.db` (same length) | `restore --check` → exit 1, `BACKUP_CORRUPT`; plain `restore` → same, **state root untouched** |
 | empty state root | `backup` on a root with no database | exit 1, `BACKUP_EMPTY_STATE` |
 | backup destination inside the state root | `backup --out <root>/x` | exit 1, `BACKUP_INSIDE_STATE_ROOT` |
@@ -158,10 +158,19 @@ by looking for the files the kernel writes *before* it would fail.
 |---|---|---|
 | 1 | clean wheel install, `--version`, `serve` + page, `doctor` | `CHECK install`, `CHECK version-cli`, `CHECK serve-page`, `CHECK doctor` |
 | 2 | wheel manifest audit (present/absent) | `CHECK manifest` + `tests/test_q05_packaging.py` (same rules, computed independently of the harness) |
-| 3 | version coherence | `CHECK version-slots` + `tests/test_q05_version.py` |
+| 3 | version coherence | `CHECK version-cli` + `tests/test_q05_version.py` |
 | 4 | upgrade matrix v7/v8/v9 → v10 | `CHECK upgrade-v7`, `CHECK upgrade-v8`, `CHECK upgrade-v9`, `CHECK rollback-v9` |
 | 5 | backup/restore round-trip with a token | `CHECK backup-restore` |
 | 6 | fail-closed | `CHECK fail-home-file`, `CHECK fail-home-nested`, `CHECK fail-readonly`, `CHECK fail-corrupt-backup`, `CHECK fail-empty-backup`, `CHECK fail-backup-inside` |
+| — | the `uvx` runner path | `CHECK uvx-runner` (SKIP when the index is unreachable — D10) |
+
+The evidence declaration lives in `scripts/evidence/q05.toml` (two commands: the harness and the
+pytest half), so the spec cites one command instead of pasting counts (C07):
+
+```text
+$ uv run python scripts/evidence.py q05
+digest sha256:022d12540422bbd5 · commands 2 · failed 0
+```
 
 ## 8. Decisions
 
@@ -190,6 +199,15 @@ by looking for the files the kernel writes *before* it would fail.
 - **D8** the "no stale version" scan is a test with an explicit allowlist of **historical** mentions
   (slice specs, the prototype HTML, release notes) — a blanket "no old version anywhere" rule would
   fail on history, and silencing it with a substring search would make it vacuous.
+- **D9** a state root that cannot be created is a **named** refusal, not a traceback:
+  `STATE_ROOT_UNAVAILABLE` (exit 1) is caught in the CLI layer (`__init__.py`, `OSError` only —
+  other exceptions must keep their stack, they are bugs, not environments) and added to the
+  process-boot error table in [07 §1.3](../07-api-contract.md#13-错误码). It is a CLI code, not a
+  protocol frame error, so no `errors` map changes.
+- **D10** the `uvx` runner is exercised **only** when the package index (or a warm cache) can
+  resolve the tool environment; under `scripts/evidence.py` the resolver is pinned offline, so the
+  check reports `CHECK SKIP` with the resolver's own words rather than a pass it did not earn. The
+  fresh-venv install above is the claim that does not depend on a network.
 
 ## 9. What this slice does not prove (stated, not hidden)
 
@@ -203,6 +221,10 @@ by looking for the files the kernel writes *before* it would fail.
   the same host, which is the case the guide documents as "expected to work".
 - **Windows/macOS.** Everything here runs on the Linux CI target; path/permission behaviour (the
   `0500` case in particular) is Unix-shaped.
+- **A state root that exists but is read-only for *file* writes.** The kernel re-perms its own state
+  root (`0700`) and database (`0600`) on open — by design, so a bad `umask` cannot leak chats — which
+  means `chmod` on an existing root is not a faithful way to simulate "read-only" as the owning
+  user. §6 therefore tests the read-only case where it is real: creating the root at all.
 - **`uvx --from postel-studio`.** Requires the network and the published package (§3, D5).
 
 ## 10. Open items
