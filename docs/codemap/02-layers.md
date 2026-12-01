@@ -378,6 +378,7 @@ graph TD
 | `workstream_service → domain/workstreams + storage 层 + gitops 只读`（V03） | L3 只向下：分支策略/状态机在纯 domain，行经注入的 `WorkstreamStateStore`，git 只经 `gitops/repo.py` 的只读外壳（`resolve_commit` / `merge-base --is-ancestor`）；**不 import api/web**（D04b 才接帧） | 否 |
 | `storage/workstream_store → domain/workstreams`（V03） | 下行边（不是 peer）：store 实现的是 L0 纯 Protocol，返回 `WorkstreamRecord`。V02 那条 `storage → gitops` 例外因此**没有**在 V03 重演 | 否 |
 | `workstream_service ⇒ WorkstreamStateStore / RepoFactsSource / WorktreeLeaseSource`（V03，注入） | store、repo 读面与 V02 的租约查询全部由构造注入：service 既不 import `storage/worktree_store.py`，也不复制 V02 的租约规则 | — |
+| `worktree_service → domain + V02 值类型 + V03 服务 + gitops/{repo,worktrees}`（V07） | L3 只向下：分支/base 由 V03 装配（`acquire_request`）、行与租约由 V02 写、git 读写只经 `gitops`（写只有 `checkout_branch` 这一条，用于两次就地搬家）；**不 import api/web**，也不自己起子进程（`subprocess` 在 `LAYERS` 里对它禁止）。`worktree_service → workstream_service` 是**同层服务**的组合（不是 handler），方向单一、无环 | 否 |
 | `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
 | `submission_service → domain/submissions + storage 层 + gitops`（V04） | L3 只向下：状态机/上限/受保护路径/策略求值在纯 domain，行经注入的 `SubmissionStateStore`，git 读经 `gitops/repo.py`、**写只经 `gitops/worktrees.squash_branch`**；**不 import api/web**（D04b 才接帧） | 否 |
 | `storage/submission_store → domain/submissions + domain/state`（V04） | 下行边：store 实现 L0 纯 Protocol 并复用 D04a 的两个评审闭集判定（不自造第二份词汇） | 否 |

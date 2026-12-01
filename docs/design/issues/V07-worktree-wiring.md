@@ -153,9 +153,35 @@ one-line wiring change with no new protocol.
   refused to adopt it (D4 exists for the installs that already have one).
 * The dispatch failure codes are unchanged (`REPO_NOT_BOUND` / `BAD_BASE_REF` / `INVALID_PARAMS` /
   `WORKTREE_CONFLICT`), because S7 and this path resolve the same facts through the same gitops.
+* **The one real fallout**, and why D6 exists: a task dispatched *after* an integration used to get
+  a checkout on the placeholder branch (and worked). Now the merged workstream leaves the row on a
+  branch nobody can submit to, and the next dispatch allocates a new workstream — so the row has to
+  follow it (D6), or every post-merge task would fail with `WORKTREE_CONFLICT`.
 * `worktree.list` / `worktree.release` stay S7's (frozen 07 §2.8 payload over git); only the
   acquisition path moved. See §5 for the three acceptance scripts, which are the proof the M1–M3
   user flows did not change.
+
+### D6 · The row follows the Bot's current workstream (the post-integration hand-off)
+
+A Bot has **one** row (v9's `UNIQUE(repo_id, bot_id)`) but works through several workstreams over
+time, and `submission.integrate` moves the workstream to `merged`. Without a hand-off, the very next
+acquisition — the worker's next task, the next Workspace click — would answer `WORKTREE_CONFLICT`
+forever: the row still points at the merged branch, and a new workstream has a different one.
+
+So acquisition first asks whether the row's branch belongs to **one of this Bot's own workstreams**
+(the record of what this Bot really worked on); if it does and it is not the current one, V02's
+`rebranch` hands the same checkout to the current workstream:
+
+* leased row → `WORKTREE_BUSY` (never move a tree under a live run);
+* dirty tree → `WORKTREE_CONFLICT`, every byte kept (no stash, no reset: the user decides);
+* checkout gone → the row is bookkeeping only, so it follows the workstream (`absent`) and the next
+  acquire recreates the checkout;
+* otherwise → one `git checkout -b <branch> <base_sha>` (`gitops.worktrees.checkout_branch`) and one
+  row update (`storage.worktree_store.retarget`, which refuses a leased row and can never write
+  `leased` — only `claim` may take a lease).
+
+A row pointing anywhere else is *not* touched: the provider's `MSG_STALE_RECORD` refusal stays, so a
+corrupt or foreign row is a conflict a human looks at, not something this code silently rewrites.
 
 ## 3. Rejected alternatives
 
@@ -167,7 +193,9 @@ one-line wiring change with no new protocol.
 | A4 | Put the wiring in `api/worktree_rpc.py` and leave the orchestrator on S7 | Two branch schemes stay alive: a task can create a placeholder checkout that the provider then refuses to adopt. Acceptable only with D4's migration, which is why D4 is *additional* to this, not instead of it |
 | A5 | `worktree.acquire {runId}` replaced by a new `worktree.lease` / `worktree.remove` pair | Two new methods to document, route and conformance-test for one state transition each; D04b already chose "one method, one additive parameter" for `purpose`. Doc 19 §1's lease is a property of acquire ("a run holds it") |
 | A6 | Migrate the M3 task flow in a later slice (keep S7 behind an adapter now) | Then this slice ships a happy path that the UI's *dispatch* button does not use: the same Bot would get a submittable checkout from one gesture and an unsubmittable one from the other. D5 is the smaller change and the acceptance scripts measure it |
-| A7 | New M4 error codes instead of `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` | All three are already registered in `07 §1.3` and have UI copy; the defect was that nothing produced them (D06 §4 #17) |
+| A7 | Refuse after an integration and make the user remove the workspace before working again | The next dispatch would fail with `WORKTREE_CONFLICT` after every merge — the exact shape of the defect this slice removes, moved one click later. D6's hand-off is narrower (only a branch this Bot really worked on, only when the tree is clean) |
+| A8 | Let the row's `branch` be rewritten by whoever notices, without the git switch | The row would claim a branch the checkout is not on; `submission.create` refuses on `MSG_WRONG_BRANCH`, and a reviewer would be looking at a workspace whose bytes belong to another workstream |
+| A9 | New M4 error codes instead of `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` | All three are already registered in `07 §1.3` and have UI copy; the defect was that nothing produced them (D06 §4 #17) |
 
 ## 4. Amendment to D04b's D6 (allowed, with reason)
 
@@ -203,7 +231,8 @@ byte-identically". This slice **amends** that decision:
 | 4 | `WORKTREE_BUSY` / `WORKTREE_DIRTY` / `WORKTREE_LIMIT` each produced by a real flow | §5 (four tests) |
 | 5 | The M3 task flow still acquires, runs and succeeds through the wired path; `baseRef` seeds the workstream base | `…::test_v07_dispatch_uses_the_same_worktree_path`, `tests/test_v07_worktree_wiring.py::test_v07_base_ref_seeds_the_workstream_base` |
 | 6 | D06's conformance suite no longer needs its "adopt the row by hand" effect, and the two codes are no longer declared producer-less | `tests/protocol_cases.py`, `tests/protocol_contract.py` (`NO_PRODUCER`) |
-| 7 | `accept_m1` / `m2` / `m3` still pass | §7 |
+| 7 | After an integration the next acquisition hands the same checkout to the new workstream — and refuses while the tree is dirty | `…::test_v07_after_integration_the_next_workstream_reuses_the_checkout` |
+| 8 | `accept_m1` / `m2` / `m3` still pass | §7 |
 
 ## 7. Executable evidence
 

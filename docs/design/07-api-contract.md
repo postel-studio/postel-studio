@@ -173,14 +173,16 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 
 ### 2.8 工作区
 
-> S7 新增。工作区 = 一个真实的 `git worktree`，目录在 `<状态根>/worktrees/<repoId>/<botName>/`。
-> **不落库**：事实源是 `git worktree list` 与目录本身（06 §2.5 的裁决）。
+> S7 新增，**V07 修订**。工作区 = 一个真实的 `git worktree`，目录在
+> `<状态根>/worktrees/<repoId>/<botToken>/`。`list` 的事实源仍是 `git worktree list` 与目录本身
+> （06 §2.5）；`acquire` 自 V07 起同时写 **M4 的 `worktrees` 行**（V02）并在 **V03 分配的分支**上
+> 检出，否则提交链（V04/V05）永远拿不到工作区（D06 §6 F2）。
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `worktree.acquire` | `repoId, botId, baseRef?` | `worktree`（幂等：已有则复用，`reused: true`） |
+| `worktree.acquire` | `repoId, botId, baseRef?, purpose?, runId?` | `worktree`（幂等：已有则复用，`reused: true`） |
 | `worktree.list` | `repoId` | `worktree[]`（不含 `reused`） |
-| `worktree.release` | `repoId, botId` | `{removed: bool, path}`（**不删分支**） |
+| `worktree.release` | `repoId, botId` | `{removed: bool, path, released: bool}`（**不删分支**） |
 
 `worktree` 载荷（恰好七个字段）：
 
@@ -190,9 +192,9 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 | `botId` | string | `{repoId}/{name}` |
 | `botName` | string | 目录末段 |
 | `path` | string | 绝对路径，在 `worktrees` 根之下 |
-| `branch` | string | `bot/<botName>/workspace` |
+| `branch` | string | **V07 起** `bot/<botSlug>/<workstream-ulid>`（V03 分配的那条；`main` 与 `fix` 之外没有别的分支方案） |
 | `headSha` | string | 8 位小写 hex（边界格式化，同 §4.5） |
-| `reused` | bool | 仅 `acquire` 有；`true` = 这次没有做任何 git 写操作 |
+| `reused` | bool | 仅 `acquire` 有；`true` = 这次没有创建检出（目录本来就在） |
 
 ---
 
@@ -845,7 +847,8 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 | threads | `thread.events` | `threadId, afterSeq?, limit?` | `{events, hasMore, nextAfter}` |
 | worktrees | `worktree.get` | `repoId, botId` | `worktreeDetail` |
 | | `worktree.reset` | `repoId, botId, confirm, task?` | `{repoId, botId, reset, discardedFiles, discardedDiffSha256, wipCommit}` |
-| | `worktree.acquire`（**同一方法新增一个参数**） | `repoId, botId, baseRef?, purpose?`(`main`/`fix`) | `main` → S7 的 `worktree`（原样）；`fix` → `{repoId, botId, purpose, path, branch, baseSha, index}` |
+| | `worktree.acquire`（**同一方法新增两个参数**） | `repoId, botId, baseRef?, purpose?`(`main`/`fix`), `runId?` | `main` → `worktree`（V02 的行 + V03 的分支，见 §2.8）；`fix` → `{repoId, botId, purpose, path, branch, baseSha, index}` |
+| | `worktree.release` | `repoId, botId` | `{removed, path, released}`：行被租约持有时只清租约（`removed:false`，盘上字节不动），否则按 S7 回收 |
 | workstreams | `workstream.list` | `repoId` **或** `botId`（恰好一个） | `workstream[]` |
 | | `workstream.get` | `workstreamId` | `workstream` |
 | | `workstream.allocate` | `repoId, botId, workstreamId?` | `workstream` + `{created, branchExisted}` |
@@ -903,6 +906,14 @@ worktreeReleased, worktreeDirty, gates[{name, ok, detail}]`。**拒绝也是 `ok
   `outputTruncated`。`output` 按 **64 KiB** 截断（`TOOL_OUTPUT_FRAME_MAX_BYTES`）并追加
   `TRUNCATION_MARKER`；`outputTruncated` 同时覆盖"loop 的 1 MiB 上限截过"与"帧上限截过"两件事
   （`domain.protocol.frame_output`）。`result`/`state`/`callId` 不变。
+- **`worktree.acquire` 的 `branch` 与 `reused`**（V07）：`branch` 从 S7 的占位名
+  `bot/<bot>/workspace` 变成 **V03 分配的工作流分支** `bot/<botSlug>/<workstream-ulid>`，`reused`
+  的含义收窄成「这次没有创建检出（目录本来就在）」。七字段集合不变。`runId` 是**加法参数**：给
+  一个真实的 `runs.runId` 就把 `worktrees` 行租给这个 run（doc 19 §1 的 lease），第二个
+  `acquire` / 任何 `reset` 都会拿到 `WORKTREE_BUSY`。
+- **`worktree.release` 的 `released`**（V07）：新增字段（§5 允许）。行被租约持有时 release 只清
+  租约、保留目录（doc 19 §1 的 release 语义；拒绝会造成「唯一的解锁动作被锁住」的死结）；
+  没有租约时行为与 S7 一致（返回 `removed`），行随后被刷成真实状态。
 - **没有新 topic**：V02–V05 的 doc 19 §7 事件名（`submission.created` / `workspace.reset` / …）
   **没有**进 §4.14.2 的表，也没有进 `frames.KNOWN_TOPICS`——订阅白名单里没有的名字发布了也没人
   收得到。动作结果走应答载荷（D04b D12）。
@@ -916,8 +927,11 @@ worktreeReleased, worktreeDirty, gates[{name, ok, detail}]`。**拒绝也是 `ok
 | `worktree.reset`：行被租约持有 | `WORKTREE_BUSY`（**D04b 新增**） |
 | `worktree.reset`：检出脏且 `confirm` 不是 `true` | `WORKTREE_DIRTY`（**D04b 新增**） |
 | `worktree.reset`：检出干净且 `confirm` 不是 `true`；`confirm` 不是布尔 | `INVALID_PARAMS` |
+| `worktree.acquire`：行被别的 run 的租约持有 | `WORKTREE_BUSY`（**V07 起 `acquire` 也是它的生产者**） |
+| `worktree.acquire {runId}`：`runId` 不是字符串 / 没有这条 run | `INVALID_PARAMS` |
 | `worktree.acquire {purpose:"fix"}`：已有 fix 检出 | `WORKTREE_LIMIT`（**D04b 新增**） |
 | `worktree.acquire {purpose:"fix"}`：Bot 在该仓库没有 active 工作流；`purpose` 不在闭集 | `INVALID_PARAMS` |
+| `worktree.acquire`：检出脏且要把它交给新的工作流（V07 的 workstream hand-off） | `WORKTREE_CONFLICT`（盘上字节不动） |
 | `workstream.*`：V03 的 `INVALID_PARAMS` / `REPO_NOT_BOUND` / `BAD_BASE_REF` / `WORKTREE_CONFLICT` / `BUSY` 原样转发；`list` 两个 scope 都给或都不给 | 同左 / `INVALID_PARAMS` |
 | `submission.*` / `review.*`：V04 的 `INVALID_PARAMS` / `WORKTREE_CONFLICT` / `BUSY` 原样转发；`state`/`decision` 不在闭集、`decidedBy` 为空 | 同左 / `INVALID_PARAMS` |
 | `submission.integrate`：gate 拒绝（含 `MAIN_MOVED` / 不能 ff / 受保护路径 / 作者即评审 / 已合并） | **不是错误帧**：`ok` + `integrated:false` + `refusalCode:"INTEGRATION_BLOCKED"` |

@@ -12,10 +12,10 @@
 | L0 | [submissions](submissions.md) | `src/postel_studio/domain/submissions.py` | 794 | V04：提交/评审轮次词汇（状态机、轮次上限）、评论闭集、受保护路径匹配、评审策略求值（**无 IO**） |
 | L0 | [state](state.md) | `src/postel_studio/domain/state.py` | 370 | D04a：全局 Bot id / marker body / 写词汇表（review + permission）/ provider 读时映射（**无 IO**） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 697 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff + V04 的 `diff_paths`/`is_ancestor`） |
-| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 318 | git **写**操作（S7）：`worktree add` / `remove` / `prune` + V04 `squash_branch`（`commit-tree` + CAS `update-ref`）——写面只有这一处 |
+| L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 350 | git **写**操作（S7）：`worktree add` / `remove` / `prune` + V04 `squash_branch`（`commit-tree` + CAS `update-ref`）+ V07 `checkout_branch`（占位分支换到工作流分支，见 V07 D4）——写面只有这一处 |
 | L0 | [sync](sync.md) | `src/postel_studio/gitops/sync.py` | 400 | V06：**唯一**网络 git 面（`ls-remote` 探测 / `fetch` / `push --porcelain`），字面 argv + 无 force 旗标 + 凭证只进子进程环境 |
-| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1056 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
-| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 311 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1138 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 350 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed）——⚠️ **A01 起无调用方**（原生真值表在 `runner.policy_for`） |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 171 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
@@ -75,7 +75,7 @@
 | L0 | [sessions](sessions.md) | `src/postel_studio/storage/run_store.py` | 1016 | R06：运行时持久化的唯一 IO 实现（`state.db` 索引：事务内分配 `seq` + 确定 id 幂等；JSONL 追加/撕裂修复/与索引对账） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
-| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 386 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
+| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 398 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
 | L3 | [native-runs](native-runs.md) | `src/postel_studio/api/native_runs.py` | 183 | U02：D04 `RunFactory` 的生产接线（`RunSpec` → 真 `LoopRuntime` + R04 工具 + R05 门/park + A01 provider；**只装配，不落库、不发布**） |
 | L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 589 | WS 认证与帧分派（64 个业务方法 + 2 个系统口 = 66 个 `if method ==`；D04 加 42 个）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 383 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
@@ -94,7 +94,8 @@
 | L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
 | L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 817 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
 | L0 | [sync](sync.md) | `src/postel_studio/domain/sync.py` | 250 | V06：remote-sync 词汇——11 个状态的闭集 + 每状态固定文案 + `BranchSync`/`FetchResult`/`PushResult` 三个冻结结果 + 三个纯判定（**无 IO**） |
-| L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 581 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
+| L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 604 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
+| L3 | [worktree-service](worktree-service.md) | `src/postel_studio/worktree_service.py` | 370 | V07：**一个**工作区取得路径——V03 的工作流分支 + V02 的行/租约 + S7 的 git 面；含两次就地搬家（占位分支迁移 D4、集成后交给新工作流 D6）（**不碰 api/web**） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 656 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 133 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |

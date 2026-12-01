@@ -4,11 +4,13 @@ Same layer and discipline as every other `api/*.py` handler module: `dict in →
 FastAPI, no gateway/app import, errors are `frames.FrameError` with an **already registered** 07
 §1.3 code. What it adds to the shipped D04 handlers is the **M4 repo domain** half:
 
-* `worktree.list/acquire/release` are S7's (07 §2.8, a frozen 7-field payload over git);
-  `worktree.get` / `worktree.reset` are D04b's (doc 18 §5), over V02's `worktrees` row and
-  `checkouts()` (the M4 lifecycle: `state`, `leaseRunId`, `baseSha`, plus the fix checkout).
-  Two shapes for two questions — "which checkouts does this kernel own here" (git) vs "what is the
-  M4 lifecycle of this Bot's workspace" (row + git) — recorded in D04b §4 D4/Q6.
+* `worktree.list` stays S7's (07 §2.8, a frozen 7-field payload over git); `worktree.get` /
+  `worktree.reset` are D04b's (doc 18 §5), over V02's `worktrees` row and `checkouts()` (the M4
+  lifecycle: `state`, `leaseRunId`, `baseSha`, plus the fix checkout). **V07** moved
+  `worktree.acquire (purpose:"main")` from S7 to V02's provider (amending D04b D6, see the V07
+  spec §4): the row, the lease and the workstream's branch now come from one place
+  (`worktree_service.WorktreeLifecycle`), and `worktree.release` clears a held lease before it
+  removes anything.
 * `worktree.acquire {purpose:"fix"}` is one **additive** parameter on the shipped method: `main`
   delegates to S7 byte-identically, `fix` creates the workstream's second checkout through V02 (the
   only place doc 19 §1 allows one). The second fix checkout is doc 19 §1's `WORKTREE_LIMIT`, the
@@ -34,7 +36,7 @@ from postel_studio.api import frames
 from postel_studio.api.protocol_errors import guarded
 from postel_studio.domain import protocol
 from postel_studio.domain.models import Repo
-from postel_studio.domain.state import bot_path_token
+from postel_studio.domain.state import BotIdentity, bot_path_token
 from postel_studio.domain.workstreams import WorkstreamRecord
 from postel_studio.gitops import worktrees as git_worktrees
 from postel_studio.gitops.worktree_provider import (
@@ -49,6 +51,11 @@ from postel_studio.workstream_service import (
     WorkstreamFreshness,
     WorkstreamService,
     WorkstreamServiceError,
+)
+from postel_studio.worktree_service import (
+    AcquiredWorkspace,
+    WorktreeLifecycle,
+    WorktreeLifecycleError,
 )
 
 INVALID_PARAMS: Final = frames.INVALID_PARAMS
@@ -97,7 +104,7 @@ class LegacyWorktreeApi(Protocol):
 
 @guarded
 class WorktreeRpc:
-    """`worktree.get/reset` + `worktree.acquire {purpose:"fix"}` over V02 (D04b D4–D6)."""
+    """`worktree.acquire/get/reset/release` over V02 + V03 (D04b D4–D6, amended by V07)."""
 
     def __init__(
         self,
@@ -112,6 +119,10 @@ class WorktreeRpc:
         self._repos = repos
         self._bots = bots
         self._workstreams = workstreams
+        # V07: `worktree.acquire` (purpose `main`) is the provider's, not S7's. The lifecycle is
+        # built from the same three collaborators this handler already holds, so there is one
+        # acquisition path and no second composition root to keep in sync.
+        self._lifecycle = WorktreeLifecycle(provider, workstreams, repos)
 
     # -- reads ---------------------------------------------------------------
     def list(self, params: dict[str, object]) -> list[dict[str, object]]:
@@ -155,13 +166,51 @@ class WorktreeRpc:
 
     # -- acquire (the shipped method + one additive purpose) ------------------
     def acquire(self, params: dict[str, object]) -> dict[str, object]:
-        """`worktree.acquire {repoId, botId, baseRef?, purpose?}` (D04b D6)."""
+        """`worktree.acquire {repoId, botId, baseRef?, purpose?, runId?}` (D04b D6, amended by V07).
+
+        `main` (the default) is V02's provider on V03's branch: the row, the lease and the
+        workstream's checkout in one gesture. D04b D6 froze this as "delegate to S7
+        byte-identically"; D06 §6 F2 measured what that freeze cost — `worktree.get` permanently
+        `absent`, `submission.create` permanently `WORKTREE_CONFLICT` — so V07 amends it (see
+        docs/design/issues/V07-worktree-wiring.md §4). The payload keeps S7's seven fields.
+        """
         purpose = params.get("purpose")
         if purpose is None or purpose == "main":
-            return self._legacy.acquire(params)
+            return self._acquire_main(params)
         if not isinstance(purpose, str) or purpose not in PURPOSES:
             raise _fail(INVALID_PARAMS, MSG_PURPOSE_INVALID)
         return self._acquire_fix(params)
+
+    def _acquire_main(self, params: dict[str, object]) -> dict[str, object]:
+        """The M4 acquisition: workstream branch + `worktrees` row + optional lease (V07 D1–D3)."""
+        repo = self._require_repo(params)
+        bot = self._require_bot(params)
+        try:
+            acquired = self._lifecycle.acquire(
+                repo,
+                bot.bot_id,
+                bot_name=bot.name,
+                base_ref=params.get("baseRef"),
+                run_id=params.get("runId"),
+            )
+        except WorktreeLifecycleError as exc:
+            raise _fail(exc.code, exc.message) from None
+        return self._acquired_payload(repo.repo_id, bot.bot_id, acquired)
+
+    @staticmethod
+    def _acquired_payload(
+        repo_id: str, bot_id: str, acquired: AcquiredWorkspace
+    ) -> dict[str, object]:
+        """S7's frozen seven fields (07 §2.8), fed from the row and git instead of from S7."""
+        return {
+            "repoId": repo_id,
+            "botId": bot_id,
+            "botName": Path(acquired.record.path).name,
+            "path": acquired.record.path,
+            "branch": acquired.record.branch,
+            "headSha": acquired.head_sha[:8],  # 07 §2.8: 8 lowercase hex at the boundary
+            "reused": acquired.reused,
+        }
 
     def _acquire_fix(self, params: dict[str, object]) -> dict[str, object]:
         """The workstream's one fix checkout; `WORKTREE_LIMIT` is read before the write."""
@@ -205,8 +254,39 @@ class WorktreeRpc:
 
     # -- reset ---------------------------------------------------------------
     def release(self, params: dict[str, object]) -> dict[str, object]:
-        """`worktree.release` is S7's: delegate (it already refuses a dirty checkout)."""
-        return self._legacy.release(params)
+        """`worktree.release {repoId, botId}` — give the workspace back (S7 removal + V07 lease).
+
+        Doc 19 §1's `release` and S7's `release` are the same gesture at two points of the
+        lifecycle, so the row decides:
+
+        Row `leased`: the lease is cleared and **every byte stays on disk** — a leased checkout may
+        not be deleted, that is what the lease is for (`removed:false`). Row `ready` / `dirty` /
+        `absent`, or no row at all: S7's removal, unchanged (`dirty` is `WORKTREE_CONFLICT` and its
+        bytes are kept), and a row that exists is then refreshed to the truthful state.
+
+        `released` is an additive payload field (07 §5); the two documented fields keep their
+        meaning. Refusing a leased release would deadlock the only way out of the lease.
+        """
+        record = self._provider.get(
+            self._require_repo(params).repo_id, self._require_bot_id(params)
+        )
+        if record is not None and record.state == "leased":
+            try:
+                released = self._provider.release(record.repo_id, record.bot_id)
+            except WorktreeProviderError as exc:
+                raise _fail(exc.code, exc.message) from None
+            path = record.path
+            return {"removed": False, "path": path, "released": released.released}
+        payload = self._legacy.release(params)
+        if record is not None:
+            # The checkout may be gone now; write what git/filesystem say instead of leaving a
+            # `ready` row pointing at a directory that no longer exists (doc 18 §3.2's coupling).
+            try:
+                self._provider.release(record.repo_id, record.bot_id)
+            except WorktreeProviderError as exc:
+                raise _fail(exc.code, exc.message) from None
+        payload["released"] = True
+        return payload
 
     def reset(self, params: dict[str, object]) -> dict[str, object]:
         """`worktree.reset {repoId, botId, confirm}` — the one destructive frame (D5)."""
@@ -257,6 +337,10 @@ class WorktreeRpc:
         return repo
 
     def _require_bot_id(self, params: dict[str, object]) -> str:
+        return self._require_bot(params).bot_id
+
+    def _require_bot(self, params: dict[str, object]) -> BotIdentity:
+        """`botId` → the v10 identity (name included: the pre-V07 branch uses the display name)."""
         bot_id = params.get("botId")
         if not isinstance(bot_id, str) or not bot_id or len(bot_id) > protocol.ID_MAX_CHARS:
             raise _fail(INVALID_PARAMS, MSG_BOT_ID_INVALID)
@@ -265,7 +349,7 @@ class WorktreeRpc:
         bot = self._bots.get_global(bot_id)
         if bot is None or bot.deleted:
             raise _fail(INVALID_PARAMS, MSG_BOT_NOT_FOUND)
-        return bot_id
+        return bot
 
     def _active_workstream(self, repo_id: str, bot_id: str) -> WorkstreamRecord | None:
         try:

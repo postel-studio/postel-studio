@@ -94,28 +94,28 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `_REPO_ID_RE` | 65 | 12 位小写 hex（与路径派生同一条 06 §2.1 规则） | `_checked_repo_id` |
-| `_RUN_ID_MAX_LENGTH` | 68 | run id 的长度上限（形状由 V02 的 provider 再校验） | `resolve_branch_for_run` / `acquire_request` |
+| `_RUN_ID_MAX_LENGTH` | 71 | run id 的长度上限（形状由 V02 的 provider 再校验） | `resolve_branch_for_run` / `acquire_request` |
 | `MSG_*` | 72-89 | 常量文案：无路径、无用户串、无 git 本地化输出 | 所有错误 |
-| `WorkstreamServiceError` | 92 | 类型化失败：`code` 是契约 | D04b、测试 |
-| `RepoFactsSource` | 105 | 服务需要的 repo 读面（`RepoStore.get` 结构性满足） | 构造注入 |
-| `WorktreeLeaseSource` | 111 | 服务需要的 V02 租约查询（`WorktreeStore.leased_for_bot` 结构性满足） | 构造注入、`abandon` |
+| `WorkstreamServiceError` | 95 | 类型化失败：`code` 是契约 | D04b、测试 |
+| `RepoFactsSource` | 108 | 服务需要的 repo 读面（`RepoStore.get` 结构性满足） | 构造注入 |
+| `WorktreeLeaseSource` | 114 | 服务需要的 V02 租约查询（`WorktreeStore.leased_for_bot` 结构性满足） | 构造注入、`abandon` |
 | `AllocationRequest` / `AllocationResult` | 123 / 132 | 入参（`workstream_id` 是幂等键）/ 结果（`created`、`branch_existed`） | D04b |
-| `AbandonResult` | 142 | `(record, changed)` | D04b |
-| `WorkstreamFreshness` | 150 | `default_branch` / `head_sha` / `base_sha` / `main_moved` / `main_advanced` / `checked`（D5 的真值表） | V04/V05、U06 |
-| `WorkstreamService` | 174 | 门面；注入 store / repos / worktrees / clock / emit / id_factory | D04b、测试 |
+| `AbandonResult` | 154 | `(record, changed)` | D04b |
+| `WorkstreamFreshness` | 162 | `default_branch` / `head_sha` / `base_sha` / `main_moved` / `main_advanced` / `checked`（D5 的真值表） | V04/V05、U06 |
+| `WorkstreamService` | 186 | 门面；注入 store / repos / worktrees / clock / emit / id_factory | D04b、测试 |
 | `get()` / `list_for_repo()` / `list_for_bot()` / `active_for()` | 200-217 | 查询（非法 id → `None`；非法 repo id → `INVALID_PARAMS`） | D04b、U06 |
-| `resolve_branch_for_run()` | 221 | 一次 run 应该在哪条分支上干活（`None` 是正常答案） | V04 的派活链路 |
-| `allocate()` | 236 | 分支分配（spec D4 的 A–H）：先 identity、再 git 探测、最后落行 | D04b、V04 |
-| `_reallocate()` | 294 | 行已存在的一半（同 base 幂等；不同 base / 别人的 id → 冲突） | `allocate` |
-| `abandon()` | 316 | `active → abandoned`；租约在则 `BUSY`；**零 git 写**（反向注入 V03 #2 的锚点） | D04b |
+| `resolve_branch_for_run()` | 233 | 一次 run 应该在哪条分支上干活（`None` 是正常答案） | V04 的派活链路 |
+| `allocate()` | 248 | 分支分配（spec D4 的 A–H）：先 identity、再 git 探测、最后落行 | D04b、V04 |
+| `_reallocate()` | 310 | 行已存在的一半（同 base 幂等；不同 base / 别人的 id → 冲突） | `allocate` |
+| `abandon()` | 332 | `active → abandoned`；租约在则 `BUSY`；**零 git 写**（反向注入 V03 #2 的锚点） | D04b |
 | `freshness()` / `freshness_for_repo()` | 354 / 359 | 主分支动没动（**只读**，不 rebase） | V04/V05、U06 |
-| `acquire_request()` | 427 | 组装 V02 的 `AcquireRequest`（branch / base / token 的唯一装配点，D9） | 派活链路、测试 |
-| `_require_repo()` | 492 | 行存在 + 路径仍是可用仓库（T25 的判据），否则 `REPO_NOT_BOUND` | allocate / freshness / acquire_request |
-| `_default_branch_base()` | 508 | **记录的**默认分支的 head 作为 base（不是 HEAD，spec D3） | `allocate` |
-| `_resolve_branch_head()` | 517 | `refs/heads/<branch>` → commit（S5 的唯一 ref→id 入口） | base / 分支探测 |
-| `_branch_contains_base()` | 532 | 已存在的分支是否已经包含 base（D4 的 B/C 行） | `allocate` |
-| `_is_ancestor()` | 541 | `merge-base --is-ancestor`：**只看退出码**（0/1/≥2 → True/False/None） | 分支采纳与 `freshness` |
-| `_emit()` | 558 | 注入的事件 sink（只带 id / 分支 / sha，绝不带路径） | `allocate` / `abandon` |
+| `acquire_request()` | 443 | 组装 V02 的 `AcquireRequest`（branch / base / token 的唯一装配点，D9） | 派活链路、测试 |
+| `_require_repo()` | 515 | 行存在 + 路径仍是可用仓库（T25 的判据），否则 `REPO_NOT_BOUND` | allocate / freshness / acquire_request |
+| `_default_branch_base()` | 531 | **记录的**默认分支的 head 作为 base（不是 HEAD，spec D3） | `allocate` |
+| `_resolve_branch_head()` | 540 | `refs/heads/<branch>` → commit（S5 的唯一 ref→id 入口） | base / 分支探测 |
+| `_branch_contains_base()` | 555 | 已存在的分支是否已经包含 base（D4 的 B/C 行） | `allocate` |
+| `_is_ancestor()` | 564 | `merge-base --is-ancestor`：**只看退出码**（0/1/≥2 → True/False/None） | 分支采纳与 `freshness` |
+| `_emit()` | 581 | 注入的事件 sink（只带 id / 分支 / sha，绝不带路径） | `allocate` / `abandon` |
 
 ## 为什么这么写（被推翻的方案）
 

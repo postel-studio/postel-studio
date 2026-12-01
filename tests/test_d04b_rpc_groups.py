@@ -331,22 +331,52 @@ def test_worktree_get_refuses_unknown_ids(env: Env) -> None:
     )
 
 
-def test_worktree_acquire_main_is_byte_identical_to_s7(env: Env) -> None:
-    direct = env.worktree_rpc.acquire({"repoId": env.repo_id, "botId": env.bot_id})
-    assert env.legacy.calls[-1][0] == "acquire"
-    assert direct == {
-        "repoId": env.repo_id,
-        "botId": env.bot_id,
-        "reused": False,
+def test_worktree_acquire_main_goes_through_the_provider(env: Env) -> None:
+    """V07 D6 amendment: `main` is V02's provider on V03's branch, no longer S7's placeholder.
+
+    D04b D6 froze "delegate to S7 byte-identically"; D06 §6 F2 measured the cost (no row → no
+    submission path), so V07 amends it. What must still hold: S7's seven payload fields, and
+    `worktree.list` / `worktree.release` still delegating.
+    """
+    fresh = env.bots.create("fresh", permission="L1")
+    direct = env.worktree_rpc.acquire({"repoId": env.repo_id, "botId": fresh.bot_id})
+    assert env.legacy.calls == [], "main must not delegate to S7 (V07)"
+    assert set(direct) == {
+        "repoId",
+        "botId",
+        "botName",
+        "path",
+        "branch",
+        "headSha",
+        "reused",
     }
+    assert direct["repoId"] == env.repo_id and direct["botId"] == fresh.bot_id
+    assert direct["reused"] is False
+    path = Path(str(direct["path"]))
+    assert path.is_dir() and direct["botName"] == path.name
+    head = str(direct["headSha"])
+    assert len(head) == 8 and head == head.lower()
+    # The checkout is on the **workstream's** branch (V07 D2) and the row records it: that pair is
+    # exactly what `submission.create` requires.
+    workstream = env.workstream_service.active_for(env.repo_id, fresh.bot_id)
+    assert workstream is not None
+    assert direct["branch"] == workstream.branch
+    detail = env.worktree_rpc.get({"repoId": env.repo_id, "botId": fresh.bot_id})
+    assert detail["state"] == "ready" and detail["worktreeId"]
+    assert detail["branch"] == workstream.branch and detail["baseSha"] == workstream.base_sha
+    # A second acquire reuses it: no second branch, no second workstream.
+    again = env.worktree_rpc.acquire({"repoId": env.repo_id, "botId": fresh.bot_id})
+    assert again["reused"] is True and again["branch"] == workstream.branch
+    second = env.workstream_service.active_for(env.repo_id, fresh.bot_id)
+    assert second is not None and second.workstream_id == workstream.workstream_id
+    # The other two S7 methods still delegate (07 §2.8's payloads are frozen).
     assert env.worktree_rpc.list({"repoId": env.repo_id}) == [
         {"repoId": env.repo_id, "botId": "legacy-bot"}
     ]
-    assert env.worktree_rpc.release({"repoId": env.repo_id, "botId": env.bot_id}) == {
-        "removed": True,
-        "path": "/state/worktrees/x",
-    }
-    assert [name for name, _ in env.legacy.calls] == ["acquire", "list", "release"]
+    released = env.worktree_rpc.release({"repoId": env.repo_id, "botId": fresh.bot_id})
+    assert released["removed"] is True and released["path"] == "/state/worktrees/x"
+    assert released["released"] is True
+    assert [name for name, _ in env.legacy.calls] == ["list", "release"]
 
 
 def test_worktree_acquire_fix_checkout_and_the_limit(env: Env) -> None:
@@ -878,8 +908,16 @@ def test_d04b_methods_are_reachable_over_the_real_kernel(state_home: Path, tmp_p
                 )["data"],
                 "events": await data(ws, "e1", "thread.events", {"threadId": thread_id}),
                 "submissions": await data(ws, "s1", "submission.list", {"repoId": repo_id}),
-                "reset": await data(
+                # V07: the checkout is clean, so an unconfirmed reset is a *parameter* mistake
+                # (`INVALID_PARAMS`), and a confirmed one really resets.
+                "reset_refused": await call(
                     ws, "w5", "worktree.reset", {"repoId": repo_id, "botId": bot_id}
+                ),
+                "reset": await data(
+                    ws,
+                    "w6",
+                    "worktree.reset",
+                    {"repoId": repo_id, "botId": bot_id, "confirm": True},
                 ),
                 "bad": await call(ws, "x1", "worktree.remove", {"repoId": repo_id}),
             }
@@ -892,20 +930,22 @@ def test_d04b_methods_are_reachable_over_the_real_kernel(state_home: Path, tmp_p
     assert workstream["created"] is True and workstream["state"] == "active"
     assert workstream["repoId"] == out["repoId"] and workstream["botId"] == out["botId"]
     detail = _dict(out["detail"])
-    # S7's `worktree.acquire` is git-only (it writes no M4 `worktrees` row — D04b §9 Q7), so the
-    # **row** is honestly `absent` while the checkout it just created is listed by `checkouts`.
-    # That is exactly the distinction D4 exists for: `get` reports the lifecycle row *and* git.
-    assert detail["state"] == "absent" and detail["worktreeId"] is None
+    # V07: `worktree.acquire` is V02's provider on V03's branch, so the M4 row exists and is
+    # `ready` — the state D06 §6 F2 measured as permanently `absent` before this slice.
+    assert detail["state"] == "ready" and detail["worktreeId"] is not None
+    assert detail["branch"] == workstream["branch"] and detail["leaseRunId"] is None
     checkouts = _list(detail["checkouts"])
     assert checkouts and checkouts[0]["tracked"] is True
+    assert checkouts[0]["branch"] == workstream["branch"]
     listed = _list(out["workstreams"])
     assert [row["workstreamId"] for row in listed] == [workstream["workstreamId"]]
     events = _dict(out["events"])
     assert events["events"] == [] and events["nextAfter"] == 0  # no message sent: an empty page
     submissions = _dict(out["submissions"])
     assert submissions["submissions"] == [] and _dict(submissions["counts"])["open"] == 0
-    # No M4 row → reset is an idempotent no-op, not an error.
+    # A clean checkout without `confirm` is a parameter mistake (07 §4.14.3), not data loss.
+    assert frame_error_code(_dict(out["reset_refused"])) == "INVALID_PARAMS"
     reset = _dict(out["reset"])
-    assert reset["reset"] is False and reset["discardedFiles"] == 0
+    assert reset["reset"] is True and reset["discardedFiles"] == 0 and reset["wipCommit"] is None
     # A method nobody implemented still refuses honestly.
     assert frame_error_code(_dict(out["bad"])) == "UNKNOWN_METHOD"

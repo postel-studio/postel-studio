@@ -292,6 +292,37 @@ def squash_branch(root: Path, branch: str, *, base_sha: str, head_sha: str, mess
     return squashed
 
 
+def checkout_branch(worktree: Path, branch: str, *, start_point: str | None = None) -> None:
+    """Switch an **existing** checkout onto `branch`, creating that ref when it is new.
+
+    V07 uses this for its two in-place moves, both literal-argv and neither destructive (no
+    `reset`, no `--force`, no `stash`):
+
+    | case | `branch_exists` | command |
+    |---|---|---|
+    | a migration at the current HEAD (D4) | no | `checkout -b <branch>` |
+    | a move onto a new workstream's base (D6) | no | `checkout -b <branch> <start_point>` |
+    | the ref is already there | yes | `checkout <branch>` |
+
+    Uncommitted files ride along when the two commits have the same content: switching branches at
+    the **same commit** never conflicts, so a user's work in progress survives a migration that is
+    not theirs. A tree that git refuses to switch stays exactly where it is (`GitRefusedError`).
+    `branch` is kernel-derived (`domain/workstreams.workstream_branch`); `start_point` must be an
+    object id, never a ref name, and both are re-checked here before they reach git's argv.
+    """
+    if _BRANCH_SAFE.fullmatch(branch) is None:
+        raise GitRefusedError("branch name is not safely shaped for a checkout")
+    if start_point is not None and _OBJECT_ID.fullmatch(start_point) is None:
+        raise GitRefusedError("start point must be an object id, not a ref name")
+    if branch_exists(worktree, branch):
+        arguments = ["checkout", branch]
+    elif start_point is None:
+        arguments = ["checkout", "-b", branch]
+    else:
+        arguments = ["checkout", "-b", branch, start_point]
+    _run(arguments, root=worktree)
+
+
 GIT_WRITE_ERRORS: Final[tuple[type[Exception], ...]] = (
     GitUnavailableError,
     GitTimeoutError,
@@ -307,6 +338,7 @@ __all__ = [
     "WorktreeEntry",
     "add_worktree",
     "branch_exists",
+    "checkout_branch",
     "commit_all",
     "create_branch",
     "head_commit",

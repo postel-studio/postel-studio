@@ -51,6 +51,7 @@ README.md            ← 你在读的索引页；先看这一页决定往下看�
    │     ├─ repo-service.md   └ repo_service.py + storage/repo_bindings.py + domain/repos.py（V01 仓库 bind/list/读）
    │     ├─ worktree-provider.md └ gitops/worktree_provider.py + storage/worktree_store.py（V02 工作区生命周期：acquire/release/reset、dirty/WIP）
    │     ├─ workstreams.md     └ workstream_service.py + storage/workstream_store.py + domain/workstreams.py（V03 分支分配/派活/abandon/main_moved）
+   │     ├─ worktree-service.md └ worktree_service.py（V07 一个工作区取得路径：工作流分支 + V02 行/租约 + 占位分支迁移/集成后 hand-off）
    │     ├─ submissions.md     └ submission_service.py + storage/submission_store.py + domain/submissions.py（V04 提交 squash/评审轮次/策略 gate/diff）
    │     ├─ integration.md     └ integration_service.py + storage/integration_store.py + domain/integration.py + gitops/branch_advance.py（V05 ff-only 集成：八条 gate、CAS 前进 main、失败回滚、释放工作区）
    │     ├─ sync.md            └ sync_service.py + gitops/sync.py + domain/sync.py + remote/github/git_credentials.py（V06 远端同步：fetch/push、分叉/远端已删/凭证状态、永不 force）

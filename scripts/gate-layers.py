@@ -1215,6 +1215,33 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "requests",
         "aiohttp",
     ),
+    # V07：工作区取得（workstream 分支 + `worktrees` 行 + 租约）。L3 与 workstream_service
+    # 同级、同款纪律：只向下（domain/ + V02 的 provider 值类型 + V03 的服务 + S7 的 git 写面），
+    # 不碰 api/web/框架/子进程。它**必须**能 import `gitops.worktrees`——V07 D4 的那一步迁移
+    # （把 S7 占位分支的检出换到工作流分支上）就是 `checkout_branch` 一个命令，此外它自己
+    # 一条 git 命令都不写；`subprocess` 仍被禁掉，那一步走的是 gitops 的字面 argv 外壳。
+    "worktree_service.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "postel_studio.agent",
+        "postel_studio.remote",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+        "ssl",
+        "urllib",
+        "http",
+        "httpx",
+        "requests",
+        "aiohttp",
+    ),
     # V04：submission + review 流程（提交即 squash、轮次/上限、评论/决策、评审策略、diff）。
     # 与 workstream_service 同为 L3：git 只经 `gitops/`（读 `repo.py`、写只有
     # `worktrees.squash_branch` 的 commit-tree + CAS update-ref），行经注入的 store，

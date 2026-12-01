@@ -99,17 +99,6 @@ NO_PRODUCER: Final[dict[str, str]] = {
         "an internal layout invariant (`gitops/worktree_provider.py`): every path it refuses is "
         "derived from a validated repo/bot id, so no frame boundary call can reach it"
     ),
-    "WORKTREE_BUSY": (
-        "WIRING GAP reported by D06: the only code that returns it needs a **leased M4 "
-        "`worktrees` row**, and no shipped RPC method creates one (`worktree.acquire` with `main` "
-        'delegates to S7\'s git-only service, `purpose:"fix"` creates a git checkout without a '
-        'row) — so `worktree.get` is permanently `state:"absent"` and `worktree.reset` '
-        "permanently `reset:false`. See the D06 spec §6"
-    ),
-    "WORKTREE_DIRTY": (
-        "same wiring gap as WORKTREE_BUSY: `reset` returns `reset:false` before it ever reads the "
-        "checkout's dirtiness, because there is no row to read"
-    ),
 }
 
 

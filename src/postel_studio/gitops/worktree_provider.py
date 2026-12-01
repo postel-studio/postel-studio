@@ -65,6 +65,7 @@ from postel_studio.gitops.worktrees import (
     WorktreeEntry,
     add_worktree,
     branch_exists,
+    checkout_branch,
     list_worktrees,
     prune_worktrees,
     remove_worktree,
@@ -113,6 +114,7 @@ MSG_NO_ROW: Final = "no worktree is recorded for this (repo, bot)"
 MSG_NO_CHECKOUT: Final = "the recorded worktree has no checkout on disk"
 MSG_CHECKOUT_BROKEN: Final = "git cannot report the status of this checkout"
 MSG_CONFIRM_REQUIRED: Final = "reset is destructive and requires explicit confirmation"
+MSG_REBRANCH_DIRTY: Final = "the checkout has uncommitted changes and cannot move to another branch"
 MSG_GIT_REFUSED: Final = "git refused the worktree operation"
 MSG_GIT_UNAVAILABLE: Final = "the git executable is not available"
 MSG_GIT_TIMEOUT: Final = "the git command timed out"
@@ -311,6 +313,17 @@ class WorktreeStateStore(Protocol):
     def release(self, repo_id: str, bot_id: str, *, state: str, now: float) -> WorktreeRecord: ...
 
     def set_state(self, repo_id: str, bot_id: str, *, state: str, now: float) -> WorktreeRecord: ...
+
+    def retarget(
+        self,
+        repo_id: str,
+        bot_id: str,
+        *,
+        branch: str,
+        base_sha: str,
+        state: str,
+        now: float,
+    ) -> WorktreeRecord: ...
 
 
 # ---------------------------------------------------------------------------
@@ -523,6 +536,12 @@ class WorktreeProvider:
         if not isinstance(repo_root, Path) or not is_usable_repo(repo_root):
             raise WorktreeProviderError(REPO_NOT_BOUND, MSG_REPO_NOT_USABLE)
         return repo_root
+
+    def _validated_base_sha(self, base_sha: object) -> str:
+        """Shape-only check for a base we cannot ask git about (no checkout on disk)."""
+        if not isinstance(base_sha, str) or not _OBJECT_ID_RE.fullmatch(base_sha):
+            raise WorktreeProviderError(BAD_BASE_REF, MSG_BAD_BASE_SHA)
+        return base_sha
 
     def _verify_base_sha(self, repo_root: Path, base_sha: object) -> str:
         if not isinstance(base_sha, str) or not _OBJECT_ID_RE.fullmatch(base_sha):
@@ -983,6 +1002,69 @@ class WorktreeProvider:
             discarded_diff_sha256=diff_sha,
             wip_commit=wip_commit,
         )
+
+    # -- the workstream hand-off (V07 D6) -----------------------------------
+    def rebranch(
+        self, repo_id: object, bot_id: object, *, branch: object, base_sha: object
+    ) -> WorktreeRecord:
+        """Move this Bot's existing checkout onto another workstream's branch, at that base.
+
+        A Bot has **one** row (v9's ``UNIQUE(repo_id, bot_id)``) but works through several
+        workstreams over time: after an integration the merged workstream leaves the row pointing at
+        a branch nobody can submit to any more, so the next acquisition hands the same checkout to
+        the next workstream instead of refusing forever. The rules are the ones a checkout with
+        somebody's work in it deserves:
+
+        * a leased row is ``BUSY`` (the run owns it — never move a tree under a live run);
+        * a dirty tree is ``WORKTREE_CONFLICT`` and stays exactly where it is (no stash, no reset);
+        * a row whose checkout is gone is just bookkeeping: it follows the workstream (``absent``)
+        * a row already on ``branch`` is returned unchanged (idempotent);
+        * the base must be a commit of this repository, and the row records it.
+
+        The one git command is :func:`gitops.worktrees.checkout_branch`; nothing here resets, forces
+        or deletes. V07 spec §2 D6 records why the alternative (refuse and make the user remove the
+        workspace) was rejected.
+        """
+        checked_repo, checked_bot = self._validate_identity(repo_id, bot_id)
+        target_branch = self._validate_branch(branch)
+        now = self._clock()
+        with self._translated_git_errors():
+            record = self._store.get(checked_repo, checked_bot)
+            if record is None:
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_ROW)
+            if record.state == "leased":
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
+            path = self._recorded_path(record)
+            if record.branch == target_branch:
+                return record
+            if not path.is_dir():
+                # Nothing on disk to move: the row is bookkeeping, so it just follows the
+                # workstream and the next `acquire` recreates the checkout on the new branch.
+                return self._store.retarget(
+                    checked_repo,
+                    checked_bot,
+                    branch=target_branch,
+                    base_sha=self._validated_base_sha(base_sha),
+                    state="absent",
+                    now=now,
+                )
+            base = self._verify_base_sha(path, base_sha)
+            if self._status_lines(path):
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_REBRANCH_DIRTY)
+            try:
+                checkout_branch(path, target_branch, start_point=base)
+            except GitRefusedError as exc:
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_GIT_REFUSED) from exc
+            state = self._checkout_state(path)
+            updated = self._store.retarget(
+                checked_repo,
+                checked_bot,
+                branch=target_branch,
+                base_sha=base,
+                state=state,
+                now=now,
+            )
+        return updated
 
     # -- fix checkouts -----------------------------------------------------
     def acquire_fix_checkout(
