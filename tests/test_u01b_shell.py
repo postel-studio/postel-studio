@@ -440,7 +440,9 @@ def test_page_side_toggle_uses_a_class_not_a_dead_id() -> None:
     page = _page()
     assert "#side-toggle{" not in page and "#side-toggle {" not in page
     assert (
-        ".side-toggle { transition: color .12s ease, background .12s ease, transform .15s ease; }"
+        # U01c：原型 `.chat-float`（P:999）是 150ms 三连；本页原来把 color/background 写成
+        # .12s（`.rkb-icobtn` 的值），U01c 按原型改回 150ms（U01a-S29 量的就是这条）。
+        ".side-toggle { transition: color .15s ease, background .15s ease, transform .15s ease; }"
         in page
     )
     assert 'class="crail-ibtn side-toggle chat-float on"' in page

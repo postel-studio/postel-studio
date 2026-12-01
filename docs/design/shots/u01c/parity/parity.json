@@ -1,0 +1,587 @@
+{
+  "threshold": 0.02,
+  "method": "text-masked pixel diff",
+  "dpr": 2,
+  "cases": [
+    {
+      "viewport": "1440x900",
+      "theme": "dark",
+      "dpr": 2,
+      "prototypeTheme": "dark",
+      "shippedTheme": "dark",
+      "ratio": 0.05659,
+      "diffPixels": 30074,
+      "comparedPixels": 531464,
+      "maskedPixels": 215536,
+      "geometry": [
+        {
+          "key": "railW",
+          "prototype": 300,
+          "shipped": 300,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "topH",
+          "prototype": 50,
+          "shipped": 50,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "botRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "groupRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footH",
+          "prototype": 53,
+          "shipped": 53,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footBottom",
+          "prototype": 900,
+          "shipped": 900,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[0]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[1]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[2]",
+          "prototype": 30.5,
+          "shipped": 30,
+          "delta": 0.5,
+          "tol": 2
+        },
+        {
+          "key": "secTop[0]",
+          "delta": 0,
+          "tol": 3
+        },
+        {
+          "key": "secTop[1]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "secTop[2]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "folderH[0]",
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "folderH[1]",
+          "delta": 0,
+          "tol": 2
+        }
+      ],
+      "geometryOk": true,
+      "bands": [
+        {
+          "name": "top",
+          "ratio": 0.13182,
+          "threshold": 0.16,
+          "dyDevicePx": 1,
+          "diffPixels": 7743,
+          "comparedPixels": 58740
+        },
+        {
+          "name": "bots",
+          "ratio": 0.01026,
+          "threshold": 0.03,
+          "dyDevicePx": -1,
+          "diffPixels": 2113,
+          "comparedPixels": 205862
+        },
+        {
+          "name": "groups",
+          "ratio": 0.02658,
+          "threshold": 0.035,
+          "dyDevicePx": -3,
+          "diffPixels": 2015,
+          "comparedPixels": 75822
+        },
+        {
+          "name": "repos",
+          "ratio": 0.0962,
+          "threshold": 0.12,
+          "dyDevicePx": -4,
+          "diffPixels": 12957,
+          "comparedPixels": 134688
+        },
+        {
+          "name": "footer",
+          "ratio": 0.09309,
+          "threshold": 0.12,
+          "dyDevicePx": 0,
+          "diffPixels": 5246,
+          "comparedPixels": 56352
+        }
+      ],
+      "ok": true
+    },
+    {
+      "viewport": "1280x800",
+      "theme": "dark",
+      "dpr": 2,
+      "prototypeTheme": "dark",
+      "shippedTheme": "dark",
+      "ratio": 0.05657,
+      "diffPixels": 30066,
+      "comparedPixels": 531464,
+      "maskedPixels": 215536,
+      "geometry": [
+        {
+          "key": "railW",
+          "prototype": 300,
+          "shipped": 300,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "topH",
+          "prototype": 50,
+          "shipped": 50,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "botRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "groupRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footH",
+          "prototype": 53,
+          "shipped": 53,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footBottom",
+          "prototype": 800,
+          "shipped": 800,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[0]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[1]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[2]",
+          "prototype": 30.5,
+          "shipped": 30,
+          "delta": 0.5,
+          "tol": 2
+        },
+        {
+          "key": "secTop[0]",
+          "delta": 0,
+          "tol": 3
+        },
+        {
+          "key": "secTop[1]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "secTop[2]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "folderH[0]",
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "folderH[1]",
+          "delta": 0,
+          "tol": 2
+        }
+      ],
+      "geometryOk": true,
+      "bands": [
+        {
+          "name": "top",
+          "ratio": 0.13182,
+          "threshold": 0.16,
+          "dyDevicePx": 1,
+          "diffPixels": 7743,
+          "comparedPixels": 58740
+        },
+        {
+          "name": "bots",
+          "ratio": 0.01026,
+          "threshold": 0.03,
+          "dyDevicePx": -1,
+          "diffPixels": 2113,
+          "comparedPixels": 205862
+        },
+        {
+          "name": "groups",
+          "ratio": 0.02658,
+          "threshold": 0.035,
+          "dyDevicePx": -3,
+          "diffPixels": 2015,
+          "comparedPixels": 75822
+        },
+        {
+          "name": "repos",
+          "ratio": 0.0962,
+          "threshold": 0.12,
+          "dyDevicePx": -4,
+          "diffPixels": 12957,
+          "comparedPixels": 134688
+        },
+        {
+          "name": "footer",
+          "ratio": 0.09295,
+          "threshold": 0.12,
+          "dyDevicePx": 0,
+          "diffPixels": 5238,
+          "comparedPixels": 56352
+        }
+      ],
+      "ok": true
+    },
+    {
+      "viewport": "1440x900",
+      "theme": "light",
+      "dpr": 2,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "ratio": 0.03268,
+      "diffPixels": 17370,
+      "comparedPixels": 531464,
+      "maskedPixels": 215536,
+      "geometry": [
+        {
+          "key": "railW",
+          "prototype": 300,
+          "shipped": 300,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "topH",
+          "prototype": 50,
+          "shipped": 50,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "botRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "groupRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footH",
+          "prototype": 53,
+          "shipped": 53,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footBottom",
+          "prototype": 900,
+          "shipped": 900,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[0]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[1]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[2]",
+          "prototype": 30.5,
+          "shipped": 30,
+          "delta": 0.5,
+          "tol": 2
+        },
+        {
+          "key": "secTop[0]",
+          "delta": 0,
+          "tol": 3
+        },
+        {
+          "key": "secTop[1]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "secTop[2]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "folderH[0]",
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "folderH[1]",
+          "delta": 0,
+          "tol": 2
+        }
+      ],
+      "geometryOk": true,
+      "bands": [
+        {
+          "name": "top",
+          "ratio": 0.00341,
+          "threshold": 0.16,
+          "dyDevicePx": -1,
+          "diffPixels": 198,
+          "comparedPixels": 58140
+        },
+        {
+          "name": "bots",
+          "ratio": 0.00897,
+          "threshold": 0.03,
+          "dyDevicePx": -1,
+          "diffPixels": 1847,
+          "comparedPixels": 205862
+        },
+        {
+          "name": "groups",
+          "ratio": 0.02979,
+          "threshold": 0.035,
+          "dyDevicePx": -1,
+          "diffPixels": 2259,
+          "comparedPixels": 75822
+        },
+        {
+          "name": "repos",
+          "ratio": 0.08068,
+          "threshold": 0.12,
+          "dyDevicePx": -4,
+          "diffPixels": 10866,
+          "comparedPixels": 134688
+        },
+        {
+          "name": "footer",
+          "ratio": 0.039,
+          "threshold": 0.12,
+          "dyDevicePx": -1,
+          "diffPixels": 2198,
+          "comparedPixels": 56352
+        }
+      ],
+      "ok": true
+    },
+    {
+      "viewport": "1280x800",
+      "theme": "light",
+      "dpr": 2,
+      "prototypeTheme": "light",
+      "shippedTheme": "light",
+      "ratio": 0.03268,
+      "diffPixels": 17369,
+      "comparedPixels": 531464,
+      "maskedPixels": 215536,
+      "geometry": [
+        {
+          "key": "railW",
+          "prototype": 300,
+          "shipped": 300,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "topH",
+          "prototype": 50,
+          "shipped": 50,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "botRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "groupRowH",
+          "prototype": 51,
+          "shipped": 51,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footH",
+          "prototype": 53,
+          "shipped": 53,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "footBottom",
+          "prototype": 800,
+          "shipped": 800,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[0]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[1]",
+          "prototype": 34,
+          "shipped": 34,
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "secH[2]",
+          "prototype": 30.5,
+          "shipped": 30,
+          "delta": 0.5,
+          "tol": 2
+        },
+        {
+          "key": "secTop[0]",
+          "delta": 0,
+          "tol": 3
+        },
+        {
+          "key": "secTop[1]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "secTop[2]",
+          "delta": 2,
+          "tol": 3
+        },
+        {
+          "key": "folderH[0]",
+          "delta": 0,
+          "tol": 2
+        },
+        {
+          "key": "folderH[1]",
+          "delta": 0,
+          "tol": 2
+        }
+      ],
+      "geometryOk": true,
+      "bands": [
+        {
+          "name": "top",
+          "ratio": 0.00341,
+          "threshold": 0.16,
+          "dyDevicePx": -1,
+          "diffPixels": 198,
+          "comparedPixels": 58140
+        },
+        {
+          "name": "bots",
+          "ratio": 0.00897,
+          "threshold": 0.03,
+          "dyDevicePx": -1,
+          "diffPixels": 1847,
+          "comparedPixels": 205862
+        },
+        {
+          "name": "groups",
+          "ratio": 0.02979,
+          "threshold": 0.035,
+          "dyDevicePx": -1,
+          "diffPixels": 2259,
+          "comparedPixels": 75822
+        },
+        {
+          "name": "repos",
+          "ratio": 0.08068,
+          "threshold": 0.12,
+          "dyDevicePx": -4,
+          "diffPixels": 10866,
+          "comparedPixels": 134688
+        },
+        {
+          "name": "footer",
+          "ratio": 0.03899,
+          "threshold": 0.12,
+          "dyDevicePx": -1,
+          "diffPixels": 2197,
+          "comparedPixels": 56352
+        }
+      ],
+      "ok": true
+    }
+  ]
+}
