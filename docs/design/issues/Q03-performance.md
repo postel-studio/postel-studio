@@ -99,11 +99,15 @@ Why these numbers can be trusted:
 Two commands produce everything below; the numbers are **this machine's** (12 logical cores, warm
 page cache, local `tmpfs` state root — §8) and the re-runnable verdict is the evidence digest:
 
+The evidence command, its digest, the slice's commit range and its diffstat are rendered into the
+block below (C07's `evidence.py` + C12's `spec.py render`); the UI harness is run by hand:
+
 ```text
-$ uv run python scripts/evidence.py q03
-digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 $ node tools/acceptance/q03_ui.mjs          # Chrome + puppeteer-core only; SKIPs without them
 ```
+
+<!-- evidence:begin -->
+<!-- evidence:end -->
 
 Backend rows (`q03_perf.py`, 20 turns / 10–20 reads each, first sample per distribution discarded):
 
@@ -206,10 +210,7 @@ back to reading the file.
 
 ## 5. Regression guard
 
-```text
-$ uv run python scripts/evidence.py q03
-digest sha256:20225d3ad60563e6 · commands 2 · failed 0
-```
+The re-runnable verdict is the evidence digest in §3 (rendered, not pasted).
 
 - **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed, and
   `scripts/evidence/q03.toml` registers it as the `backend-latency` command. Every row prints one

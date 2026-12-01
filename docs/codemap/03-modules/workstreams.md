@@ -50,15 +50,12 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `INVALID_PARAMS` … `INTERNAL` | 36-43 | 本刀**可能**发出的 07 §1.3 码（不加新码，spec D8） | store / service / 测试 |
-| `WORKSTREAM_ID_PREFIX` / `WORKSTREAM_ULID_LENGTH` / `WORKSTREAM_ID_LENGTH` | 50-56 | `ws_` + ULID（与 `wt_` / `cand_` 同一种行前缀） | `new_workstream_id`、`is_workstream_id` |
 | `BRANCH_PREFIX` | 60 | doc 19 §2 的 `bot` 命名空间（`gitops/worktrees.py` 的同一常量按分层规则另存一份） | `workstream_branch` |
 | `_ULID_BODY_RE` | 64 | Crockford 26 字符，**接受大小写**（小写由 `normalize_workstream_id` 归一到存储形） | `is_workstream_id` |
 | `_BOT_SLUG_RE` | 66 | D04a `bot_path_token` 的形状（进分支名前再断言一次） | `bot_slug` |
 | `_BRANCH_RE` | 68 | 整条分支名的白名单（前缀 + slug + 小写 ULID） | `workstream_branch` / `is_workstream_branch` |
 | `WORKSTREAM_STATES` | 71 | v9 CHECK 的三个值 | store 的写前校验 |
 | `WORKSTREAM_TRANSITIONS` | 75 | `active → abandoned \| merged`，两者均终态 | `workstream_transition_ok`、service 的 abandon |
-| `ACTIVE` / `ABANDONED` / `MERGED` | 82-84 | 三个状态名（避免字符串散落） | store / service |
 | `new_workstream_id()` | 87 | `ws_` + ULID；`now_ms` / `randomness` 是测试注入口 | service 的默认 id 工厂 |
 | `is_workstream_id()` | 96 | 形状判定（不抛、不拼文案） | `normalize_workstream_id`、service 的入参校验 |
 | `normalize_workstream_id()` | 109 | 大小写归一到 `ws_` + 大写体；非法返回 `None`（**防两行**） | service 的所有 id 入口 |
@@ -72,22 +69,25 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 | `BotFacts` | 209 | `(bot_id, deleted)`：派活只需要「存在且没被墓碑化」 | service 的 Bot 检查 |
 | `WorkstreamAbandonment` | 217 | `(record, changed)`：`changed=False` = 幂等重试 | store → service |
 | `WorkstreamStateStore` | 224 | 持久化 Protocol（9 个方法） | `WorkstreamService.__init__` |
+| `INVALID_PARAMS` … `INTERNAL` | 36-43 | 本刀**可能**发出的 07 §1.3 码（不加新码，spec D8） | store / service / 测试 |
+| `WORKSTREAM_ID_PREFIX` / `WORKSTREAM_ULID_LENGTH` / `WORKSTREAM_ID_LENGTH` | 50-56 | `ws_` + ULID（与 `wt_` / `cand_` 同一种行前缀） | `new_workstream_id`、`is_workstream_id` |
+| `ACTIVE` / `ABANDONED` / `MERGED` | 82-84 | 三个状态名（避免字符串散落） | store / service |
 
 ## 符号表（`storage/workstream_store.py`）
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `_COLUMNS` | 57 | doc 18 §3.2 的八列，读顺序的唯一来源 | 全部 SELECT |
-| `_MSG_*` | 60-66 | 固定文案：不含路径 / 用户输入 / SQL（05 §4.2） | 所有拒绝路径 |
 | `_row_to_record()` | 69 | 行 → `WorkstreamRecord`，状态闭集再断言一次 | 全部读路径 |
 | `_integrity_code()` | 86 | 索引冲突 → 冻结码：`workstreams.branch` → `WORKTREE_CONFLICT`，外键 → `REPO_NOT_BOUND`（实测那条消息带 `repo_id`，所以按 **branch** 判） | `insert` |
 | `WorkstreamStore` | 103 | 自有 SQLite 连接 + 锁；`workstreams` 的唯一写边界 | service、测试 |
-| `get()` / `list_for_repo()` / `list_for_bot()` | 138-157 | 按 id / repo / Bot 读（稳定排序） | service 的查询 |
-| `active_for()` / `active_for_bot()` | 167-177 | `(repo, bot)` 的活跃行 / Bot 最近更新的活跃行 | service 的 D4-G、`resolve_branch_for_run` |
-| `bot_facts()` / `bot_for_run()` | 187-198 | Bot 是否存在/墓碑化；run 属于哪个 Bot | service 的派活检查 |
 | `insert()` | 211 | **`BEGIN IMMEDIATE` 里**预检查 + INSERT：一个 Bot 一条活跃 → `BUSY`；分支重复 → `WORKTREE_CONFLICT` | service 的 `allocate` |
 | `abandon()` | 261 | `UPDATE … WHERE state = 'active'`；`merged` 拒绝、已 abandon 幂等 | service 的 `abandon` |
 | `_has_active()` | 313 | D6 的唯一执行点（反向注入 V03 #1 的锚点） | `insert` |
+| `_MSG_*` | 60-66 | 固定文案：不含路径 / 用户输入 / SQL（05 §4.2） | 所有拒绝路径 |
+| `get()` / `list_for_repo()` / `list_for_bot()` | 138-157 | 按 id / repo / Bot 读（稳定排序） | service 的查询 |
+| `active_for()` / `active_for_bot()` | 167-177 | `(repo, bot)` 的活跃行 / Bot 最近更新的活跃行 | service 的 D4-G、`resolve_branch_for_run` |
+| `bot_facts()` / `bot_for_run()` | 187-198 | Bot 是否存在/墓碑化；run 属于哪个 Bot | service 的派活检查 |
 
 ## 符号表（`workstream_service.py`）
 
@@ -95,20 +95,16 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 |---|---|---|---|
 | `_REPO_ID_RE` | 65 | 12 位小写 hex（与路径派生同一条 06 §2.1 规则） | `_checked_repo_id` |
 | `_RUN_ID_MAX_LENGTH` | 71 | run id 的长度上限（形状由 V02 的 provider 再校验） | `resolve_branch_for_run` / `acquire_request` |
-| `MSG_*` | 72-89 | 常量文案：无路径、无用户串、无 git 本地化输出 | 所有错误 |
 | `WorkstreamServiceError` | 95 | 类型化失败：`code` 是契约 | D04b、测试 |
 | `RepoFactsSource` | 108 | 服务需要的 repo 读面（`RepoStore.get` 结构性满足） | 构造注入 |
 | `WorktreeLeaseSource` | 114 | 服务需要的 V02 租约查询（`WorktreeStore.leased_for_bot` 结构性满足） | 构造注入、`abandon` |
-| `AllocationRequest` / `AllocationResult` | 123 / 132 | 入参（`workstream_id` 是幂等键）/ 结果（`created`、`branch_existed`） | D04b |
 | `AbandonResult` | 154 | `(record, changed)` | D04b |
 | `WorkstreamFreshness` | 162 | `default_branch` / `head_sha` / `base_sha` / `main_moved` / `main_advanced` / `checked`（D5 的真值表） | V04/V05、U06 |
 | `WorkstreamService` | 186 | 门面；注入 store / repos / worktrees / clock / emit / id_factory | D04b、测试 |
-| `get()` / `list_for_repo()` / `list_for_bot()` / `active_for()` | 200-217 | 查询（非法 id → `None`；非法 repo id → `INVALID_PARAMS`） | D04b、U06 |
 | `resolve_branch_for_run()` | 233 | 一次 run 应该在哪条分支上干活（`None` 是正常答案） | V04 的派活链路 |
 | `allocate()` | 248 | 分支分配（spec D4 的 A–H）：先 identity、再 git 探测、最后落行 | D04b、V04 |
 | `_reallocate()` | 310 | 行已存在的一半（同 base 幂等；不同 base / 别人的 id → 冲突） | `allocate` |
 | `abandon()` | 332 | `active → abandoned`；租约在则 `BUSY`；**零 git 写**（反向注入 V03 #2 的锚点） | D04b |
-| `freshness()` / `freshness_for_repo()` | 354 / 359 | 主分支动没动（**只读**，不 rebase） | V04/V05、U06 |
 | `acquire_request()` | 443 | 组装 V02 的 `AcquireRequest`（branch / base / token 的唯一装配点，D9） | 派活链路、测试 |
 | `_require_repo()` | 515 | 行存在 + 路径仍是可用仓库（T25 的判据），否则 `REPO_NOT_BOUND` | allocate / freshness / acquire_request |
 | `_default_branch_base()` | 531 | **记录的**默认分支的 head 作为 base（不是 HEAD，spec D3） | `allocate` |
@@ -116,6 +112,10 @@ doc 19 §2 的 workstream：一个 `(repo, bot)` 在某个仓库里**只有一�
 | `_branch_contains_base()` | 555 | 已存在的分支是否已经包含 base（D4 的 B/C 行） | `allocate` |
 | `_is_ancestor()` | 564 | `merge-base --is-ancestor`：**只看退出码**（0/1/≥2 → True/False/None） | 分支采纳与 `freshness` |
 | `_emit()` | 581 | 注入的事件 sink（只带 id / 分支 / sha，绝不带路径） | `allocate` / `abandon` |
+| `MSG_*` | 72-89 | 常量文案：无路径、无用户串、无 git 本地化输出 | 所有错误 |
+| `AllocationRequest` / `AllocationResult` | 123 / 132 | 入参（`workstream_id` 是幂等键）/ 结果（`created`、`branch_existed`） | D04b |
+| `get()` / `list_for_repo()` / `list_for_bot()` / `active_for()` | 200-217 | 查询（非法 id → `None`；非法 repo id → `INVALID_PARAMS`） | D04b、U06 |
+| `freshness()` / `freshness_for_repo()` | 354 / 359 | 主分支动没动（**只读**，不 rebase） | V04/V05、U06 |
 
 ## 为什么这么写（被推翻的方案）
 

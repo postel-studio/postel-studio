@@ -46,7 +46,7 @@ migrated here still carry hand-pasted numbers).
 
 **What this slice is not:** a repo-wide conversion. U09 and C11 are editing `docs/` concurrently, so
 the tools ship proven on a scratch copy and the lead runs the one-shot conversion once, after those
-branches land (§9).
+branches land (§10).
 
 ## 2. The contract: what is generated, what stays authored
 
@@ -113,7 +113,7 @@ left alone.
 > same tree produce identical bytes.
 
 > **D6 — no repo-wide conversion in this PR.** `docfix seed` and the conversion of 197 refs are
-> **one** command the lead runs on the final tree (§9). Running it here would (a) rewrite 15 files
+> **one** command the lead runs on the final tree (§10). Running it here would (a) rewrite 15 files
 > that U09/C11 are also editing, and (b) make every later rebase of those branches a conflict. This
 > branch ships the tools, the seeded sidecar for the docs **it** writes, and the proof.
 
@@ -242,19 +242,23 @@ reverse-injection: <n> entries in tests/test_reverse_checks.py
 
 and nothing else — no text outside the markers is read or written.
 
-## 7. Proof
+## 7. Proof (three ways, measured)
 
-Three properties, each reproduced on a scratch copy of this branch (commands in §9):
+Each proof is a real run of the scripts against a **scratch copy** (`cp -a docs src scripts tests
+CONTRIBUTING.md README.md README.zh.md NOTICE LICENSE tools /tmp/…` plus `--root`), so the worktree
+itself is untouched. The commands are in §10.
 
-1. **No-op** — `docfix refs` on the unchanged tree changes **zero** files (byte-identical tree).
-2. **40-line shift recovery** — insert 40 lines above a referenced function on a scratch copy, run
-   `docfix refs`, and `bash scripts/check.sh docs` is green **with no hand edit**.
-3. **Renamed symbol** — rename the referenced function, run `docfix refs`: it exits non-zero and
-   names the doc path and the symbol; it does not guess.
+| # | what was done | result |
+|---|---|---|
+| 1 | `docfix refs` on the unchanged tree | `docfix refs：没有漂移` — **zero files** changed (`git status` clean), and a second run is identical |
+| 2 | 40 lines inserted at the top of `gitops/repo.py`, then `docfix refs` | `2 条引用更新（2 个文档）`: `repo.py:398 → repo.py:438` and `gitops/repo.py:38 → gitops/repo.py:78` — exactly +40 |
+| 2b | the same scratch tree, `docfix refs` alone | the docs gate is **still red**: `行数过期：…repo.py 表里写 935，实际 975` and 40 symbol-table rows out of date — the two halves of the generator are both load-bearing |
+| 2c | then `docfix tables` | 19 docs regenerated; `gate-docs.py` prints `✅ 文档门禁通过` **with no hand edit** |
+| 3 | `DIFF_MAX_BYTES` renamed to `DIFF_CEILING_BYTES`, then `docfix refs` | exit 1, `FAIL docs/codemap/06-pitfalls.md：符号 \`DIFF_MAX_BYTES\` 在 src/postel_studio/gitops/repo.py 里已经不存在（被改名或删除）——先确认新名字，再跑 seed`; **no file written** |
 
-Plus `docfix tables` twice → identical bytes, `spec.py render` twice → identical bytes, and
-`docfix seed` on the final tree reports how many refs resolved to a symbol and how many fell back to
-a text anchor.
+Plus the two generator classes' own idempotency, covered by `tests/test_docfix.py` and
+`tests/test_spec.py` (second run = `0 个文档更新` / `没有变化`), and the seed census on this tree:
+**200 refs → 190 symbol anchors / 9 text anchors / 1 ambiguous skip** (`docs/codemap/.refs.json`).
 
 ## 8. Deliberately not automated
 
@@ -272,7 +276,16 @@ manual, and the generator must not grow into them:
 `docfix check` also deliberately does **not** run `docfix refs`: a gate that edits the tree is not a
 gate. The boundary is visible in `check.sh` — `docfix check` *is* `gate-docs.py` and nothing else.
 
-## 9. What the lead runs at the end (one command, on the final tree)
+## 9. Evidence (rendered, never pasted)
+
+The block below is written by `python scripts/spec.py render C12` — digest from
+`scripts/evidence/c12.toml` (`tests/test_docfix.py`, `tests/test_spec.py`, `tests/test_gate_docs.py`,
+then the docs gate), plus this slice's commit range and diffstat. Do not hand-edit it.
+
+<!-- evidence:begin -->
+<!-- evidence:end -->
+
+## 10. What the lead runs at the end (one command, on the final tree)
 
 ```bash
 uv run python scripts/docfix.py seed     # re-seed on the converged tree (lossless: the gate is green)
@@ -286,27 +299,29 @@ whose docs gate is green (`docfix check` proves that first). The conversion comm
 `chore(docs): run docfix on the converged tree` and its diff should contain **only** digits and row
 order — if it contains prose, something is wrong.
 
-## 10. Acceptance → test mapping
+## 11. Acceptance → test mapping
 
 | # | Acceptance criterion | Test / command |
 |---|---|---|
-| 1 | `docfix seed` writes a lossless sidecar (every ref resolves) | `tests/test_docfix.py::test_seed_resolves_every_ref_in_a_fixture_tree`; real tree: `docfix seed` → §7 counts |
+| 1 | `docfix seed` writes a lossless sidecar (every ref resolves) | `tests/test_docfix.py::test_seed_resolves_every_ref_in_a_fixture_tree`; real tree: `docfix seed` → §8 |
 | 2 | `docfix refs` is idempotent and a no-op on an unchanged tree | `tests/test_docfix.py::test_refs_is_a_no_op_on_an_unchanged_tree` |
-| 3 | a 40-line insertion above a referenced function is recovered with no hand edit | `tests/test_docfix.py::test_refs_recovers_from_a_forty_line_insertion` (+ real scratch copy, §7) |
+| 3 | a 40-line insertion above a referenced function is recovered with no hand edit | `tests/test_docfix.py::test_refs_recovers_from_a_forty_line_insertion` (+ real scratch copy, §8) |
 | 4 | a renamed symbol fails loudly, naming doc path and symbol | `tests/test_docfix.py::test_refs_fails_loudly_when_the_symbol_is_renamed` |
-| 5 | a ref it cannot resolve never guesses | same test family: exit 1, no file written |
+| 5 | a ref it cannot resolve never guesses (and `seed` refuses a red tree) | `tests/test_docfix.py::test_refs_fails_loudly_when_the_symbol_is_renamed`, `::test_seed_refuses_a_tree_whose_gate_is_red` |
 | 6 | `docfix tables` regenerates 行数 cells and 行 columns, leaves prose alone | `tests/test_docfix.py::test_tables_rewrites_only_the_line_cells` |
 | 7 | `docfix tables` twice is byte-identical | `tests/test_docfix.py::test_tables_is_idempotent` |
 | 8 | `docfix check` delegates to `gate-docs.py` | `tests/test_docfix.py::test_check_delegates_to_the_docs_gate` |
-| 9 | the gate accepts `::symbol` and expanded `:NNN::symbol`, rejects a wrong line | `tests/test_gate_docs.py` additions |
-| 10 | `spec.py new` scaffolds all mandatory sections and refuses an existing ID | `tests/test_spec.py::test_new_scaffolds_and_refuses_duplicates` |
+| 9 | the gate accepts `::symbol` and expanded `:NNN::symbol`, rejects a wrong line | `tests/test_gate_docs.py::test_symbol_first_ref_resolves_through_the_ast`, `::test_expanded_symbol_ref_with_a_wrong_line_is_reported`, `::test_symbol_first_ref_that_does_not_resolve_is_skipped`, `::test_symbol_first_ref_to_an_ambiguous_file_is_skipped` |
+| 10 | `spec.py new` scaffolds all mandatory sections and refuses an existing ID | `tests/test_spec.py::test_new_scaffolds_the_mandatory_sections`, `::test_new_needs_a_slug_for_a_non_ascii_title` |
 | 11 | `spec.py render` fills only between the markers and is byte-identical twice | `tests/test_spec.py::test_render_is_idempotent_and_touches_only_the_block` |
-| 12 | the digest is read from `evidence.py`, absent registry is stated not invented | `tests/test_spec.py::test_render_states_a_missing_registry` |
+| 12 | the digest is read from `evidence.py`, absent registry is stated not invented | `tests/test_spec.py::test_render_states_a_missing_registry`, `::test_render_reports_a_failing_evidence_command` |
+| 12b | `render --check` reports drift without writing; no markers = structural error | `tests/test_spec.py::test_render_check_reports_drift_without_writing`, `::test_render_refuses_a_spec_without_markers` |
 | 13 | three existing specs carry a rendered block | this spec's PR diff (`Q03`, `V08`, `C09`) + `bash scripts/check.sh docs` |
 | 14 | `bash scripts/check.sh fast` while iterating, `all` once at the end | run log in the PR body |
-| 15 | no new dependency | `pyproject.toml` unchanged (`ast` / `json` / `subprocess` / `tomllib` are stdlib) |
+| 15 | no new dependency | `pyproject.toml` unchanged (`ast` / `json` / `subprocess` are stdlib) |
+| 16 | the generators' own contract is re-runnable as evidence | `uv run python scripts/evidence.py c12` (§9) |
 
-## 11. Boundary matrix (what this slice does not touch)
+## 12. Boundary matrix (what this slice does not touch)
 
 | area | boundary |
 |---|---|
@@ -317,18 +332,31 @@ order — if it contains prose, something is wrong.
 | 197 refs outside this branch's own docs | **not converted here** (D6) — the lead runs it once |
 | `.refs.json` | seeded on this branch; the final conversion re-seeds it (it is a mapping, so it must match the tree it was seeded on) |
 
-## 12. Not done / open questions
+## 13. Not done / open questions
 
-- **`docfix seed` trusts the tree.** It is lossless only when the docs gate is already green; run it
-  after `docfix check`, and the two commands print a warning if a ref's line is empty/punctuation.
-- **Methods inside a class are not symbols.** A ref inside `class Gateway` anchors on `Gateway` plus
-  an offset/text anchor, so an insertion between two methods inside the class moves the offset — the
-  text anchor protects it only while the line text is unchanged. Splitting to nested spans would be
-  a follow-up (it also needs `qualname` stability, which Python does not give across renames).
-- **`docfix tables` does not add rows.** New public symbols are reported as `未列出` in the summary;
-  whether to list them is a curation decision (§8).
-- **The sidecar is seeded on this branch but the refs are converted later (D6).** Between the two,
-  `docfix refs` on an unrelated tree will report the refs as unmapped rather than rewrite them —
-  that is the safe failure, and `seed` fixes it in one pass.
-- **`spec.py render` needs git.** It reads `origin/main..HEAD`; in a detached/temp checkout pass
-  `--base`, and in a non-git directory it reports the fact instead of inventing a log.
+- **`docfix seed` trusts the tree.** It is lossless only when the docs gate is already green; it
+  refuses (exit 1, no sidecar) when a ref's target is missing or its line is out of range, and warns
+  about anchors on blank/punctuation lines. Run `docfix check` first.
+- **Anchor granularity is the top-level binding.** A ref inside a class anchors on the class plus an
+  offset/text anchor, so an insertion *between two methods* shifts the offset; the recorded line text
+  rescues it only while that text is unchanged. Splitting to nested (qualified) spans is a follow-up —
+  it needs `qualname` stability, which Python does not give across renames. (Symbol-first refs *do*
+  resolve qualified names: `path.py::Class.method`.)
+- **`docfix tables` does not add rows.** 1,018 top-level symbols are not listed in the module pages'
+  tables today; that is a curation decision, reported by the tool, never auto-filled (§8). 163 table
+  rows name things that are not top-level AST bindings (methods, aliases, DOM ids) — they keep their
+  claimed line and are reported too.
+- **`::` refs are verified leniently.** 673 resolve through the AST and are checked; 25 do not and are
+  skipped (pytest node ids whose test was renamed, bare names of methods in other classes). The gate
+  cannot fail them without turning 600+ correct references red — the loud failure is in `docfix refs`,
+  where a *line* ref's recorded symbol is missing.
+- **The sidecar is seeded on this branch but the refs are converted later (D6).** Until then,
+  `docfix refs` on a tree whose docs were not seeded (or were edited on a line containing refs)
+  reports them as unmapped rather than rewriting them — the safe failure. `seed` fixes it in one pass.
+- **`spec.py render` needs git and a registry.** It reads `<base>..<head>`; in a detached/temp checkout
+  pass `--base`/`--head`, and in a non-git directory it prints the failure instead of inventing a log.
+  The three migrated specs pin the range to their own history (`--head` at the slice's last commit), so
+  their blocks still describe the slice rather than whatever came after it.
+- **The rendered block is a snapshot of the tree it was rendered on.** After a rebase it is stale by
+  construction; re-run `spec.py render <ID>` (that is the whole point — it is one command, and the
+  diff can only be inside the markers).

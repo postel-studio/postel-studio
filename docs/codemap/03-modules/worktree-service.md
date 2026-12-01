@@ -35,8 +35,6 @@ D06 §6 **F2** 之前内核有两条并行的"取得工作区"：S7 的 `Worktre
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `WORKTREE_BUSY` | 75 | doc 19 §1 的租约码；provider 报粗粒度的 `BUSY`，这里是唯一映射点 | `acquire` / 测 |
-| `WORKTREE_CONFLICT` / `BAD_BASE_REF` / `INVALID_PARAMS` … | 74-81 | 只暴露 07 §1.3 已登记的码 | 帧层 |
-| `_LEGACY_SEGMENT_RE` / `_RUN_ID_MAX_LENGTH` | 85-87 | 占位分支段形状 / run id 上限 | `_placeholders` / `_checked_run_id` |
 | `WorktreeLifecycleError` | 93 | `code`（契约）+ `message`（日志/测试），不带路径/用户串 | 帧层 |
 | `AcquiredWorkspace` | 106 | 行 + 工作流 + git 的 HEAD（`headSha` 从 git 读，不从行读） | `worktree.acquire` |
 | `WorktreeLifecycle` | 117 | 门面；注入 provider / workstreams / repos | `api/worktree_rpc.py` |
@@ -49,8 +47,10 @@ D06 §6 **F2** 之前内核有两条并行的"取得工作区"：S7 的 `Worktre
 | `_head_of()` | 303 | 检出当前 HEAD（问 git 的 `checkouts()`，不信任行） | `acquire` |
 | `snapshot()` | 316 | 行（给"先分类再动作"的调用方，如 `reset`） | 帧层 |
 | `_translated()` | 322 | V02 的粗码 → 07 的冻结名（`BUSY` → `WORKTREE_BUSY`） | 全模块 |
-| `_placeholders()` | 345 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
 | `TaskWorkspaceAcquirer` | 328 | 编排器的 `WorktreeAcquirer` 接缝（同一路径，`FrameError` 码透传） | `api/app.py` |
+| `_placeholders()` | 345 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
+| `WORKTREE_CONFLICT` / `BAD_BASE_REF` / `INVALID_PARAMS` … | 74-81 | 只暴露 07 §1.3 已登记的码 | 帧层 |
+| `_LEGACY_SEGMENT_RE` / `_RUN_ID_MAX_LENGTH` | 85-87 | 占位分支段形状 / run id 上限 | `_placeholders` / `_checked_run_id` |
 
 ## 为什么这么写（被推翻的方案）
 

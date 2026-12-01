@@ -32,11 +32,11 @@
 |---|---|---|---|
 | `GIT_TIMEOUT_SECONDS` | 38 | `5.0`：**每个** git 调用的上限（D5） | `run_git`、测试 |
 | `BRANCH_FORMAT` | 43 | `for-each-ref` 的 `--format`：`%00` 分隔四字段（S4 D3） | `list_branches` |
-| `_DROPPED_ENV` | 72 | 不继承的 `GIT_DIR` / `GIT_WORK_TREE` 等 | `_environment` |
 | `DIFF_FLAGS` | 53 | diff 输出的**确定性 flag**：`--no-color` / `--no-ext-diff` / `--no-textconv` / `--no-renames` / `--unified=3`（S5 D4，T34） | `diff_patch` |
 | `STAT_FLAGS` | 63 | 同一组减去 `--unified`（`--numstat` 与它同给会连 patch 一起输出，S5 实测，T36） | `diff_stat` |
 | `_DIFF_CONFIG` | 67 | `-c core.quotePath=false`（必须在 `diff` **子命令之前**） | `diff_stat` / `diff_patch` |
 | `_OBJECT_ID` | 70 | 40/64 位小写 hex 的形状校验（不信 rev-parse 的回显，S5 D2） | `resolve_commit` |
+| `_DROPPED_ENV` | 72 | 不继承的 `GIT_DIR` / `GIT_WORK_TREE` 等 | `_environment` |
 | `GitUnavailableError` | 82 | git 不存在 / 起不来 → 帧层 `ADAPTER_UNAVAILABLE` | `api/repository.py` |
 | `GitTimeoutError` | 86 | 超时 → 帧层 `INTERNAL`（D6 裁决，S19 再细化） | 同上 |
 | `GitOutputUndecodableError` | 90 | 输出不是合法 UTF-8（strict 解码）→ 帧层 `NOT_SUPPORTED`（**S5 结 U15**，D3.2） | `api/repository.py` |
@@ -58,11 +58,11 @@
 | `resolve_commit(root, ref)` | 364 | ref → **commit** object id；`rev-parse --verify --end-of-options <ref>^{commit}` + 形状校验（S5 D2） | `api/repository.py:diff` |
 | `DIFF_MAX_BYTES` | 398 | **S20/U16**：diff 的**内核侧**字节上限 8 MiB（与回给客户端的 `maxChars` 是两件事） | `diff_patch` |
 | `_run_git_capped(command, *, decode_errors, max_bytes)` | 402 | 读 stdout 到上限就杀 git，返回已读部分；截断时退出码归 0（截断是我们的决定） | `diff_patch` |
+| `is_ancestor(root, ancestor, descendant)` | 549 | **V04**：`merge-base --is-ancestor`，只判退出码（0/1/≥2 → True/False/None）；V03 的新鲜度、V04 的提交前置条件与 V05 的 ff-only 共用这一份 | `workstream_service`、`submission_service` |
+| `divergence(root, left, right)` | 570 | **V06**：`rev-list --left-right --count <left>...<right>` → `(left_only, right_only)`，`None` = git 答不上来（缺对象/坏仓库）；两个十进制字段，不解析本地化文案 | `sync_service._divergence` |
+| `diff_paths(root, base, head, *, three_dot)` | 606 | **V04**：`--name-only -z` 的改动路径清单（受保护路径门的输入；纯重命名 = 一删一增，所以不能用 numstat 减字段） | `submission_service._changed_paths` |
 | `diff_stat(root, base, head, *, three_dot)` | 638 | `git -c core.quotePath=false diff --numstat -z <a>...<b>` → `DiffStat \ | None`（S5 D5，T36） | `api/repository.py:diff` |
 | `diff_patch(root, base, head, *, max_bytes, three_dot)` | 689 | `git … diff <DIFF_FLAGS> <a>...<b>` → patch（**最多读 8 MiB**）→ `str \ | None`（S5 D1/D4 + S20/U16） | 同上 |
-| `divergence(root, left, right)` | 570 | **V06**：`rev-list --left-right --count <left>...<right>` → `(left_only, right_only)`，`None` = git 答不上来（缺对象/坏仓库）；两个十进制字段，不解析本地化文案 | `sync_service._divergence` |
-| `is_ancestor(root, ancestor, descendant)` | 549 | **V04**：`merge-base --is-ancestor`，只判退出码（0/1/≥2 → True/False/None）；V03 的新鲜度、V04 的提交前置条件与 V05 的 ff-only 共用这一份 | `workstream_service`、`submission_service` |
-| `diff_paths(root, base, head, *, three_dot)` | 606 | **V04**：`--name-only -z` 的改动路径清单（受保护路径门的输入；纯重命名 = 一删一增，所以不能用 numstat 减字段） | `submission_service._changed_paths` |
 | `GIT_ERRORS` | 888 | 三个异常类的元组（"能抛什么"的显式清单） | `api/repository.py`、测试 |
 
 ## 关键决策与理由
@@ -250,7 +250,6 @@ S7 是内核第一次往用户仓库里写东西。全部写操作就在这一�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `WORKTREE_TIMEOUT_SECONDS` | 47 | `30.0`：写操作的超时（读是 5 秒——检出整棵树不是毫秒级） | `_run` |
-| `BRANCH_PREFIX` / `WORKSPACE_LEAF` | 49–50 | `bot` / `workspace`：S7 的占位分支 `bot/<bot>/workspace` | `api/worktrees.py` |
 | `_PRUNED_PREFIX` | 51 | `prunable`：只比**前缀**，因为后面那半句是本地化文案（实测中文） | `list_worktrees` |
 | `GitRefusedError` | 54 | git 非零退出（"我拒绝"）。**不带 git 的输出**（本地化 + 可能含用户路径） | `api/worktrees.py` |
 | `WorktreeEntry` | 63 | frozen dataclass：`path` / `branch`（短名）/ `head_sha` / `prunable` | `list_worktrees`、服务层 |
@@ -263,6 +262,7 @@ S7 是内核第一次往用户仓库里写东西。全部写操作就在这一�
 | `is_dirty(worktree)` | 194 | `status --porcelain` 非空 = 有会被丢掉的东西（判不出来也按脏处理） | 服务层 `release` 的拒绝翻译 |
 | `squash_branch(root, branch, *, base_sha, head_sha, message)` | 256 | **V04**：把 `base..head` 压成一个提交（`commit-tree` + **CAS** `update-ref <new> <old>`），拒绝改分支名/非对象 id 的输入 | `submission_service._squash` |
 | `GIT_WRITE_ERRORS` | 326 | 三个异常的元组（"能抛什么"的显式清单） | 服务层 |
+| `BRANCH_PREFIX` / `WORKSPACE_LEAF` | 49–50 | `bot` / `workspace`：S7 的占位分支 `bot/<bot>/workspace` | `api/worktrees.py` |
 
 四条值得记住的理由：
 

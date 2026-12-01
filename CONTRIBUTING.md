@@ -40,7 +40,7 @@ worker 上，模块级夹具、同文件内的顺序依赖、`tests/test_reverse
 | format | `ruff format --check` | 是 |
 | types | `mypy --strict` | 是 |
 | test | `pytest --cov -n auto --dist loadfile`，覆盖率下限 60% | 是 |
-| docs | `scripts/gate-docs.py`：相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性 / 行内 `file.py:NNN` 落点 / 表格与模块页的符号↔行 | 是 |
+| docs | `scripts/gate-docs.py`：相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性 / 行内 `file.py:NNN` 落点 / **符号优先引用 `path.py::symbol`**（AST）/ 表格与模块页的符号↔行 | 是 |
 | layers | `scripts/gate-layers.py`：只许向下 `import`，新模块必须在 LAYERS 里登记 | 是 |
 | codemap | `scripts/gate-codemap.sh`：动了 `src/`、`tests/` 就必须动 `docs/codemap/` | 是 |
 | secrets | 真实凭据形态扫描 + 与 `.env` 逐值比对 | 是 |
@@ -74,6 +74,24 @@ digest sha256:2f634c2fd518b306 · commands 2 · failed 0
 
 **例外**：`red-before` / 注入失败的原始输出**仍然要贴**（09 §3.4）——那是"被修掉的那个失败"，
 没有修复就没法再生成，性质与门禁摘要不同。贴的是失败本身，不是通过的计数。
+
+### 证据块是**渲染**出来的，不是粘的（C12）
+
+规格里的 `<!-- evidence:begin -->` / `<!-- evidence:end -->` 之间**只由脚本写**：
+
+```bash
+uv run python scripts/spec.py new C13 "the next chore"   # 骨架（含必备章节与 markers）
+uv run python scripts/spec.py render C13                 # 只填 markers 之间，块外一个字节不动
+```
+
+`render` 把四个来源各取一次：digest 来自 `scripts/evidence.py <slice>`（registry 不存在就如实写
+`no registry`，不编）、`git log --oneline` 与 `git diff --stat` 来自 git、反向注入条数来自
+`tests/test_reverse_checks.py`、验收清单计数来自 `tools/acceptance/u00_coverage.mjs`（存在才跑）。
+同一个树连跑两次**逐字节相同**；块外的东西（症状、决策、red-before、未做的项）仍然是手写的——
+那是判断，不是推导。
+
+**为什么**：手抄的计数在 rebase 后必然过期，然后产生一个"刷新证据"的提交（最近 300 个提交里
+58 个是这一类）。渲染把它变成零成本：`spec.py render <ID>` 一条命令，diff 只可能在 markers 之间。
 
 离线可用：`evidence.py` 把 `uv run python|pytest …` 换成当前解释器，并钉住 `UV_OFFLINE=1` /
 `NO_COLOR` / `COLUMNS` / `PYTHONHASHSEED`，所以它在干净 checkout、worktree、无网络、无模型凭据的
@@ -137,7 +155,7 @@ uv run python scripts/accept_m3.py    # 必须 exit 0 且打印 M3 OK (5/5 steps
 | 你动了什么 | 必须更新 |
 |---|---|
 | 新增模块 / 新增文件 | 新增 `docs/codemap/03-modules/<name>.md`，并挂进 `README.md` 的阅读顺序树 |
-| 新增/删除/重命名公开函数、类、常量 | 该模块页的「符号表」**行号**（行号会漂，见下） |
+| 新增/删除/重命名公开函数、类、常量 | 该模块页的「符号表」；**行号**跑 `docfix tables` 生成（见下），不要手改 |
 | 改变跨模块调用关系 | `02-layers.md` 的允许边表；违例会被 §02 的可执行检查抓住 |
 | 新增 HTTP 路由 / WS 帧类型 / 错误码 | `01-overview.md` 的请求路径 + `04-capabilities.md` 对应条目 |
 | 改动令牌、路径、日志、权限相关行为 | 逐条过 `05-change-impact.md` 的**安全红线** |
@@ -146,8 +164,24 @@ uv run python scripts/accept_m3.py    # 必须 exit 0 且打印 M3 OK (5/5 steps
 | 只是格式化 / 改注释错字 | 不需要动地图，但 PR 描述里写一行 `codemap: N/A - <原因>` |
 
 **行号是 Map 里最容易腐坏的部分。** 行号一变，模块页就撒谎；撒谎的地图比没有地图更危险。
-所以改代码后如果挪动了某个被索引的符号，顺手改掉那个数字——`docs/codemap/` 里所有
-`文件:行号` 都是这么来的，没有自动化工具，这是人工约定。
+但从 C12 起它**不再靠手改**——三份可推导事实各有生成器（`scripts/docfix.py`）：
+
+```bash
+uv run python scripts/docfix.py refs      # 行内 `file.py:NNN`：按 docs/codemap/.refs.json 重解析
+uv run python scripts/docfix.py tables    # 模块行数表 + 符号表「行」列（按行号排序）
+uv run python scripts/docfix.py seed      # 只在"今天的数字是对的"的树上重播种（refs 的来源）
+uv run python scripts/docfix.py check     # = gate-docs.py（唯一校验路径）
+```
+
+**新引用一律写符号优先的形式**（`` `api/gateway.py::TicketRegistry.issue` ``）：它没有行号可漂，
+由 `gate-docs.py` 通过 AST 校验；`docfix refs --expand` 可以给它补一个**生成出来的**定义行
+（`` `api/gateway.py:65::TicketRegistry.issue` ``），展开形式里那个数字也是输出，不是人写的。
+
+> **约定：新引用用 `::symbol`；行号是生成的输出，永远不手改。** 手改的行号 `docfix refs` 会覆盖掉，
+> 而符号改名时它会**大声失败**（打印文档路径与符号），不会猜一个新位置。
+
+**散文列仍然是手写的**：符号表的「做什么 / 谁在用」、行数表的「一句话」、哪些符号值得列出来——
+这些是策展判断，`docfix tables` 一格都不碰。
 
 > 判断标准：如果你改完之后，地图里描述的「怎么改、改哪里」已经不对了，那一刀就没做完。
 

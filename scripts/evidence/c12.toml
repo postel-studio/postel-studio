@@ -1,0 +1,23 @@
+slice = "C12"
+title = "the docs gate gets its generator: docfix (refs / tables / seed) + spec.py rendered evidence"
+spec = "docs/design/issues/C12-doc-generators.md"
+
+# 生成器自己的契约：seed/refs/tables 的幂等、40 行位移的恢复、符号改名的 loud failure、
+# 以及门禁对新写法（`path.py::symbol` / 展开形式）的判定。脚本不进 src/，所以用真子进程跑它们——
+# 否则这就是这一刀里唯一没人检的东西（C07 对 evidence.py 用了同一条纪律）。
+[[command]]
+id = "generator-contract"
+argv = [
+    "uv",
+    "run",
+    "pytest",
+    "tests/test_docfix.py",
+    "tests/test_spec.py",
+    "tests/test_gate_docs.py",
+    "--no-cov",
+]
+
+# 工具改完之后，文档门禁本身必须绿（它是唯一校验路径：`docfix check` 就是它）。
+[[command]]
+id = "docs-gate"
+argv = ["uv", "run", "python", "scripts/gate-docs.py"]

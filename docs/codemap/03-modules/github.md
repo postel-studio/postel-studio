@@ -107,6 +107,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `_comment_from(payload, *, op)` | 196 | 评论 payload → `Comment`（读列表与创建响应用同一个映射，避免读/写对「评论是什么」分歧） | `list_comments`、`post_comment` |
 | `GitHubReadAdapter` | 218 | 12 个读操作 + 3 个未实现的写（`forbidden`）+ 分页/缓存/映射 | G02 的测试、G07 conformance |
 | `capabilities()` | 258 | 只读实现的诚实集合（G02 #3 反向注入就打在它的返回值上） | 调用方、测试 |
+| `capabilities()` | 258 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
 | `get_repo()` | 263 | `/repos/{o}/{n}` → `RepoRef`（`id` = `full_name`，能力 = **本实例**的 `capabilities()`） | `repo.*` 视图（V01） |
 | `list_refs()` | 276 | `/branches` + `/tags`（各自内部翻完）→ `Ref`（branch/tag） | V01 分支列表 |
 | `get_tree(ref)` | 302 | `/git/trees/{ref}?recursive=1` → 递归扁平 `TreeEntry`；`truncated` = `platform` | V01 代码页 |
@@ -119,16 +120,15 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `list_issues(state, page)` | 422 | `/issues` 并**过滤掉 PR**（GitHub 共享编号）；分页 offset 按 raw 页前进 | G03 |
 | `get_issue(number)` | 455 | `/issues/{n}`；PR 编号 → `not_found`（共享编号映射） | G03 |
 | `list_reviews(number)` | 468 | `/pulls/{n}/reviews`；5 种 state 映射，未知 state = `platform` | G03 |
-| `post_comment` / `create_pull_request` / `submit_review` | 491–507 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04 在子类实现） | 契约测试 |
 | `_json(op, method, path, ...)` | 634 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
 | `_JSON_CONTENT_TYPE` | 792 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
 | `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者） | service、测试、G07 |
-| `capabilities()` | 258 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
 | `post_comment(number, body, marker_envelope)` | 866 | 能力门 → attempt 前缀查询（V08）→ `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
 | `create_pull_request(params)` | 926 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
 | `_send_write(op, path, payload)` | 971 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
 | `_find_comment_by_marker(number, marker)` | 994 | 找 `raw_body` **以 attempt 前缀开头**、**且作者是我们**的评论（V08 的 attempt 键；围栏里的 marker 不算；Q02 G1 的作者校验） | `post_comment` |
 | `_validate_pull_request(params)` | 1025 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
+| `post_comment` / `create_pull_request` / `submit_review` | 491–507 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04 在子类实现） | 契约测试 |
 
 ## 符号表（`remote/github/retry.py`）
 
@@ -148,7 +148,6 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `CALLBACK_PATH` | 59 | `/oauth/github/callback`（17 §6 冻结的 loopback 路径） | `LoopbackCallback`、测试 |
-| `CLIENT_ID_ENV` / `BUNDLED_CLIENT_ID` | 62 | 用户覆盖环境变量；G02 的 bundled id 是 `None`（U30） | `resolve_client_id` |
 | `DEFAULT_SCOPES` | 66 | `("repo",)`：私+公仓库，无 org/admin scope | service |
 | `DEVICE_GRANT` | 69 | device flow 的 grant type | `DeviceFlow` |
 | `OAuthEndpoints` | 85 | authorize/token/device/api 四个 base URL（测试全部指向 loopback） | service、测试 |
@@ -167,6 +166,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `request_device_code(...)` | 373 | device flow 第一步 | `begin_device_flow` |
 | `LoopbackCallback` | 414 | 一次性 loopback HTTP server：只在 127.0.0.1、精确路径、state 单次比对、响应页不回显 code | `OAuthFlow` |
 | `DeviceFlow` | 568 | 轮询 device token：pending / slow_down(+5s) / expired / denied / 成功；sleep/clock 注入 | `DeviceFlowHandle` |
+| `CLIENT_ID_ENV` / `BUNDLED_CLIENT_ID` | 62 | 用户覆盖环境变量；G02 的 bundled id 是 `None`（U30） | `resolve_client_id` |
 
 ## 符号表（`remote/github/account.py`）
 
@@ -183,8 +183,6 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 97 | vault 里的固定条目名（D4） | service、测试 |
-| `VAULT_DIR` / `GITHUB_DIR` | 101 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
 | `TOKEN_REFRESH_SKEW_SECONDS` | 105 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
 | `GitCredential` | 111 | **V06**：一次请求用的 token 的 git 子进程环境（`GIT_CONFIG_*` 三元组）+ `source`；`repr` 不打印值 | `sync_service` 经 `GitHubCredentials` |
 | `GitCredential` | 111 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
@@ -194,13 +192,15 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `status()` | 260 | 有效能力集合（G04 D6）：UI 可以据此隐藏不能做的动作 | UI 设置页/仓库页 |
 | `capabilities()` | 287 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
 | `connect_with_pat(token)` | 296 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
-| `begin_oauth(...)` / `begin_device_flow(...)` | 330/364 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
 | `disconnect()` | 389 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
 | `refresh_if_needed()` | 403 | 评论写入口：走 `_call`，与读一样「401 刷新一次 + 重放一次」 | 后续 WS/UI（U03） |
 | `git_credential(config_key)` | 466 | PR 写入口：同上；422/409 → `conflict` | 后续 WS/UI（V06） |
 | `post_comment(number, body, marker_envelope)` | 582 | 构造 `GitHubAdapter`（refresh-aware token provider + 注入的 retry/sleep） | 读/写操作 |
 | `create_pull_request(params)` | 588 | 读与写共用的 401 刷新 + 一次重放；第二次 401 → `needs_reauth` | 全部 14 个 PRP 操作 |
 | `adapter()` | 595 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
+| `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 97 | vault 里的固定条目名（D4） | service、测试 |
+| `VAULT_DIR` / `GITHUB_DIR` | 101 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
+| `begin_oauth(...)` / `begin_device_flow(...)` | 330/364 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
 
 ## 关键决策与理由
 

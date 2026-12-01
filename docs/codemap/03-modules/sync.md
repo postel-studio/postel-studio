@@ -62,7 +62,6 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 | `AuthAvailability` | 64 | 凭证三态 + `UNKNOWN`（局部路径 / ssh / 网络坏掉时**诚实**的第三答案） | service 的 `_channel` |
 | `STATE_MESSAGES` | 79 | 每状态一句固定文案；**不插值**任何路径/URL/分支名（05 §4.2） | 页面直接渲染 |
 | `STATE_PRECEDENCE` | 95 | 多分支汇总时的优先级（AUTH > UNREACHABLE > … > UP_TO_DATE） | `aggregate_state` |
-| `HEADS_PREFIX` / `TRACKING_PREFIX` / `REMOTE_NAME` / `HTTP_PREFIXES` | 107-113 | `refs/heads/`、`refs/remotes/origin/`、`origin`（D7 单一命名空间）、`https://`/`http://` | 本包与 `gitops/sync.py` |
 | `BranchSync` | 117 | 一条分支的事实：`state` + 两个 sha + 两个计数 + 是否曾存在 + 是否默认分支 | `FetchResult`、页面 |
 | `FetchResult` | 137 | 一次 fetch 的整体状态 + 默认分支 + （可选）workstream 分支 + 脱敏后的 URL | `SyncService.fetch` |
 | `PushResult` | 155 | 一次 push 的结论：`pushed` / `pr_ready` / `dirty` / 前后 sha / 两侧计数 | `SyncService.push` |
@@ -71,6 +70,7 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 | `is_diverged(local_only, remote_only)` | 206 | 两侧都有对方没有的提交 | 结果投影 |
 | `is_push_ready(*, local_sha, remote_sha, branch)` | 211 | 远端正好在我们这个提交上、且不是默认分支 ⇒ 可以开 PR | `PushResult.pr_ready` |
 | `aggregate_state(states)` | 221 | 一次 fetch 报一个总状态（空输入 = `UP_TO_DATE`，不发明第 12 个值） | `fetch` |
+| `HEADS_PREFIX` / `TRACKING_PREFIX` / `REMOTE_NAME` / `HTTP_PREFIXES` | 107-113 | `refs/heads/`、`refs/remotes/origin/`、`origin`（D7 单一命名空间）、`https://`/`http://` | 本包与 `gitops/sync.py` |
 
 ## 符号表（`gitops/sync.py`）
 
@@ -120,13 +120,13 @@ doc 19 §6 的远端同步：把一条 workstream 分支**推**上去、把远�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `AVAILABILITY_VALUES` | 54 | 与 `domain.sync.AuthAvailability` 逐值相等（测试做等价性断言，避免两边漂移） | `GitHubCredentials`、测试 |
-| `HEADER_PREFIX` / `TOKEN_USERNAME` / `HEADER_CONFIG_KEY` | 59-64 | `Authorization: Basic `、`x-access-token`、`http.<url>.extraHeader`（URL 限定，不用全局头） | `header_env` |
-| `GitCredentialLike` / `GitHubServiceLike` | 71/78 | G02 服务的结构性 Protocol：本模块**不** import `service.py`（那会成环） | `GitHubCredentials` |
 | `is_http_url(url)` | 89 | 只有 `http(s)://` 才谈凭证；局部路径 / `file://` / `ssh://` / `git@host:path` 一律 `not_required` | `GitHubCredentials` |
 | `http_scope(url)` | 99 | `scheme://host[:port]/path`，**丢掉** URL 里的 user/password（那是第二条 token 路） | `config_key_for` |
 | `config_key_for(url)` | 123 | `http.<scope>.extraHeader` | G02 `git_credential` |
 | `header_env(config_key, token)` | 128 | `GIT_CONFIG_COUNT/KEY_0/VALUE_0` 三元组；token 含换行 ⇒ `ValueError`（不静默 strip） | G02 `git_credential` |
 | `GitHubCredentials` | 148 | `availability` / `credential` / `classify_failure`：只问 G02，不看 git 的文案 | `sync_service` 的注入 |
+| `HEADER_PREFIX` / `TOKEN_USERNAME` / `HEADER_CONFIG_KEY` | 59-64 | `Authorization: Basic `、`x-access-token`、`http.<url>.extraHeader`（URL 限定，不用全局头） | `header_env` |
+| `GitCredentialLike` / `GitHubServiceLike` | 71/78 | G02 服务的结构性 Protocol：本模块**不** import `service.py`（那会成环） | `GitHubCredentials` |
 
 ## 关键决策与理由
 
