@@ -266,10 +266,19 @@ def test_real_kernel_ws_end_to_end_run_events_and_caps(
                 )
                 events: list[dict[str, object]] = []
                 sent: dict[str, object] = {}
-                deadline = asyncio.get_running_loop().time() + 10.0
-                while asyncio.get_running_loop().time() < deadline:
+                terminal = False
+                # C09 D2：应答与终态事件走两条投递路径（网关接收循环发 res、事件泵发 evt，
+                # 两者只靠 send_lock 串行化），到达先后是调度结果，不是协议承诺——02b §2.2
+                # 只保证 evt 的 seq 递增。所以按**条件**收集：两个都拿到才停，共用一个总期限。
+                # 早先"见到 done 就 break，再断言 sent"把顺序当成了前提，负载高时 res 晚到即红。
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + 10.0
+                while not (sent and terminal):
+                    remaining = deadline - loop.time()
+                    if remaining <= 0:
+                        break
                     try:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=1.0)
+                        raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
                     except TimeoutError:
                         break
                     frame = decode_frame(raw)
@@ -279,7 +288,9 @@ def test_real_kernel_ws_end_to_end_run_events_and_caps(
                     if frame.get("type") == "evt":
                         events.append(frame)
                         if frame.get("topic") == "run.updated" and frame["data"]["state"] == "done":  # type: ignore[index]
-                            break
+                            terminal = True
+                assert sent, "thread.send 的应答帧没在期限内到达"
+                assert terminal, "run.updated{done} 没在期限内到达"
                 return sent, events, str(thread_id)
 
         sent, events, thread_id = asyncio.run(scenario())

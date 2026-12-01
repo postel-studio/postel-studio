@@ -215,8 +215,20 @@ def test_rerun_creates_new_task_id(stores) -> None:
     assert data["taskId"] != old.task_id
     assert data["state"] == "queued"
     # T44 纪律：cancel 掉新任务并等 worker 收场，否则 fixture 关库时 worker 还在写。
-    orch.cancel({"taskId": data["taskId"]})
+    # C09 D1：并行负载下 worker 可能先一步收场，此时 07 §4.3 规定终态任务拒答
+    # `INVALID_PARAMS`——那是产品的正确行为，不是本用例要断言的东西。只容忍这一格：
+    # 码必须是 `INVALID_PARAMS` 且行**确实**已终态；其余 `FrameError` 原样抛出。
+    try:
+        orch.cancel({"taskId": data["taskId"]})
+    except frames.FrameError as exc:
+        if exc.code != frames.INVALID_PARAMS:
+            raise
+        state = orch.status({"taskId": data["taskId"]})["state"]
+        assert state in TASK_TERMINAL, f"拒答 INVALID_PARAMS，但任务不是终态：{state}"
     assert orch.wait_idle(timeout=10.0), "worker 没在 10s 内退出"
+    # 重跑的两条硬事实：新任务收场在终态，旧任务没被复活（重启标记的 interrupted 原样留着）。
+    assert orch.status({"taskId": data["taskId"]})["state"] in TASK_TERMINAL
+    assert orch.status({"taskId": old.task_id})["state"] == "interrupted"
 
 
 def test_task_latest_returns_newest_or_none(stores) -> None:
