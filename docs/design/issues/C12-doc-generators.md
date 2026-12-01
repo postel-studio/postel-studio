@@ -283,6 +283,54 @@ The block below is written by `python scripts/spec.py render C12` — digest fro
 then the docs gate), plus this slice's commit range and diffstat. Do not hand-edit it.
 
 <!-- evidence:begin -->
+<!-- 由 `python scripts/spec.py render C12 --base origin/main --head HEAD` 生成；不要手改（09 §3.4）。 -->
+```text
+$ uv run python scripts/evidence.py c12
+[1/2] generator-contract — PASS
+      47 passed in <t>
+[2/2] docs-gate — PASS
+      ✅ 文档门禁通过
+digest sha256:69743585ca4fb007 · commands 2 · failed 0
+
+$ git log --oneline origin/main..HEAD
+f099b8a17 feat(docs): spec.py (new/render) + migrate three specs to the rendered evidence block
+6b111aeab feat(docs): docfix generator (seed/refs/tables/check) + symbol-first refs in the gate
+18e6a81aa docs(c12): spec for the doc generators — measured problem, contract, boundaries
+
+$ git diff --stat origin/main...HEAD
+CONTRIBUTING.md                               |   42 +-
+ docs/codemap/.refs.json                       | 3006 +++++++++++++++++++++++++++++++++++++++++++++
+ docs/codemap/03-modules/domain.md             |   14 +-
+ docs/codemap/03-modules/github.md             |   12 +-
+ docs/codemap/03-modules/gitops.md             |   10 +-
+ docs/codemap/03-modules/integration.md        |   24 +-
+ docs/codemap/03-modules/markers.md            |    2 +-
+ docs/codemap/03-modules/protocol.md           |   28 +-
+ docs/codemap/03-modules/repo-rpc.md           |    6 +-
+ docs/codemap/03-modules/repo-service.md       |   12 +-
+ docs/codemap/03-modules/runtime.md            |    8 +-
+ docs/codemap/03-modules/scheduler.md          |    2 +-
+ docs/codemap/03-modules/security.md           |    4 +-
+ docs/codemap/03-modules/submissions.md        |   34 +-
+ docs/codemap/03-modules/sync.md               |    6 +-
+ docs/codemap/03-modules/workstreams.md        |   22 +-
+ docs/codemap/03-modules/worktree-provider.md  |   14 +-
+ docs/codemap/03-modules/worktree-service.md   |    6 +-
+ docs/design/issues/C09-test-races.md          |   24 +-
+ docs/design/issues/C12-doc-generators.md      |  362 ++++++
+ docs/design/issues/Q03-performance.md         |   52 +-
+ docs/design/issues/V08-comment-idempotency.md |   70 +-
+ scripts/docfix.py                             | 1120 +++++++++++++++++
+ scripts/evidence/c12.toml                     |   23 +
+ scripts/gate-docs.py                          |  123 +-
+ scripts/spec.py                               |  359 ++++++
+ tests/test_docfix.py                          |  265 ++++
+ tests/test_gate_docs.py                       |   57 +
+ tests/test_spec.py                            |  227 ++++
+ 29 files changed, 5793 insertions(+), 141 deletions(-)
+checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
+reverse-injection: 183 entries in tests/test_reverse_checks.py
+```
 <!-- evidence:end -->
 
 ## 10. What the lead runs at the end (one command, on the final tree)
