@@ -345,8 +345,14 @@ function describeRunFailure(run) {
   if (run.seconds) parts.push(`${run.seconds}s`);
   let text = parts.join("，");
   if (unique.length === 0) {
-    const fallback = [run.stderrTail, run.tail].filter(Boolean).join(" / ").trim();
-    return fallback ? `${text}；没有 CHECK ✗ 行，输出尾部：${fallback.slice(-400)}` : text;
+    // 崩溃/超时：优先"带消息的那一行"，不要栈顶（`at wrappedFn (node:internal/errors:537:14)`
+    // 什么也说明不了——U09b 的诊断就栽在这上面）。
+    const raw = [run.stderrTail, run.tail].filter(Boolean).join("\n");
+    const lines = raw.split("\n").map((line) => line.trim())
+      .filter((line) => line && !/^at\s/.test(line) && !line.includes("node:internal"));
+    const hint = lines.find((line) => /(EDQUOT|Disk quota exceeded|Unknown system error|STATE_ROOT_UNAVAILABLE|Error)/i.test(line));
+    const fallback = (hint || lines.at(-1) || "").slice(0, 400);
+    return fallback ? `${text}；没有 CHECK ✗ 行，消息：${fallback}` : text;
   }
   const shown = unique.slice(0, MAX_FAILURE_LINES);
   text += `：${shown.join("；")}`;

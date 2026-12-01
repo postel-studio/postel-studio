@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { tmpRoot } from "./tmp_guard.mjs";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
 import { waitBotRow, waitStateSettled } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
@@ -200,7 +200,9 @@ async function main() {
   const repoMain = await makeRepo(base);
   const kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
-    executablePath: chrome.path, headless: "new",
+    executablePath: chrome.path,
+    userDataDir: chromeProfile(), headless: "new",
+    userDataDir: chromeProfile(),
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
   const page = await browser.newPage();

@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { tmpRoot } from "./tmp_guard.mjs";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -139,6 +139,8 @@ async function main() {
   let second = null;
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+
+    userDataDir: chromeProfile(),
     headless: "new",
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });

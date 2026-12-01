@@ -131,6 +131,27 @@ function evidenceRoot(evidence) {
   return tmpRoot("postel-acceptance-shots-");
 }
 
+/**
+ * 崩溃/超时时"第一条有意义的话"（U09b §1）：堆栈的**顶部**不是消息。
+ * 旧实现在没有 `CHECK ✗` 时只给 `tail`（栈中段），看到的是
+ * `at wrappedFn (node:internal/errors:537:14)`——而真正的消息是
+ * `Unknown system error -122` / `Disk quota exceeded`。这里优先挑带错误关键字的行，
+ * 并跳过所有 `    at …` 栈帧；一条都没有才退回最后一行非栈帧文本。
+ */
+const ERROR_HINT = /(EDQUOT|Disk quota exceeded|Unknown system error|STATE_ROOT_UNAVAILABLE|Error|❌|FAIL|TIMEOUT)/i;
+
+function pickFailureLine(stdout, stderr, timeoutLine) {
+  const lines = [];
+  for (const raw of [...String(stdout).split("\n"), ...String(stderr || "").split("\n")]) {
+    const text = raw.trim();
+    if (!text) continue;
+    if (/^at\s/.test(text) || /node:internal/.test(text) || text.startsWith("^")) continue;
+    lines.push(text);
+  }
+  const hinted = lines.find((line) => ERROR_HINT.test(line));
+  return hinted || lines.at(-1) || timeoutLine || "";
+}
+
 /** 扫描里 q03_ui 只验功能路径：性能预算按墙钟，机器一忙就红，不能给正确性门投票。 */
 const SWEEP_ARGS = { "q03_ui.mjs": ["--no-budgets"] };
 
@@ -182,12 +203,15 @@ function runScript(name) {
         if (skip && skipped === null) skipped = skip[1];
         if (/^TIMEOUT\s/.test(text)) timedOut = true;
       }
-      // 失败行里第一条就是"哪一个断言先红"；没有 CHECK ✗（崩溃/超时）时退到 TIMEOUT 行。
+      // 失败行里第一条就是"哪一个断言先红"；没有 CHECK ✗（崩溃/超时）时挑"带消息的那一行"。
       const timeoutLine = timedOut ? `TIMEOUT 超过 ${SCRIPT_TIMEOUT_SECONDS}s，已杀` : "";
-      const firstFailLine = failedLines[0] ?? timeoutLine;
+      const firstFailLine = failedLines[0]
+        ?? pickFailureLine(stdout, stderr, timeoutLine)
+        ?? timeoutLine;
       resolvePromise({
         name,
         exitCode: code,
+        failureLine: failedLines[0] ?? pickFailureLine(stdout, stderr, timeoutLine),
         failedChecks: failed,
         checks: labels.length,
         labels,
@@ -265,11 +289,15 @@ async function main() {
       failed += 1;
       // GitHub Actions 注解：日志接口要 admin，annotation 是公开的失败名。
       if (process.env.GITHUB_ACTIONS === "true") {
-        const first = record.failedLines[0] ?? `exit=${record.exitCode}`;
+        const first = record.failedLines[0] ?? record.failureLine ?? `exit=${record.exitCode}`;
         process.stdout.write(`::error title=acceptance ${script}::${String(first).slice(0, 300)}\n`);
       }
       for (const line of record.failedLines.slice(0, MAX_FAILED_LINES)) {
         process.stdout.write(`${line}\n`);
+      }
+      // 崩溃/超时没有 `CHECK ✗`：直接把"带消息的那一行"打出来，别让人从栈里找。
+      if (record.failedLines.length === 0 && record.failureLine) {
+        process.stdout.write(`❌ ${record.failureLine}\n`);
       }
       process.stdout.write(`${record.tail}\n`);
       if (record.stderrTail) process.stdout.write(`${record.stderrTail}\n`);

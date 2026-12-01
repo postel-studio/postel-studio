@@ -126,3 +126,11 @@ export async function withTempUsage(label, run) {
     );
   }
 }
+/**
+ * Chrome 的临时 profile 也放进一个可回收的根（Puppeteer 自己的 profile 目录在
+ * `/tmp/puppeteer_dev_chrome_profile-*`，进程被杀时会留下；U09b 实测它们也是 tmpfs 的常客）。
+ * 用 `userDataDir: chromeProfile()` 交给脚本自己的清理：成功删、失败留。
+ */
+export function chromeProfile(prefix = "postel-chrome-profile-") {
+  return tmpRoot(prefix);
+}

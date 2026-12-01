@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { tmpRoot } from "./tmp_guard.mjs";
+import { chromeProfile, tmpRoot } from "./tmp_guard.mjs";
 
 const execFileP = promisify(execFile);
 export const HERE = dirname(fileURLToPath(import.meta.url));
@@ -153,6 +153,7 @@ export async function bootSeededPage({ puppeteer, chrome, viewport = { width: 14
     { cwd: REPO_ROOT, timeout: 60000 });
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
+    userDataDir: chromeProfile(),
     headless: "new",
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
