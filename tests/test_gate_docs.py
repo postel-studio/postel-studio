@@ -321,3 +321,60 @@ def test_real_repository_is_clean() -> None:
     """门禁加进 `check.sh` 的前提：**当前仓库本身**必须过（否则人人一开工就是红的）。"""
     result = _run(REPO_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# ---------------------------------------------------------------------------
+# C12：符号优先的引用（`path.py::symbol` / 展开形式 `path.py:NNN::symbol`）
+# ---------------------------------------------------------------------------
+
+ALPHA = '''"""alpha fixture module."""
+
+MAX_FRAME: Final = 1024
+
+
+class Alpha:
+    """A class."""
+
+    def render(self) -> str:
+        return "rendered"
+'''
+
+
+def test_symbol_first_ref_resolves_through_the_ast(tree: Path) -> None:
+    """`path.py::symbol` 不需要行号：符号存在就过，类方法也能解析。"""
+    _write(tree / "src" / "postel_studio" / "alpha.py", ALPHA)
+    _write(
+        tree / "docs" / "c.md",
+        "# 丙\n\n常量 `alpha.py::MAX_FRAME`，方法 `alpha.py::Alpha.render`。\n",
+    )
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "符号引用 2" in result.stdout, result.stdout
+
+
+def test_expanded_symbol_ref_with_a_wrong_line_is_reported(tree: Path) -> None:
+    """展开形式里的数字必须是**定义行**（它是 `docfix refs --expand` 的输出，不是人写的）。"""
+    _write(tree / "src" / "postel_studio" / "alpha.py", ALPHA)
+    _write(tree / "docs" / "c.md", "# 丙\n\n方法 `alpha.py:99::Alpha.render`。\n")
+    result = _run(tree)
+    assert result.returncode == 1
+    assert "展开形式的行号不是定义行" in result.stdout, result.stdout
+
+
+def test_symbol_first_ref_that_does_not_resolve_is_skipped(tree: Path) -> None:
+    """解析不了的跳过并计数：本仓库 `path.py::name` 也在当 pytest node id 用，硬报错会假阳性。"""
+    _write(tree / "src" / "postel_studio" / "alpha.py", ALPHA)
+    _write(tree / "docs" / "c.md", "# 丙\n\n`alpha.py::does_not_exist`\n")
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "符号引用跳过 1" in result.stdout, result.stdout
+
+
+def test_symbol_first_ref_to_an_ambiguous_file_is_skipped(tree: Path) -> None:
+    """同名多份 = 歧义：跳过（与内联行号引用同一条边界）。"""
+    _write(tree / "src" / "postel_studio" / "a" / "util.py", "def go() -> None:\n    pass\n")
+    _write(tree / "src" / "postel_studio" / "b" / "util.py", "def go() -> None:\n    pass\n")
+    _write(tree / "docs" / "c.md", "# 丙\n\n`util.py::go`\n")
+    result = _run(tree)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "符号引用跳过 1" in result.stdout, result.stdout

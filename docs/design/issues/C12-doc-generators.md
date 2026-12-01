@@ -75,13 +75,16 @@ left alone.
 > would silently mis-point refs — the exact failure the gate cannot catch.
 
 > **D2 — the recorded anchor is a symbol plus intra-symbol offset plus the line text, and identity is
-> a fingerprint of the doc line.** For a ref inside a top-level `def`/`class`: `symbol`, `offset`
-> (`N - definition_line`), and `anchor` (the exact stripped source line). Resolution prefers a unique
-> `anchor` match **inside the symbol's AST span** (so an insertion *inside* the function is survived
-> too), falls back to `definition_line + offset` inside the span, and **fails loudly** if neither
-> lands — it never moves a ref to a line it cannot justify. For a ref outside any top-level
-> definition (module constant, import, decorator line): a pure text anchor, per the assignment's
-> "fall back to the exact stripped line text". Identity in the sidecar is
+> a fingerprint of the doc line.** For a ref inside a top-level binding: `symbol`, `offset`
+> (`N - start_line`), and `anchor` (the exact stripped source line). "Top-level binding" includes
+> **module-level assignments**, not only def/class: `web/assets.py`'s whole page is a 15k-line
+> module-level string, and the refs into it can only be anchored on that assignment (the line
+> `} else {` occurs 45 times inside it). Resolution prefers a unique `anchor` match **inside the
+> binding's AST span** (so an insertion *inside* the function is survived too), falls back to
+> `start_line + offset` inside the span, and **fails loudly** if neither lands — it never moves a ref
+> to a line it cannot justify. For a ref outside any binding with a unique line text: a text anchor;
+> for a blank line whose text cannot be an anchor: the nearest definition above/below plus its
+> offset, or a loud failure. Identity in the sidecar is
 > `(doc, fingerprint of the doc line with all refs masked, ordinal within that line)`: adding or
 > deleting refs elsewhere in a doc cannot corrupt another ref's mapping, while **editing a line that
 > contains refs** is detected and reported as "re-seed", never silently applied.
@@ -150,38 +153,45 @@ rewrite (each one printed with the doc path **and** the symbol); `2` = usage err
   "entries": [
     {
       "doc": "docs/codemap/01-overview.md",
-      "doc_line": 132,
+      "doc_line": 160,
       "in_line": 0,
-      "fingerprint": "| `TICKET_TTL_SECONDS` | 60.0 | «ref» | 一次性握手票有效期 |",
+      "fingerprint": "| `TICKET_TTL_SECONDS` | 60.0 | `gateway.py:«N»` | 一次性握手票有效期 |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "gateway.py:39",
-      "kind": "symbol",
-      "symbol": "Gateway.handshake",
-      "offset": 12,
-      "anchor": "self._ticket_ttl = TICKET_TTL_SECONDS",
-      "last_line": 39
+      "ref": "`gateway.py:45`",
+      "kind": "enclosing",
+      "symbol": "TICKET_TTL_SECONDS",
+      "offset": 0,
+      "anchor": "TICKET_TTL_SECONDS: Final = 60.0",
+      "anchor_shift": 0,
+      "span": 0,
+      "last_line": 45
     }
   ]
 }
 ```
 
 `kind: "text"` entries carry no `symbol`/`offset`: `anchor` is the exact stripped line and the only
-resolution path. `last_line` is what the generator last wrote (diagnostics and "is the tree
-converted?" checks, never an input).
+resolution path; `kind: "offset"` carries only the symbol and offset (no usable line text);
+`kind: "skip"` is an ambiguous target, recorded but never rewritten. `last_line` is the line the
+generator last wrote (diagnostics and "is the tree converted?", never an input).
 
 Algorithm (identical for `seed` and `refs`; the only difference is where the anchor comes from):
 
 1. Parse each resolved target with `ast`, collecting **top-level** `def`/`async def`/`class` spans
    and module-level `Assign`/`AnnAssign` bindings. Parse failures are a hard error, not a skip.
-2. For a line `N`: find the top-level definition whose span contains `N` (nearest enclosing; spans
-   are disjoint at top level, so this is unambiguous). Record `symbol`, `offset = N - node.lineno`,
-   `anchor = source[N-1].strip()`.
-3. Otherwise record a text anchor (`kind: "text"`).
-4. `refs`: resolve an entry to `(target, line)` — unique `anchor` inside the symbol span, else
-   `node.lineno + offset` if it is still inside the span and non-empty, else **fail** with
+2. For a line `N`: find the top-level binding whose span contains `N` (spans are disjoint at top
+   level, so this is unambiguous). Record `symbol`, `offset = N - node.lineno`,
+   `anchor = source[N-1].strip()` — or, for a range whose first line is blank, the first usable
+   line inside the range plus `anchor_shift` (how far the anchor sits from the ref's start).
+3. Otherwise, if the line text is unique in the file: a text anchor (`kind: "text"`). Otherwise the
+   nearest definition above/below plus the offset (`kind: "offset"`), or a loud failure.
+4. Ambiguous targets (two files with the same name) become `kind: "skip"` — recorded so `refs`
+   recognises them, never rewritten (the gate skips them too).
+5. `refs`: resolve an entry to `(target, line)` — unique `anchor` inside the binding span, else
+   `start + offset` if it is still inside the span, else **fail** with
    `doc:line → ref → symbol`. Text entries: the anchor must occur **exactly once** in the file.
-5. Rewrite only the digits of the matched ref (for `NNN-MMM` ranges, move both ends by the same
-   delta); write the file only if the bytes changed; print `unchanged` / `N 处更新`.
+6. Rewrite only the digits of the matched ref (for `NNN-MMM` ranges, keep the span length); write
+   the file only if the bytes changed; print `unchanged` / `N 处更新`.
 
 ## 5. `scripts/gate-docs.py` — symbol-first is a first-class form
 
@@ -190,8 +200,15 @@ Algorithm (identical for `seed` and `refs`; the only difference is where the anc
 | form | example | verified by |
 |---|---|---|
 | line ref (legacy, sidecar-generated) | `` `api/gateway.py:604` `` | file resolves, line in range, lands on a non-empty non-punctuation line (unchanged) |
-| symbol-first (authoring format) | `` `api/gateway.py::Gateway._dispatch` `` | AST: the last `::` segment is a top-level binding in that file |
-| expanded (generated for navigation) | `` `api/gateway.py:604::Gateway._dispatch` `` | the symbol exists **and** `604` is its definition line |
+| symbol-first (authoring format) | `` `api/gateway.py::TicketRegistry.issue` `` | AST: the symbol resolves (qualified names walk class bodies; a bare name is looked up at top level and in class bodies) |
+| expanded (generated for navigation) | `` `api/gateway.py:65::TicketRegistry.issue` `` | the symbol resolves **and** `65` is its definition line |
+
+**Lenient on purpose.** `path.py::name` already has a de-facto meaning in this repo: pytest node ids
+(`tests/test_bind.py::test_x`) and method names (`` `remote/fake.py::post_comment` ``). A `::` ref
+that resolves is verified; one that does not is **skipped and counted**, never failed — hard-failing
+them would turn 600+ correct existing references red, and a gate that cries wolf gets bypassed (the
+same boundary the module docstring already draws for ambiguity). The loud failure lives in
+`docfix refs`, where a line ref's recorded symbol is missing (proof 3 below).
 
 The existing low-false-positive boundaries are kept: ambiguity is skipped and counted, never failed
 (the docstring's "刻意不检查的东西" section is extended, not rewritten).
