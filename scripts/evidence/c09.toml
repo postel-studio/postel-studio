@@ -1,0 +1,14 @@
+slice = "C09"
+title = "two pre-existing test races: teardown cancel on a terminal task, and frame-order assumption"
+spec = "docs/design/issues/C09-test-races.md"
+
+# 稳定性：两个被修的用例各 50 次（`-n 2 --dist loadfile`）+ 修复前复现出 36/80 与 4/80 的
+# 饱和 harness（8 条并发 lane，每条 10 轮）。数字在输出里，摘要只随计数移动。
+[[command]]
+id = "stability-runs"
+argv = ["uv", "run", "python", "scripts/evidence/c09_stability.py", "tests"]
+
+# 门禁：`bash scripts/check.sh all`（-n auto）连跑 3 次，每次都必须干净。
+[[command]]
+id = "full-gate-3x"
+argv = ["uv", "run", "python", "scripts/evidence/c09_stability.py", "gates"]
