@@ -76,6 +76,7 @@ export const SLICE_SCRIPTS = [
   ["U08", "u08_markers.mjs"],
   ["U10", "u10_sweep.mjs"],
   ["U11", "u11_model_panel.mjs"],
+  ["U12", "u12_model_picker.mjs"],
 ];
 
 /** 浏览器脚本超时：一条脚本最多 15 分钟。 */

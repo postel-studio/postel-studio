@@ -3057,7 +3057,6 @@ def test_d08_injected_defect_turns_the_target_test_red(
     finally:
         _restore_patches(patched_source, pristine)
 
-
 # ---------------------------------------------------------------------------
 # U11 · 模型面板：两条"这段代码最容易被写错、而错法都长得很合理"的不变式
 #
@@ -3106,6 +3105,64 @@ def test_u11_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U12 · issue #124 后续：选择必须真的落盘 / 选择器不许凭空造一个模型
+#
+# 两条都是「页面看起来没坏、内核看到的世界却变了」的退化：
+#   1. **选择不落盘**：点完标签与高亮都会动，但 `settings.set` 没发出去，下一跑还是旧模型
+#      （Q13 的典型形态：一个装成开关的装饰）；
+#   2. **选择器给出一个提供商没有的模型**：缺 id 的行被补成 `default`，页面上多出一行
+#      内核解析不了的模型 ——「列表里有的东西一定来自 `provider.list`」这条契约就没了。
+# 目标测试是 `tests/test_u12_model_picker.py` 的两条文本契约；行为本身由
+# `dom:u12_model_picker.mjs#picker-select-persists` / `#picker-groups` 在真 Chrome 里证明。
+# ---------------------------------------------------------------------------
+
+_U12_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        "    mpWrite({ defaultProvider: String(providerId), defaultModel: String(modelId) });",
+        "    /* 注入：选择不再落盘 */\n    mpClose(true);",
+        _target_test(
+            "test_selecting_a_model_writes_the_two_settings_keys_and_never_a_third_store",
+            file="test_u12_model_picker",
+        ),
+        "U12 #1 / 选择不落盘（点完标签变了，下一跑仍是旧模型）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        '          var id = String(model.modelId || "");\n          if (!id) { continue; }',
+        '          var id = String(model.modelId || "default");',
+        _target_test(
+            "test_the_picker_never_invents_a_model_id_the_provider_does_not_have",
+            file="test_u12_model_picker",
+        ),
+        "U12 #2 / 选择器摆出一个提供商没有的模型（缺 id 的行被补成占位 id）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U12_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _U12_INJECTIONS],
+)
+def test_u12_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U12 的两条硬约束（选择落盘 / 只列清单里的模型）各有一条注入证明测试守得住。"""
     pristine = _apply_patches(patched_source, ((file, old, new),))
     try:
         result = _run_target_test(patched_source, test_node)
