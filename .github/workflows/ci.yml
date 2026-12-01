@@ -120,12 +120,8 @@ jobs:
         run: bash scripts/check.sh coverage-floor
 
   injections:
-    name: 反向注入 ${{ matrix.part }}/2
+    name: 反向注入（测试守得住缺陷）
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ["1", "2"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -201,6 +197,43 @@ jobs:
             echo "ui=false" >> "$GITHUB_OUTPUT"
             echo "→ 没有触及页面/验收脚本/门禁，UI 车道跳过（质量门禁与测试照跑）"
           fi
+
+  ui-static:
+    # 一次性部分（静态门禁 + reduced motion + 键盘路径）单列一个 job：它 ~22s，塞进某一
+    # 个分片会让那一片从 161s 变成 183s，而三片是并行跑的 —— 长杆由它决定。
+    name: UI 静态与动效
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Cache puppeteer-core
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-puppeteer-core-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: npm-puppeteer-core-${{ runner.os }}-
+      - name: Install puppeteer-core
+        run: npm install --no-save --no-package-lock puppeteer-core
+      - name: Static gate, reduced motion, keyboard path
+        env:
+          POSTEL_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: bash scripts/check.sh parity-once
 
   ui-assertions:
     name: UI 验收 ${{ matrix.shard }}/3

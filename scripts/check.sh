@@ -33,25 +33,15 @@ gate_test()   { uv run pytest --cov --cov-report=term-missing -n auto --dist loa
 #   test-injections  = 只有注入套件（每条 copytree src/ + 起子进程，本身不吃覆盖率）
 gate_test_core() { uv run pytest --cov --cov-report=term-missing -n auto --dist loadfile \
                      --ignore=tests/test_reverse_checks.py; }
+# 注入套件**用 `--dist load`，全仓唯一一处**这样的选择，理由实测：
+#   `--dist loadfile`（C07 定的全局默认）把"一个文件"整体交给一个 worker，而这个文件里
+#   有 223 条测试 —— 于是在 12 核机器上也只有一个 worker 在跑，103s 一分不省。
+#   改成 `--dist load`：同样的 223 条，35s（2.9×），且**全部通过**。
+# 为什么这里安全：`patched_source` 是 **module 级** fixture，每个拿到本文件测试的 worker
+# 各自 copytree 一份并各自在 finally 里还原，测试之间没有共享可变状态——C07 拒绝 `load`
+# 是为了别的文件里的顺序依赖，不是这个文件。
 gate_test_injections() { uv run pytest tests/test_reverse_checks.py \
-                     -n auto --dist loadfile --no-cov; }
-
-# CI 的两片版：主体（189 条 test_injected_defect…）一片、其余（组合 + 各切片追加段）一片。
-# 为什么按**函数**分而不是按数量：耗时集中在主体里（实测 102s vs ~25s），按数量平均会把
-# A02 #1（33s）和 S10 组合（10s）分到同一片，另一片空转。
-gate_test_injections_shard() {
-  local spec="${1:-1/1}" index count
-  index="${spec%%/*}"; count="${spec##*/}"
-  if [ "$count" = "2" ] && [ "$index" = "1" ]; then
-    uv run pytest tests/test_reverse_checks.py \
-      -k "test_injected_defect_turns_the_target_test_red" -n auto --dist loadfile --no-cov
-  elif [ "$count" = "2" ]; then
-    uv run pytest tests/test_reverse_checks.py \
-      -k "not test_injected_defect_turns_the_target_test_red" -n auto --dist loadfile --no-cov
-  else
-    gate_test_injections
-  fi
-}
+                     -n auto --dist load --no-cov; }
 
 # ---- CI 的两片版（本机仍用不拆的 `test` 与上面两个整块目标）-----------------------------
 # 为什么按文件奇偶分：pytest 没有"按耗时均衡"的分片能力，而测试文件的耗时分布足够均匀；
@@ -150,13 +140,20 @@ gate_parity_shard() {
     echo "SKIP parity-shard：node 不在 PATH 上"
     return 0
   fi
-  local spec="${1:-1/1}" index
-  index="${spec%%/*}"
+  local spec="${1:-1/1}"
   node tools/acceptance/u09_all.mjs --shard "$spec" || return 1
-  if [ "$index" = "1" ]; then
-    node tools/acceptance/u09_motion.mjs || return 1
-    node tools/acceptance/u09_keyboard.mjs || return 1
+}
+
+# CI 的「一次性」车道：静态门禁（清单/artefact/占位/mock）+ reduced motion + 键盘路径。
+# 它不随分片走——放进某一片会让那一片变成长杆（三片是并行跑的）。
+gate_parity_once() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity-once：node 不在 PATH 上"
+    return 0
   fi
+  node tools/acceptance/u09_gate.mjs --static || return 1
+  node tools/acceptance/u09_motion.mjs || return 1
+  node tools/acceptance/u09_keyboard.mjs || return 1
 }
 
 # CI 分片版（2 核 runner 上「27 个脚本串行 = 437s」是唯一的长杆，见 ci.yml 的注释）：
@@ -198,7 +195,6 @@ case "${1:-all}" in
   # 与 test 等价、但拆成两半——给 CI 的两个并行 job 用（本地 `all` 仍走 test）。
   test-core)       run "test-core"       gate_test_core ;;
   test-injections) run "test-injections" gate_test_injections ;;
-  test-injections-shard) run "test-injections-shard" gate_test_injections_shard "${2:-1/1}" ;;
   # CI 专用：按文件奇偶拆两片 + 合并后判覆盖率下限（本地 all 仍走 test）。
   test-shard)      run "test-shard"      gate_test_shard "${2:-1/1}" ;;
   coverage-floor)  run "coverage-floor"  gate_coverage_floor ;;
@@ -213,6 +209,7 @@ case "${1:-all}" in
   parity-assert) run "parity-assert" gate_parity_assert ;;
   # CI 的分片车道：`parity-shard 1/3` … `3/3`，三份 runner 并行跑完 27 个脚本。
   parity-shard) run "parity-shard" gate_parity_shard "${2:-1/1}" ;;
+  parity-once)  run "parity-once"  gate_parity_once ;;
   # 快门禁：秒级、不跑 pytest。迭代时用它；收尾前跑一次 all。
   fast)    run_fast ;;
   all)
