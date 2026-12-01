@@ -234,6 +234,26 @@ byte-identically". This slice **amends** that decision:
 | 7 | After an integration the next acquisition hands the same checkout to the new workstream — and refuses while the tree is dirty | `…::test_v07_after_integration_the_next_workstream_reuses_the_checkout` |
 | 8 | `accept_m1` / `m2` / `m3` still pass | §7 |
 
+### The measured frame sequence (one real run)
+
+`tests/test_v07_worktree_wiring.py::test_v07_submit_review_integrate_happy_path_over_ws`, a real
+kernel + a real repo (ids verbatim from one run; every sha below is `git rev-parse` output):
+
+```
+worktree.acquire   → branch bot/builder/01m8rpdn5n6z2zww0g2t5vh45q · headSha 0f5d146e
+                     worktreeId wt_01M8RPDN66KYK1TVAP18WD3H98
+worktree.get       → state:"ready" · baseSha 0f5d146e27dddf8a772ca38090ea96c226981bbb
+worker commit      → fef6ae0b95d1aff33c877736a064298390c40ccf
+submission.create  → headSha ff199f9e3bf26875dace072691b99f6145b69396 (the squashed head;
+                     parent = 0f5d146e…; the linked checkout follows the ref)
+submission.diff    → stat {filesChanged:1, insertions:1, deletions:0} · patch contains "+feature"
+review.start       → in_review
+review.comment     → round 1
+review.decide      → accepted
+submission.integrate → integrated:true · mainBefore 0f5d146e… · mainAfter ff199f9e…
+git rev-parse main → ff199f9e3bf26875dace072691b99f6145b69396
+```
+
 ## 7. Executable evidence
 
 ```bash
