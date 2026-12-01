@@ -1,0 +1,101 @@
+{
+  "_comment": [
+    "Q03's budgets, in one machine-readable place. The spec (docs/design/issues/Q03-performance.md",
+    "§1) is the prose version of this table and tests/test_perf_budgets.py asserts the two agree,",
+    "so a budget cannot be changed in code without changing the document that justifies it.",
+    "Provenance tags: P = perceptual (Nielsen 0.1 s / 1 s / 10 s), C = Chrome's long-task (50 ms)",
+    "and INP-good (200 ms) definitions, S = a shipped protocol cap that makes the bound measurable."
+  ],
+  "unit": "ms",
+  "rows": {
+    "T1": {
+      "budget": 500,
+      "stat": "p95",
+      "provenance": "P",
+      "label": "thread.send → first thread.message.delta (time to first token), 20 turns"
+    },
+    "T2": {
+      "budget": 2000,
+      "stat": "p95",
+      "provenance": "P",
+      "label": "thread.send → run.updated{done} (full short turn), 20 turns"
+    },
+    "T3": {
+      "budget": 3000,
+      "stat": "p95",
+      "provenance": "P",
+      "label": "tool round-trip (fs.read + fs.write, two provider rounds), 20 turns"
+    },
+    "T4": {
+      "budget": 150,
+      "stat": "p95",
+      "provenance": "P+S",
+      "label": "thread.events replay of 200 events, 20 replays"
+    },
+    "B1": {
+      "budget": 500,
+      "stat": "p95",
+      "provenance": "P+S",
+      "label": "repo.stats on a 1000-commit repository, 10 reads"
+    },
+    "B2": {
+      "budget": 150,
+      "stat": "p95",
+      "provenance": "P+S",
+      "label": "repo.file of a 1 MiB text file truncated at the shipped 512 KiB cap, 10 reads"
+    },
+    "B3": {
+      "budget": 250,
+      "stat": "p95",
+      "provenance": "P",
+      "label": "audit.list (limit=50) on a 100 000-line audit log, 20 reads",
+      "accepted_miss": true,
+      "plan": "audit.list parses the whole append-only file per page (api/audit_rpc.py `_numbered_rows`); the design's line-ordinal seq (D07 D5) needs only a forward line scan that stops after `limit` rows. That file is outside Q03's write scope, so the number is recorded as missed with this plan instead of being fixed here."
+    },
+    "U1": {
+      "budget": 50,
+      "stat": "max",
+      "provenance": "C",
+      "label": "longest main-thread task while deltas stream (one turn)"
+    },
+    "U2": {
+      "budget": 100,
+      "stat": "p95",
+      "provenance": "P+C",
+      "label": "input-event duration p95 while deltas stream"
+    },
+    "U3": {
+      "budget": 100,
+      "stat": "p95",
+      "provenance": "P+C",
+      "label": "input-event duration p95 with a 2000-message thread loaded"
+    },
+    "U4": {
+      "budget": 200,
+      "stat": "max",
+      "provenance": "C",
+      "label": "longest main-thread task rendering one 3000-line diff (truncated by maxChars)"
+    },
+    "U5": {
+      "budget": 200,
+      "stat": "max",
+      "provenance": "C",
+      "label": "longest main-thread task loading one 100-message history page"
+    },
+    "M1": {
+      "budget": 200,
+      "stat": "max",
+      "provenance": "-",
+      "unit": "MB",
+      "label": "post-GC JS heap after repo view + 2000-message thread + 3000-line diff"
+    },
+    "M2": {
+      "budget": 20,
+      "stat": "max",
+      "provenance": "-",
+      "unit": "MB",
+      "label": "post-GC heap growth across 10 navigation cycles",
+      "slope_budget": 2
+    }
+  }
+}
