@@ -1045,7 +1045,7 @@ async function main() {
         && row.buttons.includes("编辑") && row.buttons.includes("删除"),
       { name: row.name, tags: row.tags, buttons: row.buttons }, true);
     check("S08 状态点来自保险库（绿 = --ok，且点自己说得清是什么状态）",
-      row.dotColor === okColor && row.dotLabel === "密钥已配置",
+      row.dotColor === okColor && row.dotLabel === "已配置",
       { color: row.dotColor, okColor, label: row.dotLabel }, true);
     check("S07b 密钥绝不出现在页面上（整页文本里没有那串）",
       !row.pageText.includes("sk-u11-acceptance-1234567890"),
@@ -1229,7 +1229,7 @@ async function main() {
       };
     });
     check("S07d 不改密钥保存后行状态仍是「密钥已配置」（空密钥 = 不修改，不是清空）",
-      afterUpdate.dotKey === "ok" && afterUpdate.dotLabel === "密钥已配置"
+      afterUpdate.dotKey === "ok" && afterUpdate.dotLabel === "已配置"
         && afterUpdate.note === "已保存提供商。",
       afterUpdate, true);
 
@@ -1410,11 +1410,11 @@ async function main() {
           warn: probe("--warn"), danger: probe("--danger"),
         };
       });
-      check("S08b missing（缺密钥）与 unreadable（解密失败）是两句话、两种点色（--warn / --danger）",
+      check("S08b missing（未填密钥）与 unreadable（读不出来）是三件不同的事、两种点色",
         Boolean(missingRow) && missingRow.key === "missing"
-          && missingRow.tags.includes("缺少密钥")
+          && missingRow.tags.includes("未填密钥")
           && Boolean(brokenRow) && brokenRow.key === "unreadable"
-          && brokenRow.tags.includes("密钥无法解密")
+          && brokenRow.tags.includes("密钥读不出来（重新填一次）")
           && stateColors.missing === stateColors.warn
           && stateColors.unreadable === stateColors.danger,
         { states, stateColors }, true);
@@ -1465,8 +1465,8 @@ async function main() {
         `生成时间：${new Date().toISOString()}`,
         "",
         "契约桩只拦 provider.* 与 settings.get/set，其余帧照旧走真内核；",
-        "它的行为按 D08 冻结的帧契约实现（规格 docs/design/issues/U11-model-panel.md §2 D4）。",
-        "D08 合入后重跑本脚本会自动切到真帧，标签与计数随之改变。",
+        "它的行为按 D08 的帧契约实现（规格 docs/design/issues/U11-model-panel.md §2 D4），",
+        "只在**内核还没有 provider.* 时**启用：D08 已合入，所以这一跑走的是真帧。",
       ].join("\n"),
       "utf8",
     );

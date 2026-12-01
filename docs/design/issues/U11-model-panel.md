@@ -78,7 +78,9 @@
    页面**从不从帧里读** `apiKey`（不存在 `.apiKey` 这种属性读取）。
 2. 编辑时密钥框**恒为空**，旁边写「留空表示不修改」；保存时值为空就不把 `apiKey` 放进
    params（不是发空串）。
-3. 行上的状态点来自 `configured` / `keyState`，**不是**「这行有个字符串」。
+3. 行上的状态点来自 `configured` / `keyState`，**不是**「这行有个字符串」。三态各有一句话（D08 定的）：
+`ok` = 「已配置」、`missing` = 「未填密钥」、`unreadable` = 「密钥读不出来（重新填一次）」——
+它们对应三个不同的用户动作，并成一个灰点用户就不知道该做什么。
 
 > 为什么会有人写错：原型语言里「已配置」常常是 `value !== ""`。在这里那等于把
 > 密钥读回来 —— 所以 `keyState` 的三种取值各有一句文案，`unreadable` 与 `missing`
@@ -179,15 +181,21 @@ D08 与本切片并行。页面对 `provider.list` 的 `UNKNOWN_METHOD`（以及
 （`provider.list` = `UNKNOWN_METHOD`）→ 帧相关的 `CHECK` 打印 `SKIP <理由>`
 （与本仓 `u07_settings.mjs` 的既有口径一致），结构/键盘/降级三项照常断言。
 
-## 5. 证据：两跑，帧来源不同
+## 5. 证据
 
-| 跑在哪 | 帧来源 | CHECK | 说明 |
-|---|---|---|---|
-| 本分支（main + U11） | **契约桩** | 36 项全过（其中帧依赖 26 项） | `provider.list` 答 `UNKNOWN_METHOD`，所以先走 S19 的降级，再用按 §2 D4 实现的桩驱动 UI。`docs/design/shots/u11/RUN-MODE.txt` |
-| D08 的树上（`7eeaeaf5d` + 同一份页面） | **真内核** | 33 项全过（帧依赖 24 项） | 同一条命令、同一份 `assets.py`。探测打的是本机起的一个真 OpenAI 兼容端点（`/v1/models` 成功、`/v1/empty/models` 0 个、`/v1/bad/models` 404）；另用假 key 打公网端点拿到过一条**真** `PROVIDER_AUTH`。`docs/design/shots/u11/RUN-ON-D08.txt` |
+D08 已合入（`main` 的 `d1c5685ed`），所以**这一跑就是真内核**：
+`node tools/acceptance/u11_model_panel.mjs` → **33 项 CHECK 全过，其中 24 项依赖真帧、0 项用桩**。
+探测打的是验收脚本自己起的一个真 OpenAI 兼容端点（本机 HTTP），三条分支都是真往返：
 
-两跑的差别只在"谁回的帧"，不是"页面做了什么"。D08 合入后本分支重跑会自动切到真内核那一档
-（脚本按 `provider.list` 可用性分流），标签与计数随之改写。
+```
+成功     GET /v1/models        → 获取到 2 个模型：gpt-4o ＋ 添加 / gpt-4o-mini ＋ 添加
+成功但空 GET /v1/empty/models  → 端点正常，但没有返回任何模型（0 个）。仍可以用「＋ 添加模型」手工登记。
+失败     GET /v1/bad/models    → 获取可用模型失败：ADAPTER_UNAVAILABLE — 连不上这个端点，
+                                 或它没有 /models（检查 API 地址与协议）。请求的是 …/v1/bad/models
+```
+
+脚本仍保留一条**契约桩**分支（只在内核答 `UNKNOWN_METHOD` 时启用），因为"内核还没有这张表"
+这一面（S19）只有在那种内核上才验得了；D08 已合入，所以本跑走的是真帧。
 
 ## 6. 反向注入（`tests/test_reverse_checks.py` 末尾新增一节）
 

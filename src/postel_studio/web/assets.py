@@ -15466,10 +15466,12 @@ INDEX_HTML: Final = """<!doctype html>
   //   4. **状态点来自保险库**：`configured` / `keyState`，不是"这行有个字符串"。
   // =========================================================================
   var PROVIDER_ID_RE = /^[a-z][a-z0-9._-]{0,46}$/;   // 与 D08 的 domain 校验同一条规则
+  // 三态是**三件不同的事**，对应三个不同的用户动作（D08 定）：已配置 / 去填一把 / 重填一次。
+  // 把它们并成一个灰点，用户就不知道该做什么。
   var KEY_STATE_TEXT = {
-    ok: "密钥已配置",
-    missing: "缺少密钥：还没存过，或已被删除",
-    unreadable: "密钥无法解密：保险库打不开，请重新输入"
+    ok: "已配置",
+    missing: "未填密钥",
+    unreadable: "密钥读不出来（重新填一次）"
   };
   // 探测失败的原因**按探测这个语境**说，不复用 07 §1.3 的总表：`ADAPTER_UNAVAILABLE` 在跑的那
   // 条路上是「内核找不到 Git 或 Agent 命令」，在这里是「端点连不上 / 没有 /models」——同一个码
@@ -15632,8 +15634,7 @@ INDEX_HTML: Final = """<!doctype html>
     }
     if (state !== "ok") {
       // 非 ok 时把话说出来（参考图只有一个点，但点说不出"请重输密钥"）。
-      row.appendChild(pvText("span", "st-tag",
-        state === "unreadable" ? "密钥无法解密" : "缺少密钥"));
+      row.appendChild(pvText("span", "st-tag", KEY_STATE_TEXT[state]));
     }
     row.appendChild(pvText("span", "st-prov-spacer"));
     row.appendChild(pvText("span", "st-prov-meta",
