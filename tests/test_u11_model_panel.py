@@ -320,3 +320,26 @@ def test_pane_has_no_m5_tags_left() -> None:
     # 两个「添加」（模型提供商 / 备用模型）的占位按钮都不在了
     assert "添加模型提供商属于 M5" not in model
     assert "备用模型属于 M5" not in model
+
+
+def test_key_state_copy_names_three_different_actions() -> None:
+    """**U11-S08**：`ok` / `missing` / `unreadable` 是**三件不同的事**，对应三个不同的动作。
+
+    D08 把"能用 / 没填 / 填了但解不开"分开报，页面把它们并成一个灰点就等于把三种处置
+    方式合并成"模型坏了"。这条锁三句文案与三条颜色规则。
+
+    （三态的点色由 `u11_model_panel.mjs#S08b` 在**契约桩**那一跑里实测；D08 合入后内核
+    那一跑造不出 `unreadable`，所以这里锁文案，浏览器锁 `ok` 的实测色。）
+    """
+    js = _js(_page())
+    states = _between(js, "var KEY_STATE_TEXT = {", "};")
+    assert 'ok: "已配置"' in states
+    assert 'missing: "未填密钥"' in states
+    assert 'unreadable: "密钥读不出来（重新填一次）"' in states
+    # 点的颜色只由 data-key 决定，三态各有 token
+    assert '.st-dot[data-key="ok"] { background: var(--ok); }' in _page()
+    assert '.st-dot[data-key="missing"] { background: var(--warn); }' in _page()
+    assert '.st-dot[data-key="unreadable"] { background: var(--danger); }' in _page()
+    # 状态点永远来自帧里的 keyState/configured，不从"有没有字符串"推
+    assert "function keyStateOf(p) {" in js
+    assert 'return p && p.configured === true ? "ok" : "missing";' in js

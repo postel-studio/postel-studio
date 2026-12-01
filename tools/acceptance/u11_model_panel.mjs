@@ -284,9 +284,19 @@ async function paneState(page) {
 //   - 探测结果由 `probePlan` 决定（ok0 / ok2 / fail404 / fail401），S10/S11 才都演得到。
 // ---------------------------------------------------------------------------
 
-function installContractStub() {
+function installFrameLayer() {
   const RealWS = window.WebSocket;
   const KEY = "postel.u11.contract";
+  const STUB_FLAG = "postel.u11.stub";
+  // `stubOn()` = 内核还没有 provider.*，用契约桩代答。**在这一层之前**由测试写进
+  // localStorage，所以刷新后依然有效。
+  const stubOn = () => {
+    try {
+      return window.localStorage.getItem(STUB_FLAG) === "1";
+    } catch {
+      return false;
+    }
+  };
   const load = () => {
     try {
       return JSON.parse(window.localStorage.getItem(KEY) || "") || null;
@@ -549,6 +559,28 @@ function installContractStub() {
   window.WebSocket = function patchedWebSocket(...args) {
     const socket = new RealWS(...args);
     const rawSend = socket.send.bind(socket);
+    const inFlight = new Map();
+    // 回包**只记键、不记值**：这一条用来证明"没有任何回包把密钥吐回来"。
+    socket.addEventListener("message", (event) => {
+      let frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (!frame || frame.type !== "res") return;
+      const method = inFlight.get(frame.id);
+      inFlight.delete(frame.id);
+      if (!method || !/^(provider|settings)\./.test(method)) return;
+      const data = frame.ok && frame.result ? frame.result.data : null;
+      window.__u11.calls.push({
+        kind: "res",
+        method,
+        ok: Boolean(frame.ok),
+        code: frame.ok ? null : ((frame.error && frame.error.code) || "INTERNAL"),
+        keys: data && typeof data === "object" ? Object.keys(data) : [],
+      });
+    });
     socket.send = function patchedSend(payload) {
       let frame;
       try {
@@ -556,7 +588,17 @@ function installContractStub() {
       } catch {
         return rawSend(payload);
       }
-      const handler = frame && frame.type === "req" && handlers[frame.method];
+      if (frame && frame.type === "req" && frame.method) {
+        inFlight.set(frame.id, frame.method);
+        if (/^(provider|settings)\./.test(frame.method)) {
+          const logged = { ...(frame.params || {}) };
+          if (Object.prototype.hasOwnProperty.call(logged, "apiKey")) {
+            logged.apiKey = logged.apiKey ? "<redacted>" : "";
+          }
+          window.__u11.calls.push({ method: frame.method, params: logged });
+        }
+      }
+      const handler = stubOn() && frame && frame.type === "req" && handlers[frame.method];
       if (!handler) return rawSend(payload);
       const logged = { ...(frame.params || {}) };
       if (Object.prototype.hasOwnProperty.call(logged, "apiKey")) {
@@ -630,6 +672,9 @@ async function main() {
   };
 
   try {
+    // 这一层两种模式都要装：它**总是**记出站/回包（S07e 的证据），只在
+    // `postel.u11.stub === "1"` 时才代答 provider.*。
+    await page.evaluateOnNewDocument(installFrameLayer);
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       () => document.getElementById("status")?.dataset.state === "connected",
@@ -639,21 +684,33 @@ async function main() {
     // =====================================================================
     // 第一步：真内核有没有 provider.* ？—— 这决定这一跑的帧来源，也顺带证明 S19
     // =====================================================================
+    // `POSTEL_U11_FORCE_STUB=1`：内核已经有 provider.* 了，还想看"契约桩那一跑"长什么样
+    // （或者想回归那条降级路径）。默认不设——默认永远是"内核有什么就用什么"。
+    const forced = process.env.POSTEL_U11_FORCE_STUB === "1";
     await openModelPane(page);
     const first = await paneState(page);
-    if (first.unavailable) {
+    if (forced && !first.unavailable) {
+      note("帧来源", "POSTEL_U11_FORCE_STUB=1：强制走契约桩（内核其实有 provider.*）");
+    }
+    if (forced || first.unavailable) {
       frameSource = "contract";
-      note("帧来源", "真内核没有 provider.*（D08 未合入）→ 剩下的面板行为用契约桩驱动");
-      check("S19 内核没有 provider 表时不装 M5、不画假空列表，只说一句真话",
-        /provider\.list 报 UNKNOWN_METHOD/.test(first.unavailableText)
-          && first.addDisabled === true
-          && /provider\.list 报/.test(first.addTitle),
-        first);
-      await snap("01-model-pane-unavailable");
-      // 装桩：只拦 provider.* 与 settings.get/set，其余帧照旧走真内核。
-      // 必须用 evaluateOnNewDocument —— 桩要在**每一次文档加载前**就位，否则一刷新就没了
-      //（S14 的「刷新后仍在」正是靠它活下来的）。
-      await page.evaluateOnNewDocument(installContractStub);
+      note("帧来源", first.unavailable
+        ? "真内核没有 provider.* → 剩下的面板行为用契约桩驱动"
+        : "强制契约桩 → 面板行为由桩驱动（内核有帧但这一跑不用）");
+      if (first.unavailable) {
+        check("S19 内核没有 provider 表时不装 M5、不画假空列表，只说一句真话",
+          /provider\.list 报 UNKNOWN_METHOD/.test(first.unavailableText)
+            && first.addDisabled === true
+            && /provider\.list 报/.test(first.addTitle),
+          first);
+        await snap("01-model-pane-unavailable");
+      }
+      // 打开桩标志（层已经在第一次导航前装好了）：只拦 provider.* 与 settings.get/set，
+      // 其余帧照旧走真内核。标志写进 localStorage，所以刷新后依然有效。
+      await page.evaluate(() => {
+        window.localStorage.setItem("postel.u11.stub", "1");
+        window.__u11.reset();
+      });
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForFunction(
         () => document.getElementById("status")?.dataset.state === "connected",
@@ -1095,20 +1152,31 @@ async function main() {
         && /选了默认模型之后/.test(defaults.reasoningSub),
       defaults, true);
 
-    // S07 的直接证据：密钥**确实**发给了内核（create 的出站载荷里有它），
-    // 而回包里没有它 —— 页面能显示的一切都来自 `configured` / `keyState`。
-    if (frameSource === "contract") {
+    // S07 的直接证据（两种模式都成立，因为这一层**总是**在记）：
+    //   1. 密钥确实进了 provider.create 的出站参数（打码记录，只证明"有"）；
+    //   2. 模型载荷里没有它；
+    //   3. **没有任何回包**带着密钥字段回来 —— 页面能显示的一切都来自 configured/keyState。
+    {
       const calls = await page.evaluate(() => window.__u11.calls);
       const create = calls.find((c) => c.method === "provider.create");
       const modelCreate = calls.find((c) => c.method === "provider.model.create");
-      check("S07e 密钥只在 provider.create 的出站参数里出现一次（打码记录），模型载荷里没有它",
-        Boolean(create) && create.params.apiKey === "<redacted>"
-          && Boolean(modelCreate)
-          && !Object.prototype.hasOwnProperty.call(modelCreate.params, "apiKey"),
-        {
-          create: create ? Object.keys(create.params) : [],
-          model: modelCreate ? Object.keys(modelCreate.params) : [],
-        }, true);
+      const responses = calls.filter((c) => c.kind === "res");
+      const leaked = responses.filter(
+        (c) => c.keys.includes("apiKey") || c.keys.includes("api_key")
+          || c.keys.includes("apiKeyRef") || c.keys.includes("key"),
+      );
+      check("S07e 密钥只出现在 provider.create 的出站参数里（打码记录）；"
+        + "模型载荷与**任何回包**里都没有它",
+      Boolean(create) && create.params.apiKey === "<redacted>"
+        && Boolean(modelCreate)
+        && !Object.prototype.hasOwnProperty.call(modelCreate.params, "apiKey")
+        && responses.length > 0 && leaked.length === 0,
+      {
+        create: create ? Object.keys(create.params) : [],
+        model: modelCreate ? Object.keys(modelCreate.params) : [],
+        responses: responses.length,
+        leaked: leaked.map((c) => c.method),
+      }, true);
     }
 
     // 选默认模型，看 settings 里真的落了
@@ -1460,7 +1528,7 @@ async function main() {
     await writeFile(
       join(archive, "RUN-MODE.txt"),
       [
-        `帧来源：${frameSource === "kernel" ? "真内核" : "契约桩（真内核没有 provider.*，D08 未合入）"}`,
+        `帧来源：${frameSource === "kernel" ? "真内核" : "契约桩（强制或用内核没有 provider.*）"}`,
         `CHECK：${checks} 项，其中真内核帧依赖 ${kernelChecks} 项、契约桩帧依赖 ${contractChecks} 项`,
         `生成时间：${new Date().toISOString()}`,
         "",
