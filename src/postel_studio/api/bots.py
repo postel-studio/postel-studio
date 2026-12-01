@@ -23,7 +23,7 @@ import hashlib
 import re
 import sqlite3
 import time
-from typing import Final
+from typing import Final, Protocol
 
 from postel_studio.api import frames
 from postel_studio.domain.models import (
@@ -62,6 +62,11 @@ MSG_PERMISSION_UNSUPPORTED: Final = "第一版不支持这个权限级别（L3 /
 MSG_AGENT_KIND_UNSUPPORTED: Final = "第一版还不能指定 Agent 通道（S9 才会验证）"
 MSG_AGENT_KIND_INVALID: Final = "agentKind 只能缺省或为 null"
 MSG_ALREADY_EXISTS: Final = "这个仓库已经有叫这个名字的 Bot"
+# U10（additive）：`bot.create {folderId}`。这是**入参**扩展，不是载荷扩展——D1 的 8 字段
+# 契约一个字节不动（repo 视图的 `bot.list` 仍按它断言）。分组是否存在由调用方注入的 store 判。
+MSG_FOLDER_ID_INVALID: Final = "folderId 必须是非空字符串"
+MSG_FOLDER_NOT_FOUND: Final = "找不到这个分组"
+MSG_FOLDER_STORE_MISSING: Final = "这个内核没有接入分组存储"
 
 # D5 第 5 条：没有正文时的摘要——不是空串，也不编造职责。
 DEFAULT_SUMMARY: Final = "尚未填写职责"
@@ -70,6 +75,20 @@ SUMMARY_MAX_CHARS: Final = 80
 # `BotService` 里有个方法叫 `list`，类作用域的 `list[...]` 会被 mypy 解析成那个方法
 # （`valid-type`）。所以列表载荷的类型用模块级别名（与 `repository.py` 同一处教训）。
 type BotPayloads = list[dict[str, object]]
+
+
+class FolderLookup(Protocol):
+    """`bot.create {folderId}` 需要的两个分组能力（`api/protocol_store.ProtocolStore` 实现）。
+
+    只声明用到的那两个方法：handler 不 import 存储模块（T14 的同一条纪律），测试也能传一个
+    只有这两条能力的替身。`update_bot_profile` 是**同一个** store 上的写入口（D04a 的唯一
+    profile 写边界），所以这里不新开一条 `bots` 写路径。
+    """
+
+    def get_folder(self, folder_id: str) -> object | None: ...
+
+    def update_bot_profile(self, bot_id: str, fields: dict[str, object]) -> bool: ...
+
 
 _COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)  # D5 第 1 条：整段 HTML 注释
 _EMPHASIS = re.compile(r"\*\*|[*_`]")  # D5 第 3 条：行内强调标记
@@ -114,9 +133,14 @@ class BotService:
     `BotStore`。两个 store 各开一条 SQLite 连接，与 `app.py` 里既有的 `RepoStore` 同款。
     """
 
-    def __init__(self, store: BotStore, repos: RepoStore) -> None:
+    def __init__(
+        self, store: BotStore, repos: RepoStore, folders: FolderLookup | None = None
+    ) -> None:
         self._store = store
         self._repos = repos
+        # U10：可选的第三件依赖。不传时 `folderId` 一律 `INVALID_PARAMS`——"这个内核没有分组
+        # 存储"不能被静默忽略成一个建在根上的 Bot（那会让调用方以为它进了分组）。
+        self._folders = folders
 
     def list(self, params: dict[str, object]) -> BotPayloads:
         """`bot.list`：列出仓库下的 Bot。**纯读**——一个都没有就回 `[]`（S8 D7）。"""
@@ -129,6 +153,7 @@ class BotService:
         name = self._require_name(params)
         permission = self._permission(params, default=BOT_PERMISSION_DEFAULT)
         self._refuse_agent_kind(params)
+        folder_id = self._folder_id(params)
         composite = bot_id(repo.repo_id, name)
         if self._store.get(composite) is not None:
             raise _fail(ALREADY_EXISTS, MSG_ALREADY_EXISTS)
@@ -154,6 +179,11 @@ class BotService:
             # 仓库行刚被 `_require_repo` 证明存在，而 `repo.unbind` 还没实现——所以这里不会是
             # 外键错。S22 做 unbind 时必须回来重看这一行（S8 D6）。
             raise _fail(ALREADY_EXISTS, MSG_ALREADY_EXISTS) from exc
+        if folder_id is not None:
+            # 第七步之后的一个**附加**写：先把 Bot 建出来，再把它放进分组。第二写失败时
+            # 返回 INTERNAL 而不是"创建成功但没进分组"——调用方按码决定要不要重试；
+            # 本内核的单用户模型让这个窗口足够小，且比静默丢参数诚实。
+            self._place_in_folder(bot.bot_id, folder_id)
         return self._split(bot)
 
     def set_permission(self, params: dict[str, object]) -> dict[str, object]:
@@ -258,6 +288,36 @@ class BotService:
         if isinstance(raw, str):
             raise _fail(NOT_SUPPORTED, MSG_AGENT_KIND_UNSUPPORTED)
         raise _fail(INVALID_PARAMS, MSG_AGENT_KIND_INVALID)
+
+    def _folder_id(self, params: dict[str, object]) -> str | None:
+        """U10 的入参扩展：`folderId` 缺省 / `null` = 不分组；有值则必须是存在过的分组。
+
+        **先判后写**（S8 D6 的第七条纪律）：分组不存在时在碰磁盘之前就拒绝，所以一次失败的
+        创建不会留下半个 Bot。
+        """
+        raw = params.get("folderId")
+        if raw is None:
+            return None
+        if not isinstance(raw, str) or not raw:
+            raise _fail(INVALID_PARAMS, MSG_FOLDER_ID_INVALID)
+        if self._folders is None:
+            raise _fail(INTERNAL, MSG_FOLDER_STORE_MISSING)
+        if self._folders.get_folder(raw) is None:
+            raise _fail(INVALID_PARAMS, MSG_FOLDER_NOT_FOUND)
+        return raw
+
+    def _place_in_folder(self, bot_id: str, folder_id: str) -> None:
+        """把刚建出来的 Bot 放进分组；store 拒绝返回 False 时按 INTERNAL 上报。
+
+        `ProtocolStore.update_bot_profile` 是 D04a 的**唯一** profile 写入口（不新开一条 SQL）。
+        """
+        assert self._folders is not None
+        try:
+            stored = self._folders.update_bot_profile(bot_id, {"folder_id": folder_id})
+        except ValueError as exc:  # 列名写错 = 代码缺陷，不是用户错误
+            raise _fail(INTERNAL, MSG_FOLDER_STORE_MISSING) from exc
+        if not stored:
+            raise _fail(INTERNAL, MSG_FOLDER_STORE_MISSING)
 
     def _split(self, bot: Bot) -> dict[str, object]:
         """实体 → 帧载荷（D1：**恰好 8 个字段**，camelCase 转换只在这个边界发生）。"""

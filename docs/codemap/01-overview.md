@@ -169,7 +169,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
 | `GIT_TIMEOUT_SECONDS` | 5.0 | `gitops/repo.py:38` | D5：git 卡住不能拖住网关 |
 | `SCHEMA_VERSION` | 10 | `storage/db.py:84` | 06 §7：`PRAGMA user_version`；v1 = S3，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 = S10 加 `tasks` / `worktree_leases`，v5 = S11 加 `candidates`，v6 = S13 加 `reject_reason`，v7 = #38 删 `bots.charter_rev`，v8 = D01 会话/运行时十二张表 + `tasks.thread_id`，v9 = D02 `repos` 八列 + 仓库/工作区/工作流/提交/评审六表 + `candidates → submissions`，**v10 = D03 `bots` 重建（全局身份 + 墓碑）+ `remote_accounts` / `remote_comment_refs`（函数式迁移：事务外关外键重建有十二张子表的 `bots`，子表行数守卫 + `foreign_key_check` 证明历史没丢）** |
 | `BOT_NAME_RE` | `^[a-z][a-z0-9-]{0,31}$` | `domain/models.py:142` | 06 §2.2 的 Bot 名字白名单（进路径前必须过，S6 D3） |
-| `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:68` | S6 D5：charter 摘要按字符截断（加 `…`） |
+| `SUMMARY_MAX_CHARS` | 80 | `api/bots.py:73` | S6 D5：charter 摘要按字符截断（加 `…`） |
 | `REPO_ID_LENGTH` | 12 | `domain/models.py:25` | 06 §2.1 / 07 §4.1 |
 | `PAGE_SIZE_MAX` / `PAGE_SIZE_DEFAULT` | 100 / 50 | `protocol.py:37-38` | D04 caps：页上限；越界报错不夹紧（07 §4.14） |
 | `MESSAGE_MAX_CHARS` | 200 000 | `protocol.py:44` | D04 caps：`thread.send` / `remote.comment.post` 正文 |

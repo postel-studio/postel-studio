@@ -688,3 +688,89 @@ def test_ws_bot_create_and_set_permission_frames(gw: Kernel, tmp_path: Path) -> 
     assert result["unsupported"]["ok"] is False
     assert result["unsupported"]["error"]["code"] == "NOT_SUPPORTED"
     assert changed_data["permission"] == "L1"
+
+
+# ---------------------------------------------------------------------------
+# U10 · `bot.create {folderId}`（additive 入参；载荷仍是八个字段）
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def folders(state_home: Path) -> Iterator[Any]:
+    """The D04 store that owns `bot_folders` + the one `bots` profile write entry point."""
+    from postel_studio.api.protocol_store import ProtocolStore
+
+    store = ProtocolStore(state_home / "state.db")
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def test_create_with_folder_id_places_the_bot_in_that_folder(
+    stores: tuple[state_db.BotStore, state_db.RepoStore], folders: Any, tmp_path: Path
+) -> None:
+    """U10：入参扩展生效——`bot.get`（全局载荷）读得到 `folderId`，而 repo 载荷仍是 8 字段。"""
+    bot_store, repo_store = stores
+    repo = _bind(repo_store, tmp_path / "proj")
+    folder = folders.create_folder("核心")
+    service = BotService(bot_store, repo_store, folders)
+
+    payload = service.create(
+        {"repoId": repo.repo_id, "name": "filed", "folderId": folder.folder_id}
+    )
+
+    # 响应保持 D1 的八字段契约（folderId 在全局视图里，不在 repo 载荷里）
+    assert "folderId" not in payload
+    bot_id_value = payload["botId"]
+    assert isinstance(bot_id_value, str)
+    identity = bot_store.get_global(bot_id_value)
+    assert identity is not None and identity.folder_id == folder.folder_id
+    assert service.list({"repoId": repo.repo_id}) == [payload]
+
+
+def test_create_with_unknown_folder_writes_nothing(
+    stores: tuple[state_db.BotStore, state_db.RepoStore], folders: Any, tmp_path: Path
+) -> None:
+    """判完再写：分组不存在时在碰磁盘之前拒绝（INVALID_PARAMS，注册表内的码）。"""
+    bot_store, repo_store = stores
+    repo = _bind(repo_store, tmp_path / "proj")
+    service = BotService(bot_store, repo_store, folders)
+
+    assert (
+        _code(service.create, {"repoId": repo.repo_id, "name": "x", "folderId": "fld_missing"})
+        == "INVALID_PARAMS"
+    )
+    assert service.list({"repoId": repo.repo_id}) == []
+    assert not (paths.bots_root() / repo.repo_id / "x").exists()
+
+
+@pytest.mark.parametrize("bad", ["", 7, True, ["fld_x"]])
+def test_create_refuses_a_malformed_folder_id(
+    stores: tuple[state_db.BotStore, state_db.RepoStore], folders: Any, tmp_path: Path, bad: object
+) -> None:
+    """形状错与「查不到」是同一句 INVALID_PARAMS（07 §1.3）；都不落行。"""
+    bot_store, repo_store = stores
+    repo = _bind(repo_store, tmp_path / "proj")
+    service = BotService(bot_store, repo_store, folders)
+
+    assert (
+        _code(service.create, {"repoId": repo.repo_id, "name": "y", "folderId": bad})
+        == "INVALID_PARAMS"
+    )
+    assert service.list({"repoId": repo.repo_id}) == []
+
+
+def test_create_with_folder_id_without_a_folder_store_is_honest(
+    stores: tuple[state_db.BotStore, state_db.RepoStore], tmp_path: Path
+) -> None:
+    """没有接分组存储时不能静默忽略参数——否则调用方会以为 Bot 进了分组。"""
+    bot_store, repo_store = stores
+    repo = _bind(repo_store, tmp_path / "proj")
+    service = BotService(bot_store, repo_store)  # 2-arg construction (M3 callers)
+
+    assert (
+        _code(service.create, {"repoId": repo.repo_id, "name": "z", "folderId": "fld_x"})
+        == "INTERNAL"
+    )
+    assert service.list({"repoId": repo.repo_id}) == []
