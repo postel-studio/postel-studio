@@ -231,11 +231,21 @@ not sample the state and do not raise the timeout.
 
 2. **Cleanup — a green sweep leaves nothing behind.** Every script creates its state root through
    `tmpRoot(prefix)` instead of `mkdtemp`, which removes the directory **on a successful exit** and
-   keeps it on a failure (a red run still has its kernel log and screenshots). `u09_gate` /
+   keeps it on a failure (a red run still has its kernel log and screenshots). Every
+   `puppeteer.launch` also passes `userDataDir: chromeProfile()`, so Chrome's profile lives inside a
+   `postel-chrome-profile-*` root with the same rule — leaving
+   `/tmp/puppeteer_dev_chrome_profile-*` behind was part of what filled the tmpfs. `u09_gate` /
    `u09_shots` / `u09_motion` / `u09_keyboard` do the same for their temporary evidence directory
    when they made it themselves; an explicit `--out` / `--evidence` directory is never touched.
 
-3. **Accounting — say how much temp the run used.** The sweep and the full gate print
+3. **A crash must say *why*.** `firstFailLine` no longer hands back the top of a stack trace
+   (`at wrappedFn (node:internal/errors:537:14)`): it skips `    at …` frames and prefers the line
+   carrying `EDQUOT` / `Disk quota exceeded` / `Unknown system error -122` /
+   `STATE_ROOT_UNAVAILABLE` / `Error` / `TIMEOUT`. The sweep prints that line itself, the gate's
+   fallback does the same, and the record keeps it as `firstFailLine` for the machine-readable
+   summary.
+
+4. **Accounting — say how much temp the run used.** The sweep and the full gate print
 
    ```text
    TEMP 本次扫描：≈ 361.4 MiB（/tmp 现可用 14.2 GiB；成功退出会删掉本次的状态根与截图归档）
@@ -263,16 +273,33 @@ Before/after on the same command:
 
 ## 6. Evidence
 
-Filled in by the commits that carry the fix (§5.1–§5.4 are quoted from the runs in the PR).
+All counts below are from the merged tree (`89b768e`, merged as #121), on a 12-core box with `/tmp`
+at 6–13 % of its 16 GB tmpfs, three concurrent lanes, load average 1.3–6.1 and **no artificial CPU
+hogs**.
 
-| Claim | Command / evidence |
+| Claim | Result |
 |---|---|
-| Static gate green | `node tools/acceptance/u09_gate.mjs --static` → 5/5 |
-| Selftest still 3/3 | `node tools/acceptance/u09_gate.mjs --selftest` |
-| Seeded failure names the script + first failing line | quote below |
-| 6 consecutive green sweeps under load | load + counts below |
-| Tree clean after the runs | `git status --short docs/design/shots` → 0 lines |
+| `parity-assert` green ×5 consecutive | **5/5 exit 0** — lanes `A-1`, `A-2`, `B-1`, `B-2`, `C-1`; 27/27 scripts each, 396–400 s per lane |
+| `parity` green ×2 | **2/2 exit 0** — 611 s each; 9/9 checks; shots 32 cases, worst **0.192 %** ≤ 0.5 %; `reduced` 18/18; `keyboard` 39 stops |
+| Tree clean after a full `parity` run | `git status --short docs/design/shots` → **0 lines** (the working tree was clean before and after) |
+| State roots do not accumulate | a lane logs `PREFLIGHT ✓ … /tmp 可用 13.7 GiB` and, at the end, `TEMP 本次扫描：≈ 375.5 MiB（/tmp 现可用 13.4 GiB；成功退出会删掉本次的状态根与截图归档）` — with several lanes sharing `/tmp` that delta is a shared-disk delta, so read it as "hundreds of MB, not gigabytes" rather than a per-lane figure |
+| Preflight aborts a starved box | `POSTEL_TMP_MIN_MB=999999 node tools/acceptance/u09_gate.mjs --static` → `PREFLIGHT ✗ …（需要 ≥ 976.6 GiB）… EDQUOT，别把它当随机竞态`, exit 2, **0 checks run** |
+| Static gate / selftest | `--static` 5/5; `--selftest` 3/3 |
+| Seeded failure names script + line | below |
 | Diagnosability regression test | `tests/test_u09_parity_gate.py::test_a_red_inner_script_names_the_script_and_its_first_failing_line` |
+
+Seeded failure — one inner script forced to `exit 1`, full `check.sh parity`:
+
+```text
+- U09-S01 是 done，但 artefact 解析不了：run:u09_all.mjs → u09_all.mjs 这次是红的（exit 1，1 条 CHECK ✗，408.5s：u08_markers.mjs → CHECK ✗ 99 S99 种子（U09b 演示）：故意失败的一行）
+```
+
+Before this slice the same run printed `→ u09_all.mjs 这次是红的（exit 1）` and nothing else.
+
+The sampled-state races (§2.4) were reproduced and then cleared under the same load: `s18` with the
+old sampler went red **1 in 4** runs (`{"branchState":"正在连接内核…","status":"connected"}`); `s3`
+went red **3/3 lanes** at the reconnect wait before the network-restore check, and 6 concurrent
+`s3_bind` runs were green after it.
 
 ## 7. Not in scope
 
