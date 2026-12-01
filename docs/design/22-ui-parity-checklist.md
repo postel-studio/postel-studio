@@ -103,11 +103,11 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 6 | 41 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
-| U06 | inbox / dispatch / hand-to-maintainer | 10 | 10 | 0 | 7 | 3 |
+| U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **53** | **205** | **178** | **73** |
+| **Total** | | **260** | **43** | **215** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -636,16 +636,16 @@ Source: `#pg-inbox` (`P:1569–1598`), `.inbox-row` (`P:379–383`), dispatch en
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U06-S01 | view | Inbox layout mirrors PRs: `.with-side` `240px + 1fr`; left nav `收件箱` with counts `待审 2 / 要求修改 1 / 进行中 1 / 已完成 3` and the 说明 block explaining that one inbox item = one local submission (`P:1571–1580`). | `dom:u06_inbox.mjs#layout` | todo | |
-| U06-S02 | view | Header `变更收件箱` 20px/400, `local · not pushed` pill, primary `派活给 Bot` button (`P:1582`). | `dom:u06_inbox.mjs#header` | todo | |
-| U06-S03 | view | Rows: 24×24 avatar, title link, meta with Bot name + state label, right-aligned mono `+48 −12 · 2 小时前` (`P:1584–1597`). | `dom:u06_inbox.mjs#rows` | todo | |
-| U06-S04 | state | Counts match server state exactly (doc 15 U06): the four numbers are computed from `submission.list`, and an action in U05 updates them without a full reload. | `dom:u06_inbox.mjs#counts` | todo | spec-derived |
-| U06-S05 | interaction | `派活给 Bot` opens the dispatch flow: choose Bot(s), workstream/branch, prompt; dispatch creates the run and the inbox row appears when the Bot submits. | `run:u06_dispatch.mjs#dispatch` | todo | |
-| U06-S06 | state | Honest empty: `还没有提交 · 派活给 Bot 后，它完成工作会在这里请求评审` from `data-empty` (`P:1584`); the `派活给 Bot` button stays available in the empty state. | `dom:u06_inbox.mjs#empty` | todo | |
-| U06-S07 | state | Hand to maintainer: a submission the human does not want to decide can be handed to the maintainer Bot; the row shows who is expected to act next, and the audit records the hand-off. | `run:u06_dispatch.mjs#handoff` | todo | spec-derived |
-| U06-S08 | state | Inbox errors: a failed dispatch shows the mapped error inline on the dialog and the inbox is unchanged; no row is created optimistically. | `dom:u06_dispatch.mjs#error` | todo | spec-derived |
-| U06-S09 | view | The inbox is reachable (there is no rail entry in v3 — the repo row's count was the v2 entry point; `data-inbox` handles exist at `P:2192–2194` but no element carries the attribute). Verdict: give the inbox a real entry (rail count or repo row badge) or drop the handler. | `dom:u06_inbox.mjs#entry` | todo | gap |
-| U06-S10 | interaction | Every inbox action is traceable to a protocol method (doc 11 §12): the row opens a submission, `派活` → dispatch, nothing is decorative. | `dom:u06_inbox.mjs#actionable` | todo | |
+| U06-S01 | view | Inbox layout mirrors PRs: `.with-side` `240px + 1fr`; left nav `收件箱` with counts `待审 2 / 要求修改 1 / 进行中 1 / 已完成 3` and the 说明 block explaining that one inbox item = one local submission (`P:1571–1580`). | `dom:u06_inbox.mjs#layout` | done | |
+| U06-S02 | view | Header `变更收件箱` 20px/400, `local · not pushed` pill, primary `派活给 Bot` button (`P:1582`). | `dom:u06_inbox.mjs#header` | done | |
+| U06-S03 | view | Rows: 24×24 avatar, title link, meta with Bot name + state label, right-aligned mono `+48 −12 · 2 小时前` (`P:1584–1597`). | `dom:u06_inbox.mjs#rows` | done | |
+| U06-S04 | state | Counts match server state exactly (doc 15 U06): the four numbers are computed from `submission.list`, and an action in U05 updates them without a full reload. | `dom:u06_inbox.mjs#counts` | done | spec-derived |
+| U06-S05 | interaction | `派活给 Bot` opens the dispatch flow: choose Bot(s), workstream/branch, prompt; dispatch creates the run and the inbox row appears when the Bot submits. | `run:u06_dispatch.mjs#dispatch` | done | |
+| U06-S06 | state | Honest empty: `还没有提交 · 派活给 Bot 后，它完成工作会在这里请求评审` from `data-empty` (`P:1584`); the `派活给 Bot` button stays available in the empty state. | `dom:u06_inbox.mjs#empty` | done | |
+| U06-S07 | state | Hand to maintainer: a submission the human does not want to decide can be handed to the maintainer Bot; the row shows who is expected to act next, and the audit records the hand-off. | `run:u06_dispatch.mjs#handoff` | done | spec-derived |
+| U06-S08 | state | Inbox errors: a failed dispatch shows the mapped error inline on the dialog and the inbox is unchanged; no row is created optimistically. | `dom:u06_dispatch.mjs#error` | done | spec-derived |
+| U06-S09 | view | The inbox is reachable (there is no rail entry in v3 — the repo row's count was the v2 entry point; `data-inbox` handles exist at `P:2192–2194` but no element carries the attribute). Verdict: give the inbox a real entry (rail count or repo row badge) or drop the handler. | `dom:u06_inbox.mjs#entry` | done | gap |
+| U06-S10 | interaction | Every inbox action is traceable to a protocol method (doc 11 §12): the row opens a submission, `派活` → dispatch, nothing is decorative. | `dom:u06_inbox.mjs#actionable` | done | |
 
 ---
 
