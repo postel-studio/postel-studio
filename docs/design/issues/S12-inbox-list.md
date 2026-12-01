@@ -22,7 +22,7 @@ per-panel empty/error polish is S18. No pagination (S12 禁止事项): the exist
   the right-hand About column is static description, not a navigation surface
   (`shots/v2/v2-code.png`). The left sidebar already has a proven, keyboard-accessible
   row pattern (`li[data-repo-id]`, `role=button`, click/Enter/Space → `selectRepo`,
-  `assets.py:864-888`). Therefore: each repo row gains a small `变更收件箱` link with a
+  `assets.py:869-893`). Therefore: each repo row gains a small `变更收件箱` link with a
   candidate count; clicking it selects that repo (same `selectRepo`) and expands
   `#inbox`. One repo's inbox at a time — candidates are queried by `repoId`, so a
   per-repo entry matches the data model and avoids an unscoped global list.

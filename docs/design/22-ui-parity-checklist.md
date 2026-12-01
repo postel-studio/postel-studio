@@ -106,8 +106,8 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
-| U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **14** | **244** | **178** | **73** |
+| U09 | browser acceptance harness + gate mechanics | 12 | 0 | 12 | — | 12 |
+| **Total** | | **260** | **2** | **256** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -120,8 +120,8 @@ Row counts are asserted against the tables in this file by `tools/acceptance/u00
 **U10 (the closing sweep)** wired D07's read frames into Issues / Actions / Code and the single-file
 view, ruled `U01a-S21`/`S23` to the shipped semantics, split `U07-S19`, closed `U02-S08`/`U04-S31`,
 and fixed Q02's **G2** href sink. Row texts amended there are listed in
-[`issues/U10-closing-sweep.md`](issues/U10-closing-sweep.md) §2. After it: **260 rows, 14 `todo`
-(12 × U09 gate mechanics, `U04-S44` forks `todo+gap`, `U05-S20`), 244 `done`, 2 `n/a`.**
+[`issues/U10-closing-sweep.md`](issues/U10-closing-sweep.md) §2. After it: **260 rows, 2 `todo`
+(`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.**
 
 ---
 
@@ -301,7 +301,7 @@ Source: `.crail` (`P:857–886`), section markup (`P:1018–1087`), folder CSS (
 | U01a-S09 | view | Repo row (`.crepo`) shows the same stacked avatar treatment plus a `.cnt` pill on the right (`P:940`) when the repo has pending items; repos with 0 pending show no pill. | `dom:u01c_rail.mjs#repo-count` | done | done: `.cnt` 来自真实 `candidate.list {reviewState:local_only}`（C08：2/1/无），0 条不画胶囊；读失败是「未知」不是 0 |
 | U01a-S10 | view | Rail footer (`P:1081–1085`): local user chip 26px circle + label, `连接应用` pill (28px, 11.5px), settings icon button; separated by a top border `--border`; pinned to the bottom (`.crail-foot`, `flex:none`). | `dom:u01c_rail.mjs#rail-foot` | done | done: 页脚钉底（`bottom` 与轨道底差 ≤1px）、26px 圆形身份、28px `连接应用`（M5 禁用）、上边框 `--line`；`#open-settings` 真的打开 U07 的弹窗（C11） |
 | U01a-S11 | view | Rail top row (`P:1019–1024`): search, notifications, `+` in that order, each 32×32 circular `.crail-ibtn` with `title`; `+` has `id="new-menu"`. | `dom:u01c_rail.mjs#rail-top` | done | done: 顶行三颗 32px 圆钮（搜索/通知/新建，各有 `title`+`aria-label`）；搜索**真的筛行**（C10：按名字命中、其余段报「没有匹配」而 `data-state` 仍是 ready），通知是真实待审计数（C09：3 = 2+1，逐仓库条目；空内核不出数字、浮层说「还没有绑定仓库」） |
-| U01a-S12 | view | Only the middle region scrolls (`.crail-body`, `overflow:auto`); the top row and the footer stay put at 1280×800 and 1440×900. | `shot:u01c/parity/1440x900/dark/rail` | done | done: 原型 vs 实现逐像素（同视口/同 DPR/同主题，1440×900 与 1280×800 × dark/light，文字蒙版 + 按段 ±2px 对齐），并存 `parity.json`；结构几何（轨道宽/顶行高/段头高/行高/页脚高/段位置）全部 Δ≤2px，bots/groups 段像素差 ≤3%，repos 段 8–10%（原型 `.crepo .grp` 是死选择器，副标题按 14px 渲染，见 U01c 规格 §4.3） |
+| U01a-S12 | view | Only the middle region scrolls (`.crail-body`, `overflow:auto`); the top row and the footer stay put at 1280×800 and 1440×900. | `shot:1440x900/dark/rail` | done | done: 原型 vs 实现逐像素（同视口/同 DPR/同主题，1440×900 与 1280×800 × dark/light，文字蒙版 + 按段 ±2px 对齐），并存 `parity.json`；结构几何（轨道宽/顶行高/段头高/行高/页脚高/段位置）全部 Δ≤2px，bots/groups 段像素差 ≤3%，repos 段 8–10%（原型 `.crepo .grp` 是死选择器，副标题按 14px 渲染，见 U01c 规格 §4.3） |
 | U01a-S13 | view | Rail renders real data: every Bot, group and repo row comes from a protocol method, never from the prototype's mock list. Zero rows ⇒ the empty states of U01a-S19, not a blank region. | `dom:u01a_shell.mjs#A1` | done | spec-derived |
 | U01a-S14 | state | Long names truncate with `text-overflow:ellipsis` on name and snippet without breaking row height (`.nm`, `.snip`, `P:873–874`); a 200-character Bot name is the fixture. | `dom:u01a_shell.mjs#A14` | done | |
 
@@ -376,7 +376,7 @@ Source: drag CSS (`P:981–984`), drag JS (`P:2704–2806`), menu (`P:931–935`
 |---|---|---|---|---|---|
 | U01b-S13 | dialog | `#new-menu` toggles `#newmenu`; clicking outside or on the `+` again closes it (`P:2560–2578`); `Escape` closes it. | `dom:u01b_shell.mjs#U01b-S13` | done | |
 | U01b-S14 | view | Exactly five entries in this order and this copy: `新建 Bot` (`+`), `导入智能体` (`⇩`), `新建群聊` (`◎`), `新建分组` (`▣`), `添加仓库` (`▤`) (`P:1027–1031`), each `.newmenu-item` with an 18px `.mi` glyph column (style `P:933–935`). | `dom:u01b_shell.mjs#U01b-S14` | done | |
-| U01b-S15 | view | Menu geometry: absolutely positioned at `left:8px; top:52px; width:270px`, radius `14px`, `z-index:30`, `padding:8px`, shadow `0 16px 40px rgba(0,0,0,.22)` (`P:931`); it overlays the rail, it does not push it. | `shot:u01b/02-newmenu-dark.png` | done | |
+| U01b-S15 | view | Menu geometry: absolutely positioned at `left:8px; top:52px; width:270px`, radius `14px`, `z-index:30`, `padding:8px`, shadow `0 16px 40px rgba(0,0,0,.22)` (`P:931`); it overlays the rail, it does not push it. | `shot:u01b/02-newmenu-dark.png`; `run:u09_shots.mjs#newmenu` | done | |
 | U01b-S16 | animation | Menu enters with `popIn .16s cubic-bezier(.2,.8,.2,1) both`, `transform-origin: top left` (`P:993`); items hover `background .12s ease` (`P:1004`). | `css:u01b_shell.mjs#U01b-S16` | done | |
 | U01b-S17 | interaction | On open, focus moves to `.newmenu-search` (`P:2563`, input at `P:1026`); `↑/↓` move through entries and `Enter` activates; the search input **filters nothing in the prototype** — either implement filtering or remove it (Q4). | `dom:u01b_shell.mjs#U01b-S17` | done | gap |
 | U01b-S18 | interaction | Entry → surface wiring: `新建 Bot` → `#newbot-modal`; `新建群聊` → `#group-modal` (and switches to chat mode first); `新建分组` → `#folder-modal`; `添加仓库` → `#addrepo-modal`; `导入智能体` → toast `导入智能体属于 M5，这里先占位` (`P:2570–2573`). The toast is placeholder copy: it must be replaced by the real import flow or by an honest "M5" disabled state, not a fake. | `dom:u01b_shell.mjs#U01b-S18` | done | question |
@@ -422,7 +422,7 @@ group thread (`P:896–901`).
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S01 | view | The Bot page is a chat-first column: thread scrolls, composer is fixed at the bottom, no page padding (`#chat-view #pg-bot{padding:0;height:100vh}`, `P:889`). | `shot:u02/01-bot-chat.png` | done | |
+| U02-S01 | view | The Bot page is a chat-first column: thread scrolls, composer is fixed at the bottom, no page padding (`#chat-view #pg-bot{padding:0;height:100vh}`, `P:889`). | `shot:u02/01-bot-chat.png`; `run:u09_shots.mjs#bot-chat` | done | |
 | U02-S02 | view | Header is a **centered pill**, not a header row: `.chat-pill` with avatar 22×22, name, and status text (`.st`, 11px, `--rk-working`), horizontally centred, `max-width:82%` (`P:941–945`). | `dom:u02_chat.mjs#U02-S02` | done | |
 | U02-S03 | view | Day divider `.rkb-day` (11px, `--rk-faint`, centred) appears once per calendar day of the transcript. | `dom:u02_chat.mjs#U02-S03` | done | |
 | U02-S04 | view | Bot message: author name 12px/600 above a 14px/21px text block, `max-width:620px`, left aligned (`.rkb-msg`, `.rkb-bname`, `.rkb-text`; `P:543–547`). | `dom:u02_chat.mjs#U02-S04` | done | |
@@ -461,7 +461,7 @@ group thread (`P:896–901`).
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U02-S30 | view | `#pg-bots` is the repo's group chat: `.repo-chat` with a `.grp-headpill` (`#rp-title` = repo name, `#rp-meta` = `仓库 · <path> · main`), the same thread components, and the same composer (`P:1314–1334`). Padding `0` on the page (`P:952`), `.repo-chat` height `calc(100vh - 92px)` (`P:953`), thread padding `16px 26px 8px` (`P:955`). | `shot:u02/12-repo-bots.png` | done | |
+| U02-S30 | view | `#pg-bots` is the repo's group chat: `.repo-chat` with a `.grp-headpill` (`#rp-title` = repo name, `#rp-meta` = `仓库 · <path> · main`), the same thread components, and the same composer (`P:1314–1334`). Padding `0` on the page (`P:952`), `.repo-chat` height `calc(100vh - 92px)` (`P:953`), thread padding `16px 26px 8px` (`P:955`). | `shot:u02/12-repo-bots.png`; `run:u09_shots.mjs#repo-bots` | done | |
 | U02-S31 | state | The repo's Bots thread is scoped to that repo: switching repos swaps the thread, and messages must not leak between repos. | `dom:u02_chat.mjs#U02-S31` | done | spec-derived |
 | U02-S32 | view | Repo composer placeholder `给这个仓库的 Bot 发消息` (`P:1328`); a message sent here is attributed to the repo conversation, not to an individual Bot. | `dom:u02_chat.mjs#U02-S32` | done | |
 | U02-S33 | view | The Bots tab is the **default** tab when a repo opens (D20): `showRepoMode()` clears and re-selects `data-page="bots"` (`P:2387`), and `#pg-bots` carries `.page.on` in the static markup (`P:1314`). | `dom:u02_chat.mjs#U02-S33` | done | |
@@ -515,7 +515,7 @@ Source: `#repo-view` (`P:1287`), `.gtop` (`P:97–108`, `P:656–667`), `.tabs`/
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
 | U04-S01 | view | Opening a repo hides `#chat-view` and shows `#repo-view`; exactly one `.tab` carries `.on`, and it is the tab being shown (`showRepoMode`, `P:2387`). | `dom:u04_repo.mjs#U04-S01` | done |  |
-| U04-S02 | view | `.gtop` (P:97, restyled P:656): 24×24 `.gtile` letter tile, breadcrumb `owner / repo` in 15px, `Private` `.vis` pill, right-aligned rounded search. No border on the bar (`border-bottom:0`). Page body starts directly under the tab bar. | `dom:u04_repo.mjs#U04-S02`; `shot:u04/01-code.png` | done |  |
+| U04-S02 | view | `.gtop` (P:97, restyled P:656): 24×24 `.gtile` letter tile, breadcrumb `owner / repo` in 15px, `Private` `.vis` pill, right-aligned rounded search. No border on the bar (`border-bottom:0`). Page body starts directly under the tab bar. | `dom:u04_repo.mjs#U04-S02`; `shot:u04/01-code.png`; `run:u09_shots.mjs#code` | done |  |
 | U04-S03 | view | Breadcrumb classes: `.o` (owner) `--fg-muted`/400, `.r` (repo) `--fg`/600, `.sep` muted; hover on either becomes `--link` with no underline (`P:628–630`). | `dom:u04_repo.mjs#U04-S03` | done |  |
 | U04-S04 | view | Tab bar (`P:669–675`): 8 tabs, `height:44px`, `padding:0 10px`, `gap:6px`, `font-size:13px`, `--fg-muted` when idle, `--fg`/500 with `2px` `--fg` underline when `.on`; horizontal overflow scrolls rather than wrapping. | `dom:u04_repo.mjs#U04-S04` | done |  |
 | U04-S05 | view | Tab names are **verbatim and in order**: `Bots` (with 6×6 live dot), `Code`, `Issues 0`, `Pull requests 3`, `Actions`, `Projects`, `Security and quality 1`, `Insights` (`P:1301–1308`). Counts are `.cn` pills (11px, `--bg-muted`); they come from real data or are omitted, never faked (D4/D29 "no fake numbers"). | `dom:u04_repo.mjs#U04-S05` | done |  |
@@ -525,7 +525,7 @@ Source: `#repo-view` (`P:1287`), `.gtop` (`P:97–108`, `P:656–667`), `.tabs`/
 | U04-S09 | state | Code-page right panel collapse widens content to one column (`P:752–753`); every other repo page keeps its own two-column layout (`.with-side` `P:144`, `.sec-grid` `P:190`, `.repo-layout` `P:228`). | `dom:u04_repo.mjs#U04-S09` | done |  |
 | U04-S10 | state | Loading: each repo page shows a per-page skeleton while `repo.*` requests are in flight, never an empty state. | `dom:u04_repo.mjs#U04-S10` | done | spec-derived |
 | U04-S11 | state | Error: a failed `repo.*` call renders an error block with the mapped Chinese message + retry, and leaves the breadcrumb/tabs intact (S18 D1–D4). | `dom:u04_repo.mjs#U04-S11` | done | spec-derived |
-| U04-S12 | state | Disconnected: a banner states the kernel is unreachable; the current tab keeps its last rendered content and the tab bar stays usable (no white screen). | `dom:u04_repo.mjs#U04-S12`; `shot:u04/11-disconnected.png` | done | spec-derived |
+| U04-S12 | state | Disconnected: a banner states the kernel is unreachable; the current tab keeps its last rendered content and the tab bar stays usable (no white screen). | `dom:u04_repo.mjs#U04-S12`; `shot:u04/11-disconnected.png`; `run:u09_shots.mjs#disconnected` | done | spec-derived |
 | U04-S13 | state | Honest-empty contract: every data-bearing element carries `data-source` and, where applicable, `data-empty` (18 `data-source` annotations exist at `P:1098–1584`); a completeness check fails when a page has data elements without annotations (doc 11 §8.2). | `dom:u04_repo.mjs#U04-S13`（7 页 34 个 data-source） | done | spec-derived |
 
 ### 9.2 Bots tab
@@ -545,7 +545,7 @@ Covered by U02-S30…S33. One row here for the tab-level frame only.
 | U04-S17 | state | Files table shows real `repo.tree` data (dirs first, then files, or the platform's order — record which), `truncated:true` renders an explicit "showing first N of M" row rather than silently cutting the list (doc 11 §9 caps). | `dom:u04_repo.mjs#U04-S17` | done | spec-derived |
 | U04-S18 | view | README block (`.readme`, `P:245–256`; markup `P:1363–1376`): header 13px/600 with an icon, body `24px 32px` padding, `16px/1.6` text, `h1` `2em` with a bottom border, `pre` on `--bg-muted` with radius, `blockquote` with a `.25em` left border. It is rendered from sanitized server-side HTML (D3), never `innerHTML` on raw input. | `dom:u04_repo.mjs#U04-S18` | done |  |
 | U04-S19 | state | README absent → the block is omitted (or shows the honest "no README" copy); README > 256 KiB is truncated with a notice. | `dom:u04_repo.mjs#U04-S19`（B2 无 README / 256 KiB 截断标记） | done | spec-derived |
-| U04-S20 | view | About sidebar (`P:1377–1396`; `.side` `P:257`): description, `about-fork` block (`fork of <b>owner/repo</b>` + `upstream 未配置 · …`), external link row, topic pills, Releases / Packages / Contributors blocks with counts, Languages bar + legend. Sidebar column is `296px` (`P:228`), gaps `22px` (`P:257`). | `test:tests/test_u04_repo_views.py#test_about_sidebar_omits_blocks_without_a_frame`; `shot:u04/02-code-dir.png` | done |  |
+| U04-S20 | view | About sidebar (`P:1377–1396`; `.side` `P:257`): description, `about-fork` block (`fork of <b>owner/repo</b>` + `upstream 未配置 · …`), external link row, topic pills, Releases / Packages / Contributors blocks with counts, Languages bar + legend. Sidebar column is `296px` (`P:228`), gaps `22px` (`P:257`). | `test:tests/test_u04_repo_views.py#test_about_sidebar_renders_languages_from_stats_only`; `shot:u04/02-code-dir.png`; `run:u09_shots.mjs#code` | done |  |
 | U04-S21 | state | About is derived, never guessed: `fork of` appears only when an `upstream` remote exists; otherwise `upstream 未配置` (doc 11 §7.4). Languages come from `repo.stats` or the block is omitted. | `dom:u04_repo.mjs#U04-S21` | done | spec-derived |
 | U04-S22 | state | Long paths: a 120-character file name truncates inside `.name-cell` with `ellipsis` and keeps the row height (`.name-cell`, `P:243`); a long commit message truncates in `.cell-msg` (`P:244`). | `dom:u04_repo.mjs#U04-S22` | done |  |
 
@@ -555,7 +555,7 @@ Covered by U02-S30…S33. One row here for the tab-level frame only.
 |---|---|---|---|---|---|
 | U04-S23 | view | Issues page: `Issues` heading 20px/400, a **disabled** `New issue` button (disabled because the product does not create issues), and the honest empty box (`P:1397–1407`). | `dom:u04_repo.mjs#U04-S23` | done |  |
 | U04-S24 | view | Empty copy is a **result**: when the remote answers an empty page the page shows `No issues found` as `.empty2 .big`, then `这个仓库还没有 Issues。` + the explainer, `data-source="remote.issue.list"`, `data-empty="No issues found"` (`P:1399–1402`). A read failure is a different sentence **and** a different `data-state` (`error` + mapped Chinese + retry), and a local binding is a third (`unsupported` + "这个适配器没有 issues"): "read failed" / "nothing here" / "this adapter cannot see it" are never conflated. | `dom:u10_sweep.mjs#U04-S24` | done |  |
-| U04-S25 | state | When the remote actually has issues and the read is supported, the page lists them (number, title, state, labels, author) with a state filter and `nextCursor` paging — the empty state is a result, not a hardcoded page (D4/Q16). A page length is not a total: the tab pill is written only when the last page is on screen. | `dom:u10_sweep.mjs#U04-S25`；`test:tests/test_u04_repo_views.py#test_issues_page_reads_the_server_frame` | done |  |
+| U04-S25 | state | When the remote actually has issues and the read is supported, the page lists them (number, title, state, labels, author) with a state filter and `nextCursor` paging — the empty state is a result, not a hardcoded page (D4/Q16). A page length is not a total: the tab pill is written only when the last page is on screen. | `dom:u10_sweep.mjs#U04-S25`；`test:tests/test_u10_closing_sweep.py#test_issues_page_reads_the_server_frame_and_the_five_states_are_distinct` | done |  |
 
 ### 9.5 Pull requests tab (local submissions)
 
@@ -582,7 +582,7 @@ Covered by U02-S30…S33. One row here for the tab-level frame only.
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S37 | view | Projects page: heading, `All` / `Templates` tabbar, search + `Sort: Recently updated ▾`, inner tabbar `Open 0` / `Closed 0`, empty box `No projects found` + `这个仓库还没有 Projects。` + the "参照页保持名称与空态；不伪造项目数据" note (`P:1655–1664`). | `dom:u04_repo.mjs#U04-S37`; `shot:u04/05-projects.png` | done |  |
+| U04-S37 | view | Projects page: heading, `All` / `Templates` tabbar, search + `Sort: Recently updated ▾`, inner tabbar `Open 0` / `Closed 0`, empty box `No projects found` + `这个仓库还没有 Projects。` + the "参照页保持名称与空态；不伪造项目数据" note (`P:1655–1664`). | `dom:u04_repo.mjs#U04-S37`; `shot:u04/05-projects.png`; `run:u09_shots.mjs#projects` | done |  |
 
 ### 9.8 Security and quality tab
 
@@ -614,25 +614,25 @@ decision/checks/audit sidebar (`P:1539–1564`).
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
 | U05-S01 | view | Back link `.breadcrumb-back` (`Back to Pull requests`, 12px muted, hover `--link`, `P:384`; markup `P:1457`) returns to the PR tab with its tab state intact (`data-goto="pulls"`, `P:1457`). | `dom:u05_submission.mjs#back` | done | |
-| U05-S02 | view | Head row: state label, `h2` title 20px/500 `line-height:1.35`, mono `#12`, and the `local · not pushed` pill (`P:357`, `P:1459–1462`). | `shot:1440x900/dark/submission` | done | |
+| U05-S02 | view | Head row: state label, `h2` title 20px/500 `line-height:1.35`, mono `#12`, and the `local · not pushed` pill (`P:357`, `P:1459–1462`). | `shot:1440x900/dark/submission`; `run:u09_shots.mjs#submission` | done | |
 | U05-S03 | view | Meta line: submitter avatar + `Builder 提交`, `branch → main` in `<code>`, round, and three separators with links `Builder 的 Bot 页` / `打开工作区` (`P:1463–1467`). | `dom:u05_submission.mjs#meta` | done | |
 | U05-S04 | view | Policy line states the mode and the next actor in words: label `assisted`, `主 Bot Maintainer 已评审：通过`, `下一步：你点「集成到 main」`, `受保护路径：无`, right-aligned `policy: assisted` (`P:1469–1475`). The mode must match repo policy (D9 default `auto`). | `dom:u05_submission.mjs#policy` | done | |
-| U05-S05 | view | Round diff box: header `第 2 轮改动` + `相对上次评审的增量 · 全量 diff 可切换`; `.diffbox` monospace 12px/1.6, `max-height:420px`, `padding:10px 0`, hunk lines `--link`, `add` `rgba(63,185,80,.14)`, `del` `rgba(248,81,73,.14)`, meta lines muted (`P:363–368`, `P:1479–1493`). | `dom:u05_submission.mjs#round-diff` | done | |
-| U05-S06 | interaction | The delta/full-diff switch works: `相对上次评审的增量` is the default, `全量 diff` is one click away and both are labelled (the prototype shows only the delta and says "可切换" without a control — Q7). | `dom:u05_submission.mjs#diff-toggle` | done | gap |
+| U05-S05 | view | Round diff box: header `第 2 轮改动` + `相对上次评审的增量 · 全量 diff 可切换`; `.diffbox` monospace 12px/1.6, `max-height:420px`, `padding:10px 0`, hunk lines `--link`, `add` `rgba(63,185,80,.14)`, `del` `rgba(248,81,73,.14)`, meta lines muted (`P:363–368`, `P:1479–1493`). | `dom:u05_submission.mjs#U05-S05` | done | |
+| U05-S06 | interaction | The delta/full-diff switch works: `相对上次评审的增量` is the default, `全量 diff` is one click away and both are labelled (the prototype shows only the delta and says "可切换" without a control — Q7). | `dom:u05_submission.mjs#U05-S06` | done | gap |
 | U05-S07 | view | Review thread card (`.rv-card`, `P:682`): header `评审记录` with right-aligned counts `2 轮 · 2 条评论 · 1 条回复`; per round a header line with `第 N 轮`, a decision tag (`.rv-tag.req` `--rk-warning` / `.rv-tag.ok` `--rk-success`), and right-aligned author+time. | `dom:u05_submission.mjs#thread` | done | |
-| U05-S08 | view | Comment anatomy (`.rv-c`, `P:694–708`): 28×28 blob avatar (`.rv-av`), meta row with bold author 12.5px, `.rv-role` pill (`主 Bot` / `Worker Bot`), optional `.rv-anchor` file:line chip (mono 10.5px), body 13px/20px with inline `code` styling, and `.rv-act` quiet actions. | `css:u_tokens.mjs#rv-comment` | done | |
-| U05-S09 | view | Replies are indented: `.rv-c.reply{margin-left:44px}` with a 24×24 avatar and no top border (`P:696`). | `dom:u05_submission.mjs#reply-indent` | done | |
-| U05-S10 | interaction | `回复` posts a comment anchored to that round/line and appears in the thread without reload (prototype buttons at `P:1506`, `P:1531` are unwired). `查看增量` opens the round's diff. | `run:u05_comments.mjs#reply` | done | gap |
+| U05-S08 | view | Comment anatomy (`.rv-c`, `P:694–708`): 28×28 blob avatar (`.rv-av`), meta row with bold author 12.5px, `.rv-role` pill (`主 Bot` / `Worker Bot`), optional `.rv-anchor` file:line chip (mono 10.5px), body 13px/20px with inline `code` styling, and `.rv-act` quiet actions. | `dom:u05_submission.mjs#U05-S08` | done | |
+| U05-S09 | view | Replies are indented: `.rv-c.reply{margin-left:44px}` with a 24×24 avatar and no top border (`P:696`). | `dom:u05_submission.mjs#U05-S09` | done | |
+| U05-S10 | interaction | `回复` posts a comment anchored to that round/line and appears in the thread without reload (prototype buttons at `P:1506`, `P:1531` are unwired). `查看增量` opens the round's diff. | `run:u05_submission.mjs#U05-S10` | done | gap |
 | U05-S11 | view | Decision sidebar (`.team.decide`): stacked full-width buttons `集成到 main（ff-only）` (primary), `要求修改`, `拒绝` (danger), and the hint `集成是人的动作（assisted）；main 永不重写。` (`P:1539–1548`, `.decide .btn{width:100%}` `P:369`). | `dom:u05_submission.mjs#decision` | done | |
-| U05-S12 | interaction | `集成到 main` performs the ff-only integration and the page moves to the integrated state; when `main` has moved it **fails** with the mapped error and returns the submission to the worker (doc 19 §4) — no force, no rewrite. | `run:u05_integrate.mjs#ff-only` | done | spec-derived |
-| U05-S13 | interaction | `要求修改` and `拒绝` require a comment/round and set the submission state; the PR tab counts change accordingly (`待审 2 → 1`, `要求修改 0 → 1`). | `run:u05_integrate.mjs#decisions` | done | |
-| U05-S14 | state | `integrate` is disabled with a reason when the viewer lacks the capability or the mode is `manual`, or when the worker is L2+ and the mode would be `auto` (D9 gating). Disabled buttons must carry the reason, not just grey out (S18 §4). | `dom:u05_submission.mjs#integrate-gating` | done | spec-derived |
+| U05-S12 | interaction | `集成到 main` performs the ff-only integration and the page moves to the integrated state; when `main` has moved it **fails** with the mapped error and returns the submission to the worker (doc 19 §4) — no force, no rewrite. | `run:u05_submission.mjs#U05-S12` | done | spec-derived |
+| U05-S13 | interaction | `要求修改` and `拒绝` require a comment/round and set the submission state; the PR tab counts change accordingly (`待审 2 → 1`, `要求修改 0 → 1`). | `run:u05_submission.mjs#U05-S13` | done | |
+| U05-S14 | state | `integrate` is disabled with a reason when the viewer lacks the capability or the mode is `manual`, or when the worker is L2+ and the mode would be `auto` (D9 gating). Disabled buttons must carry the reason, not just grey out (S18 §4). | `dom:u05_submission.mjs#U05-S14` | done | spec-derived |
 | U05-S15 | view | Checks card: 4 `.check-row`s — `CI 质量门禁 success`, `受保护路径 无`, `工作区状态 clean`, `基线 main @ 4b5a568` (mono 11px), each with a right-aligned `--success` value (`P:1549–1556`). | `dom:u05_submission.mjs#checks` | done | |
 | U05-S16 | view | Audit card: copy `Bot 的 review / 集成动作与人的决定分别入库（audit.list）` and a real audit row list once available (M4 renders, enforcement M5) (`P:1558–1563`). | `dom:u05_submission.mjs#audit` | done | |
 | U05-S17 | state | Protected paths: when the submission touches `.github/workflows/**`, `LICENSE*`, `NOTICE`, `release/**`, `migrations/**`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `.env*` (doc 20 §1), the policy line says `受保护路径：<paths>` and `集成到 main` is unavailable in every mode. | `dom:u05_submission.mjs#protected` | done | spec-derived |
-| U05-S18 | state | Round semantics: round *k* shows the delta against the last reviewed snapshot; the full diff is still reachable (doc 11 §4.3). Reviewed comments stay anchored to their commit sha + path + line; a force-push of the branch must not silently re-anchor them. | `run:u05_rounds.mjs#delta` | done | spec-derived |
+| U05-S18 | state | Round semantics: round *k* shows the delta against the last reviewed snapshot; the full diff is still reachable (doc 11 §4.3). Reviewed comments stay anchored to their commit sha + path + line; a force-push of the branch must not silently re-anchor them. | `run:u05_submission.mjs#U05-S18` | done | spec-derived |
 | U05-S19 | state | Empty/edge states: a submission with 0 comments shows `还没有评论` and the decision buttons; a submission whose branch is gone shows a terminal state with the reason, not a broken page. | `dom:u05_submission.mjs#empty` | done | spec-derived |
-| U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | todo | |
+| U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | todo | gap：缺聊天侧 `approval.requested` producer（U05 的后续刀） |
 
 ---
 
@@ -717,18 +717,18 @@ gate mechanics.
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U09-S01 | interaction | One acceptance script per slice (`u01a_*`, `u01b_*`, `u02_*`, …), each exiting `0` only when all its `CHECK` lines pass; a failing row prints `CHECK ✗ <label>` and the run keeps going so one run lists every failure. | `run:u09_all.mjs` | todo | spec-derived |
-| U09-S02 | interaction | `tools/acceptance/u00_coverage.mjs` re-runs the U00-S01…S08 checks against the checklist file and the frozen prototype; a row deleted from the doc, or a new prototype surface without a row, fails. | `run:u00_coverage.mjs` | todo | spec-derived |
-| U09-S03 | interaction | **Every row must be `done` or `n/a`-with-reason.** The gate command fails while any row is `todo`; `n/a` requires a written reason in the `What must be true` cell. | `run:u09_gate.mjs#no-todo` | todo | spec-derived |
-| U09-S04 | interaction | A row may be flipped to `done` **only** when its artefact exists: `dom:`/`run:` → the named script passes in this run; `css:` → the computed-style assertion is in the shared tokens script; `shot:` → the diff image exists **and** its diff score is within the recorded threshold. The gate re-derives status from artefacts, not from the doc, and fails on a mismatch in either direction. | `run:u09_gate.mjs#artefact-proof` | todo | spec-derived |
-| U09-S05 | interaction | Screenshot parity: for every `shot:` row, both viewports (`1440×900`, `1280×800`) × both themes (`dark`, `light`) exist under `docs/design/shots/parity/`; the prototype image is rendered from the frozen file at the same time as the app image (same browser, same DPR, same font set). | `run:u09_shots.mjs` | todo | spec-derived |
-| U09-S06 | token | Threshold: pixel-diff ratio ≤ 0.5% per screenshot, no text-region diff at all (structural assertions carry the copy). A diff above the threshold fails; a threshold change is a checklist edit, not a silent bump. | `run:u09_shots.mjs#threshold` | todo | spec-derived |
-| U09-S07 | interaction | Reduced motion is exercised, not just declared: every animation row is re-checked with `prefers-reduced-motion: reduce` and must show no motion while still changing state. | `run:u09_motion.mjs#reduced` | todo | spec-derived |
-| U09-S08 | interaction | Keyboard-only run: the rail, the menu, the dialogs and every tab are operable with Tab/Enter/Space/Esc/arrows; the run records the focus path and fails on a trap or a missing ring. | `run:u09_keyboard.mjs` | todo | spec-derived |
-| U09-S09 | interaction | No placeholder language anywhere in the product UI: a text scan for `M5`, `占位`, `coming soon`, `TODO`, `未实现` on every surface fails unless the row is explicitly `n/a` with a reason (D29: "no placeholder pages and no coming soon"). | `run:u09_gate.mjs#no-placeholders` | todo | spec-derived |
-| U09-S10 | interaction | Real data only: the prototypes' mock strings (`Builder`, `postel-studio`, `t1：候选详情与拒绝理由`, `0b163e0`, `12.4 / 64 KiB`, the 3 sample run rows) must not appear in the real app unless they are genuinely the data. | `dom:u09_gate.mjs#no-mock-leak` | todo | spec-derived |
-| U09-S11 | interaction | The gate runs in `scripts/check.sh` as an opt-in target (`bash scripts/check.sh ui`) that is required by Q01 but not by every local `check.sh all` (needs Chrome); CI runs it on the UI lane. | `run:scripts/check.sh ui` | todo | spec-derived |
-| U09-S12 | interaction | The checklist itself is re-audited at the end of M4 and M5: rows that were `done` are re-run, and any prototype surface added after this doc was frozen gets a row before the gate can pass (D29 change control: amendments go through doc 20 §4). | `run:u09_gate.mjs#reaudit` | todo | spec-derived |
+| U09-S01 | interaction | One acceptance script per slice (`u01a_*`, `u01b_*`, `u02_*`, …), each exiting `0` only when all its `CHECK` lines pass; a failing row prints `CHECK ✗ <label>` and the run keeps going so one run lists every failure. | `run:u09_all.mjs` | done | spec-derived |
+| U09-S02 | interaction | `tools/acceptance/u00_coverage.mjs` re-runs the U00-S01…S08 checks against the checklist file and the frozen prototype; a row deleted from the doc, or a new prototype surface without a row, fails. | `run:u00_coverage.mjs` | done | spec-derived |
+| U09-S03 | interaction | **Every row must be `done` or `n/a`-with-reason.** The gate command fails while any row is `todo`; `n/a` requires a written reason in the `What must be true` cell. | `run:u09_gate.mjs#no-todo` | done | spec-derived |
+| U09-S04 | interaction | A row may be flipped to `done` **only** when its artefact exists: `dom:`/`run:` → the named script passes in this run; `css:` → the computed-style assertion is in the shared tokens script; `shot:` → the diff image exists **and** its diff score is within the recorded threshold. The gate re-derives status from artefacts, not from the doc, and fails on a mismatch in either direction. | `run:u09_gate.mjs#artefact-proof` | done | spec-derived |
+| U09-S05 | interaction | Screenshot parity: for every `shot:` row, both viewports (`1440×900`, `1280×800`) × both themes (`dark`, `light`) exist under `docs/design/shots/parity/`; the prototype image is rendered from the frozen file at the same time as the app image (same browser, same DPR, same font set). | `run:u09_shots.mjs` | done | spec-derived |
+| U09-S06 | token | Threshold: pixel-diff ratio ≤ 0.5% per screenshot, no text-region diff at all (structural assertions carry the copy). A diff above the threshold fails; a threshold change is a checklist edit, not a silent bump. | `run:u09_shots.mjs#threshold` | done | spec-derived |
+| U09-S07 | interaction | Reduced motion is exercised, not just declared: every animation row is re-checked with `prefers-reduced-motion: reduce` and must show no motion while still changing state. | `run:u09_motion.mjs#reduced` | done | spec-derived |
+| U09-S08 | interaction | Keyboard-only run: the rail, the menu, the dialogs and every tab are operable with Tab/Enter/Space/Esc/arrows; the run records the focus path and fails on a trap or a missing ring. | `run:u09_keyboard.mjs` | done | spec-derived |
+| U09-S09 | interaction | No placeholder language anywhere in the product UI: a text scan for `M5`, `占位`, `coming soon`, `TODO`, `未实现` on every surface fails unless the row is explicitly `n/a` with a reason (D29: "no placeholder pages and no coming soon"). | `run:u09_gate.mjs#no-placeholders` | done | spec-derived |
+| U09-S10 | interaction | Real data only: the prototypes' mock strings (`Builder`, `postel-studio`, `t1：候选详情与拒绝理由`, `0b163e0`, `12.4 / 64 KiB`, the 3 sample run rows) must not appear in the real app unless they are genuinely the data. | `dom:u09_gate.mjs#no-mock-leak` | done | spec-derived |
+| U09-S11 | interaction | The gate runs in `scripts/check.sh` as an opt-in target (`bash scripts/check.sh parity`) that is required by Q01 but not by every local `check.sh all` (needs Chrome); CI runs it on the UI lane. | `run:scripts/check.sh parity` | done | spec-derived |
+| U09-S12 | interaction | The checklist itself is re-audited at the end of M4 and M5: rows that were `done` are re-run, and any prototype surface added after this doc was frozen gets a row before the gate can pass (D29 change control: amendments go through doc 20 §4). | `run:u09_gate.mjs#reaudit` | done | spec-derived |
 
 ---
 

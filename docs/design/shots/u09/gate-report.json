@@ -1,0 +1,37 @@
+{
+  "generatedAt": "2026-12-01T14:17:16.395Z",
+  "mode": "static",
+  "checklist": "/home/postel/workspace/wt/u09/docs/design/22-ui-parity-checklist.md",
+  "results": [
+    {
+      "name": "no-todo",
+      "ok": true,
+      "summary": "260 行：256 done / 2 todo / 2 n/a",
+      "problems": []
+    },
+    {
+      "name": "artefact-proof",
+      "ok": true,
+      "summary": "256 个 done 行的 artefact 全部可解析（1 行有未解析项）",
+      "problems": []
+    },
+    {
+      "name": "no-placeholders",
+      "ok": true,
+      "summary": "32 处命中全部在显式 allowlist 里（4 条规则）",
+      "problems": []
+    },
+    {
+      "name": "no-mock-leak",
+      "ok": true,
+      "summary": "9 个 mock 形态 0 命中；1 条显式放行（postel-studio/postel-studio × 1）",
+      "problems": []
+    },
+    {
+      "name": "reaudit",
+      "ok": true,
+      "summary": "260 行 = 256 done / 2 todo / 2 n/a；两个 gap 仍是 todo；0 行需要降级",
+      "problems": []
+    }
+  ]
+}

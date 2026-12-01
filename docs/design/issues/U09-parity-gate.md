@@ -133,14 +133,14 @@ asserts the gate goes red **for that check**:
 
 | # | Seeded defect | Where it is seeded | Expected red |
 |---|---|---|---|
-| **G1** | a row flipped to `done` without a resolvable artefact | checklist copy: `U04-S44` → `done`, proof left pointing at a missing artefact | `CHECK ✗ no-todo` (and `artefact-proof`) |
+| **G1** | a row flipped to `done` without a resolvable artefact | checklist copy: `U05-S20` → `done`, proof left pointing at `run:u05_submission.mjs#from-chat` (no such label) | `CHECK ✗ artefact-proof` |
 | **G2** | an artefact file deleted | a copy of the `shot:` manifest / image tree with `u02/01-bot-chat.png` removed | `CHECK ✗ artefact-proof` |
 | **G3** | a mock string reintroduced into the served bytes | a copy of `assets.py` with `build · chore(release): 0.1.2` injected into `INDEX_HTML` | `CHECK ✗ no-mock-leak` |
 
-`tests/test_u09_parity_gate.py` performs the same three seeds at pytest level (G3 by injecting into
-a copy of the served `INDEX_HTML` and invoking the gate's static mode against it), and
-`tests/test_reverse_checks.py::_U09_INJECTIONS` proves that a mock string injected into the **real**
-`src/postel_studio/web/assets.py` turns the static-gate test red.
+`tests/test_u09_parity_gate.py` performs the same three seeds at pytest level plus a fourth
+(`TODO` outside the allowlist), and `tests/test_reverse_checks.py::_U09_INJECTIONS` proves that a
+mock string / placeholder injected into a copy of the **real** `src/postel_studio/web/assets.py`
+turns the static-gate test red.
 
 ## 6. Re-audit (S12)
 
@@ -173,10 +173,63 @@ The re-audit is mechanical, not a reread:
   (`u09_gate.mjs --static`) and the browser lane separately (U09-S11, Q01). `check.sh all` never
   calls it.
 
-## 8. Evidence
+## 8. Results on this tree
+
+`bash scripts/check.sh parity` on the final tree:
+
+| Check | Result |
+|---|---|
+| `no-todo` | 260 rows: **256 done / 2 todo / 2 n/a**; the two todo are the allowed gaps |
+| `artefact-proof` | 256/256 done rows resolve (script + label, test node, or `shot:` file/case) |
+| `no-placeholders` | 32 hits, all inside the 4 explicit allowlist rules |
+| `no-mock-leak` | 9 mock shapes, 0 hits; 1 explicit allow (`postel-studio/postel-studio`, U07-S14) |
+| `reaudit` | §1 counts match the tables; 0 rows demoted; both gaps still `todo` |
+| `all-scripts` | 14/14 slice scripts green (`u00_coverage` + 13 browser suites) |
+| `shots` | 18 parity cases, worst **0.18 %** ≤ 0.5 % |
+| `reduced` | 18/18 checks (17 animation rows + the reduce-media probe) |
+| `keyboard` | 17/17 checks; focus path recorded in `keyboard.json` |
+| `target` | `check.sh parity` exists, not in `fast`/`all`, has the SKIP branch |
+
+Screenshot matrix (`docs/design/shots/u09/parity.json`; masked % is named in §3.1, not a threshold):
+
+| surface | viewport(s) | theme(s) | diff | masked |
+|---|---|---|---|---|
+| rail | 1440x900, 1280x800 | dark, light | 0.156 % / 0.157 % / 0.181 % / 0.182 % | 20.5 % |
+| newmenu | both | dark | 0.001 % | 27.1 % |
+| bot-chat | both | dark | 0.002 % / 0.003 % | 76.8 % / 87.0 % |
+| repo-bots | both | dark | 0.001 % | 45.3 % / 51.6 % |
+| code | both | dark | 0.003 % | 87.5 % / 86.8 % |
+| projects | both | dark | 0.160 % / 0.192 % | 43.8 % / 49.0 % |
+| disconnected | both | dark | 0.003 % / 0.004 % | 90.2 % / 88.9 % |
+| submission | both | dark | 0.003 % / 0.004 % | 83.9 % / 83.4 % |
+
+The data-shaped surfaces mask most pixels because the prototype renders fixtures and the product
+renders real submissions/messages/trees; their content is proven by the `dom:`/`test:` rows named
+in D1/D6. Only the chrome, gutters, column widths, radii and empty-state boxes are compared — and
+those are exactly what the U04/U05 shot rows are about.
+
+### 8.1 Product defects the gate surfaced (fixed here)
+
+The gate is not allowed to rewrite the product silently, but four defects blocked a green run and
+were fixed in the same PR (each is listed in `06-pitfalls`):
+
+1. **U04-S14** — the Bots tab was `display:block`, so `.repo-chat{flex:1}` did nothing and the
+   composer floated mid-page; `#pg-bots` is now `display:flex; flex-direction:column; padding:0`.
+2. **U01b-S22/Q6** — `openNewBotDialog` wrote `titleNode.textContent = …`, deleting the `.modal-x`
+   close button; it now updates the first text node only (T110).
+3. **U01b-S23** — closing a dialog opened from the `+` menu restored focus to the hidden menu item;
+   it now falls back to `#new-menu` when the invoker is invisible (T111).
+4. **Acceptance-script drift** — `u01a_shell.mjs` A13 assumed `prefers-color-scheme` still switches
+   the theme (U07 made `localStorage["postel.theme"]` the single door), A7 counted the PR pill in
+   the tab label, and `u01b_shell.mjs` S35 still expected the dead rule's `0.12s`; all three now
+   assert the shipped semantics.
+
+## 9. Evidence
 
 - `docs/design/shots/u09/` — the parity matrix (`parity.json`, per-case `prototype/shipped/diff`
   PNGs, a side-by-side contact sheet), motion/keyboard transcripts, and `reaudit.json`.
 - `docs/design/shots/parity/<viewport>/<theme>/<surface>.png` — the canonical side-by-side tree the
   checklist's `shot:` vocabulary points at.
 - `tools/acceptance/README.md` §U09 — how to run it, what each mode does, the SKIP contract.
+- `tests/test_u09_parity_gate.py` (6 tests) + `tests/test_reverse_checks.py` `_U09_INJECTIONS`
+  (2 injections) — the three seeded reds at pytest level and on the real `assets.py` copy.

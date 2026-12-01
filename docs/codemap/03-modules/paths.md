@@ -85,7 +85,7 @@ mkstemp(同目录) → chmod 0600 → write → flush → fsync → replace
 ### `_lock_payload()` 为什么在函数体内 import `__version__`
 
 **为了版本号只有一个事实源。** 锁文件要写版本号，而 `__version__` 只允许定义在包根
-（`__init__.py:12`）。模块级 `from postel_studio import __version__` 会成环
+（`__init__.py:13`）。模块级 `from postel_studio import __version__` 会成环
 （包根 → server → app → … → paths）。
 
 **这是正当的函数内 import**（单一事实源），与 S2 里那个为了绕开分层错误的函数内 import 不同。
