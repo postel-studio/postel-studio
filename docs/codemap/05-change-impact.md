@@ -13,6 +13,7 @@
 | `frames.py` 的 `MAX_FRAME_BYTES` | `02b §5`、`05 §3.1`、`test_gateway.py::test_oversized_frame_closes_the_connection` | 协议文档与实现对不上 |
 | 帧错误码常量 | `07-api-contract §1.3` 表 | 客户端按码分支会失配 |
 | 消息载荷的字段集（`api/protocol_payload.py::MESSAGE_FIELDS`）| `07 §4` 的 `message` 图例、`tests/protocol_cases.py::MESSAGE`（`exact=True`）、`tests/test_rpc_threads_runs.py`、`tests/test_url_redaction.py`、U08 规格 D2 | D06 一致性套件会红（`undocumented field`）；客户端的 `exact` 断言会红；页面读不到 `bodyModel` 时退回纯文本、**没有** chip |
+| `remote/github/adapter.py::_find_comment_by_marker`（marker 查重）与 `expected_author` | [Q02 规格](../design/issues/Q02-security-review.md) §5 G1、06 T104、`tests/test_q02_security_review.py::test_g1_a_stranger_cannot_satisfy_our_marker_lookup` + `::test_an_unknown_account_cannot_use_the_marker_lookup`、`tests/test_github_write.py` 的幂等用例（现在都传 `expected_author="octo"`） | 只按前缀认「已经发过」→ 第三方抢先发一条以我们 marker 开头的话就能**抑制**我们的评论、并被他那条**顶替返回**；一旦调用方拿这个 id 写 `remote_comment_refs.trusted=1`，他的正文就成了「我们说的」（冒名，doc 14 §4 的证明链被绕开）；把 `expected_author` 默认成「都能匹配」→ 这条修复等于没做（失败必须收紧到「一个都不匹配」） |
 | `markers/view.py` 的模型形状 / 信任语义 | U08 规格 §2 D2/D4、`tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`、本文件 T101 | 不可信正文开始画 chip（伪装成 Bot）；墓碑降级成 active（历史被改写）；围栏里的 marker 变成 chip（GitHub 上却是字面量） |
 | `thread.events` 的条目键集 / 投影表（`api/protocol_events.py`） | D04b D1、`07 §4.14.3`、`tests/test_d04b_events_tools.py::test_event_entry_shape_is_frozen`、反向注入 D04b #1 | 刷新后卡片重建不出来；或投影里出现**落库 payload 里没有**的字段（合成的 `messageId` 就是这一类） |
 | `ToolDoneEvent.output` 与 `frame_output()`（`runtime/events.py` / `domain/protocol.py`） | doc 16 §2（additive-only）、`tests/test_runtime_events.py`、D04b 反向注入 #3 | 帧撞上 1 MiB 包络；或被截断的工具输出看起来是完整的（diff 卡画半个补丁） |
@@ -184,6 +185,7 @@
 | 10 | 错误 `message` 是否回显了用户输入（路径/分支名）？ | 05 §4.2；`test_not_a_repo_message_does_not_echo_any_user_path` |
 | 11 | 新用户数据是否**只**写在状态根？ | S3 禁止事项；`test_bind_writes_nothing_into_the_user_repository` |
 | 12 | 新凭据/远程数据是否走 `security.vault` 与**唯一**的脱敏实现（形状 `redact` / URL `redact_url`，见 5b），且 token 不进日志/UI/错误/URL/账户文件/**SQLite**？ | G02 D5/D7 + C05 D3；`test_github_adapter.py::test_error_messages_never_contain_the_token`、`test_github_service.py::test_status_and_errors_never_contain_the_token`、`tests/test_security_vault.py`、`test_url_redaction.py::test_the_userinfo_strip_is_implemented_exactly_once` |
+| 14 | 这条新代码是否把**公开的标识**（Bot ULID、marker、评论 id、登录名）当成了**证明**？标识只能用来**查找**，证明必须来自我们自己的记录（`remote_comment_refs`）或我们自己的账号；任何「字符串对上就算数」的判定都要再问一句：这句话别人也能写出来吗？ | [Q02 规格](../design/issues/Q02-security-review.md) §5 G1 + R1；06 T104；`test_g1_a_stranger_cannot_satisfy_our_marker_lookup`、`test_markers_store.py` 的信任五例 |
 | 13 | 新落盘的会话数据（transcript JSONL）是否**只**在状态根、目录 0700 / 文件 0600、且错误与日志不回显消息内容？ | R06 D4 + 05 §4.1；`storage/run_store.py` 的 `_ensure_transcript_dir` / `_chmod`、`test_runtime_run_store.py`（路径白名单与报告只带长度） |
 
 **这些条不过，PR 不该合并**——即使测试全绿。

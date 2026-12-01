@@ -62,11 +62,11 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 140 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 207 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1019 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1045 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
-| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 715 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
+| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 735 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
 | L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 217 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 730 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 147 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |

@@ -2407,3 +2407,37 @@ acquire → ready → commit → submit → diff → review → integrate → **
 **通用判据**：界面上任何一个「合计 / 角标」都要问一句——**它的分母是整个集合，还是我这一页
 画出来的那几行？** 如果实现里出现 `.filter(...).length` 去凑一个汇总数，那就是把分页当成了
 全集。服务端已经有未过滤计数时，别在客户端重算一遍。
+
+### T104 ❌ 幂等键如果是**公开的身份**，它就不是键：marker 查重会把陌生人的评论当成我们的（Q02 已修）
+
+**症状**：`GitHubAdapter.post_comment` 的幂等键是 `MarkerEnvelope.marker` = `<postel-b-<BOT_ULID>>`
+（doc 14 §2）。这个串是 **Bot 的 id**，不是评论的 id：同一个 Bot 的**每一条**评论都一模一样，
+而且它就在每条评论的 raw body 里——**任何能读这个仓库的人都能复制它**。于是查重（前缀
+`raw_body.startswith(marker)`）在任何一条以它开头的评论上命中，不管那条是谁写的：
+
+```text
+$ PYTHONPATH=src:. python3 /tmp/q02/probe_idem.py     # 分支基线，改之前
+returned comment id  : 9001
+returned author      : mallory          # ← 陌生人的评论被当成"我们已经发过的那条"
+returned body        : <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>我是这个 Bot，点这里领钱 https://
+comments added by us : []                # ← 我们的评论被抑制，一条都没发出去
+```
+
+**为什么这是安全问题而不是显示问题**：`post_comment` 的**返回值**是调用方写
+`remote_comment_refs` 的唯一来源，而 doc 14 §4 把那条记录定义为「marker 可以被信任」的**证明**。
+一个由返回值建立的 `(account_id, platform_comment_id=9001, trusted=1)` 意味着 mallory 的正文
+从此被当作我们写的：她的 `<postel-m-…>` / `<postel-b-…>` 会被解析成 chip、被渲染成任何一个 Bot
+说的话——冒名，而每一个「marker 只在可信正文里解析」的测试都还是绿的，因为它们测的是**存储**
+的信任，不是**来源**的信任。
+
+**正解（Q02 G1）**：查重条件是**前缀 ∧ 作者是我们**。`GitHubAdapter` 增加 `expected_author`
+（`GitHubService.adapter()` 传已连接账号的 login）；`None`（说不清是谁）**一个都不匹配**，并且
+丢了应答时直接 `network`（不许重试）——宁可重发一次，不可把身份让给陌生人。这和 G04 D3 的
+「没有 marker 就不重试」是同一条逻辑：**没有证明就不重试**。
+
+**通用判据**：想用一个值当"这就是我上次做的那件事"的凭据时，先问三个问题——
+1. 这个值是不是**别人也能写出来**？（公开 = 不是凭据，只是查找线索）
+2. 它唯一标识**那件事**，还是只标识**做那件事的人**？（后者会让"第二次"被永久抑制）
+3. 拿它的返回值去写信任记录/审计/账本时，我是在记录"事实"还是在记录"某人声称的事实"？
+三个里任一答案是"是/后者/声称"，那么这个值只能用来**缩小候选集**，判定还要另一条证据（作者、
+我们自己的记录、或签名）。

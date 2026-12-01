@@ -806,7 +806,9 @@ class GitHubAdapter(GitHubReadAdapter):
 
     - **the body is identity evidence** — it is sent byte-for-byte, never normalised (G04 D3);
     - **a comment retry is idempotent by marker** — the existing comment is looked up before every
-      post and again after an ambiguous transport failure (G04 D3);
+      post and again after an ambiguous transport failure (G04 D3), and only a comment **we
+      authored** counts as that earlier attempt (Q02 G1: the marker is the Bot's id, so it is public
+      and copyable — see :meth:`_find_comment_by_marker`);
     - **rate limits are a budget** — bounded attempts, honoured ``Retry-After``, additive jitter,
       and a non-idempotent PR create is never retried (G04 D5).
     """
@@ -827,6 +829,7 @@ class GitHubAdapter(GitHubReadAdapter):
         retry_policy: RetryPolicy | None = None,
         sleep: Callable[[float], None] = time.sleep,
         rand: Callable[[], float] = random.random,
+        expected_author: str | None = None,
     ) -> None:
         super().__init__(
             owner,
@@ -847,6 +850,11 @@ class GitHubAdapter(GitHubReadAdapter):
         self._retry = retry_policy if retry_policy is not None else RetryPolicy()
         self._sleep = sleep
         self._rand = rand
+        #: The login we post as — the *authorship* half of the marker idempotency key (Q02 G1).
+        #: ``None`` means "this caller cannot name the account", which makes the lookup match
+        #: nothing (fail closed: re-posting is a lesser failure than handing a stranger our
+        #: identity). ``GitHubService.adapter()`` always passes the connected login.
+        self._expected_author = expected_author
 
     # -- PRP interface: capabilities -------------------------------------------------------------
     def capabilities(self) -> Capabilities:
@@ -875,11 +883,15 @@ class GitHubAdapter(GitHubReadAdapter):
             try:
                 response = self._send_write("post_comment", path, payload)
             except TransportError as exc:
-                if not marker:
+                # A retry is only safe when the lookup can recognise *our* earlier attempt: without
+                # a marker (nothing to look for) or without an account name (no way to prove the
+                # comment we find is ours) nothing distinguishes a retry from a new comment.
+                if not marker or not self._expected_author:
                     raise error(
                         RemoteErrorKind.NETWORK,
-                        "the comment request failed before any reply and no marker was given, so "
-                        "a retry could duplicate it; it may or may not have been posted",
+                        "the comment request failed before any reply and the earlier attempt "
+                        "cannot be recognised (no marker, or no account to attribute it to), so a "
+                        "retry could duplicate it; it may or may not have been posted",
                         op="post_comment",
                     ) from exc
                 # The reply was lost *after* the request may have landed: the marker lookup is
@@ -975,15 +987,29 @@ class GitHubAdapter(GitHubReadAdapter):
         return self._retry.rate_limit_delay(exc.retry_after or 0.0, rand=self._rand)
 
     def _find_comment_by_marker(self, number: int, marker: str) -> Comment | None:
-        """The comment whose raw body **starts with** ``marker``, or ``None`` (G04 D3).
+        """The comment whose raw body **starts with** ``marker`` and that **we authored** (G04 D3).
 
         Prefix (not substring): doc 14 §3 freezes "a Bot-authored body starts with exactly one bot
         marker", while markers inside code fences are literal text. A substring search would treat
         an unrelated comment quoting our marker inside a fence as "already posted" and silently
         suppress a genuine comment.
+
+        **Authorship (Q02 G1).** The marker is the *Bot's* id, so it is the same string on every
+        comment that Bot ever posts, and it is public: it sits in the raw body of every comment we
+        posted and any reader of the thread can copy it. A prefix match therefore is not proof that
+        the comment is ours — a third party who posts first with our marker would suppress our
+        comment and be **returned in its place**, and the caller that records the returned id in
+        ``remote_comment_refs`` (doc 14 §4: the record is the proof) would mark a stranger's body
+        trusted. So a match also requires ``expected_author``; with no account name the lookup can
+        prove nobody's authorship and matches nothing.
         """
+        if not self._expected_author:
+            return None
+        wanted = self._expected_author.casefold()
         for comment in self.list_comments(number):
-            if comment.raw_body.startswith(marker):
+            if not comment.raw_body.startswith(marker):
+                continue
+            if comment.author.login.casefold() == wanted:
                 return comment
         return None
 

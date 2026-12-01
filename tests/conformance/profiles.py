@@ -387,6 +387,10 @@ def _github_adapter(
         capabilities=capabilities,
         sleep=no_sleep,
         rand=lambda: 0.0,
+        # Q02 G1: production passes the connected login; the fake account and the fake
+        # server's `GET /user` both say "octo", so the marker lookup behaves as it does in
+        # the kernel.
+        expected_author="octo",
     )
 
 
