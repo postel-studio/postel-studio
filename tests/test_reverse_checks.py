@@ -2944,3 +2944,52 @@ def test_u10_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U09 · D29 门禁：被服务字节里的一句话，能不能把「静态门禁是绿的」这件事打红
+#
+# 这一节只证明一件事：`tests/test_u09_parity_gate.py::test_static_gate_is_green_on_the_tree`
+# 不是一个只会打印 OK 的装饰品 —— 往**真** `assets.py` 的副本的 `INDEX_HTML` 里塞一句
+# 原型 mock / 占位话术，目标测试必须变红。JSON 清单与截图删除的种子在 pytest 文件里
+# （`test_row_flipped...` / `test_deleted_shot...`）；这里补的是"被服务字节"这一半。
+# ---------------------------------------------------------------------------
+
+_U09_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        "<title>Postel Studio · 连接状态</title>",
+        "<title>Postel Studio · 连接状态 build · chore(release): 0.1.2</title>",
+        _target_test("test_static_gate_is_green_on_the_tree", file="test_u09_parity_gate"),
+        "U09 #1 / 原型的 Actions 样例行进了被服务字节（U09-S10 作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "<title>Postel Studio · 连接状态</title>",
+        "<title>Postel Studio · 连接状态 TODO: 待补</title>",
+        _target_test("test_static_gate_is_green_on_the_tree", file="test_u09_parity_gate"),
+        "U09 #2 / 占位话术进了被服务字节（U09-S09 作废）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U09_INJECTIONS,
+    ids=[item[4] for item in _U09_INJECTIONS],
+)
+def test_u09_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U09 的两条不变式（mock / 占位话术）各有一条对**真** assets.py 副本的注入。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
