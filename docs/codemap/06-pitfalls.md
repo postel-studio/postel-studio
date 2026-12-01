@@ -2286,3 +2286,43 @@ U01c 把三处都记在 §4.3 里，`:root` 的配色差异（本页有自己的
 `ensure_session` + `set_session_state("active")`，以及 `tasks.insert(queued)`）。U01c 的
 `u01c_seed.py --mark-live` 就是这个"启动后补一笔"的入口；页面重连后由 `run.updated` /
 `session.get` 读到同一份状态。
+
+## 并行测试的时序假设（C09 首次出现）
+
+### T99 ❌ 「见到终态就 break，再断言应答」不拥有到达顺序；清理步也不是断言（C09 已修）
+
+**现象（两条，同一个根）**：C07 把测试门改成并行后，两个一直"绿着"的用例开始偶发红。
+
+1. `tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps`：读帧循环
+   见到 `run.updated{state:"done"}` 就 `break`，循环**之后**才 `assert sent["ok"]`。负载高时
+   `thread.send` 的 `res`（id `t2`）晚于终态事件到达，`sent` 还是 `{}` → `KeyError: 'ok'`。
+   空闲机器上 0/203，8 条并发 lane（16 个 pytest 进程 / 12 核）下 **4/80**。
+2. `tests/test_recovery.py::test_rerun_creates_new_task_id`：T44 的清理步 `orch.cancel(...)` 落在
+   worker 已经收场的任务上，产品按 07 §4.3 拒答 `INVALID_PARAMS`「任务已结束，不能再取消」。
+   空闲 2/150，饱和下 **36/80**（36 条全是这一句，`orchestrator.py:314`）。
+
+**为什么容易踩**：
+
+- 读帧循环看起来是"事件驱动"，工程师脑子里的模型是「我读到哪就是到哪」。但网关里 `res` 由
+  接收循环发、`evt` 由事件泵发，两者只靠 `send_lock` 串行化（`api/gateway.py:453`）；
+  `thread.send` 在 run **入队**时就应答（`api/runs.py:407`），run 在别的线程里跑。所以
+  `res` 与 `run.updated{done}` 的先后是**调度结果**，不是协议承诺——02b §2.2 只保证 `evt` 的
+  `seq` 递增。`break` 是循环自己的决定；它一旦停下，就没有资格断言还在路上的那一帧。
+- 清理步更容易骗人：它不在断言区、读起来"只是收尸"，于是被写成 dispatch → cancel 的**顺序
+  调用**。产品在这里是对的（终态任务不可取消），红的是测试对状态的**过期观察**。
+
+**正解（C09）**：
+
+1. **按条件收集，不按位置 break。** 一个总期限、两个独立谓词：`while not (sent and terminal)`，
+   两个都拿到才停；超时后 `assert sent` / `assert terminal` 各说各的缺了哪一帧。到达顺序再也
+   不能决定结果，超时也不再伪装成 `KeyError`。
+2. **清理步只容忍有据可依的那一格。** `except frames.FrameError` 里先
+   `if exc.code != INVALID_PARAMS: raise`，再断言行**确实**在 `TASK_TERMINAL`——这样"任务已
+   结束"是理由，"id 打错 / 行没了 / 别的码"仍然红。裸 `except FrameError: pass` 会把真正的
+   回归一起吞掉。
+3. **把真正要断言的事实写回去。** 重跑用例补上"新任务终态 + 旧任务仍是 `interrupted`"，
+   帧用例保留 `topics` 与 `seq` 递增断言——放宽**时序**不等于放宽**断言**。
+
+**通用判据**：一个测试如果"见到某个终态事件就停"，就问一句——**它接下来断言的那一帧，是不是
+也可能排在这个终态之后？** 能，就不能靠 break 的位置，只能靠条件 + 总期限。第二条：**清理步
+也是断言**——它触发的每个错误码都要问「这是产品在说'状态已经变了'，还是测试在说'我读错了'」。
