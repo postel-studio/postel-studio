@@ -102,12 +102,12 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 1 | 39 | 30 | 10 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 6 | 41 | 38 | 9 |
-| U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
+| U05 | submission page: rounds, comments, decision, integrate | 20 | 1 | 19 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **43** | **215** | **178** | **73** |
+| **Total** | | **260** | **24** | **234** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -607,25 +607,25 @@ decision/checks/audit sidebar (`P:1539–1564`).
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U05-S01 | view | Back link `.breadcrumb-back` (`Back to Pull requests`, 12px muted, hover `--link`, `P:384`; markup `P:1457`) returns to the PR tab with its tab state intact (`data-goto="pulls"`, `P:1457`). | `dom:u05_submission.mjs#back` | todo | |
-| U05-S02 | view | Head row: state label, `h2` title 20px/500 `line-height:1.35`, mono `#12`, and the `local · not pushed` pill (`P:357`, `P:1459–1462`). | `shot:1440x900/dark/submission` | todo | |
-| U05-S03 | view | Meta line: submitter avatar + `Builder 提交`, `branch → main` in `<code>`, round, and three separators with links `Builder 的 Bot 页` / `打开工作区` (`P:1463–1467`). | `dom:u05_submission.mjs#meta` | todo | |
-| U05-S04 | view | Policy line states the mode and the next actor in words: label `assisted`, `主 Bot Maintainer 已评审：通过`, `下一步：你点「集成到 main」`, `受保护路径：无`, right-aligned `policy: assisted` (`P:1469–1475`). The mode must match repo policy (D9 default `auto`). | `dom:u05_submission.mjs#policy` | todo | |
-| U05-S05 | view | Round diff box: header `第 2 轮改动` + `相对上次评审的增量 · 全量 diff 可切换`; `.diffbox` monospace 12px/1.6, `max-height:420px`, `padding:10px 0`, hunk lines `--link`, `add` `rgba(63,185,80,.14)`, `del` `rgba(248,81,73,.14)`, meta lines muted (`P:363–368`, `P:1479–1493`). | `dom:u05_submission.mjs#round-diff` | todo | |
-| U05-S06 | interaction | The delta/full-diff switch works: `相对上次评审的增量` is the default, `全量 diff` is one click away and both are labelled (the prototype shows only the delta and says "可切换" without a control — Q7). | `dom:u05_submission.mjs#diff-toggle` | todo | gap |
-| U05-S07 | view | Review thread card (`.rv-card`, `P:682`): header `评审记录` with right-aligned counts `2 轮 · 2 条评论 · 1 条回复`; per round a header line with `第 N 轮`, a decision tag (`.rv-tag.req` `--rk-warning` / `.rv-tag.ok` `--rk-success`), and right-aligned author+time. | `dom:u05_submission.mjs#thread` | todo | |
-| U05-S08 | view | Comment anatomy (`.rv-c`, `P:694–708`): 28×28 blob avatar (`.rv-av`), meta row with bold author 12.5px, `.rv-role` pill (`主 Bot` / `Worker Bot`), optional `.rv-anchor` file:line chip (mono 10.5px), body 13px/20px with inline `code` styling, and `.rv-act` quiet actions. | `css:u_tokens.mjs#rv-comment` | todo | |
-| U05-S09 | view | Replies are indented: `.rv-c.reply{margin-left:44px}` with a 24×24 avatar and no top border (`P:696`). | `dom:u05_submission.mjs#reply-indent` | todo | |
-| U05-S10 | interaction | `回复` posts a comment anchored to that round/line and appears in the thread without reload (prototype buttons at `P:1506`, `P:1531` are unwired). `查看增量` opens the round's diff. | `run:u05_comments.mjs#reply` | todo | gap |
-| U05-S11 | view | Decision sidebar (`.team.decide`): stacked full-width buttons `集成到 main（ff-only）` (primary), `要求修改`, `拒绝` (danger), and the hint `集成是人的动作（assisted）；main 永不重写。` (`P:1539–1548`, `.decide .btn{width:100%}` `P:369`). | `dom:u05_submission.mjs#decision` | todo | |
-| U05-S12 | interaction | `集成到 main` performs the ff-only integration and the page moves to the integrated state; when `main` has moved it **fails** with the mapped error and returns the submission to the worker (doc 19 §4) — no force, no rewrite. | `run:u05_integrate.mjs#ff-only` | todo | spec-derived |
-| U05-S13 | interaction | `要求修改` and `拒绝` require a comment/round and set the submission state; the PR tab counts change accordingly (`待审 2 → 1`, `要求修改 0 → 1`). | `run:u05_integrate.mjs#decisions` | todo | |
-| U05-S14 | state | `integrate` is disabled with a reason when the viewer lacks the capability or the mode is `manual`, or when the worker is L2+ and the mode would be `auto` (D9 gating). Disabled buttons must carry the reason, not just grey out (S18 §4). | `dom:u05_submission.mjs#integrate-gating` | todo | spec-derived |
-| U05-S15 | view | Checks card: 4 `.check-row`s — `CI 质量门禁 success`, `受保护路径 无`, `工作区状态 clean`, `基线 main @ 4b5a568` (mono 11px), each with a right-aligned `--success` value (`P:1549–1556`). | `dom:u05_submission.mjs#checks` | todo | |
-| U05-S16 | view | Audit card: copy `Bot 的 review / 集成动作与人的决定分别入库（audit.list）` and a real audit row list once available (M4 renders, enforcement M5) (`P:1558–1563`). | `dom:u05_submission.mjs#audit` | todo | |
-| U05-S17 | state | Protected paths: when the submission touches `.github/workflows/**`, `LICENSE*`, `NOTICE`, `release/**`, `migrations/**`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `.env*` (doc 20 §1), the policy line says `受保护路径：<paths>` and `集成到 main` is unavailable in every mode. | `dom:u05_submission.mjs#protected` | todo | spec-derived |
-| U05-S18 | state | Round semantics: round *k* shows the delta against the last reviewed snapshot; the full diff is still reachable (doc 11 §4.3). Reviewed comments stay anchored to their commit sha + path + line; a force-push of the branch must not silently re-anchor them. | `run:u05_rounds.mjs#delta` | todo | spec-derived |
-| U05-S19 | state | Empty/edge states: a submission with 0 comments shows `还没有评论` and the decision buttons; a submission whose branch is gone shows a terminal state with the reason, not a broken page. | `dom:u05_submission.mjs#empty` | todo | spec-derived |
+| U05-S01 | view | Back link `.breadcrumb-back` (`Back to Pull requests`, 12px muted, hover `--link`, `P:384`; markup `P:1457`) returns to the PR tab with its tab state intact (`data-goto="pulls"`, `P:1457`). | `dom:u05_submission.mjs#back` | done | |
+| U05-S02 | view | Head row: state label, `h2` title 20px/500 `line-height:1.35`, mono `#12`, and the `local · not pushed` pill (`P:357`, `P:1459–1462`). | `shot:1440x900/dark/submission` | done | |
+| U05-S03 | view | Meta line: submitter avatar + `Builder 提交`, `branch → main` in `<code>`, round, and three separators with links `Builder 的 Bot 页` / `打开工作区` (`P:1463–1467`). | `dom:u05_submission.mjs#meta` | done | |
+| U05-S04 | view | Policy line states the mode and the next actor in words: label `assisted`, `主 Bot Maintainer 已评审：通过`, `下一步：你点「集成到 main」`, `受保护路径：无`, right-aligned `policy: assisted` (`P:1469–1475`). The mode must match repo policy (D9 default `auto`). | `dom:u05_submission.mjs#policy` | done | |
+| U05-S05 | view | Round diff box: header `第 2 轮改动` + `相对上次评审的增量 · 全量 diff 可切换`; `.diffbox` monospace 12px/1.6, `max-height:420px`, `padding:10px 0`, hunk lines `--link`, `add` `rgba(63,185,80,.14)`, `del` `rgba(248,81,73,.14)`, meta lines muted (`P:363–368`, `P:1479–1493`). | `dom:u05_submission.mjs#round-diff` | done | |
+| U05-S06 | interaction | The delta/full-diff switch works: `相对上次评审的增量` is the default, `全量 diff` is one click away and both are labelled (the prototype shows only the delta and says "可切换" without a control — Q7). | `dom:u05_submission.mjs#diff-toggle` | done | gap |
+| U05-S07 | view | Review thread card (`.rv-card`, `P:682`): header `评审记录` with right-aligned counts `2 轮 · 2 条评论 · 1 条回复`; per round a header line with `第 N 轮`, a decision tag (`.rv-tag.req` `--rk-warning` / `.rv-tag.ok` `--rk-success`), and right-aligned author+time. | `dom:u05_submission.mjs#thread` | done | |
+| U05-S08 | view | Comment anatomy (`.rv-c`, `P:694–708`): 28×28 blob avatar (`.rv-av`), meta row with bold author 12.5px, `.rv-role` pill (`主 Bot` / `Worker Bot`), optional `.rv-anchor` file:line chip (mono 10.5px), body 13px/20px with inline `code` styling, and `.rv-act` quiet actions. | `css:u_tokens.mjs#rv-comment` | done | |
+| U05-S09 | view | Replies are indented: `.rv-c.reply{margin-left:44px}` with a 24×24 avatar and no top border (`P:696`). | `dom:u05_submission.mjs#reply-indent` | done | |
+| U05-S10 | interaction | `回复` posts a comment anchored to that round/line and appears in the thread without reload (prototype buttons at `P:1506`, `P:1531` are unwired). `查看增量` opens the round's diff. | `run:u05_comments.mjs#reply` | done | gap |
+| U05-S11 | view | Decision sidebar (`.team.decide`): stacked full-width buttons `集成到 main（ff-only）` (primary), `要求修改`, `拒绝` (danger), and the hint `集成是人的动作（assisted）；main 永不重写。` (`P:1539–1548`, `.decide .btn{width:100%}` `P:369`). | `dom:u05_submission.mjs#decision` | done | |
+| U05-S12 | interaction | `集成到 main` performs the ff-only integration and the page moves to the integrated state; when `main` has moved it **fails** with the mapped error and returns the submission to the worker (doc 19 §4) — no force, no rewrite. | `run:u05_integrate.mjs#ff-only` | done | spec-derived |
+| U05-S13 | interaction | `要求修改` and `拒绝` require a comment/round and set the submission state; the PR tab counts change accordingly (`待审 2 → 1`, `要求修改 0 → 1`). | `run:u05_integrate.mjs#decisions` | done | |
+| U05-S14 | state | `integrate` is disabled with a reason when the viewer lacks the capability or the mode is `manual`, or when the worker is L2+ and the mode would be `auto` (D9 gating). Disabled buttons must carry the reason, not just grey out (S18 §4). | `dom:u05_submission.mjs#integrate-gating` | done | spec-derived |
+| U05-S15 | view | Checks card: 4 `.check-row`s — `CI 质量门禁 success`, `受保护路径 无`, `工作区状态 clean`, `基线 main @ 4b5a568` (mono 11px), each with a right-aligned `--success` value (`P:1549–1556`). | `dom:u05_submission.mjs#checks` | done | |
+| U05-S16 | view | Audit card: copy `Bot 的 review / 集成动作与人的决定分别入库（audit.list）` and a real audit row list once available (M4 renders, enforcement M5) (`P:1558–1563`). | `dom:u05_submission.mjs#audit` | done | |
+| U05-S17 | state | Protected paths: when the submission touches `.github/workflows/**`, `LICENSE*`, `NOTICE`, `release/**`, `migrations/**`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `.env*` (doc 20 §1), the policy line says `受保护路径：<paths>` and `集成到 main` is unavailable in every mode. | `dom:u05_submission.mjs#protected` | done | spec-derived |
+| U05-S18 | state | Round semantics: round *k* shows the delta against the last reviewed snapshot; the full diff is still reachable (doc 11 §4.3). Reviewed comments stay anchored to their commit sha + path + line; a force-push of the branch must not silently re-anchor them. | `run:u05_rounds.mjs#delta` | done | spec-derived |
+| U05-S19 | state | Empty/edge states: a submission with 0 comments shows `还没有评论` and the decision buttons; a submission whose branch is gone shows a terminal state with the reason, not a broken page. | `dom:u05_submission.mjs#empty` | done | spec-derived |
 | U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | todo | |
 
 ---

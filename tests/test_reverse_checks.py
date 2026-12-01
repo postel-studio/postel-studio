@@ -2570,3 +2570,74 @@ def test_u06_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# U05 · 提交页：两条不变式各配一条注入（**只在文件末尾追加**，见规格 §7）
+# ---------------------------------------------------------------------------
+#
+# 这两条不变式是本切片的全部意义：
+#
+#   1. **增量视图必须真的要求一个轮次**（Q7）。注入方式是把 `params.roundNo` 从 delta 分支里
+#      删掉——页面看起来没变，但两个视图从此返回同一份补丁，"全量 / 增量"就成了一个假开关。
+#   2. **集成拒绝必须逐条上屏**（规格 §2 D5）。注入方式是把拒绝渲染器塌成一句「集成失败」，
+#      这正好是「用通用错误 toast 代替 blocker + nextStep」的那个缺陷。
+#
+# 第二条注入故意**不动** `u05RenderOutcome` 的调用点：调用还在、函数还在，只是不再读
+# `refusalCode` / `blockers`——比"删掉整段"更接近真实的退化（改的人往往只说「统一成一句
+# 失败提示」）。payload 的形状由 `test_integration_refusal_is_an_ok_frame_with_actionable_blockers`
+# 单独守着，所以这里红的是**渲染**这一层。
+_U05_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        '    if (mode === "delta") { params.roundNo = u05.round; }',
+        '    if (mode === "delta") { /* injected: 不再要求轮次 */ }',
+        _target_test(
+            "test_the_delta_view_requests_a_round_and_the_full_view_does_not",
+            file="test_u05_submission_page",
+        ),
+        "delta 视图不再带 roundNo（全量与增量变成同一份补丁，Q7 开关作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        (
+            '    head.textContent = "集成被拒绝（" + String(outcome.refusalCode '
+            '|| "INTEGRATION_BLOCKED") + "）";\n'
+            "    node.appendChild(head);\n"
+            '    var list = document.createElement("ul");\n'
+            "    var blockers = Array.isArray(outcome.blockers) ? outcome.blockers : [];"
+        ),
+        (
+            '    head.textContent = "集成失败";\n'
+            "    node.appendChild(head);\n"
+            '    var list = document.createElement("ul");\n'
+            "    var blockers = [];"
+        ),
+        _target_test(
+            "test_refusals_are_rendered_as_data_not_as_a_generic_error",
+            file="test_u05_submission_page",
+        ),
+        "拒绝被塌成一句「集成失败」（blocker 码与 nextStep 不再上屏）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U05_INJECTIONS,
+    ids=[item[4] for item in _U05_INJECTIONS],
+)
+def test_u05_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U05 的两条不变式（增量真的要求轮次 / 拒绝逐条上屏）各有一条注入证明测试守得住。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
