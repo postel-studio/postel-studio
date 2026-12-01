@@ -2642,6 +2642,7 @@ def test_u05_injected_defect_turns_the_target_test_red(
     finally:
         _restore_patches(patched_source, pristine)
 
+
 # ---------------------------------------------------------------------------
 # Q02 · marker 查重必须认作者（公开的 marker 不是凭据）
 #
