@@ -33,7 +33,8 @@ SLOW_ANSWER: Final = (
     "每 40 毫秒才来一小段，验收有足够的时间先看清「停止」这颗钮，再把它按下去。"
 ) * 6
 ERROR_AFTER: Final = ("前半句会先到，", "然后这次运行会失败。")
-TOOL_ARGUMENTS: Final = {"path": "notes/u02.md", "content": "# U02\n验收写下的文件。\n"}
+# U10：写一个**已跟踪**的文件，随后的 `git.diff` 才给得出真补丁（差异卡要有原文）。
+TOOL_ARGUMENTS: Final = {"path": "README.md", "content": "旧一行\n验收新写的一行。\n"}
 DIFF_PATH: Final = {"path": "README.md"}
 BIG_PATH: Final = {"path": "big.txt", "max_bytes": 65536}
 

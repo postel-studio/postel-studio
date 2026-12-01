@@ -2045,10 +2045,134 @@ INDEX_HTML: Final = """<!doctype html>
   .audit-row .w.deny { color: var(--danger-text); }
   .sub-board { margin: 0 0 16px; }
   .sub-board .sub-row .stat { font-size: 11px; color: var(--muted); }
+  /* =====================================================================
+     U10 · 收尾波次（规格 docs/design/issues/U10-closing-sweep.md）
+       - 左栏收起（原型 `.app.collapsed` + `--rail-min:64px`，P:54/62/84–94）
+       - 左栏断连行（U01a-S21 改后的文字：清空 + 带原因的重连控件）
+       - 分组头的 `+`（U01a-S05：建进分组）
+       - Issues 行 / Actions 运行行 / Code 逐文件 last-touch / 单文件视图 /
+         About 的 Languages / Forks 的诚实能力句
+     颜色仍然只用既有 token；这里不新增主题色。
+     ===================================================================== */
+  :root { --rail-min: 64px; }
+  body.shell.collapsed { grid-template-columns: var(--rail-min) minmax(0, 1fr); }
+  /* 原型 P:60–64：开关是轨道右缘的一颗 22px 圆钮，图标随 --tr 旋转。 */
+  .rail-toggle { position: absolute; right: -11px; top: 18px; width: 22px; height: 22px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--muted); display: grid; place-items: center; z-index: 3;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 6%); cursor: pointer; }
+  .rail-toggle:hover { background: var(--bg-muted); color: var(--text); }
+  .rail-toggle svg { transition: transform var(--tr); }
+  /* 收起后（P:84–94）：段头隐藏、行只留头像/瓦片、文字与计数收起、顶行竖排以放进 64px。 */
+  body.shell.collapsed .rail-toggle { top: 14px; }
+  body.shell.collapsed .rail-toggle svg { transform: rotate(180deg); }
+  body.shell.collapsed .crail-top { flex-direction: column; align-items: center; gap: 4px;
+    padding: 12px 0 6px; }
+  body.shell.collapsed .crail-top .spacer { display: none; }
+  body.shell.collapsed .crail-sec { display: none; }
+  body.shell.collapsed .cbot, body.shell.collapsed .cgroup,
+  body.shell.collapsed .crepo { justify-content: center; padding: 7px 0; gap: 0; }
+  body.shell.collapsed .cbot .mid, body.shell.collapsed .cgroup .mid,
+  body.shell.collapsed .crepo .mid, body.shell.collapsed .cbot .right,
+  body.shell.collapsed .cgroup .right, body.shell.collapsed .crepo .cnt,
+  body.shell.collapsed .crepo .icnt { display: none; }
+  body.shell.collapsed .folder-h { justify-content: center; padding: 6px 0; }
+  body.shell.collapsed .folder-h .fn, body.shell.collapsed .folder-h .fcnt,
+  body.shell.collapsed .folder-row .folder-add { display: none; }
+  body.shell.collapsed .crail-foot { flex-direction: column; gap: 6px; padding: 10px 0 12px; }
+  body.shell.collapsed .crail-me { justify-content: center; padding: 0; }
+  body.shell.collapsed .crail-me .me-t { display: none; }
+  body.shell.collapsed #rail-connect { display: none; }
+  /* 断连行：一条带原因的横幅（不是空态、不遮住顶行/页脚）。 */
+  .rail-offline { margin: 2px 8px 6px; padding: 8px 10px; border-radius: 9px;
+    border: 1px solid var(--danger); background: rgb(248 81 73 / 10%);
+    color: var(--danger-text); font-size: 11.5px; line-height: 16px; flex: none; }
+  .rail-offline[hidden] { display: none; }
+  .rail-offline .why { display: block; margin-bottom: 6px; }
+  .rail-offline button { font: inherit; font-size: 11.5px; padding: 2px 10px;
+    border-radius: 999px; border: 1px solid var(--danger); background: none;
+    color: var(--danger-text); cursor: pointer; }
+  .rail-offline button:hover { background: rgb(248 81 73 / 16%); }
+  body.shell.collapsed .rail-offline { margin: 2px 4px 6px; padding: 6px 4px;
+    text-align: center; }
+  body.shell.collapsed .rail-offline .why { display: none; }
+  body.shell.collapsed .rail-offline button { padding: 2px 6px; font-size: 11px; }
+  /* 分组头的 `+`：与段头那颗同一套 20px/6px 语言（原型 P:864–865）。 */
+  .folder-row { display: flex; align-items: center; gap: 2px; }
+  .folder-row .folder-h { flex: 1; min-width: 0; }
+  .folder-row .folder-add { width: 20px; height: 20px; border-radius: 6px; flex: none;
+    display: grid; place-items: center; color: var(--muted); font-size: 15px; line-height: 1;
+    background: none; border: none; font: inherit; cursor: pointer; }
+  .folder-row .folder-add:hover { background: var(--bg-muted); color: var(--text); }
+  /* Issues 行（原型只画了空态；行按 `.sub-row` 的同一套语言写，没有原型像素可抄）。 */
+  .iss { display: flex; align-items: flex-start; gap: 10px; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); transition: background .12s linear; }
+  .iss:last-child { border-bottom: none; }
+  .iss:hover { background: var(--row-hover); }
+  .iss .num { flex: none; font-family: var(--mono); font-size: 12px; color: var(--muted);
+    padding-top: 1px; }
+  .iss .mid { min-width: 0; flex: 1; }
+  .iss .title { display: block; font-size: 14px; font-weight: 600; color: var(--text);
+    overflow-wrap: anywhere; }
+  .iss .meta { margin-top: 3px; font-size: 12px; color: var(--muted); display: flex;
+    gap: 8px; flex-wrap: wrap; align-items: center; }
+  .iss .tag { font-size: 10.5px; padding: 0 6px; border-radius: 999px;
+    background: var(--field); color: var(--muted); }
+  .iss .lbl { margin-top: 2px; }
+  .run-item .st.mut { color: var(--muted); }
+  .run-item .run-av { width: 18px; height: 18px; border-radius: 54% 46% 48% 52% / 50% 56% 44% 50%;
+    background: var(--av, #6A6BF5); display: inline-grid; place-items: center; gap: 3px; }
+  .run-item .run-av i { width: 2px; height: 3px; border-radius: 999px; background: #101014; }
+  .run-item .dur { font-family: var(--mono); font-size: 11.5px; }
+  .run-more { width: 100%; border: 0; border-top: 1px solid var(--line); background: none;
+    color: var(--link); font: inherit; font-size: 12.5px; padding: 10px; cursor: pointer; }
+  .run-more[hidden] { display: none; }
+  /* Code：逐文件 last-touch 三列（原型 P:1350–1361）。 */
+  .cell-msg { font-size: 12.5px; color: var(--muted); overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; }
+  .cell-msg b { color: var(--text); font-weight: 500; }
+  .cell-age { text-align: right; font-size: 12.5px; color: var(--muted); white-space: nowrap;
+    width: 150px; }
+  /* 单文件视图：树点击 → repo.file 的内容（正文只进 textContent）。 */
+  .fileview { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; }
+  .fileview[hidden] { display: none; }
+  .fileview-h { display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+    background: var(--field-alt); border-bottom: 1px solid var(--line); font-size: 13px;
+    font-weight: 600; }
+  .fileview-h .sub { margin-left: auto; font-weight: 400; font-size: 11.5px;
+    color: var(--muted); }
+  .fileview-h button { margin-left: 8px; font: inherit; font-size: 12px; padding: 2px 10px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); cursor: pointer; }
+  .fileview pre { margin: 0; padding: 12px 16px; max-height: 520px; overflow: auto;
+    font-family: var(--mono); font-size: 12px; line-height: 19px; white-space: pre; }
+  .fileview-note { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line);
+    font-size: 12px; color: var(--warn); }
+  .fileview-note[hidden] { display: none; }
+  /* About · Languages（原型 P:1390–1392 的 pbar + langlist）。 */
+  .pbar { display: flex; height: 8px; border-radius: 999px; overflow: hidden;
+    background: var(--field); margin: 6px 0 8px; }
+  .pbar span { display: block; height: 100%; }
+  .langlist { list-style: none; margin: 0; padding: 0; }
+  .langlist li { display: flex; align-items: center; gap: 6px; font-size: 12px;
+    line-height: 18px; color: var(--muted); }
+  .ldot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .langlist b { color: var(--text); font-weight: 500; }
+  .langlist .pct { margin-left: auto; font-family: var(--mono); font-size: 11px; }
 </style>
 </head>
 <body class="shell" id="app">
 <aside class="rail crail" id="rail" aria-label="Bots、群聊与仓库">
+  <!-- U10-S23 · 左栏收起（原型 `.app.collapsed` + `--rail-min:64px`，P:54/62/84–94）：
+       开关是轨道右缘那颗 22px 圆钮，图标随 `--tr` 旋转；状态存
+       `localStorage["postel.rail.collapsed"]`（与分组折叠同一个位置——服务端没有这个键）。 -->
+  <button class="rail-toggle" id="rail-collapse" type="button" title="收起左栏"
+          aria-label="收起左栏" aria-expanded="true" aria-controls="rail">
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+      d="M9.78 3.22a.75.75 0 0 1 0 1.06L5.06 9l4.72 4.72a.75.75 0 1 1-1.06 1.06l-5.25-5.25a.75.75
+        0 0 1 0-1.06l5.25-5.25a.75.75 0 0 1 1.06 0Z"/></svg>
+  </button>
   <!-- U01c · 左栏顶行（原型 P:1019–1024）：spacer + 搜索 / 通知 / `+`，三个 32px 圆钮。
        U01a 的品牌块是替代品（原型左栏没有品牌），U01c 按原型换回来（规格 §3.1 / D5）。
        三颗钮都同时有 `title` 与 `aria-label`（U01a-S27）。 -->
@@ -2086,6 +2210,13 @@ INDEX_HTML: Final = """<!doctype html>
   <div class="crail-pop" id="rail-notify-pop" role="dialog" aria-label="通知" hidden>
     <div class="crail-pop-h">待审变更</div>
     <div id="rail-notify-body"></div>
+  </div>
+  <!-- U01a-S21（U10 改后的文字）· 断连行：三段**清空**旧行（陈旧数据当新鲜是 S18 的教训），
+       并在同一位置给出**原因**与一个显式的**重连**控件。它不是空态——`data-state` 仍是
+       `disconnected`，所以页面不会说「没有 Bot」。 -->
+  <div class="rail-offline" id="rail-offline" role="status" aria-live="polite" hidden>
+    <span class="why" id="rail-offline-why">内核不可达</span>
+    <button type="button" id="rail-offline-retry">重连</button>
   </div>
   <div class="newmenu" id="newmenu" role="menu" aria-label="新建" hidden>
     <input class="newmenu-search" id="newmenu-search" type="text" placeholder="至: 搜索"
@@ -2468,8 +2599,9 @@ INDEX_HTML: Final = """<!doctype html>
 
     <!-- ================= Code（原型 P:1336–1396） =================
          数据：repo.branches（ref 选择器）/ repo.tree（递归树）/ repo.readme / repo.commits
-               / repo.get（About 与能力）。**没有** repo.file 帧，所以文件内容页不存在：
-               点文件行会看到「D04b 未提供 repo.file」的说明，而不是空白页或假内容。 -->
+               / repo.stats（逐文件 last-touch + 语言）/ repo.file（单文件内容）/ repo.get。
+         有界窗口：`repo.stats.window` 最多读 STATS_WINDOW_COMMITS(200) 个提交；被截断时
+         表格下方如实写出窗口，路径不在窗口里就显示 `—`（不写成「没有改动」）。 -->
     <div class="repo-page" id="pg-code" role="tabpanel" aria-labelledby="tab-code"
       data-state="idle">
       <div class="repo-layout">
@@ -2507,13 +2639,26 @@ INDEX_HTML: Final = """<!doctype html>
           <p class="repo-path" id="code-path" hidden></p>
           <div class="box" id="code-box" data-source="repo.tree">
             <table class="files">
-              <thead><tr><th>Name</th>
-                <th style="text-align:right;width:110px">大小</th></tr></thead>
+              <thead><tr><th>Name</th><th>Last commit</th>
+                <th style="text-align:right;width:150px">Last commit date</th></tr></thead>
               <tbody id="code-files"></tbody>
             </table>
             <p class="repo-empty" id="code-empty" data-empty="这个 ref 上没有文件" hidden></p>
             <p class="repo-trunc" id="code-trunc" hidden></p>
-            <p class="repo-note" id="code-file-note" hidden></p>
+            <p class="repo-trunc" id="code-stats-window" data-source="repo.stats" hidden></p>
+            <p class="repo-note" id="code-stats-note" data-source="repo.stats" hidden></p>
+          </div>
+          <!-- U10 · 单文件视图（repo.file）：点文件行打开；binary / truncated 各有一句诚实话。 -->
+          <div class="fileview" id="code-file" data-source="repo.file" data-state="idle" hidden>
+            <div class="fileview-h">
+              <span id="code-file-path">—</span>
+              <span class="sub" id="code-file-sub">—</span>
+              <button type="button" id="code-file-back">← 返回文件列表</button>
+            </div>
+            <p class="repo-skel" id="code-file-skel" aria-hidden="true" hidden></p>
+            <p class="repo-error" id="code-file-error" role="alert" hidden></p>
+            <pre id="code-file-body" hidden></pre>
+            <p class="fileview-note" id="code-file-note-text" hidden></p>
           </div>
           <div class="readme" id="code-readme" data-source="repo.readme" hidden>
             <div class="readme-h">
@@ -2550,37 +2695,64 @@ INDEX_HTML: Final = """<!doctype html>
           </div>
           <div>
             <h2>Languages</h2>
-            <p class="side-missing" data-source="（无：repo.stats 未提供）">
-              语言统计需要 repo.stats（D04b 未提供），这里不猜比例。
-            </p>
+            <!-- U10 / D07：语言按**跟踪文件的字节数**从 `repo.stats.languages` 来；GitHub 绑定
+                 没有本地签出，如实说「统计需要本地签出」，不猜比例。 -->
+            <div id="about-langs" data-source="repo.stats">
+              <p class="side-missing" id="about-langs-note">正在读取语言统计…</p>
+              <div class="pbar" id="about-langs-bar" hidden></div>
+              <ul class="langlist" id="about-langs-list" hidden></ul>
+            </div>
           </div>
         </aside>
       </div>
     </div>
-    <!-- ================= Issues（Q16：有真源就列，没有就说没有） =================
-         内核没有 remote.issue.list（D04b 明确不做），所以这页是「无帧」而不是「零条」：
-         两者的区别写在页面上，用户能看出来。 -->
+    <!-- ================= Issues（Q16 / D07：有真源就列，没有就说没有） =================
+         数据：`remote.issue.list {repoId, state?, cursor?}`（D07）。五种状态写在页面上：
+           ready      —— 远端真有条目，一行一条；
+           empty      —— GitHub 绑定、远端答了空页：原型那句「这个仓库还没有 Issues。」
+                         现在是**结果**；
+           unsupported—— 本地绑定：适配器只有 git，没有 issue 跟踪器 → 说「这个适配器没有 issues」，
+                         绝不说「没有 issues」（那是对一个我们读不到的远端的断言）；
+           error      —— 读失败：映射后的中文 + 重试（与 `empty` 在文案和 `data-state` 上都不同）；
+           loading    —— 骨架。
+         分页：`nextCursor` 非空时给「加载更多」；tab 计数只在最后一页在屏上时才写
+         （页长不是总数）。 -->
     <div class="repo-page" id="pg-issues" role="tabpanel" aria-labelledby="tab-issues"
       data-state="idle">
       <div class="toolbar">
         <h2>Issues</h2>
         <div class="grow">
+          <select id="issues-state" aria-label="按状态筛选 Issues" disabled
+                  title="按状态筛选（open / closed）">
+            <option value="">全部</option>
+            <option value="open">Open</option>
+            <option value="closed">Closed</option>
+          </select>
           <button class="btn" type="button" id="issues-new" disabled
                   title="这个界面不建 issue：内核没有 remote.issue.create 帧">
             New issue
           </button>
         </div>
       </div>
-      <div class="box" data-source="（无：remote.issue.list 未提供）"
-           data-empty="Issues 读不到">
-        <div class="empty2">
-          <div class="big">Issues 读不到</div>
-          这个内核没有 <code>remote.issue.list</code> 帧（D04b 明确不做），所以这一页既不列
-          issue，也不说你「没有」issue。
-          <span
-            class="empty-sub">仓库的候选与评审在 <b>Pull requests</b>（本地提交）里；
+      <p class="repo-skel" id="issues-skel" aria-hidden="true" hidden></p>
+      <p class="repo-error" id="issues-error" role="alert" hidden></p>
+      <div class="box" id="issues-box" data-source="remote.issue.list"
+           data-empty="No issues found">
+        <div id="issues-rows"></div>
+        <div class="empty2" id="issues-empty" data-empty="No issues found" hidden>
+          <div class="big">No issues found</div>
+          这个仓库还没有 Issues。
+          <span class="empty-sub">文档与候选在 <b>Pull requests</b>（本地提交）里；
             Bot 的派活在 <b>变更收件箱</b>里。</span>
         </div>
+        <div class="empty2" id="issues-unsupported" hidden>
+          <div class="big">这个适配器没有 issues</div>
+          当前仓库是 <b>本地绑定</b>：适配器只有 git，没有 issue 跟踪器。
+          这不是「没有 issues」——我们**读不到**远端条目。
+          <span class="empty-sub">换个 GitHub 绑定就能读到远端 Issues；
+            本地提交与评审仍在 <b>Pull requests</b> 里。</span>
+        </div>
+        <button class="run-more" type="button" id="issues-more" hidden>加载更多 Issues</button>
       </div>
       <p class="cap-note" data-source="repo.get · capabilities">当前能力：<span
         id="issues-caps">—</span></p>
@@ -2760,25 +2932,31 @@ INDEX_HTML: Final = """<!doctype html>
         </aside>
       </div>
     </div>
-    <!-- ================= Actions（Q15：真运行，或诚实说没有） ================= -->
+    <!-- ================= Actions（Q15 / D07：真运行，或诚实说没有） =================
+         数据：`task.list {repoId, state?, cursor?, limit?}`（D07）。一行 = 这个仓库的一次派活；
+         标题用 task 的 **prompt 首行**（`tasks` 没有 commit subject——从 candidate 编一个
+         就是造假）。
+         没有工作流名：左侧框只写 "All runs" + 已加载条数，不摆 `publish 1` / `Tests`
+         这类样例行。 -->
     <div class="repo-page" id="pg-actions" role="tabpanel" aria-labelledby="tab-actions"
       data-state="idle">
       <div class="actions-wrap">
         <div>
-          <div class="box" data-source="（无：per-repo run 列表未提供）">
-            <div class="wf on">All workflows</div>
+          <div class="box" data-source="task.list">
+            <div class="wf on">All runs <span class="badge" id="actions-wf-all">—</span></div>
           </div>
-          <div class="wf-title">Workflows</div>
-          <p class="side-missing" data-source="（无：per-repo run 列表未提供）">
-            工作流列表来自 Actions 运行记录；内核只有 <code>run.status {runId}</code> 与
-            <code>task.status</code>（按 id 读一条），没有「这个仓库的全部运行」这一帧。
+          <div class="wf-title">Runs</div>
+          <p class="side-missing" data-source="task.list">
+            每个运行就是一次 Bot 派活（<code>task</code>）：状态、Bot、起始时间与耗时都来自
+            内核的 <code>tasks</code> 表。工作流名不是我们的数据，所以这里不编。
           </p>
         </div>
         <div>
           <div class="toolbar">
             <h2>Actions</h2>
             <div class="grow">
-              <span class="filter-static" title="没有运行记录可筛">Filter workflow runs</span>
+              <span class="filter-static" title="task.list 没有工作流维度">
+                Filter workflow runs</span>
               <button class="btn" type="button" id="actions-run" disabled
                       title="派活请走 Bot 对话或「派活」卡片；这一页只读运行历史">
                 Run workflow ▾
@@ -2791,15 +2969,15 @@ INDEX_HTML: Final = """<!doctype html>
             <span aria-hidden="true">·</span><span data-actions-count="total">0 次运行</span>
             <span class="right">Sort: Most recent</span>
           </div>
-          <div class="box" data-source="（无：per-repo run 列表未提供）"
-               data-empty="没有运行记录可读">
-            <div class="empty2">
-              <div class="big">没有运行记录可读</div>
-              内核没有按仓库列举运行的帧，所以这里不摆样例行。
-              <span class="empty-sub">单条运行的状态在 Bot 对话的状态胶囊里
-                （<code>run.status {runId}</code>）；
-                这个仓库的历史任务在 <b>变更收件箱</b>。</span>
-            </div>
+          <p class="repo-skel" id="actions-skel" aria-hidden="true" hidden></p>
+          <p class="repo-error" id="actions-error" role="alert" hidden></p>
+          <div class="box" id="actions-box" data-source="task.list"
+               data-empty="No runs yet">
+            <div id="actions-rows"></div>
+            <p class="repo-empty" id="actions-empty" data-empty="No runs yet" hidden>
+              <b>No runs yet</b>这个仓库还没有运行记录 · 派活给 Bot 后，每次运行都会出现在这里
+            </p>
+            <button class="run-more" type="button" id="actions-more" hidden>加载更多运行</button>
           </div>
         </div>
       </div>
@@ -2857,12 +3035,11 @@ INDEX_HTML: Final = """<!doctype html>
           </div>
           <div class="box">
             <div class="box-h">SECURITY.md</div>
-            <div class="policy">
-              <p data-source="（无：repo.file 未提供）">
-                这个仓库的 <code>SECURITY.md</code> 读不到：内核没有
-                <code>repo.file</code> 帧（D04b 未提供），
-                所以这一页不贴一段可能是别的仓库的策略文本。
-              </p>
+            <!-- U10 / D07 D6：SECURITY.md 走 `repo.file {path:"SECURITY.md"}`；正文按 README 的
+                 同一套安全渲染器（建节点 + textContent）画，不拼标记文本。 -->
+            <div class="policy" id="sec-policy" data-source="repo.file">
+              <p id="sec-policy-note">正在读取 SECURITY.md…</p>
+              <div id="sec-policy-body" hidden></div>
             </div>
           </div>
           <div class="box">
@@ -2876,14 +3053,17 @@ INDEX_HTML: Final = """<!doctype html>
         </div>
         <div>
           <h2 class="sec-q">Quality</h2>
-          <div class="checklist" data-source="（无：policy/scanning 读帧未提供）">
-            <div class="row"><span class="no">—</span>Security policy</div>
+          <div class="checklist" data-source="repo.file · 其余无帧">
+            <div class="row"><span class="no" id="sec-q-policy">—</span>Security policy</div>
             <div class="row"><span class="no">—</span>Dependabot enabled</div>
             <div class="row"><span class="no">—</span>Code scanning</div>
             <div class="row"><span class="no">—</span>Secret scanning</div>
           </div>
-          <p class="side-missing">这四项都需要仓库设置读帧；内核没有，
-            所以一律「—」，不显示「已启用」。</p>
+          <p class="side-missing" data-source="repo.file · G01 frozen ops">
+            <code>Security policy</code> 由 <code>repo.file</code> 的 SECURITY.md 有无判定（真值）；
+            其余三项是 GitHub 的仓库设置读帧（G01 冻结的 15 个操作里没有），
+            所以一律「—」，不显示「已启用」。
+          </p>
         </div>
       </div>
     </div>
@@ -2931,17 +3111,18 @@ INDEX_HTML: Final = """<!doctype html>
         <div class="toolbar"><h2>Pulse</h2><div class="grow"><span class="sub"
           id="pulse-span">—</span></div></div>
         <h3 class="ins-h">Overview</h3>
-        <div class="stat-cards" data-source="repo.commits">
+        <div class="stat-cards" data-source="repo.stats">
           <div class="statcard"><div class="l">活跃 PR</div>
             <div class="v" id="pulse-prs">—</div><div
             class="d">内核没有 PR 统计读帧</div></div>
           <div class="statcard"><div class="l">活跃 issue</div><div class="v"
-            id="pulse-issues">—</div><div class="d">内核没有 issue 读帧</div></div>
+            id="pulse-issues">—</div><div class="d">在 Issues 页（remote.issue.list）</div></div>
           <div class="statcard"><div class="l">推送的 commit 数</div><div class="v"
-            id="pulse-commits">0</div><div class="d">到 <span
-            id="pulse-branch">main</span>（repo.commits）</div></div>
+            id="pulse-commits">0</div><div class="d">精确值 · 到 <span
+            id="pulse-branch">main</span>（repo.stats）</div></div>
           <div class="statcard"><div class="l">贡献者</div><div class="v"
-            id="pulse-authors">0</div><div class="d">按 commit 作者去重</div></div>
+            id="pulse-authors">0</div><div class="d" id="pulse-authors-sub">
+              窗口内 · 按作者去重</div></div>
         </div>
         <div class="box"><div class="box-h">Summary</div><div class="box-b sub"
           id="pulse-summary">正在读取 commit…</div></div>
@@ -2975,12 +3156,14 @@ INDEX_HTML: Final = """<!doctype html>
             <div class="row"><span class="no" data-community="description">—</span><span
               class="cl-mid">Description</span><span class="sub">repo.get 没有描述字段</span></div>
             <div class="row"><span class="no" data-community="security">—</span><span
-              class="cl-mid">Security policy</span><span class="sub">需要 repo.file</span></div>
+              class="cl-mid">Security policy</span><span class="sub"
+              id="comm-security">—</span></div>
             <div class="row"><span class="no" data-community="issue_templates">—</span><span
-              class="cl-mid">Issue templates</span><span class="sub">需要 issue 读帧</span></div>
+              class="cl-mid">Issue templates</span><span class="sub"
+              id="comm-issue-templates">—</span></div>
             <div class="row"><span class="no" data-community="pr_template">—</span><span
               class="cl-mid">Pull request template</span>
-              <span class="sub">需要 repo.file</span></div>
+              <span class="sub" id="comm-pr-template">—</span></div>
           </div>
         </div>
       </div>
@@ -2989,8 +3172,8 @@ INDEX_HTML: Final = """<!doctype html>
         <div class="toolbar"><h2>Commits over the last year</h2></div>
         <div class="chart">
           <div class="chart-h"><span class="t">Commits</span><span
-            class="p">每周 commit 数 · 52 根柱（repo.commits）</span></div>
-          <div class="bars" id="commitBars" data-source="repo.commits"></div>
+            class="p">每周 commit 数 · 52 根柱（repo.stats.activity）</span></div>
+          <div class="bars" id="commitBars" data-source="repo.stats"></div>
           <div class="bar-labels" id="commitLabels"></div>
         </div>
       </div>
@@ -3021,10 +3204,15 @@ INDEX_HTML: Final = """<!doctype html>
 
       <div class="ins-page" id="ins-forks" role="tabpanel" data-state="idle">
         <div class="toolbar"><h2>Forks</h2><div class="grow"><span
-          class="sub">需要 fork 列表读帧</span></div></div>
-        <div class="box" data-source="（无：fork 列表读帧未提供）"><div class="empty">
-          内核没有 fork 列表读帧，所以这一页不说「还没有被 fork」——那会是一条我们无法验证的话。
-        </div></div>
+          class="sub">这个适配器不暴露 fork 列表</span></div></div>
+        <!-- U10 / U04-S44（ruled deviation，todo + gap）：G01 冻结的 `RemoteAdapter` 没有
+             `listForks`，所以这里说「这个适配器不暴露 fork 列表」并指名接手者；原型那句
+             「还没有被 fork」是对一个读不到的远端的断言，不渲染。 -->
+        <div class="box" id="forks-box" data-source="（无：G01 的 RemoteAdapter 没有 listForks）">
+          <div class="empty">这个适配器不暴露 fork 列表：G01 冻结的 <code>RemoteAdapter</code>
+            没有 <code>listForks</code>。这是适配器接口的后续扩展（M4 之后）。
+            这一页不声称仓库有没有 fork——那需要 listForks，我们读不到。</div>
+        </div>
       </div>
 
       <div class="ins-page" id="ins-usage" role="tabpanel" data-state="idle">
@@ -4117,7 +4305,40 @@ INDEX_HTML: Final = """<!doctype html>
   //      postel.rail.folders 里；localStorage 不可用时降级为「全展开」，绝不抛出去。
   // -------------------------------------------------------------------------
   var RAIL_STORAGE_KEY = "postel.rail.folders";   // 规格 D5
+  // U10 / U01a-S23：左栏收起是**视图偏好**，与分组折叠存在同一个地方（localStorage）；
+  // 服务端只有 `settings.theme` 一个外观键，没有 rail 键，所以这里不发明一个服务端帧。
+  var RAIL_COLLAPSE_KEY = "postel.rail.collapsed";
   var railEl = document.getElementById("rail");
+  var railToggle = document.getElementById("rail-collapse");
+
+  function readRailCollapsed() {
+    try { return window.localStorage.getItem(RAIL_COLLAPSE_KEY) === "1"; }
+    catch (e) { return false; }
+  }
+
+  function applyRailCollapsed(collapsed) {
+    document.body.classList.toggle("collapsed", collapsed === true);
+    if (railToggle) {
+      railToggle.setAttribute("aria-expanded", collapsed === true ? "false" : "true");
+      railToggle.title = collapsed === true ? "展开左栏" : "收起左栏";
+      railToggle.setAttribute("aria-label", railToggle.title);
+    }
+    if (railEl) { railEl.dataset.collapsed = collapsed === true ? "1" : "0"; }
+  }
+
+  function setRailCollapsed(collapsed) {
+    applyRailCollapsed(collapsed);
+    try {
+      window.localStorage.setItem(RAIL_COLLAPSE_KEY, collapsed === true ? "1" : "0");
+    } catch (e) { /* 存储不可用：本次会话仍按内存里的状态收起，不抛 */ }
+  }
+
+  if (railToggle) {
+    railToggle.addEventListener("click", function () {
+      setRailCollapsed(!document.body.classList.contains("collapsed"));
+    });
+  }
+  applyRailCollapsed(readRailCollapsed());
   var mainPane = document.getElementById("main-pane");
   var viewRepo = document.getElementById("view-repo");
   // 段 → 节点与自己的兜底。三种兜底**都不是**绑定表单那句「绑定失败」（规格 D6）。
@@ -4234,6 +4455,18 @@ INDEX_HTML: Final = """<!doctype html>
     }
   }
 
+  // U01a-S21（U10 改后的语义）：断连 → 清空旧行 + 一条**带原因**的离线行 + 重连控件。
+  // 离线行不是空态：`data-state` 仍由 setRailState 写 disconnected，所以「没连上」不会
+  // 被读成「没有 Bot」。
+  var railOfflineEl = document.getElementById("rail-offline");
+  function setRailOffline(offline, reason) {
+    if (!railOfflineEl) { return; }
+    railOfflineEl.hidden = offline !== true;
+    var why = document.getElementById("rail-offline-why");
+    if (why && reason) { why.textContent = String(reason); }
+    if (railEl) { railEl.dataset.offline = offline === true ? "1" : "0"; }
+  }
+
   // 断连 / 重置：清空行并回 disconnected（规格 D6）。不清 selection —— 重连后按 id 重放。
   function resetRail() {
     var kinds = ["bot", "group", "repo"];
@@ -4333,7 +4566,25 @@ INDEX_HTML: Final = """<!doctype html>
     for (var i = 0; i < bots.length; i++) {
       body.appendChild(makeRailBotRow(bots[i], String(folder.name || "")));
     }
-    box.appendChild(header);
+    // U10 / U01a-S05：分组头右侧的 `+`（原型没有这颗钮；需求是「建进分组」）。
+    // 它打开 U01b 的新建 Bot 弹窗并把 folderId 带上——真正的落库走 `bot.create {folderId}`。
+    var head = document.createElement("div");
+    head.className = "folder-row";
+    head.appendChild(header);
+    var add = document.createElement("button");
+    add.className = "folder-add";
+    add.type = "button";
+    add.textContent = "+";
+    add.title = "在「" + String(folder.name || "分组") + "」里新建 Bot";
+    add.setAttribute("aria-label", add.title);
+    (function (folderId) {
+      add.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (typeof openNewBotDialog === "function") { openNewBotDialog(folderId); }
+      });
+    }(String(folder.folderId || "")));
+    head.appendChild(add);
+    box.appendChild(head);
     box.appendChild(body);
     return box;
   }
@@ -4583,13 +4834,23 @@ INDEX_HTML: Final = """<!doctype html>
   // 当前仓库的完整载荷（repo.get）与每个加载器的代次号
   var u04Repo = null;              // repo.get 的应答；null = 还没读到
   var u04Tab = "bots";             // 当前页（与 #view-repo[data-tab] 同源，只在这里改）
-  var u04Tokens = { code: 0, pulls: 0, security: 0, insights: 0, chrome: 0 };
+  var u04Tokens = { code: 0, pulls: 0, security: 0, insights: 0, chrome: 0,
+    issues: 0, actions: 0, file: 0 };
   var u04Code = { ref: "", entries: [], path: "", branches: [], treeTruncated: false,
-    readmePath: "", commits: [], loaded: false };
+    readmePath: "", commits: [], loaded: false,
+    // U10 / D07：`repo.stats` 的有界读数（window.truncated 决定「—」是不是「窗口外」）。
+    stats: null, statsError: "", lastTouched: {}, windowTruncated: false,
+    lastTouchedTruncated: false };
+  // U10：单文件视图（repo.file）。`open` 是路径，空的 = 在看树。
+  var u04File = { open: "", loaded: false };
+  // U10：Issues（remote.issue.list）与 Actions（task.list）各自一页一游标。
+  var u04Issues = { rows: [], nextCursor: null, state: "", loaded: false, total: null,
+    loading: false };
+  var u04Actions = { rows: [], nextCursor: null, loaded: false, loading: false };
   // U05：PR 列表同时显示真实的 M4 提交（submission.list）与 M2/M3 的候选（candidate.list）。
   // 两套行的状态标签各自映射到同样的三个页签，计数是并集；候选行不动（U04 的验收按它们断言）。
   var u04Pulls = { rows: [], subs: [], subsError: "", filter: "待审", bot: "", loaded: false };
-  var u04Insights = { commits: [], loaded: false, sub: "overview" };
+  var u04Insights = { commits: [], loaded: false, sub: "overview", stats: null };
   var u04Security = { rows: [], loaded: false, denied: 0 };
   var PULL_STATES = ["待审", "要求修改", "已完成"];
   var PULL_STATE_OF = {
@@ -4691,7 +4952,9 @@ INDEX_HTML: Final = """<!doctype html>
       btn.appendChild(pill);
     }
     pill.textContent = String(count);
-    pill.dataset.source = "candidate.list";
+    // U10：胶囊的 `data-source` 跟着 tab 走（Issues 的真源是远程帧，Security 是审计）。
+    pill.dataset.source = tab === "issues" ? "remote.issue.list"
+      : (tab === "security" ? "audit.list" : "candidate.list");
   }
 
   function u04RenderTabCounts() {
@@ -4711,7 +4974,9 @@ INDEX_HTML: Final = """<!doctype html>
     }
     if (u04Security.loaded) { u04SetTabCount("security", u04Security.denied); }
     else { u04SetTabCount("security", null); }
-    u04SetTabCount("issues", null);   // 无 issue 读帧：连「0」都不写
+    // U10：Issues 的计数只在**最后一页在屏上**时是总数（页长不是总数）；本地绑定 / 读失败
+    // / 还有下一页时都不写胶囊——那三种情况下的数字都会撒谎。
+    u04SetTabCount("issues", u04Issues.total === null ? null : u04Issues.total);
   }
 
   function u04SetOffline(offline) {
@@ -4844,7 +5109,7 @@ INDEX_HTML: Final = """<!doctype html>
       icon.textContent = isDir ? "▸" : "▤";
       var btn = document.createElement("button");
       btn.type = "button";
-      btn.title = isDir ? ("进入 " + name) : ("读取 " + name + " 的内容");
+      btn.title = isDir ? ("进入 " + name) : ("读取 " + name + " 的内容（repo.file）");
       var label = document.createElement("span");
       label.className = "name-cell";
       label.textContent = name;
@@ -4857,19 +5122,39 @@ INDEX_HTML: Final = """<!doctype html>
             u04RenderFiles();
             return;
           }
-          // 没有 repo.file 帧：如实说明，不画假内容、不弹空页。
-          var note = document.getElementById("code-file-note");
-          if (note) { note.textContent = target + "：" + FILE_FRAME_NOTE; note.hidden = false; }
+          // U10 / D4：树点击 → `repo.file` 的内容（binary / truncated 各有诚实话）。
+          u04OpenFile(target);
         });
       }(entry.path, isDir));
       wrap.appendChild(icon);
       wrap.appendChild(btn);
       tdName.appendChild(wrap);
-      var tdSize = document.createElement("td");
-      tdSize.className = "cell-size";
-      tdSize.textContent = isDir ? "—" : u04Bytes(entry.size);
+      // U10 / D3：`Last commit`（作者 + 短 sha；帧没有 commit subject，所以不画消息列）与
+      // `Last commit date`。目录取它**后代里最新**的一次触碰（派生，不猜）。
+      var touch = u04LastTouchFor(entry.path, isDir);
+      var tdMsg = document.createElement("td");
+      tdMsg.className = "cell-msg";
+      if (touch) {
+        var who = document.createElement("b");
+        who.textContent = String(touch.author || "（作者未知）");
+        tdMsg.appendChild(who);
+        tdMsg.appendChild(document.createTextNode(" · "));
+        var sha = document.createElement("code");
+        sha.textContent = String(touch.sha || "").slice(0, 8);
+        tdMsg.appendChild(sha);
+        tdMsg.title = entry.path + "：" + String(touch.sha || "");
+      } else {
+        tdMsg.textContent = "—";
+        tdMsg.title = u04Code.stats
+          ? "这个路径不在 repo.stats 的窗口里（或还没读到统计）"
+          : "统计还没读到时显示 —";
+      }
+      var tdAge = document.createElement("td");
+      tdAge.className = "cell-age";
+      tdAge.textContent = touch ? u04Relative(touch.at) : "—";
       tr.appendChild(tdName);
-      tr.appendChild(tdSize);
+      tr.appendChild(tdMsg);
+      tr.appendChild(tdAge);
       body.appendChild(tr);
       shown++;
     }
@@ -4888,8 +5173,55 @@ INDEX_HTML: Final = """<!doctype html>
         trunc.textContent = "";
       }
     }
-    var note = document.getElementById("code-file-note");
-    if (note) { note.hidden = true; note.textContent = ""; }
+    u04RenderStatsNotes();
+  }
+
+  // 一个路径的 last-touch：文件直接查表；目录取所有后代的**最新**一次（派生，不猜）。
+  function u04LastTouchFor(path, isDir) {
+    var map = u04Code.lastTouched || {};
+    if (!isDir) { return map[path] || null; }
+    var prefix = path + "/";
+    var best = null;
+    for (var key in map) {
+      if (!Object.prototype.hasOwnProperty.call(map, key)) { continue; }
+      if (key.indexOf(prefix) !== 0) { continue; }
+      var at = Date.parse(String((map[key] || {}).at || ""));
+      if (best === null || (!isNaN(at) && at > best.at)) { best = { at: at, entry: map[key] }; }
+    }
+    return best ? best.entry : null;
+  }
+
+  // 有界窗口的诚实话（U04-S16）：窗口被截断时，`—` 不是「没有改动」，是「不在窗口里」。
+  function u04RenderStatsNotes() {
+    var windowNote = document.getElementById("code-stats-window");
+    var plainNote = document.getElementById("code-stats-note");
+    var isGithub = Boolean(u04Repo && String(u04Repo.remoteKind || "") === "github");
+    if (windowNote) {
+      var text = "";
+      if (u04Code.windowTruncated && u04Code.stats) {
+        var read = u04Code.stats.window && u04Code.stats.window.commits;
+        text = "逐文件最后一次提交只来自最近 " + String(read)
+          + " 个提交的窗口（repo.stats.window.truncated:true）：更早的提交没有计入，"
+          + "所以空的单元格是「不在窗口里」，不是「没有改动」。";
+        if (u04Code.lastTouchedTruncated) {
+          text += " 路径表也到了上限（lastTouchedTruncated:true），超出的路径同样显示 —。";
+        }
+      }
+      windowNote.textContent = text;
+      windowNote.hidden = text === "";
+    }
+    if (plainNote) {
+      var plain = "";
+      if (isGithub) {
+        plain = "这个绑定是 GitHub：语言与逐文件提交统计需要**本地签出**"
+          + "（repo.stats 只从本地 git 读，GitHub 绑定会答 NOT_SUPPORTED），这里不猜。";
+      } else if (u04Code.statsError) {
+        plain = "提交统计读取失败：" + errorText(u04Code.statsError)
+          + "。last-touch 列显示 — 不是「没有改动」。";
+      }
+      plainNote.textContent = plain;
+      plainNote.hidden = plain === "";
+    }
   }
 
   function u04RenderPath() {
@@ -5081,6 +5413,24 @@ INDEX_HTML: Final = """<!doctype html>
     u04Text("about-contrib-n", order.length);
   }
 
+  // U10 / Q02 G2：`originUrl` 是 `git config remote.origin.url`（用户数据）。页面这一层
+  // **只允许把可打开的地址写进 href**：https 任意主机、http 仅 loopback、ssh://、git@host:path。
+  // 其它（javascript: / data: / vbscript: / file: / 纯路径）一律渲染成纯文本。返回 "" = 不可点。
+  function u04SafeOriginHref(origin) {
+    var value = String(origin || "").trim();
+    if (!value) { return ""; }
+    if (/^https:\\/\\/[^\\s]+$/i.test(value)) { return value; }
+    if (/^http:\\/\\/[^\\s]+$/i.test(value)) {
+      var host = value.slice("http://".length).split("/")[0];
+      if (/^(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?$/i.test(host)) {
+        return value;
+      }
+    }
+    if (/^ssh:\\/\\/[^\\s]+$/i.test(value)) { return value; }
+    if (/^git@[A-Za-z0-9._-]+:[^\\s]+$/i.test(value)) { return value; }
+    return "";
+  }
+
   function u04RenderAbout() {
     var repo = u04Repo || {};
     var isGithub = String(repo.remoteKind || "") === "github";
@@ -5094,27 +5444,195 @@ INDEX_HTML: Final = """<!doctype html>
         : "upstream 未配置 · 本地仓库没有 origin";
     }
     u04Text("about-fork-note",
-      "repo.get 给的是 originUrl；fork / upstream 关系需要 repo.stats（D04b 未提供）");
+      "repo.get 只给 originUrl，没有上游关系；语言与提交统计来自本地 repo.stats");
     var row = document.getElementById("about-link-row");
     var link = document.getElementById("about-link");
     if (row && link) {
       var origin = repo.originUrl ? String(repo.originUrl) : "";
       if (origin) {
+        var href = u04SafeOriginHref(origin);
         row.hidden = false;
         link.textContent = origin;
-        link.href = origin;
+        if (href) {
+          link.href = href;
+          link.setAttribute("rel", "noreferrer noopener");
+          link.title = "在浏览器里打开 origin";
+        } else {
+          // 不可打开的形状（含 javascript:）:不写 href，按纯文本显示。
+          link.removeAttribute("href");
+          link.title = "这个 origin 不是可打开的地址"
+            + "（只认 https / http(loopback) / ssh / git@），按纯文本显示";
+        }
       } else {
         row.hidden = true;
         link.removeAttribute("href");
         link.textContent = "—";
       }
     }
+    u04RenderLanguages();
+    u04RenderStatsNotes();
+  }
+
+  // About · Languages：字节占比来自 `repo.stats.languages`
+  // （按字节降序，最多 12 种，超出记 Other）。
+  // 颜色只是装饰（固定调色板、按顺序取），信息在文字里；GitHub 绑定没有本地签出 → 如实说。
+  var LANG_COLORS = ["#3572a5", "#89e051", "#ededed", "#e34c26", "#563d7c", "#f1e05a"];
+  function u04RenderLanguages() {
+    var note = document.getElementById("about-langs-note");
+    var bar = document.getElementById("about-langs-bar");
+    var list = document.getElementById("about-langs-list");
+    if (!note || !bar || !list) { return; }
+    var isGithub = Boolean(u04Repo && String(u04Repo.remoteKind || "") === "github");
+    var langs = u04Code.stats && Array.isArray(u04Code.stats.languages)
+      ? u04Code.stats.languages : [];
+    var total = 0;
+    for (var i = 0; i < langs.length; i++) { total += Number(langs[i].bytes) || 0; }
+    bar.textContent = "";
+    list.textContent = "";
+    if (isGithub) {
+      bar.hidden = true;
+      list.hidden = true;
+      note.hidden = false;
+      note.textContent = "这个绑定是 GitHub：语言统计需要**本地签出**"
+        + "（repo.stats 只从本地 git 读），这里不猜比例。";
+      return;
+    }
+    if (!u04Code.stats) {
+      bar.hidden = true;
+      list.hidden = true;
+      note.hidden = false;
+      note.textContent = u04Code.statsError
+        ? ("语言统计读取失败：" + errorText(u04Code.statsError) + "。")
+        : "还没有读到 repo.stats（这一页的统计是空的）。";
+      return;
+    }
+    if (!langs.length || total <= 0) {
+      bar.hidden = true;
+      list.hidden = true;
+      note.hidden = false;
+      note.textContent = "这个 ref 上没有可统计的跟踪文件（repo.stats.languages 为空）。";
+      return;
+    }
+    note.hidden = true;
+    bar.hidden = false;
+    list.hidden = false;
+    for (var k = 0; k < langs.length; k++) {
+      var bytes = Number(langs[k].bytes) || 0;
+      var pct = bytes / total * 100;
+      var color = LANG_COLORS[k % LANG_COLORS.length];
+      var seg = document.createElement("span");
+      seg.style.width = (pct > 0 ? Math.max(1, pct) : 0) + "%";
+      seg.style.background = color;
+      seg.title = String(langs[k].name || "?") + " " + u04Percent(pct);
+      bar.appendChild(seg);
+      var li = document.createElement("li");
+      var dot = document.createElement("span");
+      dot.className = "ldot";
+      dot.style.background = color;
+      var name = document.createElement("b");
+      name.textContent = String(langs[k].name || "?");
+      var pctNode = document.createElement("span");
+      pctNode.className = "pct";
+      pctNode.textContent = u04Percent(pct);
+      li.appendChild(dot);
+      li.appendChild(name);
+      li.appendChild(pctNode);
+      list.appendChild(li);
+    }
+  }
+
+  function u04Percent(value) {
+    var pct = Number(value);
+    if (!isFinite(pct) || pct <= 0) { return "0.0%"; }
+    return pct.toFixed(1) + "%";
+  }
+
+  // ---- 单文件视图（U10 / D4）：`repo.file {repoId, ref, path}` -----------------
+  function u04OpenFile(path) {
+    if (!path || !selectedRepoId) { return; }
+    var token = ++u04Tokens.file;
+    var repoId = selectedRepoId;
+    var view = document.getElementById("code-file");
+    if (!view) { return; }
+    u04File.open = path;
+    view.dataset.state = "loading";
+    view.hidden = false;
+    u04Text("code-file-path", path);
+    u04Text("code-file-sub", "正在读取 " + (u04Code.ref || ""));
+    u04Set("code-file-skel", false);
+    u04Set("code-file-body", true);
+    u04Set("code-file-note-text", true);
+    u04Set("code-file-error", true);
+    var errNode = document.getElementById("code-file-error");
+    if (errNode) { errNode.textContent = ""; errNode.hidden = true; }
+    request("repo.file", { repoId: repoId, ref: u04Code.ref || undefined, path: path },
+      function (err, data) {
+        if (token !== u04Tokens.file) { return; }
+        u04Set("code-file-skel", true);
+        if (err) {
+          view.dataset.state = "error";
+          u04Text("code-file-sub", "读取失败");
+          if (errNode) {
+            errNode.textContent = "";
+            var span = document.createElement("span");
+            span.textContent = "读取失败：" + errorText(String(err));
+            errNode.appendChild(span);
+            var again = document.createElement("button");
+            again.type = "button";
+            again.textContent = "重试";
+            again.addEventListener("click", function () { u04OpenFile(path); });
+            errNode.appendChild(again);
+            errNode.hidden = false;
+          }
+          return;
+        }
+        var value = data && typeof data === "object" ? data : {};
+        var body = document.getElementById("code-file-body");
+        var note = document.getElementById("code-file-note-text");
+        var size = value.size === null || value.size === undefined ? "大小未知" :
+          u04Bytes(value.size);
+        u04Text("code-file-path", String(value.path || path));
+        u04Text("code-file-sub", String(value.ref || u04Code.ref || "") + " · " + size
+          + (value.encoding ? " · " + String(value.encoding) : ""));
+        if (value.binary === true) {
+          view.dataset.state = "ready";
+          u04Set("code-file-body", true);
+          if (note) {
+            note.textContent = "二进制文件（" + size + "）：内核返回 binary:true 且不带文本，"
+              + "这里不把字节当文字渲染。";
+            note.hidden = false;
+          }
+          return;
+        }
+        if (body) {
+          body.textContent = String(value.text === undefined || value.text === null
+            ? "" : value.text);
+          body.hidden = false;
+        }
+        if (note) {
+          var cut = value.truncated === true;
+          note.textContent = cut
+            ? ("文件超过 repo.file 的上限（1 MiB），只显示前 " + u04Bytes(value.bytes) + "；"
+              + "截断标记 truncated:true。")
+            : "";
+          note.hidden = !cut;
+        }
+        view.dataset.state = "ready";
+      });
+  }
+
+  function u04CloseFile() {
+    u04Tokens.file++;
+    u04File.open = "";
+    var view = document.getElementById("code-file");
+    if (view) { view.hidden = true; view.dataset.state = "idle"; }
   }
 
   function u04LoadCode() {
     if (!selectedRepoId) { return; }
     var token = ++u04Tokens.code;
     var repoId = selectedRepoId;
+    u04CloseFile();   // 换 ref / 换仓库：上一次的文件内容不属于这次读取
     u04PageState("code", "loading");
     u04CodeSkeleton(true);
     u04ClearError("code");
@@ -5165,13 +5683,47 @@ INDEX_HTML: Final = """<!doctype html>
                 var commits = !commitErr && page && Array.isArray(page.commits)
                   ? page.commits : [];
                 u04Code.commits = commits;
-                u04Code.loaded = true;
-                u04RenderStatline();
-                u04RenderAbout();
-                u04RenderPath();
-                u04RenderFiles();
-                u04CodeSkeleton(false);
-                u04PageState("code", u04Code.entries.length ? "ready" : "empty");
+                // U10 / D07：`repo.stats` 是**第三件**独立的读。失败不是整页失败——统计缺了
+                // 就让 last-touch 列显示 — 并说明原因；GitHub 绑定按已知能力**不**发这一帧。
+                var isGithub = String((u04Repo || {}).remoteKind || "") === "github";
+                var done = function () {
+                  u04Code.loaded = true;
+                  u04RenderStatline();
+                  u04RenderAbout();
+                  u04RenderPath();
+                  u04RenderFiles();
+                  u04RenderInsightsCommunityIfLoaded();
+                  u04CodeSkeleton(false);
+                  u04PageState("code", u04Code.entries.length ? "ready" : "empty");
+                };
+                if (isGithub) {
+                  u04Code.stats = null;
+                  u04Code.statsError = "";
+                  u04Code.windowTruncated = false;
+                  u04Code.lastTouched = {};
+                  done();
+                  return;
+                }
+                request("repo.stats", { repoId: repoId, ref: u04Code.ref || undefined },
+                  function (statsErr, stats) {
+                    if (token !== u04Tokens.code) { return; }
+                    if (statsErr) {
+                      u04Code.stats = null;
+                      u04Code.statsError = String(statsErr);
+                      u04Code.windowTruncated = false;
+                      u04Code.lastTouched = {};
+                      u04Code.lastTouchedTruncated = false;
+                    } else {
+                      var value = stats && typeof stats === "object" ? stats : {};
+                      u04Code.stats = value;
+                      u04Code.statsError = "";
+                      u04Code.windowTruncated = Boolean(value.window && value.window.truncated);
+                      u04Code.lastTouchedTruncated = value.lastTouchedTruncated === true;
+                      u04Code.lastTouched = value.lastTouched && typeof value.lastTouched ===
+                        "object" ? value.lastTouched : {};
+                    }
+                    done();
+                  });
               });
             });
         });
@@ -5394,6 +5946,255 @@ INDEX_HTML: Final = """<!doctype html>
     u04Text("pulls-base", String(repo.defaultBranch || "main"));
   }
 
+  // ---- Issues（U10 / D07 D3：remote.issue.list）-----------------------------
+  function u04IssueStateLabel(state) {
+    return String(state || "") === "closed" ? "Closed" : "Open";
+  }
+
+  function u04RenderIssues() {
+    var host = document.getElementById("issues-rows");
+    if (!host) { return; }
+    host.textContent = "";
+    for (var i = 0; i < u04Issues.rows.length; i++) {
+      var issue = u04Issues.rows[i] || {};
+      var row = document.createElement("div");
+      row.className = "iss";
+      row.dataset.number = String(issue.number || "");
+      var num = document.createElement("span");
+      num.className = "num";
+      num.textContent = "#" + String(issue.number || "—");
+      var mid = document.createElement("div");
+      mid.className = "mid";
+      var title = document.createElement("span");
+      title.className = "title";
+      title.textContent = String(issue.title || "（无标题 issue）");
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.appendChild(document.createTextNode(String(issue.author || "（作者未知）")));
+      meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(document.createTextNode(
+        u04IssueStateLabel(issue.state) === "Closed" ? "已关闭" : "打开"));
+      var labels = Array.isArray(issue.labels) ? issue.labels : [];
+      for (var l = 0; l < labels.length; l++) {
+        var tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = String(labels[l]);
+        meta.appendChild(tag);
+      }
+      mid.appendChild(title);
+      mid.appendChild(meta);
+      var lbl = document.createElement("span");
+      lbl.className = "lbl " + (u04IssueStateLabel(issue.state) === "Closed" ? "closed" : "open");
+      lbl.textContent = u04IssueStateLabel(issue.state);
+      row.appendChild(num);
+      row.appendChild(mid);
+      row.appendChild(lbl);
+      host.appendChild(row);
+    }
+    var isLocal = String((u04Repo || {}).remoteKind || "") !== "github";
+    var unsupported = document.getElementById("issues-unsupported");
+    var empty = document.getElementById("issues-empty");
+    if (unsupported) { unsupported.hidden = !isLocal; }
+    if (empty) { empty.hidden = isLocal || u04Issues.rows.length !== 0; }
+    var more = document.getElementById("issues-more");
+    if (more) { more.hidden = u04Issues.nextCursor === null; }
+    var select = document.getElementById("issues-state");
+    if (select) { select.disabled = isLocal || !u04Issues.loaded; }
+  }
+
+  function u04LoadIssues(append) {
+    if (!selectedRepoId) { return; }
+    var token = ++u04Tokens.issues;
+    var repoId = selectedRepoId;
+    if (!append) {
+      u04Issues = { rows: [], nextCursor: null, state: u04Issues.state, loaded: false,
+        total: null, loading: false };
+    }
+    u04Issues.loading = true;
+    u04PageState("issues", "loading");
+    u04Set("issues-skel", append);
+    u04ClearError("issues");
+    // 本地绑定没有 issue 跟踪器：如实说能力，不拿适配器的空页冒充「没有 issues」。
+    if (String((u04Repo || {}).remoteKind || "") !== "github") {
+      u04Issues.loaded = true;
+      u04Issues.loading = false;
+      u04Issues.total = null;
+      u04PageState("issues", "unsupported");
+      u04RenderIssues();
+      u04RenderTabCounts();
+      return;
+    }
+    var params = { repoId: repoId };
+    if (u04Issues.state) { params.state = u04Issues.state; }
+    if (append && u04Issues.nextCursor) { params.cursor = u04Issues.nextCursor; }
+    request("remote.issue.list", params, function (err, data) {
+      if (token !== u04Tokens.issues) { return; }
+      u04Issues.loading = false;
+      u04Set("issues-skel", true);
+      if (err) {
+        u04PageState("issues", "error");
+        u04Error("issues", err, function () { u04LoadIssues(false); });
+        return;
+      }
+      var value = data && typeof data === "object" ? data : {};
+      var rows = Array.isArray(value.issues) ? value.issues : [];
+      if (append) {
+        for (var i = 0; i < rows.length; i++) { u04Issues.rows.push(rows[i]); }
+      } else {
+        u04Issues.rows = rows;
+      }
+      u04Issues.nextCursor = value.nextCursor === undefined ? null : value.nextCursor;
+      u04Issues.loaded = true;
+      // 页长不是总数：只有最后一页在屏上时，计数才是全部条目的数字。
+      u04Issues.total = u04Issues.nextCursor === null ? u04Issues.rows.length : null;
+      u04PageState("issues", u04Issues.rows.length ? "ready" : "empty");
+      u04RenderIssues();
+      u04RenderTabCounts();
+    });
+  }
+
+  // ---- Actions（U10 / D07 D4：task.list）------------------------------------
+  var ACTIONS_PAGE = 10;
+
+  function u04TaskStateLabel(state) {
+    var value = String(state || "");
+    if (value === "succeeded") { return { text: "Success", cls: "ok" }; }
+    if (value === "failed") { return { text: "Failure", cls: "fail" }; }
+    if (value === "cancelled") { return { text: "Cancelled", cls: "mut" }; }
+    if (value === "interrupted") { return { text: "Interrupted", cls: "mut" }; }
+    return { text: "Queued", cls: "wait" };
+  }
+
+  function u04Duration(ms) {
+    // `durationMs` 在两端还没齐时是 **null**（D07 D4），不是 0：null → 「—」，不写「0ms」。
+    if (ms === null || ms === undefined) { return "—"; }
+    var n = Number(ms);
+    if (!isFinite(n) || n < 0) { return "—"; }
+    if (n < 1000) { return n + "ms"; }
+    if (n < 60000) { return (n / 1000).toFixed(1) + "s"; }
+    return Math.round(n / 60000) + "m" + Math.round((n % 60000) / 1000) + "s";
+  }
+
+  function u04RunTitle(task) {
+    var prompt = String((task && task.prompt) || "").split("\\n")[0].trim();
+    return prompt || "（这次派活没有 prompt）";
+  }
+
+  function u04RenderActions() {
+    var host = document.getElementById("actions-rows");
+    if (!host) { return; }
+    host.textContent = "";
+    var success = 0;
+    var failure = 0;
+    for (var i = 0; i < u04Actions.rows.length; i++) {
+      var task = u04Actions.rows[i] || {};
+      var label = u04TaskStateLabel(task.state);
+      if (label.text === "Success") { success += 1; }
+      if (label.text === "Failure") { failure += 1; }
+      var row = document.createElement("div");
+      row.className = "run-item";
+      row.dataset.taskId = String(task.taskId || "");
+      var st = document.createElement("span");
+      st.className = "st " + label.cls;
+      st.textContent = label.cls === "ok" ? "✓" : (label.cls === "fail" ? "×" : "◷");
+      st.title = label.text;
+      var body = document.createElement("div");
+      body.className = "run-body";
+      var title = document.createElement("div");
+      title.className = "run-title";
+      title.textContent = u04RunTitle(task);
+      var meta = document.createElement("div");
+      meta.className = "run-meta";
+      var hash = document.createElement("code");
+      hash.textContent = "#" + String(task.taskId || "").slice(0, 8);
+      meta.appendChild(hash);
+      if (task.baseRef) {
+        meta.appendChild(document.createTextNode(" · "));
+        var base = document.createElement("code");
+        base.textContent = String(task.baseRef);
+        meta.appendChild(base);
+      }
+      var bot = botById(String(task.botId || ""));
+      var av = document.createElement("span");
+      av.className = "run-av";
+      av.style.setProperty("--av", bot ? botColor(bot) : "#6A6BF5");
+      av.appendChild(document.createElement("i"));
+      av.appendChild(document.createElement("i"));
+      meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(av);
+      meta.appendChild(document.createTextNode(bot ? String(bot.name || "") : "（Bot 未知）"));
+      meta.appendChild(document.createTextNode(" · " + u04Relative(u04Number(task.createdAt))));
+      var dur = document.createElement("span");
+      dur.className = "dur";
+      dur.textContent = u04Duration(task.durationMs);
+      meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(dur);
+      body.appendChild(title);
+      body.appendChild(meta);
+      var stateNode = document.createElement("span");
+      stateNode.className = "st " + label.cls;
+      stateNode.textContent = label.text;
+      row.appendChild(st);
+      row.appendChild(body);
+      row.appendChild(stateNode);
+      host.appendChild(row);
+    }
+    var total = document.getElementById("actions-box");
+    if (total) { total.dataset.state = u04Actions.rows.length ? "ready" : "empty"; }
+    u04Set("actions-empty", u04Actions.rows.length !== 0);
+    var more = document.getElementById("actions-more");
+    if (more) { more.hidden = u04Actions.nextCursor === null; }
+    var suffix = u04Actions.nextCursor === null ? "" : "+";
+    var counts = document.querySelectorAll("[data-actions-count]");
+    for (var k = 0; k < counts.length; k++) {
+      var key = counts[k].dataset.actionsCount;
+      if (key === "success") {
+        counts[k].textContent = "✓ " + success + " success";
+      } else if (key === "failure") {
+        counts[k].textContent = "× " + failure + " failure";
+      } else {
+        counts[k].textContent = u04Actions.rows.length + suffix + " 次运行";
+      }
+    }
+    u04Text("actions-wf-all", u04Actions.rows.length + suffix);
+  }
+
+  function u04LoadActions(append) {
+    if (!selectedRepoId) { return; }
+    var token = ++u04Tokens.actions;
+    var repoId = selectedRepoId;
+    if (!append) {
+      u04Actions = { rows: [], nextCursor: null, loaded: false, loading: false };
+    }
+    u04Actions.loading = true;
+    u04PageState("actions", "loading");
+    u04Set("actions-skel", append);
+    u04ClearError("actions");
+    var params = { repoId: repoId, limit: ACTIONS_PAGE };
+    if (append && u04Actions.nextCursor) { params.cursor = u04Actions.nextCursor; }
+    request("task.list", params, function (err, data) {
+      if (token !== u04Tokens.actions) { return; }
+      u04Actions.loading = false;
+      u04Set("actions-skel", true);
+      if (err) {
+        u04PageState("actions", "error");
+        u04Error("actions", err, function () { u04LoadActions(false); });
+        return;
+      }
+      var value = data && typeof data === "object" ? data : {};
+      var rows = Array.isArray(value.tasks) ? value.tasks : [];
+      if (append) {
+        for (var i = 0; i < rows.length; i++) { u04Actions.rows.push(rows[i]); }
+      } else {
+        u04Actions.rows = rows;
+      }
+      u04Actions.nextCursor = value.nextCursor === undefined ? null : value.nextCursor;
+      u04Actions.loaded = true;
+      u04PageState("actions", u04Actions.rows.length ? "ready" : "empty");
+      u04RenderActions();
+    });
+  }
+
   // ---- Security（审计是真数据；其余行诚实标「—」）----------------------------
   function u04RenderAudit() {
     var rows = u04Security.rows;
@@ -5473,7 +6274,11 @@ INDEX_HTML: Final = """<!doctype html>
         u04RenderTabCounts();
         u04PageState("security", collected.length ? "ready" : "empty");
       }
-      if (!pending) { finish(); return; }
+      if (!pending) { finish(); }
+      // U10 / D07 D6：SECURITY.md 与 Security policy 行来自 `repo.file`（与审计并行读，
+      // 失败只影响这一格，不影响审计表）。
+      u04LoadSecurityPolicy(token, repoId);
+      if (!pending) { return; }
       for (var k = 0; k < list.length; k++) {
         (function (botId) {
           request("audit.list", { botId: botId }, function (err, rows) {
@@ -5498,6 +6303,36 @@ INDEX_HTML: Final = """<!doctype html>
     });
   }
 
+  function u04LoadSecurityPolicy(token, repoId) {
+    request("repo.file", { repoId: repoId, path: "SECURITY.md" }, function (err, data) {
+      if (token !== u04Tokens.security) { return; }
+      var note = document.getElementById("sec-policy-note");
+      var body = document.getElementById("sec-policy-body");
+      var row = document.getElementById("sec-q-policy");
+      if (!note || !body) { return; }
+      body.textContent = "";
+      var present = !err && data && data.binary !== true && typeof data.text === "string";
+      if (present) {
+        u04RenderMarkdown(body, String(data.text));
+        body.hidden = false;
+        note.hidden = true;
+      } else {
+        body.hidden = true;
+        note.hidden = false;
+        note.textContent = err && String(err) === "INVALID_PARAMS"
+          ? "这个 ref 上没有 SECURITY.md（repo.file 答 INVALID_PARAMS：路径不存在）。"
+          : "SECURITY.md 读取失败：" + errorText(String(err || "INTERNAL"));
+      }
+      if (row) {
+        row.textContent = present ? "✓" : "—";
+        row.className = present ? "ok" : "no";
+        row.title = present ? "repo.file 读到了 SECURITY.md"
+          : "这个 ref 上没有 SECURITY.md";
+      }
+      u04RenderCommunity();
+    });
+  }
+
   // ---- Insights（全部由 repo.commits 计算；原型的假柱子不搬）---------------
   function u04CommitMs(commit) {
     var parsed = Date.parse(String((commit && commit.date) || ""));
@@ -5506,7 +6341,7 @@ INDEX_HTML: Final = """<!doctype html>
 
   function u04RenderPulse() {
     var commits = u04Insights.commits;
-    u04Text("pulse-commits", commits.length);
+    var stats = u04Insights.stats;
     var authors = {};
     var count = 0;
     for (var i = 0; i < commits.length; i++) {
@@ -5514,7 +6349,18 @@ INDEX_HTML: Final = """<!doctype html>
       var key = String(author.login || author.displayName || "");
       if (key && !authors[key]) { authors[key] = true; count++; }
     }
-    u04Text("pulse-authors", count);
+    // U10 / D07：commit 总数是 `rev-list --count` 的**精确值**；贡献者是窗口内的去重身份。
+    if (stats) {
+      u04Text("pulse-commits", Number(stats.commits) || 0);
+      u04Text("pulse-authors", Number(stats.contributors) || 0);
+      var window = stats.window && typeof stats.window === "object" ? stats.window : null;
+      u04Text("pulse-authors-sub", window && window.truncated
+        ? ("窗口内（最近 " + String(window.commits) + " 个提交）· 按作者去重")
+        : "窗口内 · 按作者去重（repo.stats.contributors）");
+    } else {
+      u04Text("pulse-commits", commits.length);
+      u04Text("pulse-authors", count);
+    }
     u04Text("pulse-prs", "—");
     u04Text("pulse-issues", "—");
     u04Text("pulse-branch", String((u04Repo || {}).defaultBranch || "main"));
@@ -5528,10 +6374,18 @@ INDEX_HTML: Final = """<!doctype html>
     }
     u04Text("pulse-span", first === null ? "没有可用的提交时间"
       : (u04Day(first) + " – " + u04Day(last) + " · 这段时间内的提交"));
-    u04Text("pulse-summary", commits.length
-      ? ("最近 " + commits.length + " 个提交来自 " + count + " 位作者，全部落在 "
-        + String((u04Repo || {}).defaultBranch || "main") + "。"
-        + "PR / issue 的统计需要 submission / issue 读帧，内核没有，所以那两张卡显示「—」。")
+    var authorCount = stats ? Number(stats.contributors) || 0 : count;
+    var windowNote = "";
+    if (stats && stats.window && stats.window.truncated) {
+      windowNote = " 贡献者与逐周分布只来自最近 " + String(stats.window.commits)
+        + " 个提交的窗口（window.truncated:true）。";
+    }
+    u04Text("pulse-summary", commits.length || (stats && Number(stats.commits))
+      ? ("最近 " + (stats ? String(stats.window && stats.window.commits)
+        : String(commits.length)) + " 个提交来自 "
+        + authorCount + " 位作者，全部落在 "
+        + String((u04Repo || {}).defaultBranch || "main") + "。" + windowNote
+        + " PR 统计与 issue 统计不在这一页：Issues 的条目在 Issues 页（remote.issue.list）。")
       : "这个 ref 上还没有提交。");
   }
 
@@ -5559,11 +6413,24 @@ INDEX_HTML: Final = """<!doctype html>
     var start = end - INS_WEEKS * WEEK_MS;
     var buckets = [];
     for (var w = 0; w < INS_WEEKS; w++) { buckets.push(0); }
-    for (var i = 0; i < u04Insights.commits.length; i++) {
-      var ms = u04CommitMs(u04Insights.commits[i]);
-      if (ms === null || ms < start || ms >= end) { continue; }
-      var index = Math.floor((u04WeekStart(ms) - start) / WEEK_MS);
-      if (index >= 0 && index < INS_WEEKS) { buckets[index] += 1; }
+    // U10 / D07：`repo.stats.activity` 是内核已经分好的周桶（week = 那个周一，≤52 个）。
+    // 有它就用它（一次有界读），没有才退回按 commit 时间在页面分桶。
+    var activity = u04Insights.stats && Array.isArray(u04Insights.stats.activity)
+      ? u04Insights.stats.activity : null;
+    if (activity) {
+      for (var a = 0; a < activity.length; a++) {
+        var weekMs = Date.parse(String(activity[a].week || "") + "T00:00:00Z");
+        if (isNaN(weekMs)) { continue; }
+        var idx = Math.floor((u04WeekStart(weekMs) - start) / WEEK_MS);
+        if (idx >= 0 && idx < INS_WEEKS) { buckets[idx] += Number(activity[a].commits) || 0; }
+      }
+    } else {
+      for (var i = 0; i < u04Insights.commits.length; i++) {
+        var ms = u04CommitMs(u04Insights.commits[i]);
+        if (ms === null || ms < start || ms >= end) { continue; }
+        var index = Math.floor((u04WeekStart(ms) - start) / WEEK_MS);
+        if (index >= 0 && index < INS_WEEKS) { buckets[index] += 1; }
+      }
     }
     var max = 0;
     for (var k = 0; k < buckets.length; k++) { if (buckets[k] > max) { max = buckets[k]; } }
@@ -5657,12 +6524,24 @@ INDEX_HTML: Final = """<!doctype html>
       ["readme", "comm-readme", ["readme.md", "readme.rst", "readme"]],
       ["license", "comm-license", ["license", "license.md", "license.txt"]],
       ["contributing", "comm-contributing", ["contributing.md", "docs/contributing.md"]],
-      ["code_of_conduct", "comm-coc", ["code_of_conduct.md", "docs/code_of_conduct.md"]]
+      ["code_of_conduct", "comm-coc", ["code_of_conduct.md", "docs/code_of_conduct.md"]],
+      // U10：这三项不再写「需要某帧」——它们都能从**已经读过的树**判定（路径存在与否）。
+      ["security", "comm-security", ["security.md", ".github/security.md"]],
+      ["issue_templates", "comm-issue-templates", [".github/issue_template.md"]],
+      ["pr_template", "comm-pr-template", [".github/pull_request_template.md",
+        "pull_request_template.md"]]
     ];
+    var issueDir = false;
+    for (var p2 in paths) {
+      if (p2.indexOf(".github/issue_template/") === 0) { issueDir = true; }
+    }
     for (var c = 0; c < checks.length; c++) {
       var found = "";
       for (var k = 0; k < checks[c][2].length; k++) {
         if (paths[checks[c][2][k]]) { found = checks[c][2][k]; break; }
+      }
+      if (checks[c][0] === "issue_templates" && !found && issueDir) {
+        found = ".github/issue_template/";
       }
       var marker = document.querySelector('[data-community="' + checks[c][0] + '"]');
       if (marker) {
@@ -5705,14 +6584,27 @@ INDEX_HTML: Final = """<!doctype html>
       }
       u04Insights.commits = page && Array.isArray(page.commits) ? page.commits : [];
       u04Insights.loaded = true;
-      u04Text("ins-span", u04Day(Date.now() - 6 * 24 * 3600 * 1000) + " – " + u04Day(Date.now()));
-      u04RenderPulse();
-      u04RenderContributors();
-      u04RenderCommitBars();
-      u04RenderCommunity();
-      u04Set("ins-skel", true);
-      u04PageState("insights", u04Insights.commits.length ? "ready" : "empty");
-      u04SetInsPage(u04Insights.sub);
+      var isGithub = String((u04Repo || {}).remoteKind || "") === "github";
+      var render = function () {
+        if (token !== u04Tokens.insights) { return; }
+        u04Text("ins-span", u04Day(Date.now() - 6 * 24 * 3600 * 1000) + " – "
+          + u04Day(Date.now()));
+        u04RenderPulse();
+        u04RenderContributors();
+        u04RenderCommitBars();
+        u04RenderCommunity();
+        u04Set("ins-skel", true);
+        u04PageState("insights", u04Insights.commits.length ? "ready" : "empty");
+        u04SetInsPage(u04Insights.sub);
+      };
+      if (isGithub) { u04Insights.stats = null; render(); return; }
+      // U10 / D07：Insights 的数字用 `repo.stats` 的**一次有界读**（精确 commit 数 + 周桶 +
+      // 窗口内贡献者）。读失败就退回 commit 页的计数，并在 Pulse 的说明里保留真实口径。
+      request("repo.stats", { repoId: repoId, ref: undefined }, function (statsErr, stats) {
+        if (token !== u04Tokens.insights) { return; }
+        u04Insights.stats = statsErr ? null : (stats && typeof stats === "object" ? stats : null);
+        render();
+      });
     });
   }
 
@@ -5720,6 +6612,8 @@ INDEX_HTML: Final = """<!doctype html>
   function u04LoadedFor(page) {
     if (page === "code") { return u04Code.loaded; }
     if (page === "pulls") { return u04Pulls.loaded; }
+    if (page === "issues") { return u04Issues.loaded; }
+    if (page === "actions") { return u04Actions.loaded; }
     if (page === "security") { return u04Security.loaded; }
     if (page === "insights") { return u04Insights.loaded; }
     return true;
@@ -5737,6 +6631,10 @@ INDEX_HTML: Final = """<!doctype html>
     }
     if (page === "code") { u04LoadChrome(); u04LoadCode(); return; }
     if (page === "pulls") { u04LoadChrome(); u04RenderPolicy(); u04LoadPulls(); return; }
+    // U10：Issues / Actions 都要 `repo.get.remoteKind` 才能决定「读远端」还是「说能力」，
+    // 所以先取 chrome（它有 token，重复进入不会打架）。
+    if (page === "issues") { u04LoadChrome(); u04LoadIssues(false); return; }
+    if (page === "actions") { u04LoadChrome(); u04LoadActions(false); return; }
     if (page === "security") { u04LoadChrome(); u04LoadSecurity(); return; }
     if (page === "insights") {
       u04LoadChrome();
@@ -5800,16 +6698,23 @@ INDEX_HTML: Final = """<!doctype html>
   function u04ResetPanels() {
     u04Repo = null;
     u04Code = { ref: "", entries: [], path: "", branches: [], treeTruncated: false,
-      readmePath: "", commits: [], loaded: false };
+      readmePath: "", commits: [], loaded: false, stats: null, statsError: "",
+      lastTouched: {}, windowTruncated: false, lastTouchedTruncated: false };
     u04Pulls = { rows: [], subs: [], subsError: "", filter: u04Pulls.filter, bot: "",
       loaded: false };
-    u04Insights = { commits: [], loaded: false, sub: u04Insights.sub };
+    u04Insights = { commits: [], loaded: false, sub: u04Insights.sub, stats: null };
     u04Security = { rows: [], loaded: false, denied: 0 };
+    u04Issues = { rows: [], nextCursor: null, state: u04Issues.state, loaded: false,
+      total: null, loading: false };
+    u04Actions = { rows: [], nextCursor: null, loaded: false, loading: false };
+    u04CloseFile();
     u04Tokens.code++;
     u04Tokens.pulls++;
     u04Tokens.security++;
     u04Tokens.insights++;
     u04Tokens.chrome++;
+    u04Tokens.issues++;
+    u04Tokens.actions++;
     u04SetTabCount("pulls", null);
     u04SetTabCount("security", null);
     u04SetTabCount("issues", null);
@@ -5835,6 +6740,9 @@ INDEX_HTML: Final = """<!doctype html>
       u04Set("code-skel", true);
       u04Set("pulls-skel", true);
       u04Set("ins-skel", true);
+      u04Set("issues-skel", true);
+      u04Set("actions-skel", true);
+      u04Set("code-file-skel", true);
       u05Set("sub-skel", true);
       return;
     }
@@ -5868,6 +6776,8 @@ INDEX_HTML: Final = """<!doctype html>
         applyRepoTab(items[next].dataset.tab);
       });
     }
+    var fileBack = document.getElementById("code-file-back");
+    if (fileBack) { fileBack.addEventListener("click", u04CloseFile); }
     var refBtn = document.getElementById("code-ref");
     if (refBtn) {
       refBtn.addEventListener("click", function (ev) {
@@ -5891,6 +6801,19 @@ INDEX_HTML: Final = """<!doctype html>
         var btn = ev.target && ev.target.closest ? ev.target.closest("[data-ins]") : null;
         if (!btn) { return; }
         u04SetInsPage(btn.dataset.ins);
+      });
+    }
+    var issuesMore = document.getElementById("issues-more");
+    if (issuesMore) { issuesMore.addEventListener("click", function () { u04LoadIssues(true); }); }
+    var actionsMore = document.getElementById("actions-more");
+    if (actionsMore) {
+      actionsMore.addEventListener("click", function () { u04LoadActions(true); });
+    }
+    var issuesState = document.getElementById("issues-state");
+    if (issuesState) {
+      issuesState.addEventListener("change", function () {
+        u04Issues.state = String(issuesState.value || "");
+        u04LoadIssues(false);
       });
     }
     var pullTabs = document.getElementById("pulls-tabs");
@@ -7232,8 +8155,12 @@ INDEX_HTML: Final = """<!doctype html>
         surface.status.title = "当前回合状态";
       }
       surface.input.title = "";
-      surface.input.placeholder = String(surface.placeholder || "")
-        .replace("{name}", (bot && bot.name) || "这个会话");
+      // 只有 Bot 会话的 placeholder 带 `{name}`。群聊/仓库会话在 `openChat` 里已经按选中项
+      // 填好；这里再填一遍会用「这个会话」把它盖掉（U02 的浏览器验收实测：S28 从此一直红）。
+      if (surface.kind === "bot") {
+        surface.input.placeholder = String(surface.placeholder || "")
+          .replace("{name}", (bot && bot.name) || "这个会话");
+      }
       return;
     }
     if (surface.status) {
@@ -7999,9 +8926,92 @@ INDEX_HTML: Final = """<!doctype html>
       if (surface.messages.length === 0) {
         showChatEmpty(surface, emptyTitleFor(surface), emptyBodyFor(surface));
       }
+      if (!beforeSeq) { replayThreadEvents(surface); }
       scrollToBottomIfPinned(surface, true);
       syncChatComposer(surface);
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // U10 / U02-S08：刷新后重放 `thread.events`（D04b D1），把工具卡与差异卡按**事件时间**
+  // 插回消息流。`git.diff` 的 `tool.done` 带 `output`（D04b），所以差异卡画的是真实补丁；
+  // 没有 output 就不画卡（不摆假 diff）。只重放「工具/审批」两类，run 状态由 thread.read 管。
+  // -------------------------------------------------------------------------
+  var REPLAY_PAGE = 100;
+  var REPLAY_MAX_PAGES = 3;
+
+  function replayInsertAt(surface, node, atSeconds) {
+    var ms = Number(atSeconds);
+    if (!isFinite(ms)) { ms = Date.now() / 1000; }
+    var messages = surface.thread.querySelectorAll(".rkb-msg");
+    for (var i = 0; i < messages.length; i++) {
+      var stamp = Number(messages[i].dataset.at);
+      if (isFinite(stamp) && stamp > ms) {
+        surface.thread.insertBefore(node, messages[i]);
+        return;
+      }
+    }
+    surface.thread.appendChild(node);
+  }
+
+  function replayThreadEvents(surface) {
+    if (!surface.threadId) { return; }
+    var pages = 0;
+    var afterSeq = 0;
+    function next() {
+      pages += 1;
+      request("thread.events", { threadId: surface.threadId, afterSeq: afterSeq,
+        limit: REPLAY_PAGE }, function (err, data) {
+        if (err || !data || surface.threadId === null) { return; }
+        var entries = Array.isArray(data.events) ? data.events : [];
+        for (var i = 0; i < entries.length; i++) {
+          replayEntry(surface, entries[i]);
+        }
+        if (data.hasMore === true && pages < REPLAY_MAX_PAGES
+            && Number(data.nextAfter) > afterSeq) {
+          afterSeq = Number(data.nextAfter);
+          next();
+        }
+      });
+    }
+    next();
+  }
+
+  function replayEntry(surface, entry) {
+    if (!entry || !entry.frame || typeof entry.frame !== "object") { return; }
+    var frame = entry.frame;
+    var topic = String(entry.topic || "");
+    var at = Number(entry.createdAt);
+    if (topic === "agent.tool.started" || topic === "agent.tool.updated"
+        || topic === "agent.tool.done") {
+      onToolEvent(surface, topic, frame);
+      var runId = String(frame.runId || "");
+      if (topic === "agent.tool.started") {
+        var card = findByData(surface.thread, "run", runId, ".rkb-act");
+        if (card && card.dataset.replayed !== "1") {
+          card.dataset.replayed = "1";
+          replayInsertAt(surface, card, at);
+        }
+        // onToolEvent 可能刚把卡追加到末尾；重放时把它挪到事件时间的位置。
+      }
+      if (topic === "agent.tool.done" && String(frame.name || "") === "git.diff") {
+        var diff = findByData(surface.thread, "run", runId, ".rkb-diff");
+        if (diff && diff.dataset.replayed !== "1") {
+          diff.dataset.replayed = "1";
+          replayInsertAt(surface, diff, at);
+        }
+      }
+      return;
+    }
+    if (topic === "approval.requested") {
+      renderApproval(surface, frame);
+      var approval = findByData(surface.thread, "approval", String(frame.approvalId || ""),
+        ".rkb-approval");
+      if (approval && approval.dataset.replayed !== "1") {
+        approval.dataset.replayed = "1";
+        replayInsertAt(surface, approval, at);
+      }
+    }
   }
 
   function emptyTitleFor(surface) {
@@ -8121,6 +9131,9 @@ INDEX_HTML: Final = """<!doctype html>
         surface.thread.appendChild(divider);
       }
       surface.lastDay = day;
+    }
+    if (row.createdAt !== undefined && row.createdAt !== null) {
+      wrap.dataset.at = String(row.createdAt);   // U10：事件重放按时间插卡时用
     }
     insertChatNode(surface, wrap, atTop ? null : surface.thread, atTop);
     surface.nodes[String(row.messageId)] = wrap;
@@ -9871,6 +10884,8 @@ INDEX_HTML: Final = """<!doctype html>
   var nbCreate = document.getElementById("nb-create");
   var nbShape = "sh1";
   var nbColor = "#3EC5A8";
+  // U10 / U01a-S05：从左栏分组头的 `+` 进来时记住目标分组（D04 的 bot.create 已支持 folderId）。
+  var nbFolderId = "";
   var BOT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;   // 与 domain.models.BOT_NAME_RE 同一个规则
 
   function renderNewBot() {
@@ -9892,13 +10907,19 @@ INDEX_HTML: Final = """<!doctype html>
     nbCreate.disabled = !BOT_NAME_RE.test(String(nbName.value || "").trim());
   }
 
-  function openNewBotDialog() {
+  function openNewBotDialog(folderId) {
     nbName.value = "";
     nbShape = "sh1";
     nbColor = "#3EC5A8";
+    nbFolderId = folderId ? String(folderId) : "";
     renderNewBot();
     dialogError(newbotModal, "");
     syncNewBotForm();
+    var titleNode = document.getElementById("newbot-title");
+    if (titleNode) {
+      var folderName = nbFolderId ? folderNameOf(nbFolderId) : "";
+      titleNode.textContent = folderName ? ("新建 Bot → " + folderName) : "新建 Bot";
+    }
     openDialog(newbotModal, nbName);
   }
 
@@ -9917,10 +10938,12 @@ INDEX_HTML: Final = """<!doctype html>
       railBusy = true;
       nbCreate.disabled = true;
       dialogError(newbotModal, "");
-      var id = request("bot.create", {
+      var params = {
         name: name, permission: String(nbPerm.value || "L1"),
         color: nbColor, avatarSeed: nbShape
-      }, function (err, data) {
+      };
+      if (nbFolderId) { params.folderId = nbFolderId; }
+      var id = request("bot.create", params, function (err, data) {
         railBusy = false;
         if (err) {
           syncNewBotForm();
@@ -9929,6 +10952,7 @@ INDEX_HTML: Final = """<!doctype html>
         }
         syncNewBotForm();
         closeDialog(newbotModal, false);
+        nbFolderId = "";
         loadRailBots();
         var createdId = data && data.botId ? String(data.botId) : "";
         if (createdId) { selectRail("bot", createdId); }
@@ -10845,6 +11869,12 @@ INDEX_HTML: Final = """<!doctype html>
     var searchInput = document.getElementById("rail-search-input");
     var notifyBtn = document.getElementById("rail-notify");
     var notifyPop = document.getElementById("rail-notify-pop");
+    var offlineRetry = document.getElementById("rail-offline-retry");
+    if (offlineRetry) {
+      offlineRetry.addEventListener("click", function () {
+        if (typeof reconnect === "function") { reconnect(); }
+      });
+    }
     var newBot = document.getElementById("new-bot");
     var newGroup = document.getElementById("new-group-inline");
     var botsAdd = document.getElementById("rail-bots-add");
@@ -10901,6 +11931,10 @@ INDEX_HTML: Final = """<!doctype html>
     else { statusHint.textContent = ""; statusHint.hidden = true; }
     button.style.display = state === "disconnected" ? "inline-block" : "none";
     button.disabled = false;
+    // U10 / U01a-S21：左栏也有一条自己的离线行（原因 + 重连）；连上/重连中就收掉。
+    if (typeof setRailOffline === "function") {
+      setRailOffline(state === "disconnected", hint || text);
+    }
     content.classList.toggle("stale", state !== "connected");
     setRepoState(state, text);
     // U02：断连时输入条如实说「未知」，不假装还能发（规格 D10 / B14）；右栏的读帧失败
@@ -13736,7 +14770,18 @@ INDEX_HTML: Final = """<!doctype html>
     stTheme.addEventListener("click", function (ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest("[data-theme-choice]") : null;
       if (!btn) { return; }
-      applyTheme(btn.dataset.themeChoice);
+      var chosen = String(btn.dataset.themeChoice || "");
+      var previous = themeMode;
+      // U10 / U07-S19（拆行后的外观半）：主题是**服务端**键 `settings.theme`（D04b D11）。
+      // 先立即应用（外观是纯视觉、不该等一次往返），写失败就回滚成服务端值并给出错误。
+      applyTheme(chosen);
+      if (!settingsWritable) {
+        setSettingsNote("连接未就绪：主题只在本页生效，没有保存到服务端。", "error");
+        return;
+      }
+      saveSettings({ theme: chosen }, function (ok) {
+        if (!ok) { applyTheme(previous); }
+      });
     });
   }
 
@@ -13782,6 +14827,12 @@ INDEX_HTML: Final = """<!doctype html>
     var provider = settings.defaultProvider || "";
     var model = settings.defaultModel || "";
     var mode = settings.defaultApprovalMode || "ask";
+    // U10 / U07-S19：服务端的 `theme` 是外观的真值（null = 从没选过，保留本地缺省）。
+    var serverTheme = settings.theme;
+    if (typeof serverTheme === "string" && THEME_MODES.indexOf(serverTheme) >= 0
+        && serverTheme !== themeMode) {
+      applyTheme(serverTheme);
+    }
     if (stProvider) { stProvider.value = provider; }
     if (stModel) { stModel.value = model; }
     if (stProviderTag) {
@@ -13836,7 +14887,7 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   // ---- 写：settings.set（一次一个；失败按码报错并回滚成服务端值）----
-  function saveSettings(patch) {
+  function saveSettings(patch, done) {
     if (!settingsWritable || settingsSaving) { return; }
     setSettingsBusy(true);
     setSettingsNote("设置保存中…");
@@ -13845,12 +14896,14 @@ INDEX_HTML: Final = """<!doctype html>
         setSettingsBusy(false);
         setSettingsNote("保存失败：" + settingsErrorText(err), "error");
         renderSettings();     // 回滚：控件回到服务端真值
+        if (typeof done === "function") { done(false); }
         return;
       }
       currentSettings = data && typeof data === "object" ? data : currentSettings;
       setSettingsBusy(false);
       setSettingsNote("已保存。");
       renderSettings();
+      if (typeof done === "function") { done(true); }
     });
   }
 

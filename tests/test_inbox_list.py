@@ -258,6 +258,9 @@ def test_filter_values_match_review_states() -> None:
     """D3：页面 <select> 的五个值与后端 REVIEW_STATES 对齐（加 all）。"""
     from postel_studio.domain.models import REVIEW_STATES
 
-    opts = set(re.findall(r'<option value="([a-z_]+)">', ASSETS))
+    # U10：页面上多了 Issues 的 open/closed 筛选项，这里只读**收件箱**那一个 <select>。
+    block = ASSETS[ASSETS.index('id="inbox-filter"') :]
+    block = block[: block.index("</select>")]
+    opts = set(re.findall(r'<option value="([a-z_]+)">', block))
     state_opts = {v for v in opts if v != "all"}
     assert state_opts == set(REVIEW_STATES)

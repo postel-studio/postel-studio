@@ -87,14 +87,20 @@ def test_repo_chrome_has_the_breadcrumb_and_the_eight_tabs() -> None:
 
 
 def test_tab_counts_are_appended_only_when_a_source_exists() -> None:
-    """U04-S06：`u04SetTabCount(tab, null)` 删掉胶囊；数字只来自真源。"""
+    """U04-S06 / U10：`u04SetTabCount(tab, null)` 删掉胶囊；数字只来自真源。
+
+    Issues 的计数来自 `remote.issue.list`（D07）：只有**最后一页在屏上**时才是总数，
+    本地绑定 / 读失败 / 还有下一页时都不写胶囊。
+    """
     js = _js(_page())
     assert "function u04SetTabCount(tab, count)" in js
     assert "if (pill) { pill.remove(); }" in js
     # 三个有/无真源的 tab 各自的口径写在同一处
     assert 'u04SetTabCount("pulls", pending);' in js
-    assert 'u04SetTabCount("issues", null);   // 无 issue 读帧：连「0」都不写' in js
+    assert 'u04SetTabCount("issues", u04Issues.total === null ? null : u04Issues.total);' in js
     assert 'u04SetTabCount("security", u04Security.denied);' in js
+    # 总数只在最后一页在屏上才算数（页长不是总数）
+    assert "u04Issues.total = u04Issues.nextCursor === null ? u04Issues.rows.length : null;" in js
 
 
 def test_every_data_bearing_page_declares_its_source() -> None:
@@ -111,12 +117,15 @@ def test_every_data_bearing_page_declares_its_source() -> None:
         "audit.list",
     ):
         assert expected in sources, expected
-    # 「无帧」与「零条」在页面上是两句话
+    # 「无帧」与「零条」在页面上是两句话。「（无：…）」只留给**真的没有帧**的地方
+    # （U10 删掉了 Issues/Actions/repo.stats/repo.file 的占位文案）。
     missing = [item for item in sources if item.startswith("（无：")]
-    assert len(missing) >= 8, missing
-    assert all("未提供" in item for item in missing), missing
+    assert len(missing) >= 4, missing
+    # D07 提供的四帧不许再出现在「（无：…未提供）」里（U10 删掉了这些占位）
+    for provided in ("remote.issue.list", "task.list", "repo.stats", "repo.file"):
+        assert not any(provided in item for item in missing), (provided, missing)
     empties = re.findall(r'data-empty="([^"]+)"', page)
-    for copy in ("No submissions yet", "Issues 读不到", "No projects found", "没有运行记录可读"):
+    for copy in ("No submissions yet", "No issues found", "No projects found", "No runs yet"):
         assert copy in empties, copy
 
 
@@ -206,20 +215,26 @@ def test_row_hover_transitions_are_the_prototype_values() -> None:
     assert re.search(r"\.run-item \{[^}]*transition: background \.12s linear;", page, re.S)
 
 
-def test_about_sidebar_omits_blocks_without_a_frame() -> None:
-    """U04-S20/S21：About 只显示推导得出的东西；语言/发布/包没有帧就不出现。"""
+def test_about_sidebar_renders_languages_from_stats_only() -> None:
+    """U04-S20/S21 + U10：语言来自 `repo.stats.languages`；GitHub 绑定如实说「需要本地签出」。"""
     page = _page()
     assert 'id="about-contrib" data-source="repo.commits"' in page
-    assert "语言统计需要 repo.stats" in page
-    assert 'data-source="（无：repo.stats 未提供）"' in page
-    for absent in ("Releases <span", "Packages <span", "About · Languages bar"):
+    # U10 删掉了「（无：repo.stats 未提供）」占位文案：D07 已提供这一帧
+    assert "（无：repo.stats 未提供）" not in page
+    assert "语言统计需要 repo.stats" not in page
+    assert 'id="about-langs" data-source="repo.stats"' in page
+    for absent in ("Releases <span", "Packages <span"):
         assert absent not in page
     js = _js(page)
+    # 语言真的从这一帧画：条形与图例都建节点
+    assert "var langs = u04Code.stats && Array.isArray(u04Code.stats.languages)" in js
+    assert 'request("repo.stats", { repoId: repoId, ref: u04Code.ref || undefined },' in js
+    # GitHub 绑定：repo.stats 对它是 NOT_SUPPORTED，页面**不调用**并如实说需要本地签出
+    assert "语言统计需要**本地签出**" in js
+    assert 'String((u04Repo || {}).remoteKind || "") === "github"' in js
     # fork / upstream 绝不猜：只回显 originUrl 或说未配置
     assert "upstream 未配置 · 本地仓库没有 origin" in js
-    # 页面里出现 `fork of` 的**唯一**位置是注释（说明为什么不做），渲染路径里没有它
     render = js[js.index("function u04RenderAbout()") : js.index("function u04LoadCode()")]
-    # 渲染路径里没有「fork of」这句会误导的话（它只出现在上面那句注释里）
     assert "fork of" not in re.sub(r"//[^\n]*", "", render)
 
 

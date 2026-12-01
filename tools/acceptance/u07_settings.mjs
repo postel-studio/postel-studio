@@ -909,6 +909,30 @@ async function main() {
         && reloadedApproval.on === "never" && reloadedPolicy.on === "manual",
       { model: reloadedModel, approval: reloadedApproval, policy: reloadedPolicy });
 
+    // U10 · U07-S19 的**外观半**：主题现在是服务端键 `settings.theme`（D04b D11），
+    // 不是只写 localStorage。断言读三处：服务端文件、页面解析后的主题、控件回显。
+    await page.click('#st-nav .st-nav-item[data-st="general"]');
+    await sleepMs(120);
+    await page.click('#st-theme button[data-theme-choice="light"]');
+    await sleepMs(600);
+    const themeFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 30000 },
+    );
+    const themeAfterReload = await page.evaluate(() => ({
+      resolved: document.documentElement.getAttribute("data-theme"),
+      stored: window.localStorage.getItem("postel.theme"),
+    }));
+    await openSettings(page);
+    await sleepMs(250);
+    const themeChoice = await page.evaluate(() =>
+      document.querySelector('#st-theme button.on')?.dataset.themeChoice || null);
+    check("U07-S19（拆行后的外观半）主题写进服务端 settings.json，刷新后仍是浅色",
+      themeFile.theme === "light" && themeAfterReload.resolved === "light"
+        && themeChoice === "light", { file: themeFile.theme, page: themeAfterReload, themeChoice });
+
     // =====================================================================
     // U07-S18 的后半句：断连 = 「已断开：设置未知」，控件全禁用（不静默保留）
     // =====================================================================

@@ -437,7 +437,7 @@ def test_page_saves_through_settings_set() -> None:
     失败路径必须**回滚**（`renderSettings()`），而不是把本地改过的值留在屏幕上。
     """
     js = _js(_page())
-    assert "function saveSettings(patch) {" in js
+    assert "function saveSettings(patch, done) {" in js
     assert 'request("settings.set", patch, function (err, data) {' in js
     # 应答替换服务端真值 + 保存中禁用 + 失败回滚
     assert 'currentSettings = data && typeof data === "object" ? data : currentSettings;' in js

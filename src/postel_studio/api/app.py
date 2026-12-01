@@ -116,7 +116,11 @@ def create_app(
     # 一个 `BotStore` 给两个 service 用（每个 store 自开连接、自带一把锁）：S7 的工作区要知道
     # "这个 bot 属于这个仓库"，Bots 面板要知道"这个仓库有哪些 bot"，两处不能看到不同的世界。
     bot_store = BotStore()
-    bots = BotService(bot_store, store)
+    # U10：`protocol_store` 提前到 BotService 之前——`bot.create {folderId}`（additive 入参）
+    # 要用它判分组是否存在、并走 D04a 的那个 profile 写入口。只是把同一个构造语句上移，
+    # 不做第二次连接（ProtocolStore 自己一条连接、一把锁）。
+    protocol_store = ProtocolStore()
+    bots = BotService(bot_store, store, protocol_store)
     # S7：工作区（git worktree）的分配与回收。它**不落库**（D4）：事实源是 git 与文件系统。
     worktrees = WorktreeService(store, bot_store)
     # A01：原生 runtime 的组合根。凭据在**运行时**解析，boot 不需要 key（缺凭据只让 run 失败）；
@@ -138,7 +142,6 @@ def create_app(
     # `close_stores` 都只在调用时读名字，所以构造顺序可以留在路由表收尾处。
     # ---- D04 RPC core (spec §3). A01's native runtime is also the production run factory for
     # chat runs; R06/R08 will absorb the D04 state binding and the scheduler. ----
-    protocol_store = ProtocolStore()
     settings_store = SettingsStore()
     binding_store = RepoBindingStore()
     gh_factory: Callable[[str, str], GitHubService] = github_factory or (

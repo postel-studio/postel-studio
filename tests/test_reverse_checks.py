@@ -2787,3 +2787,94 @@ def test_v08_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U10 · 收尾波次：四条「页面不许自己造」的注入（append-only，写在文件末尾）
+#
+# 这一段刻意不夹进上面的元组，读的是本文件里已有的
+# `_apply_patches` / `_run_target_test` / `_assert_red_for_the_right_reason`，所以将来把注入
+# 拆成 `tests/reverse_checks/u10.py` 时只需整体搬走，不与他人抢同一个 hunk。
+#
+# 四条不变式：
+#   1. Issues 的行来自 `remote.issue.list`（不是页面上摆一个空态就完事）。
+#   2. Actions 的行来自 `task.list`（不是 mock 行、不是本地造的）。
+#   3. 左栏收起**持久化**（刷新后还在；不是只改一次 DOM）。
+#   4. Q02 的 G2：`repo.originUrl` 永不直接写进 `href`（javascript: 不能变成可点的链接）。
+#   5. U02-S08：刷新后差异卡靠 `thread.events` 重放（不是只在流式那一刻存在）。
+# ---------------------------------------------------------------------------
+
+_U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/web/assets.py",
+        '    request("remote.issue.list", params, function (err, data) {',
+        "    (function (err, data) { data = { issues: [], nextCursor: null };",
+        _target_test(
+            "test_issues_page_reads_the_server_frame_and_the_five_states_are_distinct",
+            file="test_u10_closing_sweep",
+        ),
+        "U10 #1 / Issues 不读服务端（remote.issue.list 换成本地空页：U04-S24/S25 作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        '    request("task.list", params, function (err, data) {',
+        "    (function (err, data) { data = { tasks: [], nextCursor: null };",
+        _target_test(
+            "test_actions_page_renders_real_task_runs_with_the_prompt_as_the_title",
+            file="test_u10_closing_sweep",
+        ),
+        "U10 #2 / Actions 不读服务端（task.list 换成本地空页：U04-S35 的「真 run」作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        '      window.localStorage.setItem(RAIL_COLLAPSE_KEY, collapsed === true ? "1" : "0");',
+        "      void 0;  // 注入：收起只改本次 DOM，不落盘",
+        _target_test(
+            "test_rail_collapse_has_the_prototype_token_a_toggle_and_persisted_state",
+            file="test_u10_closing_sweep",
+        ),
+        "U10 #3 / 左栏收起不持久化（刷新后展开：U01a-S23 的「persist」作废）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "        if (href) {\n          link.href = href;",
+        "        if (true) {\n          link.href = origin;",
+        _target_test(
+            "test_g2_a_hostile_origin_url_never_reaches_the_href_sink",
+            file="test_q02_security_review",
+        ),
+        "U10 #4 / Q02 G2 复发：originUrl 直接进 href（javascript: 可执行）",
+    ),
+    (
+        "postel_studio/web/assets.py",
+        "      if (!beforeSeq) { replayThreadEvents(surface); }",
+        "      /* 注入：不重放 thread.events */",
+        _target_test(
+            "test_chat_replays_thread_events_so_the_diff_card_survives_a_reload",
+            file="test_u10_closing_sweep",
+        ),
+        "U10 #5 / U02-S08 复发：刷新后不重放工具/差异卡（只在流式那一刻存在）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U10_INJECTIONS,
+    ids=[item[4] for item in _U10_INJECTIONS],
+)
+def test_u10_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U10 的五条不变式（两个 tab 接真帧 / 收起落盘 / G2 / 重放）各有一条注入证明。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

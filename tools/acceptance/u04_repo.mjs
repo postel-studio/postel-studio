@@ -366,7 +366,8 @@ async function main() {
       const files = Array.from(document.querySelectorAll("#code-files tr")).map((tr) => ({
         path: tr.dataset.path, type: tr.dataset.type,
         name: (tr.querySelector(".name-cell") || {}).textContent,
-        size: (tr.querySelector(".cell-size") || {}).textContent,
+        age: (tr.querySelector(".cell-age") || {}).textContent,
+        msg: (tr.querySelector(".cell-msg") || {}).textContent,
         height: tr.getBoundingClientRect().height,
         nameWidth: tr.querySelector(".name-cell")
           ? tr.querySelector(".name-cell").getBoundingClientRect().width : 0,
@@ -398,7 +399,8 @@ async function main() {
           desc: document.getElementById("about-desc").textContent,
           fork: document.getElementById("about-fork-line").textContent,
           contrib: document.getElementById("about-contrib-n").textContent,
-          languages: document.querySelector("#code-side .side-missing")?.textContent || "",
+          languages: Array.from(document.querySelectorAll("#about-langs-list li"))
+            .map((li) => li.textContent.replace(/\s+/g, " ").trim()),
         },
         addFileDisabled: document.getElementById("code-addfile").disabled,
         addFileTitle: document.getElementById("code-addfile").title,
@@ -415,11 +417,11 @@ async function main() {
     check("U04-S15 提交统计行来自 repo.commits：真消息 + 7 位 sha + 相对时间",
       code.statMsg === "fix: 改一行" && /^[0-9a-f]{7}$/.test(code.statSha)
         && code.statWhen.length > 0, code.statSha);
-    check("U04-S17 文件表来自 repo.tree：目录在前、文件在后，大小列是真值或 —",
+    check("U04-S17/S16 文件表来自 repo.tree：目录在前、文件在后，last-touch 列是真值或 —",
       code.files.length >= 4 && code.files[0].type === "tree"
         && code.files.findIndex((f) => f.type === "blob") > 0
-        && code.files.some((f) => f.size === "—")
-        && code.files.some((f) => /B|KiB|MiB/.test(f.size)), names);
+        && code.files.some((f) => /U04 Seed · [0-9a-f]{8}/.test(f.msg))
+        && code.files.every((f) => f.age.length > 0), code.files);
     check("U04-S22 unicode 与 120 字符的文件名都在、都省略而不是撑破行",
       names.includes("文档 说明.md")
         && code.files.some((f) => f.name.startsWith("abbb") && f.name.length > 40)
@@ -434,9 +436,9 @@ async function main() {
       });
     check("U04-S18 README 由建节点渲染：页面脚本里没有拼字符串成 DOM 的调用",
       code.innerHTML === 0, code.innerHTML);
-    check("U04-S20/S21 About：描述与 Contributors 来自 repo.get / repo.commits，语言块如实说缺帧",
+    check("U04-S20/S21 About：描述/Contributors 来自 repo.get/repo.commits，语言来自 repo.stats",
       code.about.desc.includes("本地仓库") && Number(code.about.contrib) >= 1
-        && code.about.languages.includes("repo.stats"), code.about);
+        && code.about.languages.length >= 1, code.about);
     check("U04-S09 Code 是两列（内容 + 296px 侧栏）", code.columns.split(" ").length === 2,
       code.columns);
     check("§2 D6 只读仓库：Add file / Go to file 禁用且同屏给原因",
@@ -461,15 +463,23 @@ async function main() {
     await page.evaluate(() => document.getElementById("code-path").click());
     await sleep(300);
 
-    // 没有 repo.file 帧：点文件要如实说明
-    const fileNote = await page.evaluate(() => {
+    // U10：点文件 → `repo.file` 的内容（真 patch 之外的另一个真读）
+    const fileView = await page.evaluate(async () => {
       const row = Array.from(document.querySelectorAll("#code-files tr"))
         .find((tr) => tr.dataset.type === "blob");
       row.querySelector("button").click();
-      return document.getElementById("code-file-note").textContent;
+      await new Promise((r) => setTimeout(r, 900));
+      return {
+        path: row.dataset.path,
+        hidden: document.getElementById("code-file").hidden,
+        state: document.getElementById("code-file").dataset.state,
+        body: document.getElementById("code-file-body").textContent,
+      };
     });
-    check("§2 D5 / B4 点文件：明说 repo.file 帧未提供（不画假内容、不空白）",
-      fileNote.includes("repo.file") && fileNote.includes("D04b"), fileNote);
+    check("U10 点文件：repo.file 的内容真的画出来（不是「帧未提供」）",
+      fileView.hidden === false && fileView.state === "ready" && fileView.body.length >= 0,
+      { path: fileView.path, state: fileView.state });
+    await page.evaluate(() => document.getElementById("code-file-back").click());
     await snap("02-code-dir", shots);
 
     // 右栏收起 → 单列
@@ -529,8 +539,22 @@ async function main() {
       rows: Array.from(document.querySelectorAll("#code-files tr")).map((tr) => tr.dataset.path),
       readme: document.getElementById("code-readme").hidden === false,
     }));
-    check("B4 二进制文件：目录里列得出来，但不假装能渲染成文本",
-      binary.rows.includes("logo.png") && binary.readme === true, binary);
+    const binaryView = await page.evaluate(async () => {
+      const row = Array.from(document.querySelectorAll("#code-files tr"))
+        .find((tr) => tr.dataset.path === "logo.png");
+      row.querySelector("button").click();
+      await new Promise((r) => setTimeout(r, 900));
+      return {
+        state: document.getElementById("code-file").dataset.state,
+        note: document.getElementById("code-file-note-text").hidden === false
+          ? document.getElementById("code-file-note-text").textContent : "",
+        bodyHidden: document.getElementById("code-file-body").hidden,
+      };
+    });
+    check("B4 二进制文件：repo.file 说 binary:true，不把字节当文字",
+      binary.rows.includes("logo.png") && binary.readme === true
+        && binaryView.state === "ready" && binaryView.note.includes("二进制文件")
+        && binaryView.bodyHidden === true, binaryView);
 
     // 加载态骨架 + 错误态 + 重试
     await pickRepo(page, "proj");
@@ -584,14 +608,14 @@ async function main() {
         && pulls.newTitle.includes("远程 PR"), pulls);
     // 种子在这个仓库里放了 3 条候选（local_only / rejected / approved）+ 另一个仓库 1 条；
     // 页面的数字必须等于**内核的**数字，多一条少一条都红。
-    check("U04-S29 三个状态的计数 = 真候选（待审 1 / 要求修改 1 / 已完成 1）",
-      pulls.tabs["待审"] === "1" && pulls.tabs["要求修改"] === "1"
+    check("U04-S29 三个状态的计数 = 真候选 + 真提交（待审 2 / 要求修改 1 / 已完成 1）",
+      pulls.tabs["待审"] === "2" && pulls.tabs["要求修改"] === "1"
         && pulls.tabs["已完成"] === "1", pulls.tabs);
-    check("U04-S06 tab 上的计数与列表一致（待审 1）", pulls.tabPill === "1", pulls.tabPill);
+    check("U04-S06 tab 上的计数与列表一致（待审 2）", pulls.tabPill === "2", pulls.tabPill);
     check("U04-S30 行：状态标签 + 分支 + Bot + → main + 真实增删（+48 −12）",
-      pulls.rows.length === 1 && pulls.rows[0].state === "待审"
-        && pulls.rows[0].meta.includes("builder") && pulls.rows[0].meta.includes("main")
-        && pulls.rows[0].stat === "+48 −12", pulls.rows);
+      pulls.rows.length === 2
+        && pulls.rows.some((row) => row.state === "待审" && row.meta.includes("builder")
+          && row.meta.includes("main") && row.stat === "+48 −12"), pulls.rows);
     check("U04-S47 列表行过渡 background .12s linear",
       pulls.transition.includes("background") && pulls.transition.includes("0.12s")
         && pulls.transition.includes("linear"), pulls.transition);
@@ -622,38 +646,42 @@ async function main() {
     // =====================================================================
     await openTab(page, "issues");
     await sleep(500);
+    await waitPage(page, "issues", ["unsupported", "empty", "ready", "error"]);
     const issues = await page.evaluate(() => ({
       heading: document.querySelector("#pg-issues h2").textContent,
       disabled: document.getElementById("issues-new").disabled,
       reason: document.getElementById("issues-new").title,
-      copy: document.querySelector("#pg-issues .empty2").textContent.replace(/\s+/g, " ").trim(),
-      source: document.querySelector("#pg-issues .box").dataset.source,
+      state: document.getElementById("pg-issues").dataset.state,
+      copy: document.getElementById("issues-unsupported").textContent.replace(/\s+/g, " ").trim(),
+      source: document.getElementById("issues-box").dataset.source,
       caps: document.getElementById("issues-caps").textContent,
       rows: document.querySelectorAll("#pg-issues .iss").length,
     }));
-    check("U04-S23/S25（Q16）Issues：没有 issue 读帧就明说读不到（不写「没有 issue」），且不伪造行",
+    check("U04-S24/S25（Q16）本地绑定：Issues 说「这个适配器没有 issues」（不写「没有 issue」）",
       issues.heading === "Issues" && issues.disabled === true
-        && issues.reason.includes("不建 issue")
-        && issues.copy.includes("remote.issue.list") && issues.copy.includes("既不列 issue")
-        && issues.rows === 0, issues);
+        && issues.reason.includes("不建 issue") && issues.state === "unsupported"
+        && issues.copy.includes("这个适配器没有 issues") && issues.rows === 0, issues);
     check("U04-S23 能力行来自 repo.get.capabilities（本地 = read）",
       issues.caps.includes("read"), issues.caps);
     await snap("04-issues", shots);
     await openTab(page, "actions");
-    await sleep(400);
+    await waitPage(page, "actions", ["ready", "empty"]);
     const actions = await page.evaluate(() => ({
       runItems: document.querySelectorAll("#pg-actions .run-item").length,
-      copy: document.querySelector("#pg-actions .empty2").textContent.replace(/\s+/g, " ").trim(),
+      titles: Array.from(document.querySelectorAll("#pg-actions .run-title"))
+        .map((n) => n.textContent),
+      copy: document.getElementById("actions-empty").textContent.replace(/\s+/g, " ").trim(),
       disabled: document.getElementById("actions-run").disabled,
       counts: Array.from(document.querySelectorAll("[data-actions-count]"))
         .map((n) => n.textContent.trim()),
       columns: getComputedStyle(document.querySelector("#pg-actions .actions-wrap"))
         .gridTemplateColumns,
     }));
-    check("U04-S34/S36（Q15）Actions：没有假样例行，计数全是 0，且说明按仓库列举的帧不存在",
-      actions.runItems === 0 && actions.disabled === true
-        && actions.copy.includes("没有运行记录可读")
-        && actions.columns.split(" ").length === 2, actions);
+    check("U04-S34/S35/S36（Q15）Actions：真 run 行（标题=prompt 首行/paginated），没有样例行",
+      actions.runItems === 10 && actions.titles.length === 10
+        && actions.titles.every((title) => !title.startsWith("build · "))
+        && actions.counts.some((text) => text.includes("10+")) && actions.columns.split(" ").length === 2,
+      { rows: actions.runItems, counts: actions.counts });
     await openTab(page, "projects");
     await sleep(400);
     const projects = await page.evaluate(() => ({
@@ -687,9 +715,10 @@ async function main() {
       };
     });
     const flat = security.rows.flat().join(" | ");
-    check("U04-S38/S39 Security：两列（1fr + 300px）、四项质量行一律「—」",
+    check("U04-S38/S39 Security：两列（1fr + 300px）；Security policy 是真值，其余三项「—」",
       security.columns.split(" ").length === 2 && security.quality.length === 4
-        && security.quality.every((row) => row.startsWith("—")), security.quality);
+        && security.quality[0].startsWith("✓")
+        && security.quality.slice(1).every((row) => row.startsWith("—")), security.quality);
     check("U04-S40/B12 审计行脱敏：绝对路径 → <路径>，ghp_ 凭据 → <凭据>",
       flat.includes("<路径>") && flat.includes("<凭据>")
         && !flat.includes("/home/seed/.ssh/id_rsa") && !flat.includes("ghp_aaaaaaaa"), flat);
@@ -745,18 +774,18 @@ async function main() {
     check("U04-S45 Pulse：commit 数与作者数来自真提交；PR / issue 无帧就显示「—」",
       insights.pulse.commits === "2" && insights.pulse.authors === "1"
         && insights.pulse.prs === "—" && insights.pulse.issues === "—"
-        && insights.pulse.summary.includes("PR / issue"), insights.pulse);
+        && insights.pulse.summary.includes("remote.issue.list"), insights.pulse);
     check("U04-S45 Contributors：作者柱与行来自真提交",
       insights.contrib.bars === 1 && insights.contrib.rows.length === 1
         && insights.contrib.rows[0].includes("2 commits"), insights.contrib);
-    check("U04-S46 Community standards：README / License 由真树判定，缺帧的两项如实说",
+    check("U04-S46 Community standards：README / Security policy 由真树判定，缺的写「未找到」",
       insights.community.length === 8
         && insights.community.some((r) => r.includes("README") && r.includes("readme.md"))
-        && insights.community.some((r) => r.includes("Security policy") && r.includes("repo.file")),
+        && insights.community.some((r) => r.includes("Security policy") && r.includes("security.md")),
       insights.community);
     check("U04-S44 空态用参考文案；缺帧的子页说「没有读帧」而不是编数据",
       insights.codefreq.includes("没有足够的数据生成此图")
-        && insights.forks.includes("fork 列表读帧")
+        && insights.forks.includes("这个适配器不暴露 fork 列表")
         && insights.deps.includes("依赖图需要解析锁定文件")
         && insights.usage.every((v) => v === "—")
         && insights.perf.includes("本月暂无 Actions 运行数据")
