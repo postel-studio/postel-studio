@@ -57,7 +57,7 @@
 ```
 浏览器 → uvicorn → app.index()                        api/app.py:58
                       └─ gateway.TicketRegistry.issue()   api/gateway.py:52
-                      └─ render_index(ticket=..., ws_path=...)  web/assets.py:7732
+                      └─ render_index(ticket=..., ws_path=...)  web/assets.py:7735
                    ← HTML（含 <meta name="postel-handshake">）
 ```
 
@@ -108,7 +108,7 @@ gateway.handler
    → fail() → setState("disconnected","已断开")
              → 显示「重连」按钮
              → #content 加 .stale（灰化 + "数据已过期" 角标）
-   → 用户点按钮 → reconnect()                                  assets.py:7658
+   → 用户点按钮 → reconnect()                                  assets.py:7661
        → freshTicket():
            fetch("/api/where") → 若 port != location.port → throw PORT_CHANGED
            fetch("/")         → 抠 meta ticket

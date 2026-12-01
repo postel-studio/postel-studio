@@ -1,0 +1,15 @@
+slice = "Q03"
+title = "turn latency, tool round-trip and event replay on real IO; budget guard for the cheap rows"
+spec = "docs/design/issues/Q03-performance.md"
+
+# 后端延迟：真内核子进程 + 真 WebSocket + 本地真 SSE provider。每条预算一条 CHECK 行；
+# 输出里的毫秒数不进摘要（摘要只认判定行），所以同一棵树连跑两次摘要相同，预算失守才变。
+[[command]]
+id = "backend-latency"
+argv = ["uv", "run", "python", "tools/acceptance/q03_perf.py"]
+
+# 单元级守卫：T4（200 事件重放）与 B3（10 万行审计日志）在 pytest 里跑，不需要浏览器或子进程；
+# 预算数字来自 tools/acceptance/q03_budgets.json，并且断言规格 §1 的表与它一致。
+[[command]]
+id = "budget-guard"
+argv = ["uv", "run", "pytest", "tests/test_perf_budgets.py", "--no-cov"]
