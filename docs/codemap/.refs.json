@@ -435,7 +435,7 @@
       "anchor": "// 页面里内嵌的 ticket 是一次性的：连过一次就作废。重连必须重新拿一个页面（`/` 不需要",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14913
+      "last_line": 14915
     },
     {
       "doc": "docs/codemap/03-modules/paths.md",
@@ -600,7 +600,7 @@
       "anchor": "function setState(state, text, hint) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12295
+      "last_line": 12297
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -615,7 +615,7 @@
       "anchor": "function startHeartbeat() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14904
+      "last_line": 14906
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -675,7 +675,7 @@
       "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14914
+      "last_line": 14916
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -690,7 +690,7 @@
       "anchor": "// 浏览器没有途径自动发现新端口（那是服务发现的活，S2 不做），所以如实报断。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14925
+      "last_line": 14927
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -840,7 +840,7 @@
       "anchor": "function submitBind() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14784
+      "last_line": 14786
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -915,7 +915,7 @@
       "anchor": "repoCreate.addEventListener(\"click\", function () {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11629
+      "last_line": 11631
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -960,7 +960,7 @@
       "anchor": "setRepoState(state, text);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12307
+      "last_line": 12309
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -975,7 +975,7 @@
       "anchor": "selectRepo(selection.id, name || (repo ? String(repo.name || \"\") : \"\"));",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10577
+      "last_line": 10579
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1350,7 +1350,7 @@
       "anchor": "function loadRail() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11773
+      "last_line": 11775
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1410,7 +1410,7 @@
       "anchor": "// 插入点跟着指针：指针在行中线以上 → 插到它前面（原型 dragAfterElement，P:2704–2711）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10723
+      "last_line": 10725
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1470,7 +1470,7 @@
       "anchor": "// `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15100
+      "last_line": 15102
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2355,7 +2355,7 @@
       "anchor": "openChat(\"group\", selection.id, name);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10524
+      "last_line": 10526
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2595,7 +2595,7 @@
       "anchor": "var groupsAdd = document.getElementById(\"rail-groups-add\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12249
+      "last_line": 12251
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2671,21 +2671,6 @@
       "anchor_shift": 0,
       "span": 0,
       "last_line": 91
-    },
-    {
-      "doc": "docs/codemap/06-pitfalls.md",
-      "doc_line": 1969,
-      "in_line": 0,
-      "fingerprint": "（`assets.py:«N»` 的 Tab 陷阱）。断言不要读\"陷阱代码里有没有过滤\"（那就成了抄代码），要读**行为**：",
-      "target": "src/postel_studio/web/assets.py",
-      "ref": "`assets.py:8349`",
-      "kind": "enclosing",
-      "symbol": "INDEX_HTML",
-      "offset": 8278,
-      "anchor": "var members = group && group.memberIds ? group.memberIds : [];",
-      "anchor_shift": 0,
-      "span": 0,
-      "last_line": 8349
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
