@@ -695,35 +695,36 @@ async function main() {
     await openSettings(page);
     await page.click('#st-nav .st-nav-item[data-st="model"]');
     await sleepMs(80);
-    // 真输入：provider + model（change 事件 → settings.set）
-    await page.click("#st-provider", { clickCount: 3 });
-    await page.type("#st-provider", "openai_chat");
-    await page.keyboard.press("Tab");
-    await page.waitForFunction(
-      () => (document.getElementById("st-note") || {}).textContent === "已保存。",
-      { timeout: 10000 },
-    );
-    const afterProvider = await page.evaluate(() => ({
-      note: document.getElementById("st-note").textContent,
-      tag: document.getElementById("st-provider-tag").textContent,
-      value: document.getElementById("st-provider").value,
-    }));
-    await page.click("#st-model", { clickCount: 3 });
-    await page.type("#st-model", "deepseek-v4.1-flash");
-    await page.keyboard.press("Tab");
-    await page.waitForFunction(
-      () => (document.getElementById("st-note") || {}).textContent === "已保存。",
-      { timeout: 10000 },
-    );
-    const afterModel = await page.evaluate(() => ({
-      value: document.getElementById("st-model").value,
-      note: document.getElementById("st-note").textContent,
-    }));
-    check("S12 提供商 + 主模型可改，保存后提示「已保存」且控件显示新值",
-      afterProvider.value === "openai_chat" && afterProvider.note === "已保存。"
-        && afterProvider.tag === "已配置"
-        && afterModel.value === "deepseek-v4.1-flash" && afterModel.note === "已保存。",
-      { provider: afterProvider, model: afterModel });
+    // U11（issue #124）把这块面板整个换掉了：提供商列表 + 添加/编辑弹窗，不再是两个自由
+    // 文本框。U07-S12 因此只留它该管的那一半——**面板存在、可切换、里面每个控件都接线**
+    // （没有 M5 冒充真控件，也没有删掉的旧 id 还挂在断言里）。面板内容的 20 条断言在
+    // `u11_model_panel.mjs`。
+    const modelPane = await page.evaluate(() => {
+      const pane = document.querySelector('#settings-modal [data-stpane="model"]');
+      const host = document.getElementById("st-providers");
+      const add = document.getElementById("st-provider-add");
+      const controls = Array.from(pane.querySelectorAll("button, input, select"));
+      return {
+        visible: pane.classList.contains("on"),
+        text: pane.textContent,
+        hasList: Boolean(host),
+        source: host?.dataset.source || "",
+        addText: (add?.textContent || "").trim(),
+        addWired: add?.dataset.wired || "",
+        wired: controls.filter((el) => el.dataset.wired).length,
+        silent: controls.filter((el) => !el.dataset.wired && !el.disabled).length,
+        legacyIds: ["st-provider", "st-model", "st-provider-tag", "st-model-list"]
+          .filter((id) => document.getElementById(id) !== null),
+      };
+    });
+    check("S12 模型面板归 U11：提供商列表 + 虚线添加按钮，每个控件都接线、没有 M5、旧 id 全消失",
+      modelPane.visible && modelPane.hasList && modelPane.source === "provider.list"
+        && modelPane.addText === "＋ 添加模型提供商"
+        && modelPane.addWired === "provider"
+        && modelPane.silent === 0 && modelPane.wired >= 2
+        && modelPane.legacyIds.length === 0
+        && !modelPane.text.includes("M5"),
+      modelPane);
     await snap("04-settings-model");
 
     await page.click('#st-nav .st-nav-item[data-st="approval"]');
@@ -904,10 +905,11 @@ async function main() {
     await openSettings(page);
     await page.click('#st-nav .st-nav-item[data-st="model"]');
     await sleepMs(200);
+    // U11 起 provider/model 在页面里没有"手填一个值"的入口了，它的持久化由
+    // `u11_model_panel.mjs#S14` 用真帧验；这条只留 U07 自己的三个服务端键。
     const reloadedModel = await page.evaluate(() => ({
-      provider: document.getElementById("st-provider").value,
-      model: document.getElementById("st-model").value,
-      tag: document.getElementById("st-provider-tag").textContent,
+      pane: Boolean(document.getElementById("st-providers")),
+      addDisabled: document.getElementById("st-provider-add").disabled,
     }));
     await page.click('#st-nav .st-nav-item[data-st="approval"]');
     await sleepMs(120);
@@ -928,11 +930,9 @@ async function main() {
     const reloadedPolicy = await page.evaluate((rowId) => ({
       on: document.querySelector(`[data-st-repo-row="${rowId}"] button.on`)?.dataset.repoPolicy,
     }), firstRowId);
-    check("S19 刷新后：provider/model、审批模式、评审策略都还是刚才存的那个（服务端真值）",
-      reloadedModel.provider === "openai_chat"
-        && reloadedModel.model === "deepseek-v4.1-flash"
-        && reloadedModel.tag === "已配置"
-        && reloadedApproval.on === "never" && reloadedPolicy.on === "manual",
+    check("S19 刷新后：审批模式与评审策略还是刚才存的那个（服务端真值）；模型面板重新读帧",
+      reloadedApproval.on === "never" && reloadedPolicy.on === "manual"
+        && reloadedModel.pane === true,
       { model: reloadedModel, approval: reloadedApproval, policy: reloadedPolicy });
 
     // U10 · U07-S19 的**外观半**：主题现在是服务端键 `settings.theme`（D04b D11），
@@ -971,8 +971,8 @@ async function main() {
     const offline = await page.evaluate(() => ({
       note: document.getElementById("st-note").textContent,
       tone: document.getElementById("st-note").dataset.tone,
-      providerDisabled: document.getElementById("st-provider").disabled,
-      modelDisabled: document.getElementById("st-model").disabled,
+      providerDisabled: document.getElementById("st-provider-add").disabled,
+      modelDisabled: document.getElementById("st-default-model").disabled,
       approvalDisabled: Array.from(document.querySelectorAll("#st-approval button"))
         .every((b) => b.disabled),
     }));
@@ -1135,7 +1135,8 @@ async function main() {
   }
   process.stdout.write(
     `\n✅ U07 浏览器验收全部通过（${checks} 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / `
-    + "控件度量 / 五个真设置 / system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
+    + "控件度量 / 四个真设置（外观·审批·评审策略·记忆工作区）+ 归 U11 的模型面板 / "
+    + "system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
     + "刷新后仍在 / 断连=设置未知 / 三条关闭路径 / 纯键盘）\n",
   );
 }
