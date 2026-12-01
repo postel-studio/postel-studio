@@ -435,7 +435,7 @@
       "anchor": "// 页面里内嵌的 ticket 是一次性的：连过一次就作废。重连必须重新拿一个页面（`/` 不需要",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14620
+      "last_line": 14790
     },
     {
       "doc": "docs/codemap/03-modules/paths.md",
@@ -600,7 +600,7 @@
       "anchor": "function setState(state, text, hint) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12002
+      "last_line": 12172
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -615,7 +615,7 @@
       "anchor": "function startHeartbeat() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14611
+      "last_line": 14781
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -675,7 +675,7 @@
       "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14621
+      "last_line": 14791
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -690,7 +690,7 @@
       "anchor": "// 浏览器没有途径自动发现新端口（那是服务发现的活，S2 不做），所以如实报断。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14632
+      "last_line": 14802
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -840,7 +840,7 @@
       "anchor": "function submitBind() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14491
+      "last_line": 14661
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -915,7 +915,7 @@
       "anchor": "repoCreate.addEventListener(\"click\", function () {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11336
+      "last_line": 11506
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -960,7 +960,7 @@
       "anchor": "setRepoState(state, text);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12014
+      "last_line": 12184
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -975,7 +975,7 @@
       "anchor": "selectRepo(selection.id, name || (repo ? String(repo.name || \"\") : \"\"));",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10296
+      "last_line": 10454
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1350,7 +1350,7 @@
       "anchor": "function loadRail() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11480
+      "last_line": 11650
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1365,7 +1365,7 @@
       "anchor": "chip.setAttribute(\"role\", \"button\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8626
+      "last_line": 8784
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1380,7 +1380,7 @@
       "anchor": "function setRailFolderCollapsed(folderId, collapsed) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 4397
+      "last_line": 4555
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1410,7 +1410,7 @@
       "anchor": "// 插入点跟着指针：指针在行中线以上 → 插到它前面（原型 dragAfterElement，P:2704–2711）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10442
+      "last_line": 10600
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1425,7 +1425,7 @@
       "anchor": ".filters .filter-static { padding: 3px 8px; border-radius: 8px; border: 1px dashed var(--line);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1740
+      "last_line": 1840
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1470,7 +1470,7 @@
       "anchor": "// `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14807
+      "last_line": 14977
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2280,7 +2280,7 @@
       "anchor": "var chatSurfaces = {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8091
+      "last_line": 8249
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2295,7 +2295,7 @@
       "anchor": "function sendChatMessage(surface) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9278
+      "last_line": 9436
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2310,7 +2310,7 @@
       "anchor": "meta.appendChild(document.createTextNode(\" → \" + String(row.target || \"main\")",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 5875
+      "last_line": 6033
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2325,7 +2325,7 @@
       "anchor": "root.appendChild(body);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9679
+      "last_line": 9837
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2333,14 +2333,14 @@
       "in_line": 0,
       "fingerprint": "| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets.py:«N»`、`:9334`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |",
       "target": "src/postel_studio/web/assets.py",
-      "ref": "`web/assets.py:9342`",
+      "ref": "`web/assets.py:9496`",
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
-      "offset": 9271,
-      "anchor": "if (data && data.run && data.run.runId) { surface.runId = String(data.run.runId); }",
+      "offset": 0,
+      "anchor": "appendSystemChip(surface, \"消息没有发出去：\" + errorText(err), true);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9342
+      "last_line": 9496
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2355,7 +2355,7 @@
       "anchor": "openChat(\"group\", selection.id, name);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10243
+      "last_line": 10401
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2370,7 +2370,7 @@
       "anchor": "loadHistory(surface, null);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8894
+      "last_line": 9052
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2385,7 +2385,7 @@
       "anchor": "else { tabs[j].removeAttribute(\"aria-current\"); }",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10015
+      "last_line": 10173
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2415,7 +2415,7 @@
       "anchor": "function u04RenderChrome() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 4929
+      "last_line": 5087
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2430,7 +2430,7 @@
       "anchor": "function u04LoadCode() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 5636
+      "last_line": 5794
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2445,7 +2445,7 @@
       "anchor": "function u04LoadPulls() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 5904
+      "last_line": 6062
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2460,7 +2460,7 @@
       "anchor": "function u04LoadSecurity() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6253
+      "last_line": 6411
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2475,7 +2475,7 @@
       "anchor": "function u04LoadInsights() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6574
+      "last_line": 6732
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2490,7 +2490,7 @@
       "anchor": "function u04EnterPage(page) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6627
+      "last_line": 6785
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2535,7 +2535,7 @@
       "anchor": "function renderBodyModel(host, model, raw) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8661
+      "last_line": 8819
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2595,7 +2595,7 @@
       "anchor": "var groupsAdd = document.getElementById(\"rail-groups-add\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11956
+      "last_line": 12126
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",

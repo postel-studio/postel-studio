@@ -1518,6 +1518,106 @@ INDEX_HTML: Final = """<!doctype html>
   .st-note[data-tone="error"] { color: var(--danger-text); }
   .st-empty { padding: 18px 16px; color: var(--muted); font-size: 12.5px; line-height: 20px; }
   /* =====================================================================
+     U11 · 模型面板（issue #124；规格 docs/design/issues/U11-model-panel.md）
+     结构对齐 docs/design/prototype/dsh-model-reference/ 的四张 DSH 截图，**度量**沿用本仓
+     的 .st-* / .grp-* 语言：那是另一个产品，抄它的像素只会得到"四不像"。
+       01 提供商行 → .st-prov-row / .st-dot / .st-tag / .st-dashed
+       02 添加弹窗 → .pv-tabs / .pv-grid / .pv-preset / .pv-models-h
+       03 模型行   → .pv-mrow / .pv-mhead / .pv-mbody / .pv-check
+       04 推理档位 → .pv-rrow / .pv-rlevel-head
+     纪律：状态点只由 `.st-dot[data-key]` 决定（ok/missing/unreadable 三态各有颜色），
+     否则「已配置」又会变成"这行有个字符串"。
+     ===================================================================== */
+  .st-prov-row { display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+    min-height: 52px; }
+  .st-prov-row + .st-prov-row { border-top: 1px solid var(--field); }
+  .st-prov-name { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .st-prov-meta { font-family: var(--mono); font-size: 11px; color: var(--muted);
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-prov-spacer { flex: 1; min-width: 8px; }
+  .st-dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--muted); }
+  .st-dot[data-key="ok"] { background: var(--ok); }
+  .st-dot[data-key="missing"] { background: var(--warn); }
+  .st-dot[data-key="unreadable"] { background: var(--danger); }
+  .st-dashed { width: 100%; box-sizing: border-box; height: 40px; margin-top: 10px;
+    border-radius: 12px; border: 1px dashed var(--line); background: none; color: var(--muted);
+    font: inherit; font-size: 12.5px; cursor: pointer; }
+  .st-dashed:hover:not(:disabled) { color: var(--text); border-color: var(--input); }
+  .st-dashed:disabled { opacity: .5; cursor: not-allowed; }
+  .st-dashed:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  /* 行内文字按钮（编辑 / 删除 / 取消）：原型没有这个控件，用 .st-btn 的字重做一份，
+     免得在密集列表里摆两个带边框的按钮（参考图 01 的 编辑 是描边、删除 是红字）。 */
+  .st-linkbtn { background: none; border: none; font: inherit; font-size: 12px;
+    color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+  .st-linkbtn:hover:not(:disabled) { color: var(--text); background: var(--field); }
+  .st-linkbtn.danger:hover:not(:disabled) { color: var(--danger-text); }
+  .st-linkbtn:disabled { opacity: .5; cursor: not-allowed; }
+  .st-linkbtn:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+  .st-btn.ghost { background: none; }
+  .st-btn.danger { color: var(--danger-text); border-color: var(--danger); }
+  /* 删除确认条：不用 window.confirm（另一套语言、也断言不到），就地展开一行说清楚。 */
+  .st-confirm { display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+    border-top: 1px solid var(--field); background: var(--bg-muted); font-size: 12px;
+    color: var(--text); }
+  .st-confirm .spacer { flex: 1; }
+  .st-confirm[hidden] { display: none; }
+  /* ---- 添加 / 编辑提供商弹窗（参考图 02 / 03 / 04） ---- */
+  .pv-panel { width: 620px; }
+  .pv-tabs { display: inline-flex; background: var(--bg-muted); border-radius: 999px;
+    padding: 3px; gap: 2px; margin: 2px 0 14px; }
+  .pv-tabs button { height: 26px; padding: 0 12px; border-radius: 999px; border: none;
+    background: none; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
+    white-space: nowrap; }
+  .pv-tabs button:hover { color: var(--text); }
+  .pv-tabs button.on { background: var(--bg); color: var(--text); font-weight: 500;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+  .pv-tabs button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .pv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .pv-f { min-width: 0; }
+  .pv-f > .grp-inp { margin-bottom: 8px; }
+  .pv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+    margin: 0 14px 8px 0; }
+  .pv-check input { width: 15px; height: 15px; accent-color: var(--text); }
+  .pv-preset { display: flex; flex-direction: column; gap: 2px; width: 100%; box-sizing: border-box;
+    padding: 9px 11px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .pv-preset:hover { background: var(--field); }
+  .pv-preset .nm { font-size: 13px; }
+  .pv-preset .url { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .pv-models-h { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; }
+  .pv-models-h .t { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .pv-models-h .spacer { flex: 1; }
+  .pv-mrow { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+    margin-bottom: 8px; }
+  .pv-mhead { display: flex; align-items: center; gap: 8px; }
+  .pv-mhead .grp-inp { margin-bottom: 0; }
+  .pv-mid { flex: 1.2; font-family: var(--mono); }
+  .pv-mname { flex: 1; }
+  .pv-mpanel { margin-top: 10px; }
+  .pv-mpanel[hidden] { display: none; }
+  .pv-rlevel-head { display: flex; align-items: center; gap: 8px; font-size: 12px;
+    color: var(--muted); margin: 10px 0 6px; }
+  .pv-rlevel-head .spacer { flex: 1; }
+  .pv-rlevels[hidden] { display: none; }
+  .pv-rrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .pv-rrow .st-input, .pv-rrow .st-select { height: 28px; min-width: 0; }
+  .pv-rrow .st-select { width: 118px; flex: none; }
+  .pv-rrow .st-input { flex: 1; }
+  .pv-probe-out { margin: 0 0 8px; font-size: 12px; line-height: 18px; }
+  .pv-probe-out[hidden] { display: none; }
+  /* 三种结果长得不一样：失败是红的（不是"另一种灰"），进行中是灰的，成功是正文色。 */
+  .pv-probe-out[data-tone="error"] { color: var(--danger-text); }
+  .pv-probe-out[data-tone="loading"] { color: var(--muted); }
+  .pv-rlevels .grp-l { margin-top: 6px; }
+  .pv-probe-list { max-height: 180px; overflow: auto; margin: 6px 0 0; }
+  .pv-probe-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px;
+    border-radius: 8px; font-family: var(--mono); font-size: 11.5px; }
+  .pv-probe-item:hover { background: var(--field); }
+  .pv-probe-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  /* =====================================================================
      U04 · 仓库视图（规格 docs/design/issues/U04-repo-views.md）
      逐值抄原型的 repo 视图（P:1287–1844）与紧凑版 chrome（P:656–675）：
        P:656–667  .gtop / .gtile / .crumb / .vis / .search / .icobtn / .tabs / .tab
@@ -3893,58 +3993,32 @@ INDEX_HTML: Final = """<!doctype html>
             </div>
           </div>
         </section>
-        <!-- ============ 模型 ============ -->
+        <!-- ============ 模型（U11 · issue #124；参考图 dsh-model-reference/01） ============ -->
         <section class="st-pane" data-stpane="model" aria-label="模型">
-          <div class="st-sec"><div class="st-sec-h">提供商</div>
+          <div class="st-sec"><div class="st-sec-h">模型提供商</div>
+            <div class="st-card" id="st-providers" data-source="provider.list">
+              <div class="st-empty" id="st-providers-empty">正在读取提供商…</div>
+            </div>
+            <button class="st-dashed" type="button" id="st-provider-add" data-wired="provider">
+              ＋ 添加模型提供商</button>
+          </div>
+          <div class="st-sec"><div class="st-sec-h">默认模型</div>
             <div class="st-card">
               <div class="st-row">
-                <div class="st-lab">当前提供商
-                  <div class="st-sub" id="st-provider-sub">用户密钥；原生运行时直接调用，
-                    权限门禁仍在执行前生效。</div>
+                <div class="st-lab">默认模型
+                  <div class="st-sub" id="st-default-sub">新的一跑使用这个模型。</div>
                 </div>
-                <span class="st-tag" id="st-provider-tag">读取中…</span>
+                <select class="st-select" id="st-default-model" data-wired="settings"
+                        aria-label="默认模型"></select>
               </div>
               <div class="st-row">
-                <div class="st-lab">提供商
-                  <div class="st-sub">内核存储的是你的声明；组合不对时，这一跑会在开始前以
-                    ADAPTER_UNAVAILABLE 失败，不会编一个模型。</div>
+                <div class="st-lab">推理档位
+                  <div class="st-sub" id="st-reasoning-sub">发给模型提供方的推理强度。</div>
                 </div>
-                <input class="st-input" type="text" id="st-provider" data-wired="settings"
-                       maxlength="64" spellcheck="false" autocomplete="off"
-                       placeholder="provider（如 openai_chat）" aria-label="提供商">
-              </div>
-              <div class="st-row">
-                <div class="st-lab">模型提供商
-                  <div class="st-sub">本地模型 / 其他 OpenAI 兼容端点（M5）。</div>
-                </div>
-                <button class="st-btn" type="button" disabled aria-disabled="true"
-                        title="添加模型提供商属于 M5">添加<span class="st-tag m5">M5</span></button>
+                <select class="st-select" id="st-default-reasoning" data-wired="settings"
+                        aria-label="默认推理档位"></select>
               </div>
             </div>
-          </div>
-          <div class="st-sec"><div class="st-sec-h">主模型</div>
-            <div class="st-card">
-              <div class="st-row">
-                <div class="st-lab">主模型
-                  <div class="st-sub" id="st-model-sub">新的一跑使用这个模型。</div>
-                </div>
-                <input class="st-input" type="text" id="st-model" data-wired="settings"
-                       maxlength="128" spellcheck="false" autocomplete="off"
-                       placeholder="model id" aria-label="主模型">
-              </div>
-              <div class="st-row">
-                <div class="st-lab">备用模型
-                  <div class="st-sub">主通道不可用时按顺序回退（M5）。</div>
-                </div>
-                <button class="st-btn" type="button" disabled aria-disabled="true"
-                        title="备用模型属于 M5">添加<span class="st-tag m5">M5</span></button>
-              </div>
-            </div>
-          </div>
-          <div class="st-sec"><div class="st-sec-h">已登记</div>
-            <div class="st-card" id="st-model-list"><div class="st-empty" id="st-model-empty">
-              内核没有登记任何模型（配置里没有 provider 表）。可以直接在上面填；
-              填错时一跑就失败，不会编。</div></div>
           </div>
         </section>
         <!-- ============ 审批 ============ -->
@@ -4083,6 +4157,90 @@ INDEX_HTML: Final = """<!doctype html>
         </section>
       </div>
       <p class="st-note" id="st-note" role="status" aria-live="polite" hidden></p>
+    </div>
+  </div>
+</div>
+<!-- =====================================================================
+     U11 · 添加 / 编辑模型提供商弹窗（参考图 dsh-model-reference/02 · 03 · 04）
+     两处对齐与一处**不**对齐，都写在规格 §2：
+       - 页签 第三方模型提供商 / 自定义模型 API 保留；前者只是"预填"，不是协议目录（D1）。
+       - 协议下拉的选项只来自 provider.list.protocols（D2），页面不写死一张表。
+       - 密钥只写出站、从不回填（D3）：编辑时这一格恒为空，旁边写「留空表示不修改」。
+     弹窗注册在 DIALOG_IDS（data-close-provider），Escape / Tab 陷阱走 U07 的同一套机制。
+     ===================================================================== -->
+<div class="modal" id="provider-modal" hidden>
+  <div class="modal-mask" data-close-provider></div>
+  <div class="modal-panel grp-panel pv-panel" role="dialog" aria-modal="true"
+       aria-labelledby="pv-title">
+    <div class="grp-mhead" id="pv-title">添加模型提供商
+      <button class="grp-x" type="button" data-close-provider title="关闭"
+              aria-label="关闭">✕</button>
+    </div>
+    <div class="grp-mbody">
+      <div class="pv-tabs" id="pv-tabs" role="tablist" aria-label="添加方式">
+        <button type="button" role="tab" data-pvtab="preset" class="on" aria-selected="true"
+                data-wired="provider">第三方模型提供商</button>
+        <button type="button" role="tab" data-pvtab="custom" aria-selected="false"
+                data-wired="provider">自定义模型 API</button>
+      </div>
+      <div id="pv-pane-preset" role="tabpanel" aria-label="第三方模型提供商">
+        <p class="grp-hint">下面是公开的 OpenAI 兼容端点。选中只是把显示名称和 API 地址填进表单，
+          协议仍由运行时决定；连不通时点「获取可用模型」会显示内核的真实错误。</p>
+        <div id="pv-presets"></div>
+      </div>
+      <div id="pv-pane-custom" role="tabpanel" aria-label="自定义模型 API" hidden>
+        <p class="grp-hint">连接中转站、自部署服务或其他 OpenAI 兼容接口，
+          需填写 API 地址和模型。</p>
+        <div class="pv-grid">
+          <div class="pv-f">
+            <label class="grp-l" for="pv-id">Provider ID</label>
+            <input class="grp-inp" type="text" id="pv-id" maxlength="47" spellcheck="false"
+                   autocomplete="off" placeholder="acme-gateway" data-wired="provider">
+            <div class="grp-hint" id="pv-id-hint">以小写字母开头的标识，唯一标识该提供商，
+              并用于派生凭据名。</div>
+          </div>
+          <div class="pv-f">
+            <label class="grp-l" for="pv-name">显示名称</label>
+            <input class="grp-inp" type="text" id="pv-name" maxlength="80" autocomplete="off"
+                   placeholder="显示名称" data-wired="provider">
+            <div class="grp-hint">列表里显示这个名字。</div>
+          </div>
+        </div>
+        <div class="pv-grid">
+          <div class="pv-f">
+            <label class="grp-l" for="pv-protocol">API 协议</label>
+            <select class="grp-inp" id="pv-protocol" data-wired="provider"></select>
+            <div class="grp-hint" id="pv-protocol-hint">只列出运行时真正能说的协议。</div>
+          </div>
+          <div class="pv-f">
+            <label class="grp-l" for="pv-base">API 地址</label>
+            <input class="grp-inp" type="text" id="pv-base" spellcheck="false" autocomplete="off"
+                   placeholder="https://gateway.example/v1" data-wired="provider">
+            <div class="grp-hint">到 /v1 为止；模型探测会请求它下面的 /models。</div>
+          </div>
+        </div>
+        <label class="grp-l" for="pv-key">API 密钥</label>
+        <input class="grp-inp" type="password" id="pv-key" autocomplete="off" spellcheck="false"
+               placeholder="输入 API 密钥" data-wired="provider">
+        <div class="grp-hint" id="pv-key-hint">密钥只在提交时发给内核，由它存进本机保险库；
+          保存后页面再也读不到它。</div>
+        <div class="pv-models-h">
+          <span class="t">模型</span>
+          <span class="spacer"></span>
+          <button class="rkb-pillbtn" type="button" id="pv-probe" data-wired="provider">
+            获取可用模型</button>
+        </div>
+        <div class="pv-probe-out" id="pv-probe-out" role="status" aria-live="polite" hidden></div>
+        <div id="pv-models"></div>
+        <button class="rkb-pillbtn" type="button" id="pv-add-model" data-wired="provider">
+          ＋ 添加模型</button>
+      </div>
+      <p class="modal-error" id="pv-error" role="alert" hidden></p>
+    </div>
+    <div class="grp-mfoot">
+      <button class="rkb-pillbtn" type="button" data-close-provider>取消</button>
+      <button class="rkb-pillbtn primary" type="button" id="pv-save"
+              data-wired="provider">创建提供商</button>
     </div>
   </div>
 </div>
@@ -10844,7 +11002,8 @@ INDEX_HTML: Final = """<!doctype html>
     "data-close-group": "group-modal",
     "data-close-folder": "folder-modal",
     "data-close-repo": "addrepo-modal",
-    "data-close-dispatch": "dispatch-modal"   // U06 · 派活弹窗复用同一套关闭路径
+    "data-close-dispatch": "dispatch-modal",  // U06 · 派活弹窗复用同一套关闭路径
+    "data-close-provider": "provider-modal"   // U11 · 添加/编辑模型提供商（在设置面板之上）
   };
   var dialogInvoker = {};
   var DIALOG_EXIT_MS = 140;      // Q5：~140ms 淡出 + 缩小
@@ -10892,7 +11051,10 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   function openDialogElement() {
-    var ids = ["newbot-modal", "group-modal", "folder-modal", "addrepo-modal", "dispatch-modal"];
+    // U11：`provider-modal` 排在最前——它可以从设置面板里弹出来，是**最上面**那一层；
+    // Escape / Tab 该先归它，否则键盘用户会一按 Escape 就把底下的设置面板关掉。
+    var ids = ["provider-modal", "newbot-modal", "group-modal", "folder-modal",
+               "addrepo-modal", "dispatch-modal"];
     for (var i = 0; i < ids.length; i++) {
       var dlg = dialogById(ids[i]);
       if (dlg && !dlg.hidden && !dlg.classList.contains("closing")) { return dlg; }
@@ -10922,8 +11084,16 @@ INDEX_HTML: Final = """<!doctype html>
       return;
     }
     if (ev.key !== "Tab") { return; }
-    var nodes = dlg.querySelectorAll(
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [href]');
+    // U11：只算**看得见**的节点。同一教训在设置面板上已经踩过一次（见那里 B7 的注释）：
+    // 非活动页签 / 收起的模型行是 `hidden`，`querySelectorAll` 照样选中它们，于是 `last`
+    // 落在一个看不见的按钮上，Tab 夹取永远不触发、焦点反而从弹窗里溜出去。
+    var all = dlg.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]),'
+      + ' textarea:not([disabled]), [href]');
+    var nodes = [];
+    for (var k = 0; k < all.length; k++) {
+      if (all[k].getClientRects().length > 0) { nodes.push(all[k]); }
+    }
     if (!nodes.length) { return; }
     var first = nodes[0];
     var last = nodes[nodes.length - 1];
@@ -14760,13 +14930,13 @@ INDEX_HTML: Final = """<!doctype html>
   var stNote = document.getElementById("st-note");
   var stTheme = document.getElementById("st-theme");
   var stApproval = document.getElementById("st-approval");
-  var stProvider = document.getElementById("st-provider");
-  var stModel = document.getElementById("st-model");
-  var stProviderTag = document.getElementById("st-provider-tag");
-  var stProviderSub = document.getElementById("st-provider-sub");
-  var stModelSub = document.getElementById("st-model-sub");
-  var stModelList = document.getElementById("st-model-list");
-  var stModelEmpty = document.getElementById("st-model-empty");
+  // U11：模型面板的控件（提供商列表 / 默认模型 / 推理档位 / 添加按钮）。
+  var stProviders = document.getElementById("st-providers");
+  var stProviderAdd = document.getElementById("st-provider-add");
+  var stDefaultModel = document.getElementById("st-default-model");
+  var stDefaultSub = document.getElementById("st-default-sub");
+  var stDefaultReasoning = document.getElementById("st-default-reasoning");
+  var stReasoningSub = document.getElementById("st-reasoning-sub");
   var stRepoCount = document.getElementById("st-repo-count");
   var stRepoPolicies = document.getElementById("st-repo-policies");
   var stRepoEmpty = document.getElementById("st-repo-empty");
@@ -14883,8 +15053,10 @@ INDEX_HTML: Final = """<!doctype html>
   function setSettingsBusy(busy) {
     settingsSaving = busy;
     var ok = settingsWritable && !busy;
-    if (stProvider) { stProvider.disabled = !ok; }
-    if (stModel) { stModel.disabled = !ok; }
+    // U11：模型面板的控件（默认模型 / 推理档位 / 添加提供商）跟其余真控件同一把闸。
+    if (stDefaultModel) { stDefaultModel.disabled = !ok; }
+    if (stDefaultReasoning) { stDefaultReasoning.disabled = !(ok && reasoningAvailable); }
+    if (stProviderAdd) { stProviderAdd.disabled = !(ok && providerFramesUsable); }
     if (stApproval) {
       var segs = stApproval.querySelectorAll("button");
       for (var i = 0; i < segs.length; i++) { segs[i].disabled = !ok; }
@@ -14911,22 +15083,10 @@ INDEX_HTML: Final = """<!doctype html>
         && serverTheme !== themeMode) {
       applyTheme(serverTheme);
     }
-    if (stProvider) { stProvider.value = provider; }
-    if (stModel) { stModel.value = model; }
-    if (stProviderTag) {
-      stProviderTag.textContent = provider !== "" ? "已配置" : "未配置";
-      stProviderTag.className = provider !== "" ? "st-tag ok" : "st-tag";
-    }
-    if (stProviderSub) {
-      stProviderSub.textContent = provider
-        ? "内核会在这一跑的规格里用它；权限门禁仍在执行前生效。"
-        : "还没有配置提供商。组合不对时那一跑会失败（ADAPTER_UNAVAILABLE），不会编一个模型。";
-    }
-    if (stModelSub) {
-      stModelSub.textContent = model
-        ? "新的一跑使用这个模型（改完立刻对新的一跑生效）。"
-        : "还没有配置模型。";
-    }
+    // U11：提供商/模型不再是两个自由文本框——默认值由 `renderModelPane()` 在拿到
+    // `provider.list` 之后用「提供商 × 模型」的下拉摊出来（`provider`/`model` 仍从这里读，
+    // 那是 settings 的真值，不是页面的猜测）。
+    renderModelPane();
     if (stApproval) {
       var segs = stApproval.querySelectorAll("[data-approval]");
       for (var i = 0; i < segs.length; i++) {
@@ -14942,7 +15102,10 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   // ---- 读：settings.get（连上就跑一次；应答是唯一的真值）----
-  function loadSettings() {
+  // `keepNote`：U11 的写路径（创建/编辑/删除提供商）在成功后会重读一次设置。不带这个开关
+  // 的话 `setSettingsNote("")` 会把刚写下的「已创建提供商。」擦掉——用户看到的是"什么都没发生"。
+  function loadSettings(options) {
+    var keepNote = !!(options && options.keepNote);
     var token = ++settingsToken;
     settingsWritable = false;
     setSettingsBusy(settingsSaving);
@@ -14955,10 +15118,10 @@ INDEX_HTML: Final = """<!doctype html>
       }
       currentSettings = data && typeof data === "object" ? data : {};
       settingsWritable = true;
-      setSettingsNote("");
+      if (!keepNote) { setSettingsNote(""); }
       renderSettings();
       loadSettingsRepos();
-      loadModelDescriptors();
+      loadProviders();
       loadMemoryPane();
       loadWorkspacePane();
     });
@@ -14985,28 +15148,9 @@ INDEX_HTML: Final = """<!doctype html>
     });
   }
 
-  if (stProvider) {
-    stProvider.addEventListener("change", function () {
-      var value = String(stProvider.value || "").trim();
-      if (!value) {
-        setSettingsNote("提供商不能是空字符串（要清空请直接改 settings.json）。", "error");
-        renderSettings();
-        return;
-      }
-      saveSettings({ defaultProvider: value });
-    });
-  }
-  if (stModel) {
-    stModel.addEventListener("change", function () {
-      var value = String(stModel.value || "").trim();
-      if (!value) {
-        setSettingsNote("模型 id 不能是空字符串（要清空请直接改 settings.json）。", "error");
-        renderSettings();
-        return;
-      }
-      saveSettings({ defaultModel: value });
-    });
-  }
+  // U11：默认提供商/模型的写入点在 `bindModelPane()` 里（一个下拉即一行设置，
+  // 不再有两个自由文本框）。空的提供商串会被内核拒绝，所以「未设置」走的是显式的
+  // 空选项 → 只写 `defaultProvider: ""` 当用户主动清空时。
   if (stApproval) {
     stApproval.addEventListener("click", function (ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest("[data-approval]") : null;
@@ -15016,44 +15160,11 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   // ---- 模型面板：`model.list` 有登记就列出来（点一下写入 provider+model）----
-  function loadModelDescriptors() {
-    request("model.list", {}, function (err, data) {
-      if (err) { return; }    // 读不到不影响手填；不把"读失败"伪装成"没有模型"
-      var rows = Array.isArray(data) ? data : [];
-      if (!rows.length) {
-        if (stModelEmpty) { stModelEmpty.hidden = false; }
-        return;
-      }
-      if (stModelEmpty) { stModelEmpty.hidden = true; }
-      if (!stModelList) { return; }
-      var existing = stModelList.querySelectorAll(".st-row");
-      for (var i = 0; i < existing.length; i++) { existing[i].parentNode.removeChild(existing[i]); }
-      for (var k = 0; k < rows.length; k++) {
-        var row = document.createElement("div");
-        row.className = "st-row";
-        var lab = document.createElement("div");
-        lab.className = "st-lab";
-        lab.textContent = String(rows[k].modelId || "");
-        var sub = document.createElement("div");
-        sub.className = "st-sub";
-        sub.textContent = "provider " + String(rows[k].provider || "") +
-          " · 上下文 " + String(rows[k].maxContext || "?");
-        lab.appendChild(sub);
-        row.appendChild(lab);
-        var use = document.createElement("button");
-        use.className = "st-btn";
-        use.type = "button";
-        use.textContent = "使用";
-        use.dataset.wired = "settings";
-        (function (providerId, modelId) {
-          use.addEventListener("click", function () {
-            saveSettings({ defaultProvider: String(providerId), defaultModel: String(modelId) });
-          });
-        }(rows[k].provider, rows[k].modelId));
-        row.appendChild(use);
-        stModelList.appendChild(row);
-      }
-      setSettingsBusy(settingsSaving);
+  function loadProviders() {
+    // U11：`provider.list` 取代了旧的 `model.list` 装饰性列表——它同时带回
+    // `protocols`（协议下拉的唯一来源）和每个提供商已登记的模型。
+    request("provider.list", {}, function (err, data) {
+      renderProviders(err, data);     // 失败分支由 renderProviders 说真话（D6）
     });
   }
 
@@ -15260,6 +15371,8 @@ INDEX_HTML: Final = """<!doctype html>
     if (name === "memory") { loadMemoryPane(); }
     if (name === "workspace") { loadWorkspacePane(); }
     if (name === "repo") { loadSettingsRepos(); }
+    // U11：提供商列表每次进面板都重取（用户在别处改过配置、或刚删完一个都不该看旧值）。
+    if (name === "model") { loadProviders(); }
   }
 
   if (stNav) {
@@ -15304,6 +15417,13 @@ INDEX_HTML: Final = """<!doctype html>
     if (!settingsModal || settingsModal.hidden || settingsModal.classList.contains("closing")) {
       return;
     }
+    // U11：设置面板之上还开着「添加/编辑提供商」弹窗时，Escape 与 Tab **归它**。
+    // 两个 handler 都挂在 document 上，这里不拦就会一按 Escape 把底下的设置面板关掉、
+    // 把正在编辑的表单留在屏幕上（`openDialogElement()` 也不能直接用：它跳过 `.closing`
+    // 的节点，而通用 handler 刚把那个类加上，于是这一层守卫会在退场动画里失效）。
+    if (ev.defaultPrevented) { return; }
+    var above = document.getElementById("provider-modal");
+    if (above && !above.hidden) { return; }
     if (ev.key === "Escape") {
       ev.preventDefault();
       closeSettings(true);
@@ -15331,6 +15451,1136 @@ INDEX_HTML: Final = """<!doctype html>
       first.focus();
     }
   });
+
+// =========================================================================
+  // U11 · 模型面板（issue #124；规格 docs/design/issues/U11-model-panel.md）
+  //
+  // 参考图 = docs/design/prototype/dsh-model-reference/ 的四张 DSH 截图（结构与交互，
+  // 不是像素）。四条纪律，每条都有锁：
+  //   1. **协议下拉只有一份来源**（D2）：`provider.list` 的 `protocols`。页面里没有第二份
+  //      清单；`protocols` 空 → 一行错误 + 提交禁用，**不兜默认值**。
+  //   2. **密钥只写出站**（D3）：它只作为请求 params 的键出现，页面从不从帧里读回来
+  //      （帧里也没有）。编辑时那一格恒空，旁边写「留空表示不修改」；空就不发这个键。
+  //   3. **探测三种结果分开渲染**（S10/S11）：有模型 / 成功但零模型 / 失败。失败时写错误码
+  //      与映射原因，**绝不**渲染成空列表 —— 空列表是"端点正常但没模型"，是另一种事实。
+  //   4. **状态点来自保险库**：`configured` / `keyState`，不是"这行有个字符串"。
+  // =========================================================================
+  var PROVIDER_ID_RE = /^[a-z][a-z0-9._-]{0,46}$/;   // 与 D08 的 domain 校验同一条规则
+  // 三态是**三件不同的事**，对应三个不同的用户动作（D08 定）：已配置 / 去填一把 / 重填一次。
+  // 把它们并成一个灰点，用户就不知道该做什么。
+  var KEY_STATE_TEXT = {
+    ok: "已配置",
+    missing: "未填密钥",
+    unreadable: "密钥读不出来（重新填一次）"
+  };
+  // 探测失败的原因**按探测这个语境**说，不复用 07 §1.3 的总表：`ADAPTER_UNAVAILABLE` 在跑的那
+  // 条路上是「内核找不到 Git 或 Agent 命令」，在这里是「端点连不上 / 没有 /models」——同一个码
+  // 在两处说同一句话就是在骗人。表外的码仍回落到总表（不认识的码不编原因）。
+  var PROBE_ERROR_TEXT = {
+    PROVIDER_AUTH: "端点拒绝了这把密钥（401/403），或者内核读不到已存的密钥",
+    ADAPTER_UNAVAILABLE: "连不上这个端点，或它没有 /models（检查 API 地址与协议）",
+    ADAPTER_TIMEOUT: "端点 10 秒内没有回应",
+    NOT_SUPPORTED: "这种协议不支持探测模型列表",
+    INVALID_PARAMS: "缺少 providerId，或缺少 baseUrl + apiKey"
+  };
+  // 协议 id → 人话。**这只是标签**，不是可选项清单：选项只来自 `provider.list.protocols`
+  //（表外的 id 原样显示，绝不因为"没登记过标签"就把它藏起来）。
+  var PROTOCOL_LABEL = { openai_chat: "OpenAI Chat Completions" };
+  // 参考图 02 的「第三方模型提供商」在本产品里没有厂商目录（规格 §2 D1）：这份表只是把
+  // 显示名称与 API 地址**填进表单**，不产生任何内核语义，也不声称这些端点一定连得通。
+  var PROVIDER_PRESETS = [
+    { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1",
+      model: "deepseek-chat" },
+    { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o" },
+    { id: "ollama", name: "本地 Ollama", baseUrl: "http://127.0.0.1:11434/v1",
+      model: "llama3.1" },
+    { id: "lm-studio", name: "本地 LM Studio", baseUrl: "http://127.0.0.1:1234/v1",
+      model: "local-model" }
+  ];
+  // D08 的缺省档位（`off` → 关闭思考）。已登记的模型自带 `reasoning` 数组时以模型为准。
+  var REASONING_LEVELS = [
+    { level: "off", apiValue: "关闭思考" },
+    { level: "low", apiValue: "low" },
+    { level: "medium", apiValue: "medium" },
+    { level: "high", apiValue: "high" }
+  ];
+
+  var providerModal = document.getElementById("provider-modal");
+  var pvTitle = document.getElementById("pv-title");
+  var pvTabs = document.getElementById("pv-tabs");
+  var pvPanePreset = document.getElementById("pv-pane-preset");
+  var pvPaneCustom = document.getElementById("pv-pane-custom");
+  var pvPresets = document.getElementById("pv-presets");
+  var pvId = document.getElementById("pv-id");
+  var pvIdHint = document.getElementById("pv-id-hint");
+  var pvName = document.getElementById("pv-name");
+  var pvProtocol = document.getElementById("pv-protocol");
+  var pvProtocolHint = document.getElementById("pv-protocol-hint");
+  var pvBase = document.getElementById("pv-base");
+  var pvKey = document.getElementById("pv-key");
+  var pvKeyHint = document.getElementById("pv-key-hint");
+  var pvProbe = document.getElementById("pv-probe");
+  var pvProbeOut = document.getElementById("pv-probe-out");
+  var pvModelsEl = document.getElementById("pv-models");
+  var pvAddModel = document.getElementById("pv-add-model");
+  var pvError = document.getElementById("pv-error");
+  var pvSave = document.getElementById("pv-save");
+
+  var providerRows = [];          // provider.list 的 providers
+  var providerProtocols = [];     // provider.list 的 protocols —— 协议下拉的唯一来源
+  var providerModelFlat = [];     // 默认模型下拉的下标表（value 用下标，不拼字符串）
+  var providerFramesUsable = false;
+  var reasoningAvailable = false;
+  var pvEditing = "";             // "" = 新建；否则 providerId
+  // [{orig, modelId, displayName, ctx, maxOut, types, reasoning, open}]
+  var pvModels = [];
+  var pvBusy = false;
+  var pvConfirmId = "";           // 正在等确认删除的 providerId
+
+  function providerById(id) {
+    for (var i = 0; i < providerRows.length; i++) {
+      if (String(providerRows[i].providerId) === String(id)) { return providerRows[i]; }
+    }
+    return null;
+  }
+
+  function providerModelCount(p) {
+    if (typeof p.modelCount === "number") { return p.modelCount; }
+    return Array.isArray(p.models) ? p.models.length : 0;
+  }
+
+  // 状态点只有三个来源值；`keyState` 缺席时用 `configured` 兜（半份载荷），但**绝不**用
+  // "这行有个字符串"来判 —— 那正是把密钥读回页面。
+  function keyStateOf(p) {
+    var state = p && typeof p.keyState === "string" ? p.keyState : "";
+    if (state === "ok" || state === "missing" || state === "unreadable") { return state; }
+    return p && p.configured === true ? "ok" : "missing";
+  }
+
+  function pvText(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) { node.className = className; }
+    if (text !== undefined) { node.textContent = String(text); }
+    return node;
+  }
+
+  function pvButton(className, text, attr, value) {
+    var node = pvText("button", className, text);
+    node.type = "button";
+    node.dataset.wired = "provider";
+    if (attr) { node.dataset[attr] = String(value); }
+    return node;
+  }
+
+  // ---- 列表（参考图 01）----
+  function renderProviders(err, data) {
+    if (!stProviders) { return; }
+    stProviders.textContent = "";
+    if (err) {
+      providerFramesUsable = false;
+      providerRows = [];
+      providerProtocols = [];
+      var box = pvText("div", "st-empty");
+      box.dataset.state = "unavailable";
+      // 不把"读失败"说成"没有"，也不挂 M5：M5 是"这个阶段不做"，这里可能是"这个内核没有"。
+      box.textContent = String(err) === "UNKNOWN_METHOD"
+        ? "这个内核还没有 provider 表（D08）：provider.list 报 UNKNOWN_METHOD。"
+        : "读取模型提供商失败：" + settingsErrorText(err);
+      stProviders.appendChild(box);
+      if (stProviderAdd) {
+        stProviderAdd.title = "这个内核还没有 provider 表：provider.list 报 " + String(err);
+      }
+      renderDefaultModelSelect();
+      setSettingsBusy(settingsSaving);
+      return;
+    }
+    providerFramesUsable = true;
+    if (stProviderAdd) { stProviderAdd.title = "添加一个模型提供商"; }
+    providerRows = data && Array.isArray(data.providers) ? data.providers : [];
+    // protocols 缺席 = 页面拿不到可用协议 → 空数组 → 弹窗里那一行变错误（D2），不兜默认值。
+    providerProtocols = data && Array.isArray(data.protocols) ? data.protocols.slice() : [];
+    if (!providerRows.length) {
+      var empty = pvText("div", "st-empty", "还没有模型提供商。点下面的虚线按钮添加一个。");
+      empty.dataset.state = "empty";
+      stProviders.appendChild(empty);
+    } else {
+      for (var i = 0; i < providerRows.length; i++) {
+        stProviders.appendChild(providerRow(providerRows[i]));
+        if (pvConfirmId && String(providerRows[i].providerId) === pvConfirmId) {
+          stProviders.appendChild(providerConfirmRow(providerRows[i]));
+        }
+      }
+    }
+    renderDefaultModelSelect();
+    setSettingsBusy(settingsSaving);
+  }
+
+  function providerRow(p) {
+    var row = pvText("div", "st-prov-row");
+    row.dataset.providerId = String(p.providerId || "");
+    row.appendChild(pvText("span", "st-prov-name", p.displayName || p.providerId || ""));
+    var state = keyStateOf(p);
+    var dot = pvText("span", "st-dot");
+    dot.dataset.key = state;
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", KEY_STATE_TEXT[state]);
+    dot.title = KEY_STATE_TEXT[state];
+    row.appendChild(dot);
+    if (p.isCustom) { row.appendChild(pvText("span", "st-tag", "自定义")); }
+    if (p.isDefault) {
+      var dflt = pvText("span", "st-tag ok", "默认");
+      dflt.dataset.default = "1";
+      row.appendChild(dflt);
+    }
+    if (state !== "ok") {
+      // 非 ok 时把话说出来（参考图只有一个点，但点说不出"请重输密钥"）。
+      row.appendChild(pvText("span", "st-tag", KEY_STATE_TEXT[state]));
+    }
+    row.appendChild(pvText("span", "st-prov-spacer"));
+    row.appendChild(pvText("span", "st-prov-meta",
+      providerModelCount(p) + " 个模型 · " + String(p.protocol || "")));
+    row.appendChild(pvButton("st-linkbtn", "编辑", "provEdit", p.providerId));
+    row.appendChild(pvButton("st-linkbtn danger", "删除", "provDel", p.providerId));
+    return row;
+  }
+
+  function providerConfirmRow(p) {
+    var box = pvText("div", "st-confirm");
+    box.dataset.confirmFor = String(p.providerId || "");
+    var count = providerModelCount(p);
+    var text = "删除「" + String(p.displayName || p.providerId || "") + "」？它的 "
+      + count + " 个模型和保险库里的密钥会一起删除。"
+      + (p.isDefault ? "这是当前的默认提供商，默认模型会回退到未设置。" : "");
+    box.appendChild(pvText("span", "", text));
+    box.appendChild(pvText("span", "spacer"));
+    box.appendChild(pvButton("st-btn danger", "确认删除", "provDelYes", p.providerId));
+    box.appendChild(pvButton("st-btn ghost", "取消", "provDelNo", p.providerId));
+    return box;
+  }
+
+  // ---- 默认模型 / 推理档位（U11-S18；写的是 U07 已接的 settings.set）----
+  function renderDefaultModelSelect() {
+    if (!stDefaultModel) { return; }
+    var settings = currentSettings || {};
+    var wantProvider = String(settings.defaultProvider || "");
+    var wantModel = String(settings.defaultModel || "");
+    providerModelFlat = [];
+    stDefaultModel.textContent = "";
+    var none = pvText("option", "", "未设置");
+    none.value = "";
+    stDefaultModel.appendChild(none);
+    for (var i = 0; i < providerRows.length; i++) {
+      var p = providerRows[i];
+      var models = Array.isArray(p.models) ? p.models : [];
+      for (var k = 0; k < models.length; k++) {
+        var m = models[k];
+        var entry = {
+          providerId: String(p.providerId || ""),
+          modelId: String(m.modelId || ""),
+          displayName: String(m.displayName || m.modelId || ""),
+          reasoning: Array.isArray(m.reasoning) ? m.reasoning : null
+        };
+        var idx = providerModelFlat.length;
+        providerModelFlat.push(entry);
+        var opt = pvText("option", "", entry.displayName !== entry.modelId
+          ? entry.displayName + " · " + entry.modelId : entry.modelId);
+        opt.value = String(idx);
+        stDefaultModel.appendChild(opt);
+      }
+    }
+    var matched = null;
+    for (var j = 0; j < providerModelFlat.length; j++) {
+      if (providerModelFlat[j].providerId === wantProvider
+          && providerModelFlat[j].modelId === wantModel) { matched = j; break; }
+    }
+    stDefaultModel.value = matched === null ? "" : String(matched);
+    if (stDefaultSub) {
+      if (wantProvider && matched === null) {
+        // 配置指向一个**不在这里**的模型：说出来，不静默改成别的。
+        stDefaultSub.textContent = "设置里写着 " + wantProvider + " / " + wantModel
+          + "，但它不在已登记的模型里。选一个或重新登记。";
+      } else if (wantProvider) {
+        stDefaultSub.textContent = "新的一跑使用这个模型（改完立刻对新的一跑生效）。";
+      } else {
+        stDefaultSub.textContent = "还没选默认模型：选一个之后新的跑才有模型可用。";
+      }
+    }
+    renderDefaultReasoningSelect(matched === null ? null : providerModelFlat[matched]);
+  }
+
+  function renderDefaultReasoningSelect(entry) {
+    if (!stDefaultReasoning) { return; }
+    var levels = entry && Array.isArray(entry.reasoning) ? entry.reasoning : null;
+    var current = (currentSettings || {}).defaultReasoning;
+    stDefaultReasoning.textContent = "";
+    reasoningAvailable = !!(levels && levels.length);
+    if (!reasoningAvailable) {
+      var off = pvText("option", "", entry ? "该模型没有登记推理档位" : "先选默认模型");
+      off.value = "";
+      stDefaultReasoning.appendChild(off);
+      stDefaultReasoning.disabled = true;
+      if (stReasoningSub) {
+        stReasoningSub.textContent = entry
+          ? "这个模型的弹窗里没有打开「推理等级」，所以没有可选的档位。"
+          : "选了默认模型之后，这里会列出它登记的档位。";
+      }
+      return;
+    }
+    var blank = pvText("option", "", "不指定（用模型缺省）");
+    blank.value = "";
+    stDefaultReasoning.appendChild(blank);
+    var known = false;
+    for (var i = 0; i < levels.length; i++) {
+      var level = String(levels[i].level || "");
+      var opt = pvText("option", "", level + " → " + String(levels[i].apiValue || ""));
+      opt.value = level;
+      stDefaultReasoning.appendChild(opt);
+      if (level === String(current || "")) { known = true; }
+    }
+    stDefaultReasoning.value = known ? String(current) : "";
+    stDefaultReasoning.disabled = !settingsWritable;
+    if (stReasoningSub) {
+      stReasoningSub.textContent = known
+        ? "这一档会被翻成请求里的推理强度参数。"
+        : "选一档就写进设置；不选则用模型自己的缺省。";
+    }
+  }
+
+  function renderModelPane() {
+    // 设置真值一到就重画（默认模型的可选项依赖 provider.list，见 renderDefaultModelSelect）
+    renderDefaultModelSelect();
+  }
+
+  // ---- 添加 / 编辑弹窗（参考图 02 · 03 · 04）----
+  function pvSay(tone, text) {
+    if (!pvProbeOut) { return; }
+    pvProbeOut.textContent = String(text || "");
+    pvProbeOut.dataset.tone = String(tone || "");
+    pvProbeOut.hidden = !text;
+  }
+
+  function showPvTab(name) {
+    var want = name === "custom" ? "custom" : "preset";
+    if (pvTabs) {
+      var tabs = pvTabs.querySelectorAll("[data-pvtab]");
+      for (var i = 0; i < tabs.length; i++) {
+        var on = tabs[i].dataset.pvtab === want;
+        tabs[i].classList.toggle("on", on);
+        tabs[i].setAttribute("aria-selected", on ? "true" : "false");
+      }
+    }
+    if (pvPanePreset) { pvPanePreset.hidden = want !== "preset"; }
+    if (pvPaneCustom) { pvPaneCustom.hidden = want !== "custom"; }
+  }
+
+  function renderProtocolOptions(selected) {
+    if (!pvProtocol) { return; }
+    pvProtocol.textContent = "";
+    if (!providerProtocols.length) {
+      var none = pvText("option", "", "（内核没有报告任何可用协议）");
+      none.value = "";
+      pvProtocol.appendChild(none);
+      pvProtocol.disabled = true;
+      if (pvProtocolHint) {
+        pvProtocolHint.textContent =
+          "内核没有报告任何可用协议：创建会被拒绝，所以提交按钮是禁用的。";
+      }
+      if (pvSave) { pvSave.disabled = true; }
+      return;
+    }
+    if (pvSave) { pvSave.disabled = false; }
+    for (var i = 0; i < providerProtocols.length; i++) {
+      var id = String(providerProtocols[i]);
+      var opt = pvText("option", "", PROTOCOL_LABEL[id] || id);
+      opt.value = id;
+      pvProtocol.appendChild(opt);
+    }
+    if (selected && providerProtocols.indexOf(String(selected)) >= 0) {
+      pvProtocol.value = String(selected);
+    } else {
+      pvProtocol.value = String(providerProtocols[0]);
+    }
+    // 只有一项时仍渲染 select（未来多一项不用改页面），但它是真 disabled。
+    pvProtocol.disabled = providerProtocols.length === 1;
+    if (pvProtocolHint) {
+      pvProtocolHint.textContent = providerProtocols.length === 1
+        ? "运行时目前只支持这一种协议，所以这里不可选。"
+        : "只列出运行时真正能说的协议。";
+    }
+  }
+
+  function renderPresets() {
+    if (!pvPresets) { return; }
+    pvPresets.textContent = "";
+    for (var i = 0; i < PROVIDER_PRESETS.length; i++) {
+      var preset = PROVIDER_PRESETS[i];
+      var btn = pvText("button", "pv-preset");
+      btn.type = "button";
+      btn.dataset.wired = "provider";
+      btn.dataset.preset = preset.id;
+      btn.appendChild(pvText("span", "nm", preset.name));
+      btn.appendChild(pvText("span", "url", preset.baseUrl));
+      pvPresets.appendChild(btn);
+    }
+  }
+
+  function pvLevelsFor(model) {
+    if (model && Array.isArray(model.reasoning) && model.reasoning.length) {
+      return model.reasoning.map(function (row) {
+        return { level: String(row.level || ""), apiValue: String(row.apiValue || "") };
+      });
+    }
+    return REASONING_LEVELS.map(function (row) {
+      return { level: row.level, apiValue: row.apiValue };
+    });
+  }
+
+  function pvModelFromFrame(m) {
+    var types = Array.isArray(m.inputTypes) ? m.inputTypes.map(String) : ["text"];
+    var reasoning = null;
+    if (Array.isArray(m.reasoning) && m.reasoning.length) {
+      reasoning = m.reasoning.map(function (row) {
+        return { level: String(row.level || ""), apiValue: String(row.apiValue || "") };
+      });
+    }
+    return {
+      orig: String(m.modelId || ""),
+      modelId: String(m.modelId || ""),
+      displayName: String(m.displayName || ""),
+      ctx: m.contextWindow === null || m.contextWindow === undefined ? "" : String(m.contextWindow),
+      maxOut: m.maxOutputTokens === null || m.maxOutputTokens === undefined
+        ? "" : String(m.maxOutputTokens),
+      types: types,
+      reasoning: reasoning,
+      open: false
+    };
+  }
+
+  function renderPvModels() {
+    if (!pvModelsEl) { return; }
+    pvModelsEl.textContent = "";
+    if (!pvModels.length) {
+      pvModelsEl.appendChild(pvText("div", "st-empty",
+        "还没有模型。用「＋ 添加模型」或「获取可用模型」。"));
+      return;
+    }
+    for (var i = 0; i < pvModels.length; i++) {
+      pvModelsEl.appendChild(pvModelNode(pvModels[i], i));
+    }
+  }
+
+  function pvField(i, field, className, placeholder, label) {
+    var input = pvText("input", "grp-inp " + className);
+    input.type = "text";
+    input.dataset.mrow = String(i);
+    input.dataset.mfield = field;
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", label);
+    if (placeholder) { input.placeholder = placeholder; }
+    input.value = pvModels[i][field] === undefined ? "" : String(pvModels[i][field]);
+    input.dataset.wired = "provider";
+    return input;
+  }
+
+  function pvModelNode(m, i) {
+    var box = pvText("div", "pv-mrow");
+    box.dataset.mrow = String(i);
+    var head = pvText("div", "pv-mhead");
+    head.appendChild(pvField(i, "modelId", "pv-mid", "模型 ID", "模型 ID"));
+    head.appendChild(pvField(i, "displayName", "pv-mname", "显示名称", "模型显示名称"));
+    var chev = pvButton("st-linkbtn", m.open ? "⌃" : "⌄", "mchev", i);
+    chev.setAttribute("aria-expanded", m.open ? "true" : "false");
+    chev.setAttribute("aria-label", m.open ? "收起模型能力" : "展开模型能力");
+    head.appendChild(chev);
+    var del = pvButton("st-linkbtn danger", "删除", "mdel", i);
+    del.setAttribute("aria-label", "删除这个模型");
+    head.appendChild(del);
+    box.appendChild(head);
+    var panel = pvText("div", "pv-mpanel");
+    panel.hidden = !m.open;
+    var grid = pvText("div", "pv-grid");
+    var ctxF = pvText("div", "pv-f");
+    ctxF.appendChild(pvText("label", "grp-l", "上下文窗口"));
+    ctxF.appendChild(pvField(i, "ctx", "", "如 1000000", "上下文窗口（token 数）"));
+    grid.appendChild(ctxF);
+    var maxF = pvText("div", "pv-f");
+    maxF.appendChild(pvText("label", "grp-l", "最大输出 token 数"));
+    maxF.appendChild(pvField(i, "maxOut", "", "如 131072", "最大输出 token 数"));
+    grid.appendChild(maxF);
+    panel.appendChild(grid);
+    panel.appendChild(pvText("div", "grp-l", "输入类型"));
+    var checks = pvText("div", "");
+    for (var k = 0; k < 2; k++) {
+      var kind = k === 0 ? "text" : "image";
+      var wrap = pvText("label", "pv-check");
+      var checkbox = pvText("input", "");
+      checkbox.type = "checkbox";
+      checkbox.dataset.mrow = String(i);
+      checkbox.dataset.mfield = "type:" + kind;
+      checkbox.dataset.wired = "provider";
+      checkbox.checked = m.types.indexOf(kind) >= 0;
+      wrap.appendChild(checkbox);
+      wrap.appendChild(pvText("span", "", kind === "text" ? "文本" : "图片"));
+      checks.appendChild(wrap);
+    }
+    panel.appendChild(checks);
+    var reasonHead = pvText("div", "pv-rlevel-head");
+    reasonHead.appendChild(pvText("span", "", "推理等级"));
+    var switchWrap = pvText("label", "st-switch");
+    var switchInput = pvText("input", "");
+    switchInput.type = "checkbox";
+    switchInput.dataset.mrow = String(i);
+    switchInput.dataset.mfield = "reason";
+    switchInput.dataset.wired = "provider";
+    switchInput.checked = !!m.reasoning;
+    switchInput.setAttribute("aria-label", "推理等级");
+    switchWrap.appendChild(switchInput);
+    switchWrap.appendChild(pvText("i", ""));
+    reasonHead.appendChild(switchWrap);
+    reasonHead.appendChild(pvText("span", "spacer"));
+    panel.appendChild(reasonHead);
+    var levels = pvText("div", "pv-rlevels");
+    levels.dataset.rlevels = String(i);
+    levels.hidden = !m.reasoning;
+    if (m.reasoning) {
+      levels.appendChild(pvText("div", "grp-l", "档位 → API 参数值"));
+      for (var r = 0; r < m.reasoning.length; r++) {
+        levels.appendChild(pvLevelRow(i, r, m.reasoning[r]));
+      }
+      levels.appendChild(pvButton("rkb-pillbtn", "＋ 添加档位", "addleve", i));
+    }
+    panel.appendChild(levels);
+    box.appendChild(panel);
+    return box;
+  }
+
+  function pvLevelRow(i, r, row) {
+    var wrap = pvText("div", "pv-rrow");
+    wrap.dataset.mrow = String(i);
+    var select = pvText("select", "st-select");
+    select.dataset.mrow = String(i);
+    select.dataset.rrow = String(r);
+    select.dataset.rfield = "level";
+    select.dataset.wired = "provider";
+    select.setAttribute("aria-label", "档位");
+    var opts = REASONING_LEVELS.map(function (item) { return item.level; });
+    // 已存在的自定义档位必须原样保留（否则编辑一次就把用户的数据改成 off）。
+    if (opts.indexOf(row.level) < 0) { opts.push(row.level); }
+    for (var o = 0; o < opts.length; o++) {
+      var opt = pvText("option", "", opts[o]);
+      opt.value = opts[o];
+      select.appendChild(opt);
+    }
+    select.value = row.level;
+    wrap.appendChild(select);
+    var input = pvText("input", "st-input");
+    input.type = "text";
+    input.dataset.mrow = String(i);
+    input.dataset.rrow = String(r);
+    input.dataset.rfield = "apiValue";
+    input.dataset.wired = "provider";
+    input.setAttribute("aria-label", "API 参数值");
+    input.placeholder = "API 参数值";
+    input.value = row.apiValue;
+    wrap.appendChild(input);
+    var del = pvButton("st-linkbtn danger", "删除", "rdel", r);
+    del.dataset.mrow = String(i);
+    del.setAttribute("aria-label", "删除这一档");
+    wrap.appendChild(del);
+    return wrap;
+  }
+
+  function pvResetDialog() {
+    pvModels = [];
+    pvBusy = false;
+    pvSay("", "");
+    dialogError(providerModal, "");
+    renderPvModels();
+    if (pvProbe) { pvProbe.disabled = false; }
+  }
+
+  function openProviderDialog(providerId) {
+    if (!providerModal) { return; }
+    pvEditing = providerId ? String(providerId) : "";
+    var p = pvEditing ? providerById(pvEditing) : null;
+    pvResetDialog();
+    if (pvTitle) { pvTitle.textContent = p ? "编辑模型提供商" : "添加模型提供商"; }
+    if (pvSave) { pvSave.textContent = p ? "保存" : "创建提供商"; }
+    if (pvId) { pvId.value = p ? String(p.providerId || "") : ""; pvId.disabled = !!p; }
+    if (pvName) { pvName.value = p ? String(p.displayName || "") : ""; }
+    if (pvBase) { pvBase.value = p ? String(p.baseUrl || "") : ""; }
+    // D3：密钥框**恒为空**。编辑时旁边写明留空表示不修改 —— 这一行是"我们读不到它"的
+    // 唯一可见证据，不能省。
+    if (pvKey) { pvKey.value = ""; }
+    if (pvKeyHint) {
+      pvKeyHint.textContent = p
+        ? "留空表示不修改：内核不会把已存的密钥回显给页面，所以这里永远是空的。"
+        : "密钥只在提交时发给内核，由它存进本机保险库；保存后页面再也读不到它。";
+    }
+    if (pvIdHint) {
+      pvIdHint.textContent = p
+        ? "Provider ID 不可修改（要换就删了重建）。"
+        : "以小写字母开头的标识，唯一标识该提供商，并用于派生凭据名。";
+    }
+    renderProtocolOptions(p ? String(p.protocol || "") : "");
+    renderPresets();
+    if (p && Array.isArray(p.models)) { pvModels = p.models.map(pvModelFromFrame); }
+    renderPvModels();
+    showPvTab(p ? "custom" : "preset");
+    openDialog(providerModal, p ? pvName : null);
+    setSettingsBusy(settingsSaving);
+  }
+
+  function closeProviderDialog() {
+    if (!providerModal) { return; }
+    closeDialog(providerModal, true);
+    pvEditing = "";
+    pvModels = [];
+    pvSay("", "");
+    dialogError(providerModal, "");
+    // 密钥框在关窗时**不留值**（连内存里的 DOM 值都不留）。
+    if (pvKey) { pvKey.value = ""; }
+  }
+
+  // 密钥只以**出站参数键**的身份出现（D3）：页面里没有一处从帧里读它。
+  function pvWithKey(params, key) {
+    var out = {};
+    for (var name in params) {
+      if (Object.prototype.hasOwnProperty.call(params, name)) { out[name] = params[name]; }
+    }
+    out["apiKey"] = key;
+    return out;
+  }
+
+  function pvNumber(raw) {
+    var text = String(raw === undefined || raw === null ? "" : raw).trim();
+    if (!text) { return null; }             // 留空 = 未知（null），**不是** 0
+    if (!/^[0-9]+$/.test(text)) { return NaN; }
+    return Number(text);
+  }
+
+  function pvValidate() {
+    var id = pvId ? String(pvId.value || "").trim() : "";
+    var name = pvName ? String(pvName.value || "").trim() : "";
+    var baseUrl = pvBase ? String(pvBase.value || "").trim() : "";
+    if (!pvEditing && !PROVIDER_ID_RE.test(id)) {
+      return { ok: false,
+        message: "Provider ID 要小写字母开头，只含 a-z 0-9 . _ -，最多 47 个字符。" };
+    }
+    if (!name) { return { ok: false, message: "显示名称不能为空。" }; }
+    if (!/^https?:\\/\\/[^ ]+$/i.test(baseUrl)) {
+      return { ok: false, message: "API 地址要以 http:// 或 https:// 开头。" };
+    }
+    if (!providerProtocols.length) {
+      return { ok: false, message: "内核没有报告任何可用协议，不能创建提供商。" };
+    }
+    var key = pvKey ? String(pvKey.value || "").trim() : "";
+    if (!pvEditing && !key) { return { ok: false, message: "新建提供商要填 API 密钥。" }; }
+    var models = pvPayloadModels();
+    var seenIds = {};
+    for (var i = 0; i < models.length; i++) {
+      var m = models[i];
+      if (!m.modelId) {
+        return { ok: false, message: "第 " + (i + 1) + " 个模型还没有填模型 ID。" };
+      }
+      if (seenIds[m.modelId]) {
+        return { ok: false, message: "模型 ID「" + m.modelId + "」重复了。" };
+      }
+      seenIds[m.modelId] = true;
+      if (!m.inputTypes.length) {
+        return { ok: false, message: "模型「" + m.modelId + "」至少要选一种输入类型。" };
+      }
+      var ctx = pvNumber(m.contextWindow);
+      var maxOut = pvNumber(m.maxOutputTokens);
+      if (Number.isNaN(ctx) || (ctx !== null && ctx < 0)) {
+        return { ok: false, message: "模型「" + m.modelId + "」的上下文窗口要填非负整数或留空。" };
+      }
+      if (Number.isNaN(maxOut) || (maxOut !== null && maxOut < 0)) {
+        return { ok: false, message: "模型「" + m.modelId + "」的最大输出要填非负整数或留空。" };
+      }
+      if (m.reasoning) {
+        // 打开开关却一档都没有：D08 会收到空数组，那不是一个意思明确的档位表。
+        if (!m.reasoning.length) {
+          return { ok: false, message: "模型「" + m.modelId
+            + "」打开了推理等级，但一档都没有：加一档或关掉开关。" };
+        }
+        var seen = {};
+        for (var r = 0; r < m.reasoning.length; r++) {
+          var level = String(m.reasoning[r].level || "").trim();
+          if (!level) {
+            return { ok: false, message: "模型「" + m.modelId + "」有档位留空。" };
+          }
+          if (seen[level]) {
+            return { ok: false,
+              message: "模型「" + m.modelId + "」的档位「" + level + "」重复了。" };
+          }
+          seen[level] = true;
+        }
+      }
+    }
+    return { ok: true, message: "" };
+  }
+
+  function pvPayloadModels() {
+    var out = [];
+    var models = pvModels;
+    for (var i = 0; i < models.length; i++) {
+      var m = models[i];
+      out.push({
+        modelId: String(m.modelId || "").trim(),
+        displayName: String(m.displayName || "").trim() || String(m.modelId || "").trim(),
+        contextWindow: pvNumber(m.ctx),
+        maxOutputTokens: pvNumber(m.maxOut),
+        inputTypes: m.types.slice(),
+        reasoning: m.reasoning
+          ? m.reasoning.map(function (row) {
+            return {
+              level: String(row.level || "").trim(),
+              apiValue: String(row.apiValue || "")
+            };
+          })
+          : null
+      });
+    }
+    return out;
+  }
+
+  function pvApplyModels(providerId, done) {
+    var wanted = pvPayloadModels();
+    var wantedIds = {};
+    var i;
+    for (i = 0; i < wanted.length; i++) { wantedIds[wanted[i].modelId] = wanted[i]; }
+    var existing = providerById(providerId);
+    var old = existing && Array.isArray(existing.models) ? existing.models : [];
+    var queue = [];
+    // 删：原来登记过、这次不在表单里了
+    for (i = 0; i < old.length; i++) {
+      var oldId = String(old[i].modelId || "");
+      if (!Object.prototype.hasOwnProperty.call(wantedIds, oldId)) {
+        queue.push({
+          method: "provider.model.delete",
+          params: { providerId: providerId, modelId: oldId },
+          modelId: oldId
+        });
+      }
+    }
+    // 增 / 改：表单里每一行按"原来有没有这个 id"决定
+    for (i = 0; i < wanted.length; i++) {
+      var item = wanted[i];
+      var created = {
+        providerId: providerId, modelId: item.modelId, displayName: item.displayName,
+        contextWindow: item.contextWindow, maxOutputTokens: item.maxOutputTokens,
+        inputTypes: item.inputTypes
+      };
+      if (item.reasoning) { created.reasoning = item.reasoning; }
+      var wasThere = false;
+      for (var k = 0; k < old.length; k++) {
+        if (String(old[k].modelId || "") === item.modelId) { wasThere = true; break; }
+      }
+      queue.push({ method: wasThere ? "provider.model.update" : "provider.model.create",
+        params: created, modelId: item.modelId });
+    }
+    var failures = [];
+    var step = 0;
+    var next = function () {
+      if (step >= queue.length) {
+        pvBusy = false;
+        if (pvSave) { pvSave.disabled = false; }
+        done(failures);
+        return;
+      }
+      var job = queue[step];
+      step += 1;
+      request(job.method, job.params, function (err) {
+        if (err) {
+          // 一个模型没存上就**说出来**（哪个、为什么），不假装整批成功。
+          failures.push({ modelId: job.modelId, code: String(err) });
+        }
+        next();
+      });
+    };
+    next();
+  }
+
+  function pvSaveClick() {
+    if (pvBusy) { return; }
+    var check = pvValidate();
+    if (!check.ok) { dialogError(providerModal, check.message); return; }
+    dialogError(providerModal, "");
+    var id = pvId ? String(pvId.value || "").trim() : "";
+    var payload = {
+      providerId: id,
+      displayName: pvName ? String(pvName.value || "").trim() : "",
+      protocol: pvProtocol ? String(pvProtocol.value || "") : "",
+      baseUrl: pvBase ? String(pvBase.value || "").trim() : ""
+    };
+    var key = pvKey ? String(pvKey.value || "").trim() : "";
+    if (key) { payload = pvWithKey(payload, key); }
+    pvBusy = true;
+    if (pvSave) { pvSave.disabled = true; }
+    var method = pvEditing ? "provider.update" : "provider.create";
+    request(method, payload, function (err, data) {
+      if (err) {
+        pvBusy = false;
+        if (pvSave) { pvSave.disabled = false; }
+        dialogError(providerModal, settingsErrorText(err) + "（" + String(err) + "）");
+        return;
+      }
+      var providerId = data && data.providerId ? String(data.providerId) : (pvEditing || id);
+      pvApplyModels(providerId, function (failures) {
+        pvBusy = false;
+        if (pvSave) { pvSave.disabled = false; }
+        if (failures.length) {
+          // 提供商已存、部分模型没存：两件事都告诉用户，不合并成一句"保存失败"。
+          var first = failures[0];
+          dialogError(providerModal,
+            "提供商已保存，但 " + failures.length + " 个模型没存上（第一个："
+            + first.modelId + " — " + settingsErrorText(first.code) + "）。");
+          refreshProviders();
+          return;
+        }
+        var wasEditing = !!pvEditing;
+        closeProviderDialog();
+        setSettingsNote(wasEditing ? "已保存提供商。" : "已创建提供商。");
+        refreshProviders();
+        loadSettings({ keepNote: true });
+      });
+    });
+  }
+
+  function refreshProviders() {
+    request("provider.list", {}, function (err, data) { renderProviders(err, data); });
+  }
+
+  function pvProbeReason(code) {
+    var name = String(code || "");
+    if (Object.prototype.hasOwnProperty.call(PROBE_ERROR_TEXT, name)) {
+      return PROBE_ERROR_TEXT[name];
+    }
+    return settingsErrorText(name);
+  }
+
+  // ---- 探测（S10 / S11）：三种结果分开说 ----
+  function pvProbeFail(code, baseUrl) {
+    // 失败就说失败。**绝不**渲染成空列表：空列表是"端点正常但没有模型"，是另一种事实。
+    // 原因按探测语境映射（不贴服务端 message，那会把用户输入回显到页面上）。
+    pvSay("error", "获取可用模型失败：" + String(code) + " — "
+      + pvProbeReason(code) + "。请求的是 "
+      + String(baseUrl || "已保存的 API 地址") + "/models");
+  }
+
+  function pvProbeSuccess(data) {
+    var models = data && Array.isArray(data.models) ? data.models : [];
+    var count = data && typeof data.count === "number" ? data.count : models.length;
+    if (!count) {
+      // 成功但 0 个：端点的事实，不是失败，也不是空白。
+      pvSay("ok", "端点正常，但没有返回任何模型（0 个）。仍可以用「＋ 添加模型」手工登记。");
+      return;
+    }
+    pvSay("ok", "获取到 " + count + " 个模型：");
+    var list = pvText("div", "pv-probe-list");
+    for (var i = 0; i < models.length; i++) {
+      var item = pvText("div", "pv-probe-item");
+      var modelId = String(models[i].modelId || "");
+      var label = String(models[i].displayName || modelId);
+      if (models[i].displayName && String(models[i].displayName) !== modelId) {
+        label += " · " + modelId;
+      }
+      item.appendChild(pvText("span", "grow", label));
+      var add = pvButton("st-linkbtn", "＋ 添加", "probeadd", modelId);
+      for (var k = 0; k < pvModels.length; k++) {
+        if (pvModels[k].modelId === modelId) {
+          add.disabled = true;
+          add.textContent = "已添加";
+          break;
+        }
+      }
+      item.appendChild(add);
+      list.appendChild(item);
+    }
+    if (pvProbeOut) { pvProbeOut.appendChild(list); }
+  }
+
+  function pvProbeClick() {
+    if (pvBusy) { return; }
+    var baseUrl = pvBase ? String(pvBase.value || "").trim() : "";
+    var key = pvKey ? String(pvKey.value || "").trim() : "";
+    var saved = pvEditing ? providerById(pvEditing) : null;
+    var params = {};
+    var target = baseUrl;
+    if (saved) {
+      params.providerId = String(saved.providerId);
+      if (baseUrl && baseUrl !== String(saved.baseUrl || "")) { params.baseUrl = baseUrl; }
+      else { target = String(saved.baseUrl || ""); }
+      if (key) { params = pvWithKey(params, key); }
+    } else {
+      if (!baseUrl) { pvSay("error", "先填 API 地址，再获取可用模型。"); return; }
+      if (!key) { pvSay("error", "这个提供商还没保存过，所以要先填 API 密钥才能探测。"); return; }
+      params.baseUrl = baseUrl;
+      params = pvWithKey(params, key);
+    }
+    pvBusy = true;
+    if (pvProbe) { pvProbe.disabled = true; }
+    pvSay("loading", "正在请求 " + String(target || baseUrl) + "/models…");
+    request("provider.models.probe", params, function (err, data) {
+      pvBusy = false;
+      if (pvProbe) { pvProbe.disabled = false; }
+      if (err) { pvProbeFail(err, target || baseUrl); return; }
+      pvProbeSuccess(data);
+    });
+  }
+
+  // ---- 删除（S15 / S16）：说清楚删什么、多少个模型、默认会不会回退 ----
+  function pvDeleteConfirmed(providerId) {
+    var p = providerById(providerId);
+    request("provider.delete", { providerId: String(providerId) }, function (err, data) {
+      if (err) {
+        setSettingsNote("删除失败：" + settingsErrorText(err) + "（" + String(err) + "）", "error");
+        return;
+      }
+      var removedModels = data && typeof data.modelsRemoved === "number"
+        ? data.modelsRemoved : (p ? providerModelCount(p) : 0);
+      var text = "已删除「" + String(p ? (p.displayName || p.providerId) : providerId)
+        + "」，连带 " + removedModels + " 个模型。";
+      if (data && data.defaultCleared) {
+        text += "它原来是默认提供商，默认模型已回退到未设置。";
+      }
+      if (data && data.vaultCleared === false) {
+        text += "保险库里那条密钥没能清掉（见内核日志）。";
+      }
+      setSettingsNote(text);
+      pvConfirmId = "";
+      refreshProviders();
+      loadSettings({ keepNote: true });     // 默认值可能变了：settings.get 是唯一真值
+    });
+  }
+
+  function pvRerenderList() {
+    renderProviders(null, { providers: providerRows, protocols: providerProtocols });
+  }
+
+  // ---- 绑定 ----
+  if (stProviderAdd) {
+    stProviderAdd.addEventListener("click", function () {
+      if (!providerFramesUsable || stProviderAdd.disabled) { return; }
+      openProviderDialog("");
+    });
+  }
+  if (stProviders) {
+    stProviders.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+      if (!node || !node.dataset) { return; }
+      if (node.dataset.provEdit !== undefined) {
+        openProviderDialog(node.dataset.provEdit);
+        return;
+      }
+      if (node.dataset.provDel !== undefined) {
+        pvConfirmId = String(node.dataset.provDel);
+        pvRerenderList();
+        return;
+      }
+      if (node.dataset.provDelYes !== undefined) {
+        pvDeleteConfirmed(node.dataset.provDelYes);
+        return;
+      }
+      if (node.dataset.provDelNo !== undefined) { pvConfirmId = ""; pvRerenderList(); }
+    });
+  }
+  if (stDefaultModel) {
+    stDefaultModel.addEventListener("change", function () {
+      var raw = String(stDefaultModel.value || "");
+      var entry = raw === "" ? null : providerModelFlat[Number(raw)];
+      // 默认一变，「默认」徽章要跟着换行——`isDefault` 只在 `provider.list` 的载荷里，
+      // 所以保存成功后必须重读一次列表（否则徽章停在上一个提供商上，页面在说谎）。
+      if (!entry) {
+        // 主动清空：内核接受 null（空字符串会被拒绝，见 domain/protocol.py）。
+        saveSettings({ defaultProvider: null, defaultModel: null }, function (ok) {
+          if (ok) { refreshProviders(); }
+        });
+        return;
+      }
+      saveSettings({ defaultProvider: entry.providerId, defaultModel: entry.modelId },
+        function (ok) { if (ok) { refreshProviders(); } });
+    });
+  }
+  if (stDefaultReasoning) {
+    stDefaultReasoning.addEventListener("change", function () {
+      var level = String(stDefaultReasoning.value || "");
+      if (!level) { return; }
+      saveSettings({ defaultReasoning: level });
+    });
+  }
+  if (pvTabs) {
+    pvTabs.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("[data-pvtab]") : null;
+      if (!node) { return; }
+      showPvTab(node.dataset.pvtab);
+    });
+  }
+  if (pvPresets) {
+    pvPresets.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("[data-preset]") : null;
+      if (!node) { return; }
+      var id = String(node.dataset.preset || "");
+      for (var i = 0; i < PROVIDER_PRESETS.length; i++) {
+        if (PROVIDER_PRESETS[i].id !== id) { continue; }
+        var preset = PROVIDER_PRESETS[i];
+        if (pvId) { pvId.value = preset.id; }
+        if (pvName) { pvName.value = preset.name; }
+        if (pvBase) { pvBase.value = preset.baseUrl; }
+        pvModels = [{
+          orig: "", modelId: preset.model, displayName: preset.model, ctx: "", maxOut: "",
+          types: ["text"], reasoning: null, open: false
+        }];
+        renderPvModels();
+        showPvTab("custom");
+        if (pvId) { pvId.focus(); }
+        return;
+      }
+    });
+  }
+  if (pvAddModel) {
+    pvAddModel.addEventListener("click", function () {
+      pvModels.push({
+        orig: "", modelId: "", displayName: "", ctx: "", maxOut: "",
+        types: ["text"], reasoning: null, open: true
+      });
+      renderPvModels();
+      var inputs = pvModelsEl ? pvModelsEl.querySelectorAll("[data-mfield='modelId']") : [];
+      if (inputs.length) { inputs[inputs.length - 1].focus(); }
+    });
+  }
+  if (pvProbe) { pvProbe.addEventListener("click", pvProbeClick); }
+  if (pvSave) { pvSave.addEventListener("click", pvSaveClick); }
+  if (pvModelsEl) {
+    // 每次输入都写回状态；结构性变化（增删/展开）才整块重画。
+    pvModelsEl.addEventListener("input", pvModelFieldWrite);
+    pvModelsEl.addEventListener("change", function (ev) {
+      var node = ev.target;
+      if (!node || !node.dataset) { return; }
+      if (node.dataset.mfield === "reason") { pvToggleReasoning(node); return; }
+      if (node.dataset.mfield === "type:text" || node.dataset.mfield === "type:image") {
+        pvToggleType(node);
+        return;
+      }
+      if (node.dataset.rfield === "level") { pvLevelChanged(node); return; }
+      pvModelFieldWrite(ev);
+    });
+    pvModelsEl.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+      if (!node || !node.dataset) { return; }
+      var mi = Number(node.dataset.mrow);
+      if (node.dataset.mchev !== undefined) {
+        var c = Number(node.dataset.mchev);
+        if (!isNaN(c) && pvModels[c]) { pvModels[c].open = !pvModels[c].open; renderPvModels(); }
+        return;
+      }
+      if (node.dataset.mdel !== undefined) {
+        var d = Number(node.dataset.mdel);
+        if (!isNaN(d) && pvModels[d]) { pvModels.splice(d, 1); renderPvModels(); }
+        return;
+      }
+      if (node.dataset.addleve !== undefined) {
+        var a = Number(node.dataset.addleve);
+        if (!isNaN(a) && pvModels[a]) {
+          if (!pvModels[a].reasoning) { pvModels[a].reasoning = pvLevelsFor(pvModels[a]); }
+          pvModels[a].reasoning.push({ level: "medium", apiValue: "medium" });
+          renderPvModels();
+        }
+        return;
+      }
+      if (node.dataset.rdel !== undefined) {
+        var rr = Number(node.dataset.rdel);
+        if (!isNaN(rr) && !isNaN(mi) && pvModels[mi] && pvModels[mi].reasoning) {
+          pvModels[mi].reasoning.splice(rr, 1);
+          renderPvModels();
+        }
+      }
+    });
+  }
+  if (pvProbeOut) {
+    pvProbeOut.addEventListener("click", function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest("[data-probeadd]") : null;
+      if (!node || node.disabled) { return; }
+      var modelId = String(node.dataset.probeadd || "");
+      if (!modelId) { return; }
+      pvModels.push({
+        orig: "", modelId: modelId, displayName: modelId, ctx: "", maxOut: "",
+        types: ["text"], reasoning: null, open: false
+      });
+      renderPvModels();
+      dialogError(providerModal, "");
+    });
+  }
+  if (providerModal) {
+    // 遮罩 / ✕ / 取消 都带 data-close-provider：DIALOG_IDS 负责 closeDialog，这里清表单状态。
+    providerModal.addEventListener("click", function (ev) {
+      var closer = ev.target && ev.target.closest
+        ? ev.target.closest("[data-close-provider]") : null;
+      if (closer) { closeProviderDialog(); }
+    });
+  }
+
+  function pvModelFieldWrite(ev) {
+    var node = ev.target;
+    if (!node || !node.dataset || node.dataset.mrow === undefined) { return; }
+    var i = Number(node.dataset.mrow);
+    if (isNaN(i) || !pvModels[i]) { return; }
+    if (node.dataset.rrow !== undefined && node.dataset.rfield) {
+      var r = Number(node.dataset.rrow);
+      if (pvModels[i].reasoning && pvModels[i].reasoning[r]) {
+        pvModels[i].reasoning[r][node.dataset.rfield] = String(node.value || "");
+      }
+      return;
+    }
+    var field = node.dataset.mfield;
+    if (field === "ctx") { pvModels[i].ctx = String(node.value || ""); }
+    else if (field === "maxOut") { pvModels[i].maxOut = String(node.value || ""); }
+    else if (field === "modelId") { pvModels[i].modelId = String(node.value || ""); }
+    else if (field === "displayName") { pvModels[i].displayName = String(node.value || ""); }
+  }
+
+  function pvToggleType(node) {
+    var i = Number(node.dataset.mrow);
+    if (isNaN(i) || !pvModels[i]) { return; }
+    var kind = String(node.dataset.mfield).split(":")[1];
+    var at = pvModels[i].types.indexOf(kind);
+    if (node.checked && at < 0) { pvModels[i].types.push(kind); }
+    if (!node.checked && at >= 0) { pvModels[i].types.splice(at, 1); }
+    // 两种都没勾 = D08 会拒；客户端先拦（S12），并给一句即时提示。
+    if (!pvModels[i].types.length) {
+      dialogError(providerModal, "模型「" + (pvModels[i].modelId || "未命名")
+        + "」至少要选一种输入类型（文本或图片）。");
+    } else {
+      dialogError(providerModal, "");
+    }
+  }
+
+  // 「推理等级」开关：打开时给一份缺省档位（参考图 04 的四档），关掉时整份清空。
+  function pvToggleReasoning(node) {
+    var i = Number(node.dataset.mrow);
+    if (isNaN(i) || !pvModels[i]) { return; }
+    pvModels[i].reasoning = node.checked ? pvLevelsFor(pvModels[i]) : null;
+    pvModels[i].open = true;
+    renderPvModels();
+  }
+
+  function pvLevelChanged(node) {
+    var i = Number(node.dataset.mrow);
+    var r = Number(node.dataset.rrow);
+    if (isNaN(i) || isNaN(r) || !pvModels[i] || !pvModels[i].reasoning[r]) { return; }
+    var row = pvModels[i].reasoning[r];
+    row.level = String(node.value || "");
+    // 换档位时只在 API 参数值还空着时补上缺省值（不覆盖用户写的东西）。
+    if (!String(row.apiValue || "").trim()) {
+      for (var k = 0; k < REASONING_LEVELS.length; k++) {
+        if (REASONING_LEVELS[k].level === row.level) {
+          row.apiValue = REASONING_LEVELS[k].apiValue;
+        }
+      }
+    }
+  }
 
   connect(metaTicket ? metaTicket.content : "");
 }());
