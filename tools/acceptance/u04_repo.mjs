@@ -329,6 +329,28 @@ async function main() {
       counts.pulls !== null && counts.issues === null, counts);
     await snap("01-code", shots);
 
+    // U04-S14：Bots tab 的聊天列必须填满 body，composer 贴视口底。
+    // 原型 `.repo-chat{height:calc(100vh - 92px)}` 里的 92px chrome 在 v3 不存在（Q19），
+    // 本页用 flex；这条量的是"真的量到的底部"，不是复制那个算错的高度。
+    const botLayout = await page.evaluate(() => {
+      const pageNode = document.getElementById("pg-bots");
+      const chat = pageNode.querySelector(".repo-chat");
+      const composer = chat.querySelector(".rkb-composer");
+      return {
+        tab: document.getElementById("view-repo").dataset.tab,
+        display: getComputedStyle(pageNode).display,
+        padding: getComputedStyle(pageNode).padding,
+        pageHeight: pageNode.getBoundingClientRect().height,
+        chatHeight: chat.getBoundingClientRect().height,
+        composerBottom: composer.getBoundingClientRect().bottom,
+        viewport: innerHeight,
+      };
+    });
+    check("U04-S14 Bots tab：padding 0、聊天列填满 body、composer 贴视口底",
+      botLayout.tab === "bots" && botLayout.padding === "0px" && botLayout.display === "flex"
+        && botLayout.chatHeight > botLayout.viewport * 0.7
+        && Math.abs(botLayout.composerBottom - botLayout.viewport) <= 2, botLayout);
+
     // =====================================================================
     // U04-S08：键盘 + 深链
     // =====================================================================
@@ -619,6 +641,29 @@ async function main() {
     check("U04-S47 列表行过渡 background .12s linear",
       pulls.transition.includes("background") && pulls.transition.includes("0.12s")
         && pulls.transition.includes("linear"), pulls.transition);
+
+    // U04-S32：没有提交的仓库 → 诚实空态（copy 来自 data-empty）+ 策略行仍解释这是什么。
+    await pickRepo(page, "empty");
+    await sleep(1000);
+    await openTab(page, "pulls");
+    await waitPage(page, "pulls", ["empty", "ready"]);
+    const emptyPulls = await page.evaluate(() => ({
+      state: document.getElementById("pg-pulls").dataset.state,
+      copy: (document.getElementById("pulls-empty") || {}).textContent
+        ?.replace(/\s+/g, " ").trim(),
+      empty: (document.getElementById("pulls-empty") || {}).dataset?.empty,
+      policy: (document.getElementById("pulls-policy") || {}).textContent
+        ?.replace(/\s+/g, " ").trim(),
+    }));
+    check("U04-S32 没有提交：`No submissions yet` 来自 data-empty，策略行仍解释提交是什么",
+      emptyPulls.state === "empty" && emptyPulls.empty === "No submissions yet"
+        && emptyPulls.copy.includes("No submissions yet")
+        && Boolean(emptyPulls.policy) && emptyPulls.policy.includes("提交"), emptyPulls);
+    // 回到有候选的仓库，后面的切状态/筛 Bot 还在这条数据上。
+    await pickRepo(page, "proj");
+    await sleep(900);
+    await openTab(page, "pulls");
+    await waitPage(page, "pulls", ["ready", "empty"]);
 
     // 切状态 / 筛 Bot
     const switched = await page.evaluate(async () => {

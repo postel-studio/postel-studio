@@ -228,7 +228,13 @@ const SNAPSHOT = () => {
     groupView: { name: text("#grp-name"), sub: text("#grp-sub") },
     repoView: { title: text("#rp-title"), meta: text("#rp-meta"), tab: q("#view-repo")?.dataset.tab },
     repoTabs: Array.from(document.querySelectorAll("#repo-tabs .repo-tab")).map((tab) => ({
-      tab: tab.dataset.tab, label: tab.textContent.trim(), on: tab.classList.contains("on"),
+      // U09 门禁抓到：PR tab 有一个计数胶囊（`.cn`），`textContent` 会把它拼进 tab 名
+      // （"Pull requests0"）。tab 名是标签文字，计数是独立元素——和 u04_repo.mjs 同一切法。
+      tab: tab.dataset.tab,
+      label: Array.from(tab.childNodes)
+        .filter((node) => !(node.classList && node.classList.contains("cn")))
+        .map((node) => node.textContent).join("").trim(),
+      on: tab.classList.contains("on"),
       visible: getComputedStyle(tab).display !== "none",
     })),
     botsBodyTransition: botsBody ? {
@@ -530,7 +536,9 @@ async function main() {
           "Security and quality", "Insights"]),
       repoView.repoTabs.map((tab) => tab.label));
     check("A7 标题与副标题来自真实仓库数据（名字 + 默认分支）",
-      repoView.repoView.title === "postel-demo" && repoView.repoView.meta === "仓库 · main"
+      // U02-S30 的 bar 是 `仓库 · <path> · main`：副标题带绝对路径（原型的 fixture 省略了）。
+      repoView.repoView.title === "postel-demo"
+        && repoView.repoView.meta.startsWith("仓库 · ") && repoView.repoView.meta.endsWith(" · main")
         && repoView.repoView.tab === "bots",
       repoView.repoView);
     check("A7 该仓库行是唯一选中（三种行共用一个 selection）",
@@ -730,7 +738,15 @@ async function main() {
       text: getComputedStyle(document.querySelector("#rail-bots-list .cbot .nm")).color,
     }));
     await page.screenshot({ path: join(shots, "07-rail-dark.png") });
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    // U09 门禁抓到：U07 之后主题的单一出口是 `localStorage["postel.theme"]`（默认 dark，
+    // 只有 `system` 模式才解析 `prefers-color-scheme`）。只改媒体特性不再会变亮——那正是
+    // U07-S10 的语义。这里走用户路径：写入显式 light → 刷新（首帧引导读它）。
+    await page.evaluate(() => {
+      try { window.localStorage.setItem("postel.theme", "light"); } catch (e) { /* 忽略 */ }
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitRail(page, "bots", "ready");
+    await sleep(300);
     const light = await page.evaluate(() => ({
       bg: getComputedStyle(document.body).backgroundColor,
       railBg: getComputedStyle(document.getElementById("rail")).backgroundColor,
@@ -742,7 +758,10 @@ async function main() {
         && dark.text === "rgb(230, 233, 239)", dark);
     check("A13 浅色下左栏是白底深字（同一份 token，不是两套页面）",
       light.bg === "rgb(255, 255, 255)" && light.text === "rgb(31, 35, 40)", light);
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "no-preference" }]);
+    // 复原显式深色，后面的 A16/A11 仍在缺省（原型）主题下跑。
+    await page.evaluate(() => {
+      try { window.localStorage.setItem("postel.theme", "dark"); } catch (e) { /* 忽略 */ }
+    });
 
     // ---- A16：没有新 HTTP 路由（页面只讲 WS）----
     const httpCalls = [];

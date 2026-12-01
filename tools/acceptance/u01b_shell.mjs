@@ -1401,7 +1401,9 @@ async function main() {
     });
     check("S35 原型那条 `#side-toggle` 死规则没有被抄（元素带的是 class）", deadRule.dead === 0, deadRule);
     check("S35 过渡挂在 `.side-toggle` 上",
-      /color 0\.12s/.test(deadRule.onClass) && /background 0\.12s/.test(deadRule.onClass),
+      // U01a-S29 已裁定：同一元素还带 `.chat-float`，原型那边的 transition 是 `.15s`
+      // （P:999–1000），所以活规则取 0.15s 而不是死规则 `#side-toggle` 的 0.12s。
+      /color 0\.15s/.test(deadRule.onClass) && /background 0\.15s/.test(deadRule.onClass),
       deadRule.onClass);
 
     // =====================================================================
