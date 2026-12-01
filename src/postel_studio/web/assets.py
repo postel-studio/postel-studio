@@ -15467,6 +15467,16 @@ INDEX_HTML: Final = """<!doctype html>
     missing: "缺少密钥：还没存过，或已被删除",
     unreadable: "密钥无法解密：保险库打不开，请重新输入"
   };
+  // 探测失败的原因**按探测这个语境**说，不复用 07 §1.3 的总表：`ADAPTER_UNAVAILABLE` 在跑的那
+  // 条路上是「内核找不到 Git 或 Agent 命令」，在这里是「端点连不上 / 没有 /models」——同一个码
+  // 在两处说同一句话就是在骗人。表外的码仍回落到总表（不认识的码不编原因）。
+  var PROBE_ERROR_TEXT = {
+    PROVIDER_AUTH: "端点拒绝了这把密钥（401/403），或者内核读不到已存的密钥",
+    ADAPTER_UNAVAILABLE: "连不上这个端点，或它没有 /models（检查 API 地址与协议）",
+    ADAPTER_TIMEOUT: "端点 10 秒内没有回应",
+    NOT_SUPPORTED: "这种协议不支持探测模型列表",
+    INVALID_PARAMS: "缺少 providerId，或缺少 baseUrl + apiKey"
+  };
   // 协议 id → 人话。**这只是标签**，不是可选项清单：选项只来自 `provider.list.protocols`
   //（表外的 id 原样显示，绝不因为"没登记过标签"就把它藏起来）。
   var PROTOCOL_LABEL = { openai_chat: "OpenAI Chat Completions" };
@@ -16238,12 +16248,20 @@ INDEX_HTML: Final = """<!doctype html>
     request("provider.list", {}, function (err, data) { renderProviders(err, data); });
   }
 
+  function pvProbeReason(code) {
+    var name = String(code || "");
+    if (Object.prototype.hasOwnProperty.call(PROBE_ERROR_TEXT, name)) {
+      return PROBE_ERROR_TEXT[name];
+    }
+    return settingsErrorText(name);
+  }
+
   // ---- 探测（S10 / S11）：三种结果分开说 ----
   function pvProbeFail(code, baseUrl) {
     // 失败就说失败。**绝不**渲染成空列表：空列表是"端点正常但没有模型"，是另一种事实。
-    // 原因按 07 §1.3 用码表映射（不贴服务端 message，那会把用户输入回显到页面上）。
+    // 原因按探测语境映射（不贴服务端 message，那会把用户输入回显到页面上）。
     pvSay("error", "获取可用模型失败：" + String(code) + " — "
-      + settingsErrorText(String(code)) + "。请求的是 "
+      + pvProbeReason(code) + "。请求的是 "
       + String(baseUrl || "已保存的 API 地址") + "/models");
   }
 

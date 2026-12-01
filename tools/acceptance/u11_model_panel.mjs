@@ -22,6 +22,7 @@
  * 退出码：0 = 全过或环境不具备而跳过；1 = 有断言失败（输出 `CHECK ✗`）。
  */
 
+import { createServer } from "node:http";
 import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -122,6 +123,46 @@ async function stopKernel(kernel) {
       done();
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// 一个真的 OpenAI 兼容 `/models` 端点（本机 HTTP，不是页面里的桩）。
+//
+// 为什么要它：`获取可用模型` 的价值全在"内核真的去打了那个端点"。拿公网 API 试会有两个
+// 问题——要么没网，要么拿一个假 key 换回 401（那是**失败**分支的证据，不是成功分支的）。
+// 起一个本机端点就能把三条分支都演成真 HTTP：
+//   /v1/models        → 2 个模型（成功）
+//   /v1/empty/models  → 200 + 空数组（成功但 0 个）
+//   /v1/bad/models    → 404（失败：ADAPTER_UNAVAILABLE）
+//   /v1/deny/models   → 401（失败：PROVIDER_AUTH）
+// ---------------------------------------------------------------------------
+
+async function startModelsEndpoint() {
+  const server = createServer((req, res) => {
+    const path = new URL(req.url || "/", "http://127.0.0.1").pathname;
+    const send = (status, body) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (path === "/v1/models") {
+      send(200, {
+        data: [
+          { id: "gpt-4o", owned_by: "acme" },
+          { id: "gpt-4o-mini", owned_by: "acme" },
+        ],
+      });
+      return;
+    }
+    if (path === "/v1/empty/models") { send(200, { data: [] }); return; }
+    if (path === "/v1/deny/models") { send(401, { error: "invalid api key" }); return; }
+    send(404, { error: "no such endpoint" });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address();
+  return {
+    base: `http://127.0.0.1:${port}/v1`,
+    close: () => new Promise((done) => server.close(done)),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -564,6 +605,8 @@ async function main() {
   process.stdout.write(`浏览器：${chrome.version}（${chrome.path}）\n`);
   process.stdout.write(`工作目录：${work}（截图与内核日志都在这）\n`);
 
+  const models = await startModelsEndpoint();
+  process.stdout.write(`模型端点：${models.base}/models（本机 HTTP，真的会打）\n`);
   let kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
@@ -757,6 +800,8 @@ async function main() {
         && prefilled.protocol === "openai_chat" && prefilled.models === 1,
       { presetCount, ...prefilled }, true);
     await snap("04-dialog-prefilled");
+    // 预填的地址只是省打字；探测要打得到一个真端点，所以这里换成刚起的本机 /models。
+    await typeIn(page, "#pv-base", models.base);
 
     // =====================================================================
     // S07 · 密钥框：用户敲之前它必须是空的（页面从不预填 / 不派生 / 不缓存）
@@ -887,20 +932,18 @@ async function main() {
       items: document.querySelectorAll("#pv-probe-out .pv-probe-item").length,
       addable: document.querySelectorAll("#pv-probe-out [data-probeadd]").length,
     }));
-    if (/获取可用模型失败/.test(probeOk.text)) {
-      note("探测", `真端点拒绝了这次探测：${probeOk.text}`);
-      check("S10 探测成功时列出可添加的模型行",
-        probeOk.tone === "ok" && probeOk.items > 0, probeOk, true);
-    } else {
-      check("S10 探测成功 → 列出可添加的模型行（不是一句「成功」了事）",
-        probeOk.tone === "ok" && probeOk.items >= 1 && probeOk.addable === probeOk.items,
-        probeOk, true);
-    }
+    check("S10 探测成功 → 列出可添加的模型行（不是一句「成功」了事）",
+      probeOk.tone === "ok" && probeOk.items === 2 && probeOk.addable === probeOk.items,
+      probeOk, true);
     await snap("06-probe-success");
 
     // 成功但 0 个：成功的一种，不是失败、不是空白
-    if (frameSource === "contract") {
-      await page.evaluate(() => window.__u11.plan("ok0"));
+    {
+      if (frameSource === "contract") {
+        await page.evaluate(() => window.__u11.plan("ok0"));
+      } else {
+        await typeIn(page, "#pv-base", `${models.base}/empty`);
+      }
       await clickIn(page, "#pv-probe");
       await page.waitForFunction(
         () => /没有返回任何模型/.test(document.getElementById("pv-probe-out").textContent),
@@ -920,7 +963,11 @@ async function main() {
       await snap("07-probe-zero-models");
 
       // 失败：错误码 + 原因，**绝不**渲染成空列表
-      await page.evaluate(() => window.__u11.plan("fail404"));
+      if (frameSource === "contract") {
+        await page.evaluate(() => window.__u11.plan("fail404"));
+      } else {
+        await typeIn(page, "#pv-base", `${models.base}/bad`);
+      }
       await clickIn(page, "#pv-probe");
       await page.waitForFunction(
         () => document.getElementById("pv-probe-out").dataset.tone === "error",
@@ -942,9 +989,12 @@ async function main() {
           && failed.items === 0,
         failed, true);
       await snap("08-probe-failure");
-      await page.evaluate(() => window.__u11.plan("ok2"));
-    } else {
-      note("探测失败", "真内核已带 provider.*，这一跑不伪造失败；S11 由 ADAPTER_UNAVAILABLE 的真端点覆盖");
+      // 收尾：把地址换回好端点，后面的"创建"要用它
+      if (frameSource === "contract") {
+        await page.evaluate(() => window.__u11.plan("ok2"));
+      } else {
+        await typeIn(page, "#pv-base", models.base);
+      }
     }
 
     // =====================================================================
@@ -1424,6 +1474,7 @@ async function main() {
   } finally {
     await browser.close().catch(() => {});
     await stopKernel(kernel);
+    await models.close().catch(() => {});
     const logPath = join(work, "kernel.log");
     await writeFile(logPath, kernel && kernel.output ? kernel.output() : "", "utf8");
     process.stdout.write(`内核日志：${logPath}\n截图目录：${shots}\n`);

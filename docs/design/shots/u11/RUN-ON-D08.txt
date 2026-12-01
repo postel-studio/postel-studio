@@ -1,0 +1,62 @@
+U11 浏览器验收 —— **真内核**那一跑的记录（D08 已实现的帧）
+
+这一份不是本分支自己的运行（本分支上 `provider.list` 还答 UNKNOWN_METHOD，所以在
+`u11_model_panel.mjs` 里走契约桩，见同目录 RUN-MODE.txt）。它记录的是同一份页面代码接在
+D08 的**真内核**上的结果：把 `src/postel_studio/web/assets.py` + `tools/acceptance/u11_model_panel.mjs`
+放到 `feat/d08-provider-models`（commit 7eeaeaf5d）的树上跑同一条命令。
+
+命令：
+    node tools/acceptance/u11_model_panel.mjs
+
+结果：**33 项 CHECK 全过，帧来源 = kernel，真内核帧依赖 24 项、契约桩 0 项。**
+D08 合入后本分支重跑会自动切到这一档（脚本按 `provider.list` 是否可用分流），届时
+RUN-MODE.txt 会自己改写成 kernel。
+
+`获取可用模型` 的三条真记录（本机起了一个真 OpenAI 兼容端点，不是页面里的桩）：
+
+  成功     GET /v1/models        → `获取到 2 个模型：gpt-4o已添加gpt-4o-mini＋ 添加`
+  成功但空 GET /v1/empty/models  → `端点正常，但没有返回任何模型（0 个）。仍可以用「＋ 添加模型」手工登记。`
+  失败     GET /v1/bad/models    → `获取可用模型失败：ADAPTER_UNAVAILABLE — 连不上这个端点，或它没有 /models（检查 API 地址与协议）。请求的是 http://127.0.0.1:45115/v1/bad/models`
+
+另：接真内核那次还抓到一条**真** 401 —— 用假 key 打 `https://api.deepseek.com/v1/models` 时
+内核回 `PROVIDER_AUTH`，弹窗照原样把码和原因写在行内，没有渲染成空列表。
+
+---- 原始输出（路径已被临时目录替换）----
+
+浏览器：Google Chrome 157.0.8103.78（/home/postel/.local/bin/google-chrome）
+模型端点：http://127.0.0.1:45115/v1/models（本机 HTTP，真的会打）
+NOTE  帧来源：真内核已带 provider.*：全部 CHECK 都是端到端证据
+CHECK ✓ 1 S01 空态诚实（「还没有模型提供商」），不是空白也不是假行  {"state":"empty","text":"还没有模型提供商。点下面的虚线按钮添加一个。"}
+CHECK ✓ 2 S02 虚线「＋ 添加模型提供商」在列表下方，可用（参考图 01 的虚线按钮）  {"text":"＋ 添加模型提供商","style":"dashed","radius":"12px"}
+CHECK ✓ 3 S03 弹窗是居中的 .modal + .grp-* 语言，两个页签都在（参考图 02）  {"tabs":["第三方模型提供商","自定义模型 API"],"active":"preset","radius":"20px"}
+CHECK ✓ 4 S04 五个字段 + 模型区都在，标签与 placeholder 对得上参考图  {"labels":["Provider ID","显示名称","API 协议","API 地址","API 密钥"],"base":"https://gateway.example/v1","key":"password"}
+CHECK ✓ 5 S09 模型区两个动作都在：＋ 添加模型 / 获取可用模型（都接线）  {"add":"＋ 添加模型","probe":"获取可用模型","addWired":"provider","probeWired":"provider"}
+CHECK ✓ 6 S06 协议下拉只有一项（运行时真集合）→ 仍渲染 select 但真 disabled  {"options":["openai_chat"],"labels":["OpenAI Chat Completions"],"disabled":true,"hint":"运行时目前只支持这一种协议，所以这里不可选。"}
+CHECK ✓ 7 S06b 协议标签是 OpenHub… 人话（OpenAI Chat Completions），不是裸 id  ["OpenAI Chat Completions"]
+CHECK ✓ 8 S03b 预填页签不是死页签：点一行就把值填进表单并切到自定义页  {"presetCount":4,"tab":"custom","customVisible":true,"id":"deepseek","name":"DeepSeek","base":"https://api.deepseek.com/v1","protocol":"openai_chat","models":1}
+CHECK ✓ 9 S07 密钥框初始为空，input[type=password]、autocomplete=off（页面不预填不派生）  {"value":"","type":"password","autocomplete":"off"}
+CHECK ✓ 10 S05 Provider ID 形状错时内联报错、不关窗、不丢输入  {"error":"Provider ID 要小写字母开头，只含 a-z 0-9 . _ -，最多 47 个字符。","hidden":false,"stillOpen":true,"id":"Bad_ID"}
+CHECK ✓ 11 S12 模型行有六个能力字段：ID/显示名/上下文/最大输出/输入类型(文本·图片)/推理开关  {"labels":["上下文窗口","最大输出 token 数","输入类型"],"types":[{"kind":"text","checked":true},{"kind":"image","checked":false}],"hasReasonSwitch":true,"hasCtx":true,"hasMaxOut":true,"hasId":true,"hasName":true}
+CHECK ✓ 12 S13 推理等级打开后是「档位 ↔ API 参数值」四行 + 每行删除 + ＋ 添加档位  {"visible":true,"rows":4,"pairs":[{"level":"off","apiValue":"关闭思考"},{"level":"low","apiValue":"low"},{"level":"medium","apiValue":"medium"},{"level":"high","apiValue":"high"}],"hasAdd":true,"hasDelete":4}
+CHECK ✓ 13 S10 探测成功 → 列出可添加的模型行（不是一句「成功」了事）  {"tone":"ok","text":"获取到 2 个模型：gpt-4o已添加gpt-4o-mini＋ 添加","items":2,"addable":2}
+CHECK ✓ 14 S10b 端点正常但 0 个模型 = 成功态（与失败可区分，也不是空白）  {"tone":"ok","text":"端点正常，但没有返回任何模型（0 个）。仍可以用「＋ 添加模型」手工登记。","items":0}
+CHECK ✓ 15 S11 探测失败 → 行内写内核的错误码 + 原因，且**没有**渲染任何模型行  {"tone":"error","text":"获取可用模型失败：ADAPTER_UNAVAILABLE — 连不上这个端点，或它没有 /models（检查 API 地址与协议）。请求的是 http://127.0.0.1:45115/v1/bad/models","items":0,"rows":1}
+CHECK ✓ 16 S01b 保存后列表出现该提供商：名字 + 绿点 + 自定义徽章 + 编辑/删除  {"name":"Acme 网关","tags":["自定义"],"buttons":["编辑","删除"]}
+CHECK ✓ 17 S08 状态点来自保险库（绿 = --ok，且点自己说得清是什么状态）  {"color":"rgb(63, 185, 80)","okColor":"rgb(63, 185, 80)","label":"密钥已配置"}
+CHECK ✓ 18 S07b 密钥绝不出现在页面上（整页文本里没有那串）  {"scanned":502769}
+CHECK ✓ 19 S20 行度量沿用 .st-* 语言（min-height 52 / padding 12px 16px），点色取 --ok  {"minHeight":"52px","padding":"12px 16px","dotOk":"rgb(63, 185, 80)","tokenOk":"rgb(63, 185, 80)","tokenWarn":"rgb(210, 153, 34)","tokenDanger":"rgb(248, 81, 73)"}
+CHECK ✓ 20 S18 默认模型下拉列出已登记的模型；还没选默认时档位下拉说出来，不是空白  {"options":["未设置","deepseek-chat · gpt-4o"],"reasoningOptions":[""],"reasoningDisabled":true,"reasoningSub":"选了默认模型之后，这里会列出它登记的档位。"}
+CHECK ✓ 21 S18b 选默认模型 → 「默认」徽章落到那一行，settings 真值回读一致  {"note":"已保存。","tags":["自定义","默认"],"modelRowSelected":"0"}
+CHECK ✓ 22 S18c 选了默认模型之后，档位下拉列出它自己登记的四档（off→关闭思考 …）  {"options":["","off","low","medium","high"],"texts":["不指定（用模型缺省）","off → 关闭思考","low → low","medium → medium","high → high"],"disabled":false}
+CHECK ✓ 23 S14 刷新后列表与默认模型都还在（面板从帧重画，不是内存里的残留）  {"rows":1,"name":"Acme 网关","defaultSelected":"0"}
+CHECK ✓ 24 S07c 编辑时密钥框**恒空** + 「留空表示不修改」，Provider ID 不可改  {"id":"acme-gateway","idDisabled":true,"keyValue":"","keyHint":"留空表示不修改：内核不会把已存的密钥回显给页面，所以这里永远是空的。","keyType":"password","title":"编辑模型提供商","saveLabel":"保存"}
+CHECK ✓ 25 S14b 模型能力四项（上下文/最大输出/输入类型/推理档位）刷新后原样回读  {"modelId":"gpt-4o","ctx":"1000000","maxOut":"131072","image":true,"text":true,"reasonOn":true,"levels":4}
+CHECK ✓ 26 S07d 不改密钥保存后行状态仍是「密钥已配置」（空密钥 = 不修改，不是清空）  {"dotKey":"ok","dotLabel":"密钥已配置","note":"已保存提供商。"}
+CHECK ✓ 27 S17 Escape 只关最上面那层弹窗：设置面板还开着，焦点回到面板里  {"settingsOpen":true,"dialogOpen":false,"focusIsSettings":true}
+CHECK ✓ 28 S17b Tab 从最后一个可见控件绕回第一个，焦点没有跑出弹窗  {"nodes":8,"firstVisible":"on","lastVisible":"pv-save","wrapped":{"inside":true,"id":"on"}}
+CHECK ✓ 29 S15 删除先给确认条：写明提供商名字、模型个数（与行上一致）、密钥会一起删  {"exists":true,"text":"删除「Acme 网关」？它的 1 个模型和保险库里的密钥会一起删除。这是当前的默认提供商，默认模型会回退到未设置。确认删除取消","buttons":["确认删除","取消"],"declared":1}
+CHECK ✓ 30 S15b 取消删除：确认条收起，提供商仍在（没有误删）  {"strip":false,"rows":1}
+CHECK ✓ 31 S16 删除默认提供商 → 提示默认已回退，下拉回到「未设置」  {"note":"已删除「Acme 网关」，连带 1 个模型。它原来是默认提供商，默认模型已回退到未设置。","rows":0,"defaultSelected":"","defaultOptions":["未设置"]}
+CHECK ✓ 32 断连：提示「已断开：设置未知」+ 添加按钮与默认模型下拉真禁用  {"note":"已断开：设置未知","add":true,"model":true}
+CHECK ✓ 33 页面没有 console 错误、没有未捕获异常  {"console":[],"page":[]}
+✅ U11 浏览器验收全部通过（33 项 CHECK：提供商列表 / 添加·编辑弹窗 / 协议下拉唯一来源 / 预填页签 / 模型能力行 / 推理档位 / 探测三分支 / 密钥只写出站 / 删除确认与默认回退 / Escape 与 Tab 夹取；帧来源=kernel，真内核帧依赖 24 项、契约桩帧依赖 0 项）

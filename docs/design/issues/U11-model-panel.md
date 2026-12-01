@@ -114,6 +114,13 @@ ProviderModel = {modelId, displayName, contextWindow|null, maxOutputTokens|null,
 - `provider.models.probe` 的「零模型」是**成功**（`count: 0`, `models: []`），与失败
   **可区分**（失败是错误帧，永远不是 `ok`）。页面据此分三种渲染，见 S10/S11。
 
+### D7 · 探测失败的原因**按探测语境**说，不复用 07 §1.3 的总表
+用一个码表在两种语境说同一句话，就是在其中一种语境里撒谎。`ADAPTER_UNAVAILABLE` 在跑的那条
+路上是「内核找不到 Git 或 Agent 命令」，而在探测里它是「连不上这个端点，或它没有 `/models`」。
+所以页面带一张小的 `PROBE_ERROR_TEXT`（`PROVIDER_AUTH` / `ADAPTER_UNAVAILABLE` /
+`ADAPTER_TIMEOUT` / `NOT_SUPPORTED` / `INVALID_PARAMS`），表外的码仍回落到总表——**不认识的码
+不编原因**。服务端的 `message` 依旧不贴到页面上（07 §1.3 的既有纪律，避免回显用户输入）。
+
 ### D5 · 覆盖 U07 的模型面板：U07-S12 随之改判
 
 U07-S12 的原文（「主模型 card / 提供商 card，`P:1993–2003`」）描述的是本次被替换掉的
@@ -149,7 +156,7 @@ D08 与本切片并行。页面对 `provider.list` 的 `UNKNOWN_METHOD`（以及
 | 5 | 编辑填了密钥 | 发 `apiKey`，行状态仍在；密钥框被清空 | `dom:u11_model_panel.mjs#S07` |
 | 6 | `keyState="missing"` | 点灰 + 「缺少密钥」；`unreadable` → 「密钥无法解密，请重输」 | `dom:u11_model_panel.mjs#S08` |
 | 7 | probe 成功但 0 个模型 | 显示「端点正常，但没有返回任何模型」——**不是**错误，也**不是**空白 | `dom:u11_model_panel.mjs#S10` |
-| 8 | probe 失败（404 / 401 / 超时 / DNS） | 行内错误：错误码 + 那句话；**绝不**渲染成空列表 | `dom:u11_model_panel.mjs#S11` + 注入 #2 |
+| 8 | probe 失败（404 / 401 / 超时 / DNS） | 行内错误：内核的错误码 + **探测语境**的原因（D7）；**绝不**渲染成空列表 | `dom:u11_model_panel.mjs#S11` + 注入 #2 |
 | 9 | 模型上下文窗口留空 | 发 `null`（未知），不写 0 | `test:test_u11_model_panel.py#test_blank_numbers_are_null_not_zero` |
 | 10 | 输入类型两个都不勾 | 提交禁用 + 一句「至少选一种输入类型」（D08 要求非空子集） | `dom:u11_model_panel.mjs#S12` |
 | 11 | 推理等级打开但零档位 | `＋ 添加档位` 可用；保存时 `reasoning: []` 被拦（页面拦，不发） | `test:test_u11_model_panel.py#test_empty_reasoning_is_blocked_client_side` |
@@ -172,14 +179,24 @@ D08 与本切片并行。页面对 `provider.list` 的 `UNKNOWN_METHOD`（以及
 （`provider.list` = `UNKNOWN_METHOD`）→ 帧相关的 `CHECK` 打印 `SKIP <理由>`
 （与本仓 `u07_settings.mjs` 的既有口径一致），结构/键盘/降级三项照常断言。
 
-## 5. 反向注入（`tests/test_reverse_checks.py` 末尾新增一节）
+## 5. 证据：两跑，帧来源不同
+
+| 跑在哪 | 帧来源 | CHECK | 说明 |
+|---|---|---|---|
+| 本分支（main + U11） | **契约桩** | 36 项全过（其中帧依赖 26 项） | `provider.list` 答 `UNKNOWN_METHOD`，所以先走 S19 的降级，再用按 §2 D4 实现的桩驱动 UI。`docs/design/shots/u11/RUN-MODE.txt` |
+| D08 的树上（`7eeaeaf5d` + 同一份页面） | **真内核** | 33 项全过（帧依赖 24 项） | 同一条命令、同一份 `assets.py`。探测打的是本机起的一个真 OpenAI 兼容端点（`/v1/models` 成功、`/v1/empty/models` 0 个、`/v1/bad/models` 404）；另用假 key 打公网端点拿到过一条**真** `PROVIDER_AUTH`。`docs/design/shots/u11/RUN-ON-D08.txt` |
+
+两跑的差别只在"谁回的帧"，不是"页面做了什么"。D08 合入后本分支重跑会自动切到真内核那一档
+（脚本按 `provider.list` 可用性分流），标签与计数随之改写。
+
+## 6. 反向注入（`tests/test_reverse_checks.py` 末尾新增一节）
 
 | # | 注入 | 目标测试 | 违反哪条 |
 |---|---|---|---|
 | 1 | 编辑对话框打开时把 `pvKey.value = ""` 改成 `pvKey.value = (provider && provider.apiKey) \|\| ""` | `test_page_never_reads_api_key_out_of_a_frame` | D3：密钥被回读到页面 |
 | 2 | probe 的失败分支改成渲染成功列表（`probeFailed(code)` → `renderProbeModels([])`） | `test_probe_failure_never_renders_the_success_list` | S11：失败冒充空列表 |
 
-## 6. 未决 / 已上报（不自行发明）
+## 7. 未决 / 已上报（不自行发明）
 
 | # | 事 | 处置 |
 |---|---|---|
@@ -187,7 +204,7 @@ D08 与本切片并行。页面对 `provider.list` 的 `UNKNOWN_METHOD`（以及
 | Q26 | 参考图有、但本产品没有的字段：`打开配置文件`、按提供商分组的「账号已登录」行（DSH 的 DeepSeek 账号） | 不建。前者没有对应帧，后者是 DSH 的自家账号体系；不发明 RPC |
 | Q27 | D08 新加 `settings.defaultReasoning` 的真消费；参考图没有这个全局控件 | 面板在「默认模型」行提供 `推理档位` 下拉，选项**来自当前默认模型自己的 `reasoning` 档位**；该模型没有档位时禁用并说明。无默认模型时不发这个键 |
 
-## 7. 计数与门禁
+## 8. 计数与门禁
 
 - 新增 `U11-S01…S20` 20 行（全部 `spec-derived`），§1 的 `U11` 行与 `| 总计 |` 同步重算
   （260 → 280 行）。

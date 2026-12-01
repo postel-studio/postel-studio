@@ -153,8 +153,13 @@ def test_probe_failure_never_renders_the_success_list() -> None:
     # 失败文案：内核的错误码 + 映射原因（07 §1.3：不贴服务端 message）
     fail = _between(js, "function pvProbeFail(code, baseUrl) {", "function pvProbeSuccess(data) {")
     assert '"获取可用模型失败：" + String(code)' in fail
-    assert "settingsErrorText(String(code))" in fail
+    assert "pvProbeReason(code)" in fail
     assert '"/models"' in fail
+    # 探测语境有自己的一张原因表：总表里 ADAPTER_UNAVAILABLE 说的是"内核找不到 Git 或 Agent
+    # 命令"，那是跑的路径上的意思，套到探测上就是一句假话。
+    reasons = _between(js, "var PROBE_ERROR_TEXT = {", "};")
+    assert "ADAPTER_UNAVAILABLE:" in reasons and "PROVIDER_AUTH:" in reasons
+    assert "连不上这个端点" in reasons
 
 
 def test_zero_models_is_a_success_not_a_failure() -> None:
