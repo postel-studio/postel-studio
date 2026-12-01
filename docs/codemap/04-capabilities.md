@@ -15,7 +15,7 @@
 | 用户路径 | 终端打印 `http://127.0.0.1:PORT` → 浏览器打开 |
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
-| 渲染页面 | web/assets.py:5384 `render_index()` |
+| 渲染页面 | web/assets.py:7552 `render_index()` |
 | 路由 | `api/app.py:113` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
@@ -44,15 +44,15 @@
 |---|---|
 | 用户路径 | 右上角状态灯：已连接 / 已断开 / 重连中 |
 | DOM | `web/assets.py` 里 `id="status"`、`id="status-text"` |
-| 状态切换 | `web/assets.py:3769` `setState()` |
+| 状态切换 | `web/assets.py:5930` `setState()` |
 | 由谁守住 | `test_gateway.py::test_page_declares_status_lamp_and_three_states`（**文本断言**） |
 
 ### C5 · 断连 ≤3 秒可见 + 灰化 + 重连按钮
 
 | 项 | 位置 |
 |---|---|
-| 心跳判活 | `web/assets.py:5298` `startHeartbeat()` |
-| 唯一向下出口 | `web/assets.py:5234` `fail()` |
+| 心跳判活 | `web/assets.py:7466` `startHeartbeat()` |
+| 唯一向下出口 | `web/assets.py:7402` `fail()` |
 | 灰化规则 | `web/assets.py:169-171` `#content.stale` / `::after` |
 | 按钮显示 | `setState()` 里 `button.style.display = ...` |
 | 由谁守住 | `test_gateway.py::test_server_cleans_up_connection_after_client_disconnect`（**后端侧**）、`::test_page_has_stale_rule_and_toggles_it_on_disconnect`（**文本**） |
@@ -62,10 +62,10 @@
 
 | 项 | 位置 |
 |---|---|
-| 重连入口 | `web/assets.py:5363` `reconnect()` |
-| 取新票 | `web/assets.py:5309` `freshTicket()` |
-| 端口校验 | `web/assets.py:5320` `PORT_CHANGED` |
-| 建连 | `web/assets.py:5335` `connect()` |
+| 重连入口 | `web/assets.py:7531` `reconnect()` |
+| 取新票 | `web/assets.py:7477` `freshTicket()` |
+| 端口校验 | `web/assets.py:7488` `PORT_CHANGED` |
+| 建连 | `web/assets.py:7503` `connect()` |
 | 由谁守住 | `test_gateway.py::test_reconnect_after_disconnect_works_without_restart`（网关侧）、`::test_frontend_reports_port_change_and_does_not_guess`（文本） |
 | ⚠️ 边界 | **端口变了无法自动恢复**（D7），页面会明确告知 |
 
@@ -110,7 +110,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 左栏输入框粘绝对路径 → 点「绑定」→ 左栏出现「名称 / 默认分支」 |
-| 前端入口 | `web/assets.py:5197` `submitBind()`（真 `<form>`，回车也可） |
+| 前端入口 | `web/assets.py:7365` `submitBind()`（真 `<form>`，回车也可） |
 | 方法表 | `api/gateway.py:158` `dispatch()` 的 `repo.bind` 分支 |
 | 业务编排 | api/repository.py:205 `RepositoryService.bind()` |
 | 路径校验 | 相对 → `BAD_CWD`；`resolve()`（`api/repository.py` 的 `bind`） |
@@ -128,7 +128,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 页面加载 / 重连成功后自动拉一次 |
-| 前端 | `web/assets.py:3927` `loadRepos()` → `:3303` `renderRepos()` |
+| 前端 | `web/assets.py:6088` `loadRepos()` → `:3303` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
 | 读库 | `storage/db.py:1533` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
@@ -139,7 +139,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 内核不在 / 断连时，左栏仓库区显示「已断开：内核没有连着，仓库列表未知」，**不显示**空态 |
-| 状态源 | `web/assets.py:5516` `setRepoState()` → `#repos[data-state]` |
+| 状态源 | `web/assets.py:7686` `setRepoState()` → `#repos[data-state]` |
 | 显隐规则 | `web/assets.py` 里 `#repos[data-state=…]` / `.rail-sec[data-state=…]` 的 CSS（**不是** JS 逐个开关，见 06 T8/T27） |
 | 由谁守住 | `tools/acceptance/s3_bind.mjs` 的 `CHECK D1 …` 四行（CDP 断网 → 读 DOM → 恢复 → 点重连，见 06 T27） |
 
@@ -148,7 +148,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 点左栏仓库行（鼠标，或聚焦后 `Enter`/`Space`）→ 主区分支面板列出该仓库的**本地**分支：当前分支带「当前」徽章、每个 8 位 sha、有 upstream 才显示 |
-| 前端入口 | `web/assets.py:5173` `selectRepo()` → `:3487` `loadBranches()` → `:3443` `renderBranches()`；断连/切换的收口是 `:3417` `resetBranches()` |
+| 前端入口 | `web/assets.py:7341` `selectRepo()` → `:3487` `loadBranches()` → `:3443` `renderBranches()`；断连/切换的收口是 `:3417` `resetBranches()` |
 | DOM 契约 | `#branches[data-state]`（idle/loading/ready/error）+ `#branches-title` / `#branch-list` / `#branch-empty` / `#branches-error`（D6） |
 | 方法表 | `api/gateway.py:162` `dispatch()` 的 `repo.branches` 分支 |
 | 业务编排 | api/repository.py:269 `RepositoryService.branches()`；`repoId` → 允许根走 `:250` `_require_repo()`（与 `get()` / `diff()` 共用） |
@@ -245,9 +245,9 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
-| 前端 | `web/assets.py:3760` `loadRail()` → `:1783` `setRailState()` → `:1894` `renderRailBots()` / `:1922` `renderRailGroups()` / `:1961` `renderRailRepos()` |
-| 选择 | `web/assets.py:2593` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
-| 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:1921` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
+| 前端 | `web/assets.py:5921` `loadRail()` → `:1783` `setRailState()` → `:1894` `renderRailBots()` / `:1922` `renderRailGroups()` / `:1961` `renderRailRepos()` |
+| 选择 | `web/assets.py:3459` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
+| 折叠 | `.bot-folder.closed` 类开关 + `web/assets.py:2787` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
 | 方法表 | `api/gateway.py:231` `repo.list` / `:237` `bot.list` / `:281` `folder.list` / `:289` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
@@ -258,7 +258,7 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 把 Bot 从一个分组拖到另一个（FLIP 动效 + 计数 + 刷新后仍在）；`+` 菜单五条（导入是禁用的 M5）；四个居中创建弹窗（真帧创建）；右栏收起后对话列变宽；toast 2.4s 消失 |
-| 拖拽 | `web/assets.py:2746` `dragAfterElement()` + `:2182` `playRowFlip()`（内联 FLIP，`.18s`/`260ms`）+ `:2304` `commitRowMove()`（唯一写口） |
+| 拖拽 | `web/assets.py:3612` `dragAfterElement()` + `:2182` `playRowFlip()`（内联 FLIP，`.18s`/`260ms`）+ `:2304` `commitRowMove()`（唯一写口） |
 | 持久化 | 跨分组 → 帧 `bot.update{botId,folderId}` → 延迟重读 `bot.list`；**没有帧**的三种移动（同列排序 / 拖出分组 / 群聊与仓库排序）→ `:2163` `scheduleRailRevert()` 还原 + toast（规格 §2 D3 / §8 的 D04 缺口） |
 | 键盘 | `:2434` `moveRowWithin()` / `:2449` `moveRowAcrossFolder()`（`Alt+↑/↓`、`Alt+Shift+↑/↓`），与拖拽共用同一套 FLIP 与提交口 |
 | `+` 菜单 | `#newmenu`（`:2530` `filterNewMenu()` 真筛）+ `:2545` `openNewMenu()` / `:2553` `closeNewMenu()`；`导入智能体` = `disabled` + `M5`（Q12） |
@@ -271,10 +271,10 @@
 | 项 | 位置 |
 |---|---|
 | 用户路径 | 左栏页脚齿轮 → 居中 7 面板设置；改提供商/模型、审批模式、每个仓库的评审策略、看记忆与工作区事实、切外观；刷新后仍在 |
-| 入口 | `assets.py:1405` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
+| 入口 | `assets.py:1733` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:350`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:78`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
-| 主题 | `assets.py:7240` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
+| 主题 | `assets.py:9415` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 侧栏密度 / 语言 / 时区 / 四个聊天开关 / 编辑 / 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 连接应用：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:7383` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:77`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
@@ -473,12 +473,18 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 
 | # | 用户能做什么 | 位置 | 由谁守住 |
 |---|---|---|---|
-| C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets.py:3082`（`chatSurfaces`）、`:2598`（`openChat`）、`:2763`（`renderMessage`）、`:2859`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
-| C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets.py:3452`（`sendChatMessage`）、`:3082`（`onAssistantDelta`）、`:3151`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |
-| C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets.py:3535`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |
-| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets.py:3846`、`:3371` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
-| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets.py:4293`、`:2977`（`addressedBot`）、`:2632` | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
-| C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets.py:3132`、`:3424`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
-| C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets.py:3209`（`loadHistory`）、`:3424`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
-| C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets.py:4112`、`:3600`、`:3675`、`:3703` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
+| C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets.py:5243`（`chatSurfaces`）、`:2598`（`openChat`）、`:2763`（`renderMessage`）、`:2859`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
+| C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets.py:5613`（`sendChatMessage`）、`:3082`（`onAssistantDelta`）、`:3151`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |
+| C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets.py:5696`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |
+| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets.py:6007`、`:3371` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
+| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets.py:6454`、`:2977`（`addressedBot`）、`:2632` | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
+| C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets.py:5293`、`:3424`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
+| C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets.py:5370`（`loadHistory`）、`:3424`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
+| C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets.py:6273`、`:3600`、`:3675`、`:3703` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
 | C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:79`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |
+| C70 | 仓库 chrome：`owner / repo` 面包屑 + 8 个 tab（Bots 第一），计数胶囊**只在真源存在时**追加 | `web/assets.py:3961`（`u04RenderChrome`）、`:3978`（`u04SetTabCount`） | `u04_repo.mjs` 的 `U04-S02…S06`；`tests/test_u04_repo_views.py::test_tab_counts_are_appended_only_when_a_source_exists` |
+| C71 | Code 页：ref 选择器（`repo.branches`）、递归树（`repo.tree`，目录先、截断行）、README（`repo.readme`，建节点渲染）、提交统计行（`repo.commits`）、About（`repo.get`） | `web/assets.py:4405`（`u04LoadCode`）、`:4209`（`u04RenderMarkdown`） | `u04_repo.mjs` 的 `U04-S15…S22` 与 B1–B4 边界；`tests/test_u04_repo_views.py::test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses` |
+| C72 | Pull requests = 本地提交（`candidate.list`）：三种状态计数、状态页签 / Bot 筛选、真实增删、`candidate.updated` 即时刷新 | `web/assets.py:4585`（`u04LoadPulls`）、`:3978` | `u04_repo.mjs` 的 `U04-S26…S33`；反向注入 **U04 #1** |
+| C73 | Security：`bot.list {repoId}` × `audit.list {botId}` 合并，渲染前脱敏（路径 / 凭据） | `web/assets.py:4666`（`u04LoadSecurity`）、`:4658`（`u04Redact`） | `u04_repo.mjs` 的 `U04-S38…S40`；反向注入 **U04 #3**；`tests/test_u04_repo_views.py::test_audit_rows_are_redacted_before_rendering` |
+| C74 | Insights：11 个子页；Pulse / Contributors / Commits（52 周柱）由 `repo.commits` 计算，缺帧的子页写「未提供」 | `web/assets.py:4909`（`u04LoadInsights`）、`:4771`（`u04RenderCommitBars`） | `u04_repo.mjs` 的 `U04-S41…S46`；反向注入 **U04 #2** |
+| C75 | 诚实空态与能力：缺帧写「（无：<frame> 未提供）」、写动作禁用且同屏给原因 | `web/assets.py:4947`（`u04EnterPage`）与七个页面根 | `u04_repo.mjs` 的 `U04-S13/S23/S36`；`tests/test_u04_repo_views.py` 的页面契约 5 条 |

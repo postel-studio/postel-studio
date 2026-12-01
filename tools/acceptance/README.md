@@ -332,3 +332,35 @@ node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违�
 **它不覆盖什么**：多浏览器/多标签、不同 DPR 的像素对比（U09 的截图 diff）、刷新后工具卡的重建
 （`thread.messages` 不返回运行事件，规格 §8 第 1 条把 `thread.events` 记在 D04b）、真实的第三方
 模型（stub 是本地真 HTTP，不是真实模型服务）。
+
+## U04 · 仓库视图：chrome / Code / PRs / Issues / Actions / Projects / Security / Insights（`u04_repo.mjs`）
+
+真 Chrome + **真的 `postel-studio serve`**，数据由 `u04_seed.py` 用生产 store 造：
+六个**真 git 仓库**（正常 / 空仓库 / 无 README / 1100 文件 / 带二进制 / 第二个仓库）、
+四个 Bot、四条真实候选（三种评审状态）、两行审计（一条含 `/home/seed/.ssh/id_rsa`、
+一条含 `ghp_…`，用来证明渲染层脱敏）。
+
+| 输出行（`CHECK n U04-Sxx …`） | 对应 |
+|---|---|
+| `S01–S05` | 选中仓库 → repo 视图；`.gtop` 24×24 瓦片 / 15px 面包屑 / 无下边框 / 搜索右对齐；8 个 tab 44px/13px/`0 10px`/gap 6；计数胶囊只在真源存在时出现（Issues 没有） |
+| `S08` | ←/→ 在 tablist 里焦点与选中一起动、Home 回第一个、`?page=insights` 深链 |
+| `S15/S17/S18/S22` | Code：ref = 真实分支、统计行 = 真 commit（7 位 sha + 相对时间）、目录先于文件、unicode 与 120 字符名省略且不撑破行、README 的 h1/pre/blockquote/li/strong 全渲染、`h1 = 32px` |
+| `S09/S10/S11` | 两列 → 收起变单列；请求在途显示骨架；断连时重试仍如实说断开 |
+| `S20/S21` | About：描述 / Contributors 来自真帧，语言块如实写「repo.stats 未提供」；`upstream 未配置` 不猜 fork |
+| `S26–S33` | PR 页：两列（240px + 1fr）、`local · not pushed`、New 禁用 + 原因、三状态计数 = 真候选、行显示分支/Bot/→ main/`+48 −12`、状态页签真的筛、`background .12s linear` |
+| `S23/S25` | Issues：没有 `remote.issue.list` 帧 → 明说读不到（不写「没有 issue」）、能力行 = `repo.get.capabilities` |
+| `S34/S36` | Actions：**零**样例行（Q15）、计数 0、说明按仓库列举的帧不存在 |
+| `S37` | Projects：参照空态 + 「不伪造项目数据」 |
+| `S38–S40` | Security：两列（1fr + 300px）、四项质量行一律「—」、审计行 `<路径>` / `<凭据>` 脱敏、DENY 计数进 tab |
+| `S41–S46` | Insights：11 子页顺序固定、52 根柱（真提交分桶，空周 2px）、Pulse commit/作者数真实且 PR/issue 为「—」、Community 由真树判定、缺帧子页如实说明 |
+| `S47` | 列表行 `background .12s linear` |
+| B1–B4 | 空仓库 / 无 README / >1000 项截断行 / 二进制文件——四种边界都不报错、不假装 |
+| B6/B7 | 远程绑定无账号 → 注册过的错误码（不假装成功）；杀内核 → 横幅出现、内容保留、tab 仍可点 |
+| B8 / B9 | **反向**：本地 PR 页没有远程 PR 痕迹、写按钮无一可点；快速切页不会把 Code 的内容画到 Insights 上 |
+| 末尾 | 七个数据页 34 个 `data-source`；全程无 JS 脚本错误（断连探针造成的网络错误除外） |
+
+截图归档到 `docs/design/shots/u04/`（11 张），现场（截图 + 内核日志）留在
+`/tmp/postel-u04-acceptance-XXXX/`。
+
+**它不覆盖什么**：多浏览器 / 多标签、不同 DPR 的像素对比（U09 的截图 diff）、真实 GitHub 仓库
+（`repo.bind remoteKind=github` 需要账号；B6 只证明「没账号时如实报错」）、提交详情页（U05）。

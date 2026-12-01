@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:5516` 的 `setRepoState()`）。
+（`assets.py:7686` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1966,7 +1966,7 @@ U01a/U01b 的全部断言，改切法等于是把一整批验收的门槛挪了�
 直接溜到浏览器 chrome、再回到页面顶部的左栏。静默失败：不报错、只是键盘用户走丢了。
 
 **正解**：取完集合再按"真的占位置"过滤一遍——`el.getClientRects().length > 0`
-（`assets.py:7736` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
+（`assets.py:9911` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
 `u07_settings.mjs` 的 B7 连按 26 次 Tab，断言每一次 `document.activeElement` 都在面板内、
 且 `disabled === false`。改坏过滤器这条当场红。
 
@@ -2170,3 +2170,61 @@ handler 层一次 `git` 都不该跑，脏的定义只有一份。
 
 **通用判据**：一个 Event 能不能当闸门，问两句——「它是不是**无条件**置位？」「它置位时，我要
 断言的那个事实是不是**已经写好了**？」任一为否，它就不是闸门，是抽奖。
+## 仓库视图（U04 首次出现）
+
+### T91 ⚠️ `.name-cell{text-overflow:ellipsis}` 在 `table-layout:auto` 下不生效：一个长文件名会把整张表撑出网格列
+
+**现象（U04 实测，真实浏览器截图）**：Code 页的 `.files` 表用 `width:100%` + `table-layout:auto`
+（浏览器的默认值）。一个 120 字符的文件名不会省略——它把 `<td>` 撑到 900px 宽，整张表冲出自己的
+网格列，压在右栏 About 上面。`getComputedStyle(td).textOverflow` 仍然是 `"ellipsis"`：
+**样式属性在、效果不在**。这类缺陷任何文本断言都抓不到，只能靠「看一眼渲染结果」。
+
+**为什么**：`table-layout:auto` 的列宽由内容决定，`text-overflow` 只对**已经被约束**的盒子生效。
+`overflow:hidden` 同理：没有 `table-layout:fixed`（或显式的 `max-width`），表格会先长到内容宽度。
+
+**已修（U04）**：`.files` 加 `table-layout:fixed`，`.files td,th` 加 `overflow:hidden`，
+尺寸列 `width:110px` 固定。`tools/acceptance/u04_repo.mjs#U04-S22` 断言的是
+`nameWidth <= rowWidth`，也就是**几何**而不是样式名。
+
+**别再踩**：
+1. 截断类断言要量**宽度**，别断言 `text-overflow` 的值——那是「声明存在」，不是「效果发生」。
+2. 表格 + 省略号 = 三件套：`table-layout:fixed`、`overflow:hidden`、一个确定的列宽。
+3. 截图别只截顶部：这个缺陷在首屏下方 200px 处，按区域裁剪才看得见。
+
+### T92 ⚠️ 验收脚本自己起的子进程不继承你给内核设的环境：seed 会写到真实 `~/.postel`
+
+**现象（U04 实测，本刀自己踩的）**：`u04_repo.mjs` 给内核传了
+`env: {POSTEL_HOME: <临时目录>, HOME: <临时目录>}`，但 `execFileP(PYTHON, [u04_seed.py, …])`
+**只传了 cwd**。`postel_studio.storage.paths.state_root()` 于是读到真实的 `~/.postel`：
+种子把三个 Bot 目录与两行审计写进了开发机的真实状态根（还带了一条 `/home/seed/.ssh/id_rsa`
+与一条 `ghp_…` 的假数据）。
+
+**为什么**：`spawn`/`execFile` 的默认环境是**父进程的环境**，不是「刚才那个子进程的」环境。
+把 `env` 写在内核那一次调用上，对第二次调用没有任何影响——而这正是 06-pitfalls T18 那条
+「验收绝不碰真实 `~/.postel`」最容易破的方式：你以为传了，其实只传了一半。
+
+**已修（U04）**：`seed()` 也传 `env: {…process.env, POSTEL_HOME: stateHome, HOME: stateHome}`；
+清理时把这次误写进 `~/.postel` 的 Bot 目录与 `audit.jsonl` 删掉（只删这次种下的三个 id）。
+
+**别再踩**：
+1. **每一条**起子进程的地方都显式传 `POSTEL_HOME`，包括 seed / 迁移 / doctor 这些「只读」脚本
+   （它们会开 `state.db`，而 `RepoStore()` 会顺手迁移）。
+2. 写完验收脚本先看一遍 `~/.postel` 的 `mtime`，再开始跑。
+3. 种子里的假凭据只写进**临时**状态根；跑完 `grep -r ghp_ /tmp/postel-*` 应是空。
+
+### T93 ⚠️ 「未提供帧」与「零条」是两句话：页面必须让用户分得清
+
+**现象（U04 的设计约束，不是 bug）**：Issues / Actions / Projects / Insights 的多个子页在原型里
+有完整的数据面（3 条 PR、3 条运行、11 个子页的图），但本内核**没有**这些读帧
+（`remote.issue.list`、per-repo run 列表、`repo.stats`、fork/advisory/dependency 读）。
+最省事的做法是摆一个「空态」，但那等于替一个我们读不到的远端断言「没有」——Q15/Q16/Q17 明令禁止。
+
+**口径（U04 §2 D5）**：页面写「读不到 / 未提供」时点名缺的那一帧（`（无：remote.issue.list 未提供）`）
+与它的归属（D04b / M5）；只有帧存在且**真的返回 0 条**时才用原型那句空态文案
+（`No submissions yet`）。`data-source` 的两种形态因此也是两种：
+`repo.tree`（真帧）与 `（无：<frame> 未提供）`（缺帧）。
+
+**别再踩**：
+1. 写空态之前先问「我读到了 0 条，还是我根本读不到？」——答案不同，文案必须不同。
+2. 缺帧的页面别摆「0」：`U04-S05` 要求没有真源就不画计数胶囊（`u04SetTabCount(tab, null)` 会删掉它）。
+3. 缺帧的说明里**点名**帧名与归属，方便下一个人接手时找到该补的那一刀。

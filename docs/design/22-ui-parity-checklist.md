@@ -101,13 +101,13 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 1 | 39 | 30 | 10 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 12 | 0 | 0 | 12 |
-| U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 47 | 0 | 36 | 11 |
+| U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 6 | 41 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 10 | 0 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **137** | **123** | **176** | **75** |
+| **Total** | | **260** | **96** | **164** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -508,19 +508,19 @@ Source: `#repo-view` (`P:1287`), `.gtop` (`P:97–108`, `P:656–667`), `.tabs`/
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S01 | view | Opening a repo hides `#chat-view` and shows `#repo-view`; exactly one `.tab` carries `.on`, and it is the tab being shown (`showRepoMode`, `P:2387`). | `dom:u04_chrome.mjs#mode-switch` | todo | |
-| U04-S02 | view | `.gtop` (P:97, restyled P:656): 24×24 `.gtile` letter tile, breadcrumb `owner / repo` in 15px, `Private` `.vis` pill, right-aligned rounded search. No border on the bar (`border-bottom:0`). Page body starts directly under the tab bar. | `shot:1440x900/dark/repo-code` | todo | |
-| U04-S03 | view | Breadcrumb classes: `.o` (owner) `--fg-muted`/400, `.r` (repo) `--fg`/600, `.sep` muted; hover on either becomes `--link` with no underline (`P:628–630`). | `css:u_tokens.mjs#breadcrumb` | todo | |
-| U04-S04 | view | Tab bar (`P:669–675`): 8 tabs, `height:44px`, `padding:0 10px`, `gap:6px`, `font-size:13px`, `--fg-muted` when idle, `--fg`/500 with `2px` `--fg` underline when `.on`; horizontal overflow scrolls rather than wrapping. | `css:u_tokens.mjs#tabbar` | todo | |
-| U04-S05 | view | Tab names are **verbatim and in order**: `Bots` (with 6×6 live dot), `Code`, `Issues 0`, `Pull requests 3`, `Actions`, `Projects`, `Security and quality 1`, `Insights` (`P:1301–1308`). Counts are `.cn` pills (11px, `--bg-muted`); they come from real data or are omitted, never faked (D4/D29 "no fake numbers"). | `dom:u04_chrome.mjs#tabs` | todo | |
-| U04-S06 | state | Tab counts reflect real counts and update without reload after an action (approve a submission → PR count changes). A tab with no data shows `0`, not a hidden pill. | `dom:u04_chrome.mjs#counts-live` | todo | spec-derived |
-| U04-S07 | animation | Page switch animates `fadeIn .16s ease` on `.page.on` (`P:995`); the tab underline changes instantly (no transition declared at `P:670`). | `css:u_motion.mjs#page-fade` | todo | |
-| U04-S08 | interaction | Tab switching is reachable by keyboard (`←/→` inside the tablist, `Home`/`End`), each tab is a `<button>` with `aria-selected`; a deep link (`?page=code`) opens the same state (`P:2421–2434`). | `dom:u04_chrome.mjs#tab-keyboard` | todo | spec-derived |
-| U04-S09 | state | Code-page right panel collapse widens content to one column (`P:752–753`); every other repo page keeps its own two-column layout (`.with-side` `P:144`, `.sec-grid` `P:190`, `.repo-layout` `P:228`). | `dom:u04_chrome.mjs#per-tab-layout` | todo | |
-| U04-S10 | state | Loading: each repo page shows a per-page skeleton while `repo.*` requests are in flight, never an empty state. | `dom:u04_states.mjs#loading` | todo | spec-derived |
-| U04-S11 | state | Error: a failed `repo.*` call renders an error block with the mapped Chinese message + retry, and leaves the breadcrumb/tabs intact (S18 D1–D4). | `dom:u04_states.mjs#error` | todo | spec-derived |
-| U04-S12 | state | Disconnected: a banner states the kernel is unreachable; the current tab keeps its last rendered content and the tab bar stays usable (no white screen). | `dom:u04_states.mjs#disconnected` | todo | spec-derived |
-| U04-S13 | state | Honest-empty contract: every data-bearing element carries `data-source` and, where applicable, `data-empty` (18 `data-source` annotations exist at `P:1098–1584`); a completeness check fails when a page has data elements without annotations (doc 11 §8.2). | `run:u04_contract.mjs#annotations` | todo | spec-derived |
+| U04-S01 | view | Opening a repo hides `#chat-view` and shows `#repo-view`; exactly one `.tab` carries `.on`, and it is the tab being shown (`showRepoMode`, `P:2387`). | `dom:u04_repo.mjs#U04-S01` | done |  |
+| U04-S02 | view | `.gtop` (P:97, restyled P:656): 24×24 `.gtile` letter tile, breadcrumb `owner / repo` in 15px, `Private` `.vis` pill, right-aligned rounded search. No border on the bar (`border-bottom:0`). Page body starts directly under the tab bar. | `dom:u04_repo.mjs#U04-S02`; `shot:u04/01-code.png` | done |  |
+| U04-S03 | view | Breadcrumb classes: `.o` (owner) `--fg-muted`/400, `.r` (repo) `--fg`/600, `.sep` muted; hover on either becomes `--link` with no underline (`P:628–630`). | `dom:u04_repo.mjs#U04-S03` | done |  |
+| U04-S04 | view | Tab bar (`P:669–675`): 8 tabs, `height:44px`, `padding:0 10px`, `gap:6px`, `font-size:13px`, `--fg-muted` when idle, `--fg`/500 with `2px` `--fg` underline when `.on`; horizontal overflow scrolls rather than wrapping. | `dom:u04_repo.mjs#U04-S04` | done |  |
+| U04-S05 | view | Tab names are **verbatim and in order**: `Bots` (with 6×6 live dot), `Code`, `Issues 0`, `Pull requests 3`, `Actions`, `Projects`, `Security and quality 1`, `Insights` (`P:1301–1308`). Counts are `.cn` pills (11px, `--bg-muted`); they come from real data or are omitted, never faked (D4/D29 "no fake numbers"). | `dom:u04_repo.mjs#U04-S05` | done |  |
+| U04-S06 | state | Tab counts reflect real counts and update without reload after an action (approve a submission → PR count changes). A tab with no data shows `0`, not a hidden pill. | `dom:u04_repo.mjs#U04-S06`（candidate.updated 即时刷新） | done |  |
+| U04-S07 | animation | Page switch animates `fadeIn .16s ease` on `.page.on` (`P:995`); the tab underline changes instantly (no transition declared at `P:670`). | `dom:u04_repo.mjs#U04-S07` | done |  |
+| U04-S08 | interaction | Tab switching is reachable by keyboard (`←/→` inside the tablist, `Home`/`End`), each tab is a `<button>` with `aria-selected`; a deep link (`?page=code`) opens the same state (`P:2421–2434`). | `dom:u04_repo.mjs#U04-S08` | done |  |
+| U04-S09 | state | Code-page right panel collapse widens content to one column (`P:752–753`); every other repo page keeps its own two-column layout (`.with-side` `P:144`, `.sec-grid` `P:190`, `.repo-layout` `P:228`). | `dom:u04_repo.mjs#U04-S09` | done |  |
+| U04-S10 | state | Loading: each repo page shows a per-page skeleton while `repo.*` requests are in flight, never an empty state. | `dom:u04_repo.mjs#U04-S10` | done | spec-derived |
+| U04-S11 | state | Error: a failed `repo.*` call renders an error block with the mapped Chinese message + retry, and leaves the breadcrumb/tabs intact (S18 D1–D4). | `dom:u04_repo.mjs#U04-S11` | done | spec-derived |
+| U04-S12 | state | Disconnected: a banner states the kernel is unreachable; the current tab keeps its last rendered content and the tab bar stays usable (no white screen). | `dom:u04_repo.mjs#U04-S12`; `shot:u04/11-disconnected.png` | done | spec-derived |
+| U04-S13 | state | Honest-empty contract: every data-bearing element carries `data-source` and, where applicable, `data-empty` (18 `data-source` annotations exist at `P:1098–1584`); a completeness check fails when a page has data elements without annotations (doc 11 §8.2). | `dom:u04_repo.mjs#U04-S13`（7 页 34 个 data-source） | done | spec-derived |
 
 ### 9.2 Bots tab
 
@@ -528,75 +528,75 @@ Covered by U02-S30…S33. One row here for the tab-level frame only.
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S14 | view | `#pg-bots` has `padding:0` and the repo chat fills the body height; the `.repo-chat` height is `calc(100vh - 92px)` in the prototype (`P:952–953`) which assumes a 92px chrome that v3 does not have — measure and use the real chrome height so the composer sits on the viewport bottom. | `dom:u04_chrome.mjs#bots-height` | todo | gap |
+| U04-S14 | view | `#pg-bots` has `padding:0` and the repo chat fills the body height; the `.repo-chat` height is `calc(100vh - 92px)` in the prototype (`P:952–953`) which assumes a 92px chrome that v3 does not have — measure and use the real chrome height so the composer sits on the viewport bottom. | `dom:u04_repo.mjs#U04-S14` | done | gap |
 
 ### 9.3 Code tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S15 | view | Top bar (`.bar2`, `P:230–234`; markup `P:1339–1349`): split branch button (`main` + caret, `.split` radius, no seam) with an adjacent count button; `Go to file`; `Add file ▾`; right-aligned commit statline with 18px avatar, bold message, mono SHA and relative time; the side toggle at the end. | `shot:1440x900/dark/repo-code` | todo | |
-| U04-S16 | view | Files table (`.files`, `P:236–243`; markup `P:1350–1361`): header `Name` / `Last commit message` / right-aligned `Last commit date`; rows 13px, icon 16px, hover `--row-hover`, folder vs file icons differ; the date column is `150px` wide. | `dom:u04_code.mjs#files` | todo | |
-| U04-S17 | state | Files table shows real `repo.tree` data (dirs first, then files, or the platform's order — record which), `truncated:true` renders an explicit "showing first N of M" row rather than silently cutting the list (doc 11 §9 caps). | `dom:u04_code.mjs#tree-truncated` | todo | spec-derived |
-| U04-S18 | view | README block (`.readme`, `P:245–256`; markup `P:1363–1376`): header 13px/600 with an icon, body `24px 32px` padding, `16px/1.6` text, `h1` `2em` with a bottom border, `pre` on `--bg-muted` with radius, `blockquote` with a `.25em` left border. It is rendered from sanitized server-side HTML (D3), never `innerHTML` on raw input. | `dom:u04_code.mjs#readme` | todo | |
-| U04-S19 | state | README absent → the block is omitted (or shows the honest "no README" copy); README > 256 KiB is truncated with a notice. | `dom:u04_code.mjs#readme-missing` | todo | spec-derived |
-| U04-S20 | view | About sidebar (`P:1377–1396`; `.side` `P:257`): description, `about-fork` block (`fork of <b>owner/repo</b>` + `upstream 未配置 · …`), external link row, topic pills, Releases / Packages / Contributors blocks with counts, Languages bar + legend. Sidebar column is `296px` (`P:228`), gaps `22px` (`P:257`). | `shot:1440x900/dark/repo-code-about` | todo | |
-| U04-S21 | state | About is derived, never guessed: `fork of` appears only when an `upstream` remote exists; otherwise `upstream 未配置` (doc 11 §7.4). Languages come from `repo.stats` or the block is omitted. | `dom:u04_code.mjs#about-honest` | todo | spec-derived |
-| U04-S22 | state | Long paths: a 120-character file name truncates inside `.name-cell` with `ellipsis` and keeps the row height (`.name-cell`, `P:243`); a long commit message truncates in `.cell-msg` (`P:244`). | `dom:u04_code.mjs#long-paths` | todo | |
+| U04-S15 | view | Top bar (`.bar2`, `P:230–234`; markup `P:1339–1349`): split branch button (`main` + caret, `.split` radius, no seam) with an adjacent count button; `Go to file`; `Add file ▾`; right-aligned commit statline with 18px avatar, bold message, mono SHA and relative time; the side toggle at the end. | `dom:u04_repo.mjs#U04-S15` | done |  |
+| U04-S16 | view | Files table (`.files`, `P:236–243`; markup `P:1350–1361`): header `Name` / `Last commit message` / right-aligned `Last commit date`; rows 13px, icon 16px, hover `--row-hover`, folder vs file icons differ; the date column is `150px` wide. | `dom:u04_repo.mjs#U04-S17` | todo | no proof: `TreeEntry`（doc 17 §2 / V01）没有 per-file last commit，三列里的「Last commit message/date」只能是猜；页面用 `Name / 大小` 两列，见规格 §4 偏差 2 与 §5 缺帧表 |
+| U04-S17 | state | Files table shows real `repo.tree` data (dirs first, then files, or the platform's order — record which), `truncated:true` renders an explicit "showing first N of M" row rather than silently cutting the list (doc 11 §9 caps). | `dom:u04_repo.mjs#U04-S17` | done | spec-derived |
+| U04-S18 | view | README block (`.readme`, `P:245–256`; markup `P:1363–1376`): header 13px/600 with an icon, body `24px 32px` padding, `16px/1.6` text, `h1` `2em` with a bottom border, `pre` on `--bg-muted` with radius, `blockquote` with a `.25em` left border. It is rendered from sanitized server-side HTML (D3), never `innerHTML` on raw input. | `dom:u04_repo.mjs#U04-S18` | done |  |
+| U04-S19 | state | README absent → the block is omitted (or shows the honest "no README" copy); README > 256 KiB is truncated with a notice. | `dom:u04_repo.mjs#U04-S19`（B2 无 README / 256 KiB 截断标记） | done | spec-derived |
+| U04-S20 | view | About sidebar (`P:1377–1396`; `.side` `P:257`): description, `about-fork` block (`fork of <b>owner/repo</b>` + `upstream 未配置 · …`), external link row, topic pills, Releases / Packages / Contributors blocks with counts, Languages bar + legend. Sidebar column is `296px` (`P:228`), gaps `22px` (`P:257`). | `test:tests/test_u04_repo_views.py#test_about_sidebar_omits_blocks_without_a_frame`; `shot:u04/02-code-dir.png` | done |  |
+| U04-S21 | state | About is derived, never guessed: `fork of` appears only when an `upstream` remote exists; otherwise `upstream 未配置` (doc 11 §7.4). Languages come from `repo.stats` or the block is omitted. | `dom:u04_repo.mjs#U04-S21` | done | spec-derived |
+| U04-S22 | state | Long paths: a 120-character file name truncates inside `.name-cell` with `ellipsis` and keeps the row height (`.name-cell`, `P:243`); a long commit message truncates in `.cell-msg` (`P:244`). | `dom:u04_repo.mjs#U04-S22` | done |  |
 
 ### 9.4 Issues tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S23 | view | Issues page: `Issues` heading 20px/400, a **disabled** `New issue` button (disabled because the product does not create issues), and the honest empty box (`P:1397–1407`). | `dom:u04_issues.mjs#empty` | todo | |
-| U04-S24 | view | Empty copy verbatim: `No issues found` as `.empty2 .big`, then `这个仓库还没有 Issues。` and the explainer naming 变更收件箱 and Pull requests（本地提交）; `data-source="（无）"`, `data-empty="No issues found"` (`P:1399`; copy at `P:1400–1402`). | `dom:u04_issues.mjs#copy` | todo | |
-| U04-S25 | state | If the remote actually has issues (read is supported), the page lists them instead of the empty state — the empty state is a *result*, not a hardcoded page (D4: Issues is honest-empty only where there is no data). | `dom:u04_issues.mjs#real-data` | todo | question |
+| U04-S23 | view | Issues page: `Issues` heading 20px/400, a **disabled** `New issue` button (disabled because the product does not create issues), and the honest empty box (`P:1397–1407`). | `dom:u04_repo.mjs#U04-S23` | done |  |
+| U04-S24 | view | Empty copy verbatim: `No issues found` as `.empty2 .big`, then `这个仓库还没有 Issues。` and the explainer naming 变更收件箱 and Pull requests（本地提交）; `data-source="（无）"`, `data-empty="No issues found"` (`P:1399`; copy at `P:1400–1402`). | `dom:u04_repo.mjs#U04-S23` | todo | no proof: 空态文案是「Issues 读不到」（无 `remote.issue.list` 帧），不是原型那句「这个仓库还没有 Issues。」——写后者就是替一个我们读不到的远端断言「没有」 |
+| U04-S25 | state | If the remote actually has issues (read is supported), the page lists them instead of the empty state — the empty state is a *result*, not a hardcoded page (D4: Issues is honest-empty only where there is no data). | `dom:u04_repo.mjs#U04-S25` | todo | blocked: `remote.issue.list` 未提供（D04b 明确不做），远程有 issue 也读不到 |
 
 ### 9.5 Pull requests tab (local submissions)
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S26 | view | Layout `.with-side` `240px + 1fr`, gap `24px` (`P:144`); left `.side-nav` with `筛选` items (等待评审 / 进行中 / 已完成, first `.on`) and the 说明 block (`P:1411–1420`; header markup `P:1417–1420`). | `dom:u04_pulls.mjs#layout` | todo | |
-| U04-S27 | view | Header: `Pull requests` 20px/400, the `.pill-local` badge `local · not pushed` (11px, 600, `--attention`, 1px border, radius 999px; `P:301`), disabled `New pull request`. | `dom:u04_pulls.mjs#header` | todo | |
-| U04-S28 | view | Policy line (`.policy-line`, `P:356–358`): `本地提交` neutral label, the explainer sentence with `<code>main</code>`, and right-aligned `本仓库策略：assisted`; carries `data-source="submission.list"` (`P:1421`). | `dom:u04_pulls.mjs#policy-line` | todo | |
-| U04-S29 | view | Tab bar `待审 2` / `要求修改 1` / `已完成 3` (`.tabbar`, `P:153`; markup `P:1426`) plus filters row `Bot ▾ / 工作流 ▾ / Label ▾` and right-aligned `Sort: Newest ▾` (`P:1429`). | `dom:u04_pulls.mjs#tabbar` | todo | |
-| U04-S30 | view | Submission rows (`.sub-row`, `P:341–349`): state label, title link, meta line with 16px avatar, Bot name, branch `code`, `→ main`, round and decision; right-aligned mono diff stat. Three rows in the prototype (`#12` 待审, `#11` 要求修改, `#9` 已集成) (`P:1430–1453`). | `dom:u04_pulls.mjs#rows` | todo | |
-| U04-S31 | interaction | Clicking a row opens the submission page (U05) and preserves the PR tab as the back target (`data-submission` handler, `P:2182–2192`). | `run:u04_pulls.mjs#open-detail` | todo | |
-| U04-S32 | state | Honest empty: with no submissions, the box shows `No submissions yet` from `data-empty` (`P:1430`) and the policy line still explains what a submission is. | `dom:u04_pulls.mjs#empty` | todo | |
-| U04-S33 | state | Rows are never presented as remote PRs: the `local · not pushed` badge is on the page and every row keeps its state label (D4). | `dom:u04_pulls.mjs#never-remote` | todo | |
+| U04-S26 | view | Layout `.with-side` `240px + 1fr`, gap `24px` (`P:144`); left `.side-nav` with `筛选` items (等待评审 / 进行中 / 已完成, first `.on`) and the 说明 block (`P:1411–1420`; header markup `P:1417–1420`). | `dom:u04_repo.mjs#U04-S26` | done |  |
+| U04-S27 | view | Header: `Pull requests` 20px/400, the `.pill-local` badge `local · not pushed` (11px, 600, `--attention`, 1px border, radius 999px; `P:301`), disabled `New pull request`. | `dom:u04_repo.mjs#U04-S27` | done |  |
+| U04-S28 | view | Policy line (`.policy-line`, `P:356–358`): `本地提交` neutral label, the explainer sentence with `<code>main</code>`, and right-aligned `本仓库策略：assisted`; carries `data-source="submission.list"` (`P:1421`). | `dom:u04_repo.mjs#U04-S28` | done |  |
+| U04-S29 | view | Tab bar `待审 2` / `要求修改 1` / `已完成 3` (`.tabbar`, `P:153`; markup `P:1426`) plus filters row `Bot ▾ / 工作流 ▾ / Label ▾` and right-aligned `Sort: Newest ▾` (`P:1429`). | `dom:u04_repo.mjs#U04-S29` | done |  |
+| U04-S30 | view | Submission rows (`.sub-row`, `P:341–349`): state label, title link, meta line with 16px avatar, Bot name, branch `code`, `→ main`, round and decision; right-aligned mono diff stat. Three rows in the prototype (`#12` 待审, `#11` 要求修改, `#9` 已集成) (`P:1430–1453`). | `dom:u04_repo.mjs#U04-S30` | done |  |
+| U04-S31 | interaction | Clicking a row opens the submission page (U05) and preserves the PR tab as the back target (`data-submission` handler, `P:2182–2192`). | `dom:u04_repo.mjs#U04-S31` | todo | blocked: 提交页是 U05；点行只如实说明「详情帧尚未接线」，不假装打开一个不存在的页面 |
+| U04-S32 | state | Honest empty: with no submissions, the box shows `No submissions yet` from `data-empty` (`P:1430`) and the policy line still explains what a submission is. | `dom:u04_repo.mjs#U04-S32` | done |  |
+| U04-S33 | state | Rows are never presented as remote PRs: the `local · not pushed` badge is on the page and every row keeps its state label (D4). | `dom:u04_repo.mjs#U04-S33` | done |  |
 
 ### 9.6 Actions tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S34 | view | Two-column `.actions-wrap` `280px + 1fr`, gap `24px` (`P:173`); left workflow box with `All workflows` (`.wf.on`), `publish 1`, `Tests`, then a `Workflows` list of 6 items; right side: heading `publish`, filter search, `Run workflow ▾`, filter pills `✓ 0 success` / `× 0 failure` / `1 次运行` / `Sort: Most recent`. | `dom:u04_actions.mjs#layout` | todo | |
-| U04-S35 | view | Run rows (`.run-item`, `P:180–188`; markup `P:1625–1649`): status icon (ok `--success` / fail `--danger` / wait `--attention`), title `build · <commit subject>`, meta `#n · branch · avatar · time · duration`, right state label `Success` / `Failure` / `Queued`. | `dom:u04_actions.mjs#runs` | todo | |
-| U04-S36 | state | Runs map to real task runs/turns (doc 11 §7.4 "Actions = task runs / turns"); when there is no data the counts read `0` and the list is honestly empty — the prototype's three sample rows are mock and must not survive. | `dom:u04_actions.mjs#real-data` | todo | |
+| U04-S34 | view | Two-column `.actions-wrap` `280px + 1fr`, gap `24px` (`P:173`); left workflow box with `All workflows` (`.wf.on`), `publish 1`, `Tests`, then a `Workflows` list of 6 items; right side: heading `publish`, filter search, `Run workflow ▾`, filter pills `✓ 0 success` / `× 0 failure` / `1 次运行` / `Sort: Most recent`. | `dom:u04_repo.mjs#U04-S34` | done |  |
+| U04-S35 | view | Run rows (`.run-item`, `P:180–188`; markup `P:1625–1649`): status icon (ok `--success` / fail `--danger` / wait `--attention`), title `build · <commit subject>`, meta `#n · branch · avatar · time · duration`, right state label `Success` / `Failure` / `Queued`. | `dom:u04_repo.mjs#U04-S34` | todo | no proof: 没有「这个仓库的全部运行」帧（只有 `run.status {runId}` / `task.status`），行无处可取；按 Q15 不许摆样例行 |
+| U04-S36 | state | Runs map to real task runs/turns (doc 11 §7.4 "Actions = task runs / turns"); when there is no data the counts read `0` and the list is honestly empty — the prototype's three sample rows are mock and must not survive. | `dom:u04_repo.mjs#U04-S36` | done |  |
 
 ### 9.7 Projects tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S37 | view | Projects page: heading, `All` / `Templates` tabbar, search + `Sort: Recently updated ▾`, inner tabbar `Open 0` / `Closed 0`, empty box `No projects found` + `这个仓库还没有 Projects。` + the "参照页保持名称与空态；不伪造项目数据" note (`P:1655–1664`). | `dom:u04_projects.mjs#empty` | todo | |
+| U04-S37 | view | Projects page: heading, `All` / `Templates` tabbar, search + `Sort: Recently updated ▾`, inner tabbar `Open 0` / `Closed 0`, empty box `No projects found` + `这个仓库还没有 Projects。` + the "参照页保持名称与空态；不伪造项目数据" note (`P:1655–1664`). | `dom:u04_repo.mjs#U04-S37`; `shot:u04/05-projects.png` | done |  |
 
 ### 9.8 Security and quality tab
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S38 | view | `.sec-grid` `1fr + 300px`, gap `24px` (`P:190`); left: `Security` heading + `Report a vulnerability` button, `SECURITY.md` box with `.policy` typography (`16px`, `line-height:1.6`, `h3` 16px with 16px top margin), `Security advisories` box with a success check and `0 个 advisory`. | `dom:u04_security.mjs#layout` | todo | |
-| U04-S39 | view | Right column `Quality` checklist: 4 rows with `✓` (success) or `—` (muted) and labels `Security policy`, `Dependabot enabled`, `Code scanning`, `Secret scanning` (`.checklist`, `P:216–220`). | `dom:u04_security.mjs#quality` | todo | |
-| U04-S40 | state | Audit denylist: the page reads `audit.list` and must redact secrets/paths exactly like the kernel does (doc 11 §7.4 "path/secret redaction"); a fixture audit row containing `/home/x/.ssh/id_rsa` and `ghp_…` renders `<路径>` / `<凭据>`. | `dom:u04_security.mjs#redaction` | todo | spec-derived |
+| U04-S38 | view | `.sec-grid` `1fr + 300px`, gap `24px` (`P:190`); left: `Security` heading + `Report a vulnerability` button, `SECURITY.md` box with `.policy` typography (`16px`, `line-height:1.6`, `h3` 16px with 16px top margin), `Security advisories` box with a success check and `0 个 advisory`. | `dom:u04_repo.mjs#U04-S38` | done |  |
+| U04-S39 | view | Right column `Quality` checklist: 4 rows with `✓` (success) or `—` (muted) and labels `Security policy`, `Dependabot enabled`, `Code scanning`, `Secret scanning` (`.checklist`, `P:216–220`). | `dom:u04_repo.mjs#U04-S39` | done |  |
+| U04-S40 | state | Audit denylist: the page reads `audit.list` and must redact secrets/paths exactly like the kernel does (doc 11 §7.4 "path/secret redaction"); a fixture audit row containing `/home/x/.ssh/id_rsa` and `ghp_…` renders `<路径>` / `<凭据>`. | `dom:u04_repo.mjs#U04-S40`; `test:tests/test_u04_repo_views.py#test_audit_rows_are_redacted_before_rendering` | done | spec-derived |
 
 ### 9.9 Insights tab (11 subpages)
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U04-S41 | view | `#insNav` lists exactly 11 entries in this order: `Repository insights New`, `Pulse`, `Contributors`, `Community standards`, `Commits`, `Code frequency`, `Dependency graph`, `Network`, `Forks`, `Actions usage metrics`, `Actions performance metrics` (`P:1699–1711`); switching swaps one `.ins-page.on` (`P:2104–2114`). | `dom:u04_insights.mjs#nav` | todo | |
-| U04-S42 | view | Shared insight components: `.stat-cards` `repeat(4,…)` gap 12px (`P:202`), `.statcard` label 12px / value 22px/600 `-.02em` / delta 12px; `.chart` box with header `.t` 14px/600 + `.p` 12px muted; `.bars` height `140px`, bars `--chart-bar`, radius `2px 2px 0 0`, `min-height:2px`, labels row 11px (`P:205–215`). | `css:u_tokens.mjs#insight-components` | todo | |
-| U04-S43 | view | `ins-commits` renders **52 bars** generated from real per-week counts (`#commitBars`, prototype loop at `P:2117–2122` is mock `Math.sin`), with month labels `2025-11 … 2026-11`. | `dom:u04_insights.mjs#commits-52` | todo | gap |
-| U04-S44 | view | Honest empties use the prototype copy: `没有足够的数据生成此图。此仓库的 commit 数较少，或本周无提交。` (code frequency, `P:1787`), `该仓库还没有被 fork。` (forks, `P:1812`), `本月暂无 Actions 运行数据。` (usage/perf, `P:1837`), and the network note `本仓库网络中没有分支或 fork 的提交。` (`P:1824`). `#netwrap` is empty when there is no graph (`P:2124`). | `dom:u04_insights.mjs#empties` | todo | |
-| U04-S45 | state | Every insight number is real or the subpage shows its empty copy — `Pulse` cards at 0/0/0/1, `Actions usage` 0s and `—` for averages must come from data, never from the prototype's literals (`P:1741–1845`). | `dom:u04_insights.mjs#real-numbers` | todo | spec-derived |
-| U04-S46 | view | 11 subpages all exist and are reachable; a missing subpage is a gate failure (doc 15 §12: "11 Insights subpages switchable with real empty-state copy"). | `dom:u04_insights.mjs#all-subpages` | todo | |
-| U04-S47 | animation | List-row hover transitions: `.sub-row`, `.inbox-row`, `.iss`, `.rkb-subrow` use `background .12s linear` (`P:641`); PR/Inbox/Actions rows also `--row-hover` on hover (`P:340`, `P:380`, `P:183`). | `css:u_motion.mjs#row-hover-web` | todo | |
+| U04-S41 | view | `#insNav` lists exactly 11 entries in this order: `Repository insights New`, `Pulse`, `Contributors`, `Community standards`, `Commits`, `Code frequency`, `Dependency graph`, `Network`, `Forks`, `Actions usage metrics`, `Actions performance metrics` (`P:1699–1711`); switching swaps one `.ins-page.on` (`P:2104–2114`). | `dom:u04_repo.mjs#U04-S41` | done |  |
+| U04-S42 | view | Shared insight components: `.stat-cards` `repeat(4,…)` gap 12px (`P:202`), `.statcard` label 12px / value 22px/600 `-.02em` / delta 12px; `.chart` box with header `.t` 14px/600 + `.p` 12px muted; `.bars` height `140px`, bars `--chart-bar`, radius `2px 2px 0 0`, `min-height:2px`, labels row 11px (`P:205–215`). | `test:tests/test_u04_repo_views.py#test_insight_components_follow_the_prototype_metrics` | done |  |
+| U04-S43 | view | `ins-commits` renders **52 bars** generated from real per-week counts (`#commitBars`, prototype loop at `P:2117–2122` is mock `Math.sin`), with month labels `2025-11 … 2026-11`. | `dom:u04_repo.mjs#U04-S43` | done | gap |
+| U04-S44 | view | Honest empties use the prototype copy: `没有足够的数据生成此图。此仓库的 commit 数较少，或本周无提交。` (code frequency, `P:1787`), `该仓库还没有被 fork。` (forks, `P:1812`), `本月暂无 Actions 运行数据。` (usage/perf, `P:1837`), and the network note `本仓库网络中没有分支或 fork 的提交。` (`P:1824`). `#netwrap` is empty when there is no graph (`P:2124`). | `dom:u04_repo.mjs#U04-S44` | todo | no proof: code frequency / network / usage 的参考文案逐字在页上，但 forks 一行写的是「没有 fork 列表读帧」而不是「该仓库还没有被 fork。」——后者是一条我们无法验证的断言 |
+| U04-S45 | state | Every insight number is real or the subpage shows its empty copy — `Pulse` cards at 0/0/0/1, `Actions usage` 0s and `—` for averages must come from data, never from the prototype's literals (`P:1741–1845`). | `dom:u04_repo.mjs#U04-S45` | done | spec-derived |
+| U04-S46 | view | 11 subpages all exist and are reachable; a missing subpage is a gate failure (doc 15 §12: "11 Insights subpages switchable with real empty-state copy"). | `dom:u04_repo.mjs#U04-S46` | done |  |
+| U04-S47 | animation | List-row hover transitions: `.sub-row`, `.inbox-row`, `.iss`, `.rkb-subrow` use `background .12s linear` (`P:641`); PR/Inbox/Actions rows also `--row-hover` on hover (`P:340`, `P:380`, `P:183`). | `dom:u04_repo.mjs#U04-S47` | done |  |
 
 ---
 
