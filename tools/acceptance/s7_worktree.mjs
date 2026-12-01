@@ -39,6 +39,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { waitReposRendered } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -345,16 +346,7 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
-    // U09b：同 s6——`ready` 是握手就绪，面板文案要等第一轮 `repo.list` 回来。空列表渲染完成
-    // 的信号是 `#repo-empty` 从 hidden 变可见（产品的 renderRepos 完成点），等它再取初始态。
-    await page.waitForFunction(
-      () => {
-        const repos = document.getElementById("repos");
-        const empty = document.getElementById("repo-empty");
-        return repos?.dataset.state === "ready" && Boolean(empty) && empty.hidden === false;
-      },
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
 
     // ---- 1. 初始态：没选仓库 → idle，不装成「这个仓库还没有工作区」 ----
     const initial = await snapshot(page);

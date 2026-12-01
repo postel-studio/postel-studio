@@ -36,6 +36,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { waitReposRendered } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -354,18 +355,7 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
-    // U09b：`repos[data-state=ready]` 在**握手完成时**就被置上，而各面板的 idle 文案要等第一轮
-    // `repo.list` 回来（在那之前是「正在连接内核…」）。等"列表真的渲染过"再取样：空列表时
-    // `#repo-empty` 由 hidden 变可见，就是这一次 renderRepos 的完成信号（产品 assets.py 的
-    // `repoEmpty.hidden = list.length !== 0`）。拉长超时救不了这个——取样的是启动瞬间。
-    await page.waitForFunction(
-      () => {
-        const repos = document.getElementById("repos");
-        const empty = document.getElementById("repo-empty");
-        return repos?.dataset.state === "ready" && Boolean(empty) && empty.hidden === false;
-      },
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
 
     // ---- 初始态：没选仓库 → 两个面板都是 idle，不装成「这个仓库没有 Bot」 ----
     const initial = await snapshot(page);
