@@ -658,7 +658,8 @@ async function main() {
     check("U04-S32 没有提交：`No submissions yet` 来自 data-empty，策略行仍解释提交是什么",
       emptyPulls.state === "empty" && emptyPulls.empty === "No submissions yet"
         && emptyPulls.copy.includes("No submissions yet")
-        && Boolean(emptyPulls.policy) && emptyPulls.policy.includes("提交"), emptyPulls);
+        // 空态文案自己解释"这是什么"（派活给 Bot 后…），策略行仍给出真实模式（不在空态时消失）。
+        && emptyPulls.copy.includes("派活给 Bot") && Boolean(emptyPulls.policy), emptyPulls);
     // 回到有候选的仓库，后面的切状态/筛 Bot 还在这条数据上。
     await pickRepo(page, "proj");
     await sleep(900);

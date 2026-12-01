@@ -475,7 +475,7 @@ const SURFACES = [
   {
     id: "newmenu", world: "A", rows: ["U01b-S15"], protoPage: null,
     clip: { shipped: "#newmenu", prototype: "#newmenu" },
-    themes: ["dark"],
+    themes: ["dark", "light"],
     frame: true,
     deviations: ["D1 文字/图标 = 内容",
       "D4 S18 语义色板：搜索框/悬停底色（尺寸与圆角由 U01b-S16/S17 的 DOM 行断言）"],
@@ -501,7 +501,7 @@ const SURFACES = [
   },
   {
     id: "bot-chat", world: "B", rows: ["U02-S01"], protoPage: "bot",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: { shipped: ["#rail", "#bot-thread > *", "#bot-panel > *", ".rkb-composer"],
       prototype: [".crail", ".rkb-thread > *", ".rkb-panel > *", ".rkb-composer"] },
     deviations: ["D1 文字/气泡内文字/头像 = 内容与真实消息",
@@ -538,7 +538,7 @@ const SURFACES = [
   },
   {
     id: "repo-bots", world: "B", rows: ["U02-S30"], protoPage: "bots",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: { shipped: ["#rail", ".repo-chat-top", "#rp-thread > *",
       ".repo-chat .rkb-composer"],
     prototype: [".crail", ".grp-headpill", ".grp-thread > *", "#pg-bots .rkb-composer"] },
@@ -550,7 +550,7 @@ const SURFACES = [
   },
   {
     id: "code", world: "C", rows: ["U04-S02", "U04-S20"], protoPage: "code",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: {
       shipped: ["#rail", "#code-box", "#code-readme", "#code-side", "#code-statline"],
       prototype: [".crail", "#pg-code .files", "#pg-code .readme", "#pg-code .side",
@@ -570,7 +570,7 @@ const SURFACES = [
   },
   {
     id: "projects", world: "C", rows: ["U04-S37"], protoPage: "projects",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: { shipped: ["#rail", "#pg-projects .box"],
       prototype: [".crail", "#pg-projects .box"] },
     deviations: ["D1 文字/图标 = 内容", "D4 S18 语义色板"],
@@ -585,7 +585,7 @@ const SURFACES = [
   },
   {
     id: "disconnected", world: "C", rows: ["U04-S12"], protoPage: "code",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: {
       shipped: ["#rail", "#code-box", "#code-readme", "#code-side", "#code-statline"],
       prototype: [".crail", "#pg-code .files", "#pg-code .readme", "#pg-code .side",
@@ -626,7 +626,7 @@ const SURFACES = [
   },
   {
     id: "submission", world: "D", rows: ["U05-S02"], protoPage: "pulls",
-    clip: null, themes: ["dark"],
+    clip: null, themes: ["dark", "light"],
     maskSelectors: {
       shipped: ["#rail", "#sub-diff-box", "#sub-thread", "#sub-layout .side"],
       prototype: [".crail", "#pg-submission .repo-layout .box", "#pg-submission .rv-card",
@@ -831,9 +831,12 @@ async function bootWorld(env, id) {
 async function captureCase(browser, world, surface, viewport, theme) {
   const { page } = world;
   await page.setViewport({ ...viewport.size, deviceScaleFactor: DPR });
-  await setTheme(page, theme);
   if (surface.before) await surface.before(page, world);
   await page.goto(world.kernel.url, { waitUntil: "domcontentloaded" });
+  // 主题的单一出口是 localStorage；它按 origin 存。disconnected 的第二个视口会重启内核
+  // （端口变了 → origin 变了），所以主题必须在**当前 origin** 上写，再 reload 走首帧引导。
+  await setTheme(page, theme);
+  await page.reload({ waitUntil: "domcontentloaded" });
   await waitConnected(page);
   await surface.prepare(page, world);
   await sleep(500);
@@ -939,6 +942,9 @@ async function captureCase(browser, world, surface, viewport, theme) {
     `PARITY ${name}: ${(diff.ratio * 100).toFixed(3)}% (≤0.5%) `
     + `unmasked=${diff.total} masked=${diff.masked} dy=${diff.dy} `
     + `theme=${theme}/${protoTheme} ${ok ? "✓" : "✗"}\n`);
+  // 供 U09-S04 的 run-record 解析：`run:u09_shots.mjs#<surface>`。
+  process.stdout.write(`CHECK ${surface.id} ${ok ? "✓" : "✗"} ${name} `
+    + `${(diff.ratio * 100).toFixed(3)}% masked=${diff.masked}/${diff.total + diff.masked}\n`);
   return {
     row: surface.rows.join(","),
     surface: surface.id,
@@ -1038,6 +1044,8 @@ async function main() {
     ok: failed === 0,
   };
   await writeFile(join(out, "parity.json"), JSON.stringify(manifest, null, 2), "utf8");
+  process.stdout.write(`CHECK threshold ${failed === 0 ? "✓" : "✗"} `
+    + `每张截图 ≤ ${(THRESHOLD * 100).toFixed(1)}%，共 ${cases.length} 个 case\n`);
   process.stdout.write(`\nPARITY 矩阵：${cases.length} 个 case，${failed} 个超阈值/失败\n`);
   process.stdout.write(`manifest：${join(out, "parity.json")}\n`);
   if (failed > 0) {

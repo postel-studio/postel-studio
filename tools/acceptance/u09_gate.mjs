@@ -376,6 +376,15 @@ export function resolveRef(ref, ctx) {
     }
     const path = scriptPath(ref.script);
     if (!existsSync(path)) return { ok: false, detail: `脚本不存在：${ref.script}` };
+    // 门禁自己的 proof：`run:u09_gate.mjs#no-todo` 是"这次运行正在执行的检查"。
+    // 它不可能出现在 run-record 里（会递归），所以按源码里的检查名解析。
+    if (ref.script === "u09_gate.mjs") {
+      const source = readFileSync(path, "utf8");
+      if (!labelInSource(source, ref.label)) {
+        return { ok: false, detail: `u09_gate.mjs 里没有检查「${ref.label}」` };
+      }
+      return { ok: true, detail: `u09_gate.mjs#${ref.label}（本次运行）` };
+    }
     if (record) {
       const run = record.scripts?.find((item) => item.name === ref.script);
       if (!run) return { ok: false, detail: `本次 run-record 没跑 ${ref.script}` };
@@ -746,6 +755,10 @@ function checkShots(doc, manifest, options) {
       for (const viewport of ["1440x900", "1280x800"]) {
         if (!viewports.has(viewport)) problems.push(`${row.id}（${surface}）缺 ${viewport} 的 parity case`);
       }
+      const themes = new Set(cases.map((item) => item.theme));
+      for (const theme of ["dark", "light"]) {
+        if (!themes.has(theme)) problems.push(`${row.id}（${surface}）缺 ${theme} 主题的 parity case（U09-S05）`);
+      }
       if (!cases.every((item) => item.ok && item.ratio <= manifest.threshold)) {
         const bad = cases.filter((item) => !item.ok || item.ratio > manifest.threshold)
           .map((item) => `${item.viewport}/${item.theme} ${(item.ratio * 100).toFixed(3)}%`);
@@ -785,10 +798,12 @@ async function selfTest(baseOptions) {
   {
     const dir = join(work, "g1");
     await mkdir(dir, { recursive: true });
-    const text = baseChecklist.replace(
-      "| U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | todo | |",
-      "| U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | done | |",
-    );
+    const start = baseChecklist.indexOf("| U05-S20 |");
+    if (start < 0) throw new Error("selftest G1 找不到 U05-S20 行");
+    const end = baseChecklist.indexOf("\n", start);
+    const row = baseChecklist.slice(start, end);
+    const flippedRow = row.replace("| todo |", "| done |");
+    const text = baseChecklist.slice(0, start) + flippedRow + baseChecklist.slice(end);
     if (text === baseChecklist) throw new Error("selftest G1 的锚点没命中（清单被改过？）");
     const path = join(dir, "checklist.md");
     await writeFile(path, text, "utf8");
@@ -894,6 +909,40 @@ async function runFull(options) {
   process.stdout.write("\n=== U09-S08：keyboard-only ===\n");
   const keyboard = await nodeRun("u09_keyboard.mjs", ["--out", options.outDir]);
   if (keyboard.code !== 0) browserOk = false;
+
+  // 把 U09 自己的三个 harness 也写进 run-record（清单里 U09-S05/06/07/08 的 proof 指向它们）。
+  // u09_all 的 record 只含切片脚本；这里合并，而不是再跑一遍。
+  const merged = loadJson(recordPath) ?? { scripts: [] };
+  merged.scripts = merged.scripts ?? [];
+  const labelsOf = (output) => {
+    const labels = [];
+    let failed = 0;
+    for (const line of String(output).split("\n")) {
+      const text = line.trim();
+      const match = /^CHECK\s+([✓✗])\s+(\d+)\s+(.*)$/.exec(text);
+      if (match) {
+        labels.push(match[3]);
+        if (match[1] === "✗") failed += 1;
+        continue;
+      }
+      const named = /^CHECK\s+(\S+)\s+([✓✗])(?:\s|$)/.exec(text);
+      if (named && named[1] !== "✓" && named[1] !== "✗") {
+        labels.push(named[1]);
+        if (named[2] === "✗") failed += 1;
+      }
+    }
+    return { labels, failed };
+  };
+  merged.scripts.push({ slice: "U09", name: "u09_all.mjs", exitCode: all.code,
+    checks: 0, labels: [], failedChecks: 0, skipped: null });
+  for (const [name, run] of [["u09_shots.mjs", shots], ["u09_motion.mjs", motion],
+    ["u09_keyboard.mjs", keyboard]]) {
+    const parsed = labelsOf(run.output);
+    merged.scripts.push({ slice: "U09", name, exitCode: run.code,
+      checks: parsed.labels.length, labels: parsed.labels, failedChecks: parsed.failed,
+      skipped: null });
+  }
+  await writeFile(recordPath, JSON.stringify(merged, null, 2), "utf8");
 
   const code = await runGate({
     ...options,

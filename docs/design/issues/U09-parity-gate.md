@@ -95,7 +95,7 @@ whole proof and any row could cite any script.
 | Text regions | **0 %** | U09-S06: text boxes are masked (they carry fixture-vs-real data); the copy is proven by the `dom:`/`test:` rows. The mask is reported per screenshot, so a growing mask is visible. |
 | DPR / browser / fonts | 2, same Chrome launch, same font stack | U09-S05: "rendered at the same time as the app image (same browser, same DPR, same font set)". Both images are element/page screenshots taken in the same Chrome process. |
 | Reduced motion | `transition-duration`/`animation-duration` ≤ **0.01 ms** | U01a-S31 (`P:1008–1010`), exercised by U09-S07. |
-| Parity case coverage | 2 viewports × the row's declared theme(s) | §0.1: `1440×900` and `1280×800`; `dark`+`light` when the row names light. |
+| Parity case coverage | **2 viewports × 2 themes** for every `shot:` row (4 cases/surface) | U09-S05: "both viewports × both themes"; §0.1: `1440×900`/`1280×800`, `dark`/`light`. |
 
 ### 3.1 Accepted deviations — named, not thresholded
 
@@ -185,7 +185,7 @@ The re-audit is mechanical, not a reread:
 | `no-mock-leak` | 9 mock shapes, 0 hits; 1 explicit allow (`postel-studio/postel-studio`, U07-S14) |
 | `reaudit` | §1 counts match the tables; 0 rows demoted; both gaps still `todo` |
 | `all-scripts` | 14/14 slice scripts green (`u00_coverage` + 13 browser suites) |
-| `shots` | 18 parity cases, worst **0.18 %** ≤ 0.5 % |
+| `shots` | 32 parity cases (8 surfaces × 2 viewports × 2 themes), worst **0.18 %** ≤ 0.5 % |
 | `reduced` | 18/18 checks (17 animation rows + the reduce-media probe) |
 | `keyboard` | 17/17 checks; focus path recorded in `keyboard.json` |
 | `target` | `check.sh parity` exists, not in `fast`/`all`, has the SKIP branch |
@@ -195,13 +195,13 @@ Screenshot matrix (`docs/design/shots/u09/parity.json`; masked % is named in §3
 | surface | viewport(s) | theme(s) | diff | masked |
 |---|---|---|---|---|
 | rail | 1440x900, 1280x800 | dark, light | 0.156 % / 0.157 % / 0.181 % / 0.182 % | 20.5 % |
-| newmenu | both | dark | 0.001 % | 27.1 % |
-| bot-chat | both | dark | 0.002 % / 0.003 % | 76.8 % / 87.0 % |
-| repo-bots | both | dark | 0.001 % | 45.3 % / 51.6 % |
-| code | both | dark | 0.003 % | 87.5 % / 86.8 % |
-| projects | both | dark | 0.160 % / 0.192 % | 43.8 % / 49.0 % |
-| disconnected | both | dark | 0.003 % / 0.004 % | 90.2 % / 88.9 % |
-| submission | both | dark | 0.003 % / 0.004 % | 83.9 % / 83.4 % |
+| newmenu | both | dark, light | 0.001 % | 27.1 % |
+| bot-chat | both | dark, light | 0.002 % / 0.003 % | 76.8 % / 87.0 % |
+| repo-bots | both | dark, light | 0.001 % | 45.3 % / 51.6 % |
+| code | both | dark, light | 0.003 % | 87.5 % / 86.8 % |
+| projects | both | dark, light | 0.160 % / 0.192 % | 43.8 % / 49.0 % |
+| disconnected | both | dark, light | 0.003 % / 0.004 % | 90.2 % / 88.9 % |
+| submission | both | dark, light | 0.003 % / 0.004 % | 83.9 % / 83.4 % |
 
 The data-shaped surfaces mask most pixels because the prototype renders fixtures and the product
 renders real submissions/messages/trees; their content is proven by the `dom:`/`test:` rows named

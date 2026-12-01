@@ -760,6 +760,17 @@ async function main() {
       if (prepare) await prepare(scenario);
       await openSubmission(page, kernel.url, scenario.submissionId);
       await sleep(1200);
+      if (key === "second") {
+        // U05-S19：0 条评论的新提交 → `还没有评论` + 决策按钮仍在（空态不是坏页）。
+        const emptyThread = await page.evaluate(() => ({
+          empty: document.querySelector("#sub-rounds .rv-empty")?.textContent || "",
+          decisions: document.querySelectorAll("#pg-submission .decide .btn").length,
+          state: document.getElementById("pg-submission").dataset.state,
+        }));
+        check("U05-S19 0 条评论：`还没有评论` 与决策按钮都在（空态不是坏页）",
+          emptyThread.state === "ready" && emptyThread.empty === "还没有评论"
+            && emptyThread.decisions >= 3, emptyThread);
+      }
       const before = await page.evaluate(() => ({
         disabled: document.getElementById("sub-integrate").disabled,
         title: document.getElementById("sub-integrate").title,

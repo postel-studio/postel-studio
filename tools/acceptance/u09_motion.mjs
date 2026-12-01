@@ -282,6 +282,9 @@ async function main() {
   }
 
   const code = reporter.finish();
+  const fire = checks.filter((item) => item.ok).length;
+  process.stdout.write(`CHECK reduced ${code === 0 ? "✓" : "✗"} `
+    + `${fire}/${checks.length} 条动效行在 reduce 下没有动画且状态仍改变\n`);
   await mkdir(outDir, { recursive: true });
   await writeFile(join(outDir, "motion.json"), JSON.stringify({
     generatedAt: new Date().toISOString(),

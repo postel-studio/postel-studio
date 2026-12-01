@@ -37,6 +37,9 @@ export const SLICE_SCRIPTS = [
   ["U01a", "u01a_shell.mjs"],
   ["U01b", "u01b_shell.mjs"],
   ["U01c", "u01c_rail.mjs"],
+  // U01c 的两个共享 computed-style harness：清单里 20+ 条 `css:` proof 指向它们。
+  ["U01c", "u_tokens.mjs"],
+  ["U01c", "u_motion.mjs"],
   ["U02", "u02_chat.mjs"],
   ["U03", "u03_mentions.mjs"],
   ["U03", "u03_markers.mjs"],
@@ -52,7 +55,9 @@ export const SLICE_SCRIPTS = [
 /** 浏览器脚本超时：一条脚本最多 15 分钟。 */
 const SCRIPT_TIMEOUT_SECONDS = 900;
 
+/** 两种 CHECK 格式：切片脚本 `CHECK ✓ <n> <label>`；u00_coverage `CHECK <name> ✓ …`。 */
 const CHECK_LINE = /^CHECK\s+([✓✗])\s+(\d+)\s+(.*)$/;
+const CHECK_NAMED = /^CHECK\s+(\S+)\s+([✓✗])(?:\s|$)/;
 const SKIP_LINE = /^SKIP\s+(.+)$/;
 
 function parseArgs(argv) {
@@ -96,10 +101,17 @@ function runScript(name) {
       let failed = 0;
       let skipped = null;
       for (const line of stdout.split("\n")) {
-        const match = CHECK_LINE.exec(line.trim());
+        const text = line.trim();
+        const match = CHECK_LINE.exec(text);
         if (match) {
           labels.push(match[3]);
           if (match[1] === "✗") failed += 1;
+          continue;
+        }
+        const named = CHECK_NAMED.exec(text);
+        if (named && named[1] !== "✓" && named[1] !== "✗") {
+          labels.push(named[1]);
+          if (named[2] === "✗") failed += 1;
         }
         const skip = SKIP_LINE.exec(line.trim());
         if (skip && skipped === null) skipped = skip[1];

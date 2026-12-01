@@ -808,6 +808,21 @@ async function main() {
       stopped.state === "cancelled" && stopped.status === "已停止"
         && stopped.sys.filter((s) => s.includes("已停止当前回合")).length === 1,
       stopped);
+    const sysChip = await page.evaluate(() => {
+      const node = document.querySelector("#bot-thread .rkb-sys");
+      if (!node) return null;
+      const cs = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      const thread = document.getElementById("bot-thread").getBoundingClientRect();
+      return {
+        size: cs.fontSize, radius: cs.borderRadius, maxWidth: cs.maxWidth,
+        color: cs.color, background: cs.backgroundColor,
+        centered: Math.abs((rect.left + rect.width / 2) - (thread.left + thread.width / 2)) <= 2,
+      };
+    });
+    check("U02-S10 系统胶囊：11px / 999px 圆角 / max-width 82% / 居中（P:549）",
+      Boolean(sysChip) && sysChip.size === "11px" && sysChip.radius === "999px"
+        && sysChip.maxWidth === "82%" && sysChip.centered === true, sysChip);
     const idleControl = await page.evaluate(() => {
       const send = document.getElementById("rkc-send");
       return { disabled: send.disabled, icon: send.dataset.icon,
