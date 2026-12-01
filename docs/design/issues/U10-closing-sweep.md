@@ -151,6 +151,29 @@ in `tests/test_q02_security_review.py` now asserts the sink set is exactly
 | `tests/test_reverse_checks.py` (U10 section, appended) | issues/actions come from the server; rail collapse persists; G2 guard |
 | screenshots | `docs/design/shots/u10/` (Issues gap, Actions runs, Code last-touch, file view, forks, collapsed rail, offline rail) |
 
+### 5.1 Observed on the final tree (`feat/u10-closing-sweep`)
+
+| Artefact | Result |
+|---|---|
+| `tools/acceptance/u10_sweep.mjs` | **33/33 CHECK**, 13 screenshots in `docs/design/shots/u10/` |
+| `tools/acceptance/u04_repo.mjs` | 58/58 CHECK (its "no frame" assertions were updated to the real behaviour) |
+| `tools/acceptance/u02_chat.mjs` | 56/56 CHECK — `U02-S08` passes **after reload** with the real patch |
+| `tools/acceptance/u07_settings.mjs` | 33/33 CHECK — theme survives a reload through `settings.json` |
+| `tests/test_u10_closing_sweep.py` | 10 passed (text contracts + `repo.stats`/`repo.file` real frames) |
+| `tests/test_reverse_checks.py` (U10 section) | 5 injected defects, each turns its target red |
+| `tests/test_q02_security_review.py::test_g2_…` | inverted: the hostile origin never reaches `href` |
+| `node tools/acceptance/u00_coverage.mjs` | 8/8 checks; 260 rows / 244 done / 14 todo |
+
+Drive-by fixes recorded rather than hidden:
+
+- `U02-S28` (the group composer's placeholder) was **already red on `main`**: `refreshTombstone`
+  re-wrote the `{name}` placeholder from the (absent) Bot even for a group surface, so the group
+  chat always read `给 这个会话 发消息`. The browser script is not in CI, which is why nobody saw
+  it. U10 guards that write with `surface.kind === "bot"` (pitfall T106) and the U02 run is green.
+- `tools/acceptance/u04_seed.py` grew the U10 fixtures (origins, a 205-commit repo, 12 tasks, two
+  folders, one real submission). `u04_repo.mjs`'s seeded expectations were updated accordingly
+  (PR counts 2/1/1, Security policy ✓, last-touch columns).
+
 ## 6. Non-goals, recorded so they are not re-opened
 
 - A general URL policy for every link on the page: only the one data-driven sink Q02 measured is

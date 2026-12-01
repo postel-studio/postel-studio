@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:10922` 的 `setRepoState()`）。
+（`assets.py:10926` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -2441,3 +2441,42 @@ comments added by us : []                # ← 我们的评论被抑制，一条
 3. 拿它的返回值去写信任记录/审计/账本时，我是在记录"事实"还是在记录"某人声称的事实"？
 三个里任一答案是"是/后者/声称"，那么这个值只能用来**缩小候选集**，判定还要另一条证据（作者、
 我们自己的记录、或签名）。
+
+### T105 ❌ 把用户数据直接写进 `href`：About 的 origin 能让 `javascript:` 执行（Q02 G2，U10 已修）
+
+**症状**：`u04RenderAbout` 做 `link.href = repo.originUrl`，而 `originUrl` 是
+`git config remote.origin.url` 的**逐字**值。仓库自己的 `.git/config` 写
+`javascript:alert(document.cookie)//`，`repo.bind` / `repo.get` 就原样带出来；页面没有 CSP
+（`api/server.py` 不发 `Content-Security-Policy`），所以点一下 About 链接就等于在**内核页面
+的 origin** 里执行那段脚本。Q02 的 C4 从服务字节里把这一点特征化成了
+`test_g2_a_hostile_origin_url_never_reaches_the_href_sink`（现在断言的是修复后的守卫）。
+
+**为什么不是脱敏器的职责**：`security.redact.redact_url` 只去 userinfo 与凭据形态（C05 D1 冻结）；
+scheme 策略是**渲染层的 sink 策略**，不是"这条数据长什么样"的清洗。把两者混在一起，下一次有人
+为了显示需要把 URL 放回来，就同时把放行 scheme 放回来了。
+
+**正解（U10 选的 sink 修法）**：`u04SafeOriginHref(origin)` 只给
+`https://` / `http://`（loopback 主机）/ `ssh://` / `git@host:path` 返回可点的 URL，其余
+（`javascript:` / `data:` / `vbscript:` / `file:` / 纯路径）返回 `""`；页面把它渲染成纯文本 +
+`title` 说明。帧边界**不改**：`originUrl` 仍然是 git 的事实，`repo.get` 的其他消费者需要它。
+反向注入（U10 #4）把 `link.href = href` 换回 `link.href = origin`，目标测试立刻红。
+
+**通用判据**：页面上任何一个把**服务端字符串**写进 URL 属性（`href` / `src` / `srcset` /
+`formaction`）的位置，都是一个 sink。写之前先问：这个值允许哪些 scheme？谁在守它（不是"数据
+看起来像 URL"，而是**代码里的一条 allowlist**）？Q02 的 C4 口径值得抄：从**服务字节**里数
+`.href =` 的赋值，数据驱动的那些必须逐个说清楚它指哪、怎么过滤。
+
+### T106 ❌ 共用的渲染尾巴把专属 placeholder 盖掉：群聊一直显示「给 这个会话 发消息」（U02-S28，U10 顺带修）
+
+**症状**：`openChat(kind, targetId, name)` 已经按选中项把 placeholder 填成
+`给 postel 维护组 发消息`，但它的最后一行 `refreshTombstone(surface, …)` 又跑了一遍
+"墓碑/活 Bot 复位"，那一段用 `(bot && bot.name) || "这个会话"` 重写 placeholder。群聊没有
+`bot`，于是刚填好的名字被「这个会话」覆盖。浏览器验收的 `U02-S28` 在 main 上一直是红的
+（脚本不进 CI，所以没人看见）。
+
+**正解**：`refreshTombstone` 只在 `surface.kind === "bot"` 时重写带 `{name}` 的 placeholder；
+群聊 / 仓库会话的 placeholder 由 `openChat` 负责。
+
+**通用判据**：一个函数如果既处理**所有会话类型**又负责某个**类型专属**的字段，那个字段就要
+被 `kind` 守住，否则后调用的通用分支会静默覆盖先调用的专属分支。判据不是"我这次传了正确的
+name"，而是"下一次别人从这个入口进来，还会不会传"。

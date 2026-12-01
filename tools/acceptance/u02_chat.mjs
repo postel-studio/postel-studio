@@ -728,8 +728,23 @@ async function main() {
       afterRun.rows);
     check("U02-S18 运行结束后状态回到空闲（终态来自 run.updated）",
       afterRun.status === "空闲", afterRun.status);
-    check("U02-S08 差异卡来自**真实** `git.diff` 结果（帧里还没有 output 文本，则诚实不画卡）",
-      afterRun.diffs === 0 || afterRun.diffs === 1, { diffs: afterRun.diffs });
+    const diffCard = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-diff");
+      if (!card) return null;
+      return {
+        header: (card.querySelector(".rkb-diff-h") || {}).textContent || "",
+        stat: (card.querySelector(".stat") || {}).textContent || "",
+        lines: card.querySelectorAll(".l").length,
+        adds: card.querySelectorAll(".add").length,
+        dels: card.querySelectorAll(".del").length,
+        hunks: card.querySelectorAll(".hunk").length,
+        body: (card.querySelector("pre") || {}).textContent || "",
+      };
+    });
+    check("U02-S08 差异卡来自**真实** `git.diff` 的 output：真文件名 + +N −M + 真补丁行",
+      afterRun.diffs === 1 && diffCard !== null && diffCard.header.includes("README.md")
+        && diffCard.adds >= 1 && diffCard.hunks >= 1 && diffCard.body.includes("验收新写的一行"),
+      diffCard);
 
     // 截断：读一个明显超过单次工具输出上限的文件 → 行上必须有明确的「已截断」标记
     await typeAndSend(page, "rkc-input", "读大文件，看看截断标记");
@@ -970,14 +985,19 @@ async function main() {
       ids: Array.from(document.querySelectorAll("#bot-thread .rkb-msg"))
         .map((m) => m.dataset.messageId),
       tools: document.querySelectorAll("#bot-thread .rkb-act").length,
+      diffs: document.querySelectorAll("#bot-thread .rkb-diff").length,
+      diffLines: document.querySelectorAll("#bot-thread .rkb-diff .l").length,
+      diffBody: (document.querySelector("#bot-thread .rkb-diff pre") || {}).textContent || "",
     }));
     check("U02-S19 刷新后历史还在：消息条数一致、每天只有一条分隔条、没有重复 messageId",
       afterReload.msgs === beforeReload.msgs
         && afterReload.days === beforeReload.days
         && new Set(afterReload.ids).size === afterReload.ids.length,
       { before: beforeReload, after: afterReload });
-    check("U02-S19（已知缺口）刷新后工具卡不再出现：帧里没有 thread.events，UI 不假装有",
-      afterReload.tools === 0, afterReload.tools);
+    check("U02-S08 刷新后差异卡还在：thread.events 重放把工具卡与差异卡插回消息流",
+      afterReload.tools >= 1 && afterReload.diffs === 1
+        && afterReload.diffLines >= 1 && afterReload.diffBody.includes("验收新写的一行"),
+      afterReload);
     await snap("10-reload-history", shots);
 
     // =====================================================================

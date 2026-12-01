@@ -3210,8 +3210,8 @@ INDEX_HTML: Final = """<!doctype html>
              「还没有被 fork」是对一个读不到的远端的断言，不渲染。 -->
         <div class="box" id="forks-box" data-source="（无：G01 的 RemoteAdapter 没有 listForks）">
           <div class="empty">这个适配器不暴露 fork 列表：G01 冻结的 <code>RemoteAdapter</code>
-            没有 <code>listForks</code>。这是适配器接口的后续扩展（M4 之后），
-            不是原型那句「还没有被 fork」——后者我们无法验证，所以不写。</div>
+            没有 <code>listForks</code>。这是适配器接口的后续扩展（M4 之后）。
+            这一页不声称仓库有没有 fork——那需要 listForks，我们读不到。</div>
         </div>
       </div>
 
@@ -4952,7 +4952,9 @@ INDEX_HTML: Final = """<!doctype html>
       btn.appendChild(pill);
     }
     pill.textContent = String(count);
-    pill.dataset.source = "candidate.list";
+    // U10：胶囊的 `data-source` 跟着 tab 走（Issues 的真源是远程帧，Security 是审计）。
+    pill.dataset.source = tab === "issues" ? "remote.issue.list"
+      : (tab === "security" ? "audit.list" : "candidate.list");
   }
 
   function u04RenderTabCounts() {
@@ -5542,7 +5544,7 @@ INDEX_HTML: Final = """<!doctype html>
   function u04Percent(value) {
     var pct = Number(value);
     if (!isFinite(pct) || pct <= 0) { return "0.0%"; }
-    return (pct < 1 ? pct.toFixed(1) : pct.toFixed(1)) + "%";
+    return pct.toFixed(1) + "%";
   }
 
   // ---- 单文件视图（U10 / D4）：`repo.file {repoId, ref, path}` -----------------
@@ -6064,6 +6066,8 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   function u04Duration(ms) {
+    // `durationMs` 在两端还没齐时是 **null**（D07 D4），不是 0：null → 「—」，不写「0ms」。
+    if (ms === null || ms === undefined) { return "—"; }
     var n = Number(ms);
     if (!isFinite(n) || n < 0) { return "—"; }
     if (n < 1000) { return n + "ms"; }
@@ -6529,7 +6533,7 @@ INDEX_HTML: Final = """<!doctype html>
     ];
     var issueDir = false;
     for (var p2 in paths) {
-      if (paths[p2].indexOf(".github/issue_template/") === 0) { issueDir = true; }
+      if (p2.indexOf(".github/issue_template/") === 0) { issueDir = true; }
     }
     for (var c = 0; c < checks.length; c++) {
       var found = "";
@@ -6698,7 +6702,7 @@ INDEX_HTML: Final = """<!doctype html>
       lastTouched: {}, windowTruncated: false, lastTouchedTruncated: false };
     u04Pulls = { rows: [], subs: [], subsError: "", filter: u04Pulls.filter, bot: "",
       loaded: false };
-    u04Insights = { commits: [], loaded: false, sub: u04Insights.sub };
+    u04Insights = { commits: [], loaded: false, sub: u04Insights.sub, stats: null };
     u04Security = { rows: [], loaded: false, denied: 0 };
     u04Issues = { rows: [], nextCursor: null, state: u04Issues.state, loaded: false,
       total: null, loading: false };
@@ -8151,8 +8155,12 @@ INDEX_HTML: Final = """<!doctype html>
         surface.status.title = "当前回合状态";
       }
       surface.input.title = "";
-      surface.input.placeholder = String(surface.placeholder || "")
-        .replace("{name}", (bot && bot.name) || "这个会话");
+      // 只有 Bot 会话的 placeholder 带 `{name}`。群聊/仓库会话在 `openChat` 里已经按选中项
+      // 填好；这里再填一遍会用「这个会话」把它盖掉（U02 的浏览器验收实测：S28 从此一直红）。
+      if (surface.kind === "bot") {
+        surface.input.placeholder = String(surface.placeholder || "")
+          .replace("{name}", (bot && bot.name) || "这个会话");
+      }
       return;
     }
     if (surface.status) {
