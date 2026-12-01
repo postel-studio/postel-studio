@@ -8580,6 +8580,9 @@ INDEX_HTML: Final = """<!doctype html>
   // 所以这里把"看起来像 marker"的尾巴藏起来；`finishAssistant` 一到就整段交给服务端模型。
   function streamSurfaceText(buffer) {
     var text = String(buffer === undefined || buffer === null ? "" : buffer);
+    // Q03：守卫正则的每个分支都以 `<` 开头，没有 `<` 就一定没有 marker——跳过整段替换。
+    // 这一条把「每帧重跑一次 60 KB 正则」变成「只在这一帧的新文本里出现过 `<` 时才跑」。
+    if (text.indexOf("<") < 0) { return text; }
     return text.replace(STREAM_MARKER_RE, "");
   }
   // 验收钩子（与 U03 的 `window.__u03LastSend` 同一纪律）：只读、不改变任何行为，让
@@ -8858,6 +8861,8 @@ INDEX_HTML: Final = """<!doctype html>
   // 清空**消息**，但保留线程里的头部胶囊与空态块（原型把 `.chat-pill` 放在 `.rkb-thread`
   // 里面，P:1096–1100；整体 textContent="" 会把胶囊一起删掉——真实浏览器第一版就抓到这一点）。
   function clearThread(surface) {
+    if (surface.__deltaFrame) { cancelFrame(surface.__deltaFrame); surface.__deltaFrame = 0; }
+    surface.__deltaDirty = [];
     var kill = surface.thread.querySelectorAll(
       ".rkb-msg, .rkb-act, .rkb-diff, .rkb-approval, .rkb-sys, .rkb-day, .rkb-more,"
       + " .rkb-queue, .rkb-fail");
@@ -9475,20 +9480,73 @@ INDEX_HTML: Final = """<!doctype html>
       surface.messages.push({ kind: "message", messageId: id, seq: Number.MAX_SAFE_INTEGER,
         streaming: true });
       surface.empty.hidden = true;
+      // Q03：新气泡本身就把内容撑高了，而真正的文字要等下一帧才写——所以先按**事件进来时**
+      // 的钉底状态滚一次（`onChatEvent` 刚读过）；否则下一帧会把这 60px 算成「用户滚上去了」。
+      scrollToBottomIfPinned(surface, false);
       node = wrap;
     }
     var body = node.querySelector(".rkb-text");
     if (!body) { return; }
-    var last = body.lastChild;
-    if (!last || last.nodeType !== 3) {
-      last = document.createTextNode("");
-      body.appendChild(last);
-    }
     // U08 D9：流式到的那一刻还没有服务端模型，所以先把 marker 形状的尾巴藏起来再显示；
     // `finishAssistant` 会用 `message.bodyModel` 整段重画，届时 chip 由服务端决定。
-    var buffer = String(node.__u08Buffer || "") + String(data.delta || "");
-    node.__u08Buffer = buffer;
-    last.data = streamSurfaceText(buffer);
+    //
+    // Q03：**每个 delta 不再各写一次 DOM**。实测（docs/design/issues/Q03-performance.md）一次
+    // 60 KB 的回复里 3 000 个 delta 会产生 8 个 60–70 ms 的主线程任务，并把输入延迟推到
+    // 144 ms——因为每个 delta 都重算整段守卫文本、写一次 textContent、再读一次 `scrollHeight`
+    // 强制布局。现在只把新文本累进缓冲区，**每帧**（rAF）合并写一次、钉一次底；语义不变：
+    // 缓冲的仍是整段文本，`finishAssistant` 仍整段交给服务端模型。
+    // 每个 delta 只**入队**，不拼接：`buffer + delta` 是 O(已收文本)，3 000 次就是一串二次方拷贝
+    // （Q03 实测剩余的两个 50 ms 级任务就是它）。真正的拼接与守卫每帧一次（`flushStreamDeltas`）。
+    node.__u08Chunks = node.__u08Chunks || [];
+    node.__u08Chunks.push(String(data.delta || ""));
+    surface.__deltaDirty = surface.__deltaDirty || [];
+    if (surface.__deltaDirty.indexOf(node) < 0) { surface.__deltaDirty.push(node); }
+    if (!surface.__deltaFrame) {
+      surface.__deltaFrame = requestFrame(function () {
+        surface.__deltaFrame = 0;
+        flushStreamDeltas(surface);
+      });
+    }
+  }
+
+  // rAF 优先（一帧一次写）；没有 rAF 的环境退回 16 ms 定时器，语义相同。
+  var requestFrame = typeof window.requestAnimationFrame === "function"
+    ? function (fn) { return window.requestAnimationFrame(fn); }
+    : function (fn) { return window.setTimeout(fn, 16); };
+  var cancelFrame = typeof window.cancelAnimationFrame === "function"
+    ? function (handle) { window.cancelAnimationFrame(handle); }
+    : function (handle) { window.clearTimeout(handle); };
+
+  // 把这一帧攒下的 delta 写进各自的气泡，然后**只钉一次底**（每帧一次布局，而不是每个 delta）。
+  function flushStreamDeltas(surface) {
+    var dirty = surface.__deltaDirty || [];
+    surface.__deltaDirty = [];
+    // 只处理**还没被 done 接管**的节点（`finishAssistant` 把缓冲区置 null 之后这一帧就没事做了）。
+    var live = [];
+    for (var i = 0; i < dirty.length; i++) {
+      var node = dirty[i];
+      if (!node || node.__u08Buffer === undefined || node.__u08Buffer === null) { continue; }
+      if (!node.__u08Chunks || !node.__u08Chunks.length) { continue; }
+      var body = node.querySelector(".rkb-text");
+      if (!body) { continue; }
+      live.push([node, body]);
+    }
+    if (!live.length) { return; }        // 没有新内容就不碰滚动位置（否则会把「不贴底」写成状态）
+    // 钉底状态由 `onChatEvent` 在**每个事件进来时**刷新（与 Q03 之前完全一致：那时内容还没长高）。
+    // 这里不再二次判定——写在判定之后会把刚长高的距离算进去，永远判定「不贴底」。
+    for (var j = 0; j < live.length; j++) {
+      var target = live[j][0];
+      var host = live[j][1];
+      var chunks = target.__u08Chunks || [];
+      target.__u08Chunks = [];
+      target.__u08Buffer = String(target.__u08Buffer || "") + chunks.join("");
+      var last = host.lastChild;
+      if (!last || last.nodeType !== 3) {
+        last = document.createTextNode("");
+        host.appendChild(last);
+      }
+      last.data = streamSurfaceText(target.__u08Buffer);
+    }
     scrollToBottomIfPinned(surface, false);
   }
 
@@ -9503,6 +9561,7 @@ INDEX_HTML: Final = """<!doctype html>
       return;
     }
     node.__u08Buffer = null;             // U08 D9：服务端模型接管，流式缓冲区退休
+    node.__u08Chunks = null;             // 同一时刻：排队的 delta 一并丢掉（done 之后不再追加）
     var body = node.querySelector(".rkb-text");
     if (body) {
       body.textContent = "";

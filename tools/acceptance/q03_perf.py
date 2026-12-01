@@ -527,7 +527,9 @@ def _verdicts(measured: dict[str, float]) -> int:
             # A **recorded** miss (spec §4): it stays visible in the digest as SKIP, and it flips to
             # `CHECK ✓` the moment the read is fixed. If it regressed *further* nothing changes
             # here — the number is in the printed table, and the plan is in the spec.
-            print(f"SKIP Q03 {row} {label} recorded miss (budget {budget}{_unit(row)})")
+            # `CHECK −` (not ✓) keeps the recorded miss **inside** the evidence digest (C07's kept
+            # lines start with `CHECK`) without pretending the budget is met.
+            print(f"CHECK − Q03 {row} {label} recorded miss (budget {budget}{_unit(row)})")
         else:
             missed += 1
             print(f"CHECK ✗ Q03 {row} {label} (budget {budget}{_unit(row)}) MISSED")

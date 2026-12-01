@@ -46,11 +46,11 @@ kernel's or the page's fault, not the internet's.
 | # | Budget | Value | Source | Why this value |
 |---|---|---|---|---|
 | **T1** | `thread.send` → first `thread.message.delta` (TTFT) p95, 20 turns | ≤ 500 ms | P | Half the "flow" band: the first token must feel like a reaction, and with a local provider almost the whole number is kernel overhead the user is waiting on. |
-| **T2** | `thread.send` → `run.updated{state:"done"}` (short answer) p95, 20 turns | ≤ 2 s | P | One provider round + transcript/event persistence; 2× the 1 s band because a turn legitimately does more than one thing (stream, persist, checkpoint). |
-| **T3** | tool round-trip (`fs.read` + `fs.write`, two provider rounds) p95, 20 turns | ≤ 3 s | P | Two model rounds + two local tool executions; still well inside the 10 s attention band. |
+| **T2** | `thread.send` → `run.updated{state:"done"}` (short answer) p95, 20 turns | ≤ 2000 ms | P | One provider round + transcript/event persistence; 2× the 1 s band because a turn legitimately does more than one thing (stream, persist, checkpoint). |
+| **T3** | tool round-trip (`fs.read` + `fs.write`, two provider rounds) p95, 20 turns | ≤ 3000 ms | P | Two model rounds + two local tool executions; still well inside the 10 s attention band. |
 | **T4** | `thread.events` replay of a **200-event** thread (paged to the end, 100-event pages) p95, 20 replays | ≤ 150 ms | P + S | A reload is a direct-manipulation event; 200 rows is two pages at `PAGE_SIZE_MAX`, so 150 ms leaves room for the WS frame, not for the query. |
 | **B1** | `repo.stats` on a **1 000-commit** repository p95 | ≤ 500 ms | P + S | The Insights tab may show a skeleton once, but a bounded walk (`STATS_WINDOW_COMMITS = 200`) must not turn into a second of blank pane. |
-| **B2** | `repo.file` on a **512 KiB** text file p95 | ≤ 150 ms | P + S | Clicking a file is direct manipulation; `FILE_MAX_BYTES` is the shipped cap, so this is the worst honest case. |
+| **B2** | `repo.file` on a **1 MiB** text file (truncated at the shipped 512 KiB `FILE_MAX_BYTES`) p95 | ≤ 150 ms | P + S | Clicking a file is direct manipulation; the shipped cap is the worst honest case, and it is the cap that a pathological file must not escape. |
 | **B3** | `audit.list` (`limit = 50`) on a **100 000-line** audit log p95 | ≤ 250 ms | P | Paged read of an append-only file, one click per page; above 250 ms a reviewer starts noticing the panel, but the read is a file scan, not an index lookup. |
 | **U1** | longest main-thread task while deltas stream (1 turn) | ≤ 50 ms | C | That *is* the long-task threshold: at most zero long tasks in the streaming turn. |
 | **U2** | input-event duration p95 while deltas stream (keys typed into the composer) | ≤ 100 ms | P + C | "Instantaneous" band, comfortably under the INP "good" ceiling. |
@@ -96,34 +96,123 @@ Why these numbers can be trusted:
 
 ## 3. Results
 
-The numbers below are produced by the two harnesses in §2; they are **not** pasted here (C07). The
-authoritative, re-runnable command is:
+Two commands produce everything below; the numbers are **this machine's** (12 logical cores, warm
+page cache, local `tmpfs` state root — §8) and the re-runnable verdict is the evidence digest:
 
 ```text
 $ uv run python scripts/evidence.py q03
-digest sha256:…
+digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+$ node tools/acceptance/q03_ui.mjs          # Chrome + puppeteer-core only; SKIPs without them
 ```
 
-| # | Budget | Measured | Verdict |
-|---|---|---|---|
-| T1 | TTFT p95 ≤ 500 ms | see `q03_perf.py` output | |
-| T2 | full turn p95 ≤ 2 s | see `q03_perf.py` output | |
-| T3 | tool round-trip p95 ≤ 3 s | see `q03_perf.py` output | |
-| T4 | 200-event replay p95 ≤ 150 ms | see `q03_perf.py` output | |
-| B1 | `repo.stats` p95 ≤ 500 ms | see `q03_perf.py` output | |
-| B2 | `repo.file` p95 ≤ 150 ms | see `q03_perf.py` output | |
-| B3 | `audit.list` p95 ≤ 250 ms | see `q03_perf.py` output | |
-| U1–U5, M1–M2 | as in §1 | see `q03_ui.mjs` output | |
+Backend rows (`q03_perf.py`, 20 turns / 10–20 reads each, first sample per distribution discarded):
 
-## 4. What the measurement found (and what was fixed)
+| # | Budget | p50 | p95 | Verdict |
+|---|---|---|---|---|
+| T1 | TTFT p95 ≤ 500 ms | 41.0 ms | **42.0 ms** | met (≈ 8 % of budget) |
+| T2 | full turn p95 ≤ 2000 ms | 41.0 ms | **42.0 ms** | met |
+| T3 | tool round-trip p95 ≤ 3000 ms | 41.0 ms | **42.9 ms** | met |
+| T4 | 200-event replay p95 ≤ 150 ms | 2.6 ms | **3.0 ms** | met |
+| B1 | `repo.stats` p95 ≤ 500 ms | 23.3 ms | **25.3 ms** | met |
+| B2 | `repo.file` p95 ≤ 150 ms | 12.1 ms | **12.8 ms** | met |
+| B3 | `audit.list` p95 ≤ 250 ms | 392.0 ms | **442.3 ms** | **missed — recorded** (§4.2) |
 
-See §7. This section is filled in only with findings that the harness produced; a budget that is
-met is recorded as met, with the command that shows it.
+UI rows (`q03_ui.mjs`, real Chrome 157, one streaming turn of 3 000 deltas / 60 018 chars):
+
+| # | Budget | Before the fix (§4.1) | After | Verdict |
+|---|---|---|---|---|
+| U1 | longest task ≤ 50 ms | **69 ms** (8 tasks, 62–69 ms) | **0 ms** (no long task at all) | met |
+| U2 | input p95 ≤ 100 ms | **144 ms** | **32 ms** | met |
+| U3 | input p95 ≤ 100 ms (2 000 messages) | — | 0 reported events ≥ 16 ms | met |
+| U4 | longest task ≤ 200 ms (3 000-line diff) | — | 0 long tasks, 401 lines rendered | met |
+| U5 | longest task ≤ 200 ms (100-message page) | — | 0 long tasks, 19 pages → 2 000 messages | met |
+| M1 | post-GC heap ≤ 200 MB | — | **1.9 MB** heap with the 2 000-message thread + 401 diff lines + repo view held in one document | met |
+| M2 | leak ≤ 20 MB / 10 cycles | — | **+0.2 MB** total, 0.02 MB/cycle mean slope | met |
+
+## 4. What the measurement found, and what was done about it
+
+### 4.1 U1/U2: a real main-thread stall in the streaming path — fixed
+
+The first run of `q03_ui.mjs` failed both streaming rows: the 60 KB stream produced **eight**
+main-thread tasks of 62–69 ms, and p95 input delay was **144 ms** — typing during a stream visibly
+waited. Every cost was per *delta*:
+
+1. `onAssistantDelta` re-ran the marker guard over the **whole accumulated buffer** each delta
+   (`streamSurfaceText(buffer)`), so the work grew quadratically (3 000 deltas × up to 60 KB);
+2. it wrote `Text.data` each delta, then read `thread.scrollHeight` to pin the bottom — a forced
+   layout of the growing thread, per delta;
+3. `onChatEvent` refreshed `surface.pinned` with another `scrollHeight` read **per delta**, before
+   any handler ran.
+
+Fix (in `src/postel_studio/web/assets.py`, the delta append path only — three small edits, no
+behaviour change):
+
+* deltas are **queued** per message (`__u08Chunks`) instead of `buffer + delta` per event — the
+  concatenation was O(received text), i.e. a quadratic copy per turn;
+* the queue is drained into the text node **once per `requestAnimationFrame`** per surface, together
+  with **one** scroll pin (`onAssistantDelta` + new `flushStreamDeltas` / `requestFrame` /
+  `cancelFrame`), instead of a text write and a `scrollHeight` read on every delta;
+* `streamSurfaceText` returns its input unchanged when the text contains no `<` (every alternative
+  of the marker regex starts with `<`), so a frame with no marker candidate skips the regex entirely;
+* the new streaming bubble pins the view **when it is created** (the text lands a frame later, so the
+  bubble's own height must not be mistaken for the user having scrolled up);
+* `clearThread` cancels a pending frame so it cannot paint into removed nodes, and
+  `finishAssistant` retires both the buffer and the queue.
+
+`finishAssistant` is untouched: it still replaces the streaming text with the server's render model.
+The same 3 000-delta stream afterwards produces **zero** long tasks (U1) and p95 input delay
+**32 ms** (U2). The `codemap` records the new symbols and the pitfall (06 T108).
+
+**This is the one place Q03 touched a file U10 owns in this wave**; it is confined to the four
+functions above and no other surface, DOM id, class or string changed.
+
+### 4.2 B3: `audit.list` on a 100 000-line log — missed, recorded, not fixed here
+
+Measured 392 ms p50 / 442 ms p95 against a 250 ms budget. The cause is structural, not incidental:
+`AuditService.list` reads the **whole** `audit.jsonl` and `json.loads` every line before filtering
+and stopping at `limit` (`_numbered_rows`). The design's `seq` is a 1-based line ordinal (D07 D5),
+so a paged read only needs a forward line scan that stops after `limit` matching rows — the same
+frame contract, ~40× less work.
+
+It is **not fixed in Q03** because `src/postel_studio/api/audit_rpc.py` is outside this slice's
+write scope. The budget row carries `accepted_miss: true` + its plan in
+`tools/acceptance/q03_budgets.json`; the harness prints `CHECK − … recorded miss` (kept in the
+evidence digest, so the miss stays visible and turns into `CHECK ✓` the day the read is fixed), and
+`tests/test_perf_budgets.py::test_audit_list_on_a_large_log_does_not_regress_further` fails if the
+read costs more than 3× the full-file scan it performs (timed in the same test, so the guard is
+portable across machines). **Follow-up owner: the next slice that owns `api/audit_rpc.py`.**
+
+### 4.3 Diagnostics that are not budgets
+
+* **A turn's milliseconds are dominated by run bootstrap, not by the stream.** On this fixture the
+  persisted user message lands in **0.6 ms**, the runtime's first event at **≈ 41 ms**, the first
+  delta at **≈ 41 ms** and the terminal event ~1 ms later: the streamed body is essentially free and
+  the 40 ms is the per-run hand-off (`execute` → `_spec_for` → provider build → `asyncio.run`).
+  Within budget, un-investigated here, and recorded so nobody reads "41 ms" as SSE cost.
+* **The JS heap is the wrong instrument for DOM memory.** M1's 1.9 MB post-GC heap holds a
+  2 000-message thread *and* a 401-line diff because DOM nodes live in Blink's C++ heap, not in the
+  JS heap — the renderer's RSS for the same document is ~386 MB. A DOM-memory budget would have to
+  be an RSS budget with a Chrome-version-specific ceiling; that is proposed as a follow-up (U item
+  in §9) rather than retro-fitted onto a number that was published before the measurement.
+* The rail briefly renders empty while a `bot.list` refresh is in flight after a long stream (state
+  "正在读取 Bot…"); the harness waits for the row instead of failing. Recorded as an observation,
+  not a verdict — nothing in §1 covers it.
 
 ## 5. Regression guard
 
-- **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed. It is
-  registered as the `q03` evidence command, so its verdicts (not its timings) enter the digest.
+```text
+$ uv run python scripts/evidence.py q03
+digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+```
+
+- **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed, and
+  `scripts/evidence/q03.toml` registers it as the `backend-latency` command. Every row prints one
+  `CHECK` line naming **the budget, never the measured value** — so the digest moves when a verdict
+  moves, not when the machine is 3 ms slower; the timings are printed in the table above the
+  verdicts and never enter the digest (C07).
+- **Recorded miss**: a row with `accepted_miss: true` (today: B3) prints `CHECK − … recorded miss`
+  instead of failing, and its `plan` lives in the same JSON. The line is kept by the digest, so the
+  miss cannot quietly disappear; the moment the read is fixed the line becomes `CHECK ✓`.
 - **Unit-level guard**: `tests/test_perf_budgets.py` runs the cheap rows in-process (no subprocess,
   no browser) with the **same** budget constants read from `tools/acceptance/q03_budgets.json`, and
   fails when a budget is exceeded. It also asserts the spec's table (§1) and the JSON agree — a
@@ -152,11 +241,12 @@ met is recorded as met, with the command that shows it.
 
 ## 7. UI stall: findings and fixes
 
-Pending measurement. If §2's browser harness finds a task over U1/U4/U5, the fix belongs in
-`src/postel_studio/web/assets.py` (the delta append path and/or the diff renderer), and this section
-states what changed. Because U10 owns that file in this wave, a change here is held to the minimum
-that removes the measured stall and nothing else — no refactor, no rename, no behaviour change that
-U02/U03/U08's acceptance scripts could see.
+Found and fixed — §4.1. Summary: **one file**, `src/postel_studio/web/assets.py`, four functions in
+the chat delta path (`onAssistantDelta`, new `flushStreamDeltas` + `requestFrame`/`cancelFrame`,
+`streamSurfaceText`, `onChatEvent`'s pinned refresh, and `clearThread`'s pending-frame cancel).
+Nothing else in that file changed: no DOM id, no class, no user-visible string, no behaviour that
+`u02_chat.mjs` / `u03_mentions.mjs` / `u08_markers.mjs` assert. Those three acceptance scripts were
+re-run after the change (§9).
 
 ## 8. What is machine-dependent (do not read as a universal promise)
 
@@ -166,9 +256,30 @@ U02/U03/U08's acceptance scripts could see.
   by CPU count), but the absolute values are not portable; the budgets are calibrated to be met
   with margin on this machine and the margins are printed by the harness.
 - **M1/M2** depend on the Chrome build, its allocator, and when it chooses to GC. The harness forces
-  `gc()` and takes the minimum of five post-GC reads to reduce (not remove) that noise.
+  `gc()` (twice) before each read; there is no averaging, so a single unlucky GC timing can move a
+  cycle by a few hundred KB. M1's **JS heap** number says nothing about DOM memory (§4.3): the same
+  document's renderer RSS was ~386 MB on this machine, and RSS is what a DOM budget would have to
+  measure.
 - **U1–U5** depend on Chrome's task scheduling and on the machine's single-core speed. They are
   measured on the same machine as the backend rows, in a headful-less Chrome with the default
   renderer flags plus `--js-flags=--expose-gc`.
 - **The browser rows require Chrome + puppeteer-core** on the measuring machine; without them the
   harness skips (and says so) rather than passing.
+
+## 9. Open items recorded, not fixed
+
+| # | Item | Owner | Why it is not in Q03 |
+|---|---|---|---|
+| Q03-U1 | `audit.list` should scan the append-only file forward and stop after `limit` rows (D07 D5's line-ordinal `seq` makes that exact); today it parses all 100 000 lines per page (392 ms p50 vs a 250 ms budget) | next slice owning `src/postel_studio/api/audit_rpc.py` | outside Q03's write scope; recorded as `accepted_miss` in `q03_budgets.json` with this plan |
+| Q03-U2 | A **DOM memory** budget (renderer RSS, not JS heap) for a 2 000-message thread + a large diff | next UI/perf slice | the instrument G1/M1 chose (JS heap) turned out not to measure DOM memory; a published budget is not retro-fitted onto another instrument (§4.3) |
+| Q03-U3 | Attribute the ≈ 41 ms per-run bootstrap (§4.3): it is 97 % of TTFT on this fixture and independent of the stream | runtime slice | within budget; chasing it is a runtime change, not a measurement |
+| Q03-U4 | The rail renders empty while a `bot.list` refresh is in flight after a long stream ("正在读取 Bot…") | UI slice (U01c/U10) | observed, not measured against any §1 row — reported rather than asserted |
+
+**Acceptance scripts re-run after the front-end change** (09 §3.2's rule: a front-end change re-runs
+the acceptance scripts that touch it):
+
+```text
+node tools/acceptance/u02_chat.mjs      # streaming / tool cards / approvals / stop / history
+node tools/acceptance/u08_markers.mjs   # 18 CHECK, 0 failed — the stream guard path
+node tools/acceptance/q03_ui.mjs        # this slice's own rows
+```

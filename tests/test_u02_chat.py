@@ -240,12 +240,19 @@ def test_page_streaming_appends_to_one_text_node() -> None:
     js = _js(_page())
     assert "function onAssistantDelta(surface, data) {" in js
     delta = js[js.index("function onAssistantDelta(surface, data) {") :]
-    delta = delta[: delta.index("function finishAssistant")]
+    delta = delta[: delta.index("var requestFrame")]
     # U08 D9 之后的形状：仍然是**一个** Text 节点，但它的内容来自累积缓冲区（流式守卫会隐藏
     # 标记形状的尾巴，`finishAssistant` 一到就换成服务端模型）。节点没有重建。
-    assert "last.data = streamSurfaceText(buffer);" in delta
-    assert "node.__u08Buffer = buffer;" in delta
+    #
+    # Q03 起每个 delta 只**入队**，缓冲区在动画帧里拼一次、写一次同一个 Text 节点（每个 delta
+    # 写一次 DOM + 读一次 `scrollHeight` 会把 60 KB 的回复切成 8 个 60–70 ms 的主线程长任务）。
+    assert "node.__u08Chunks = node.__u08Chunks || [];" in delta
+    assert 'node.__u08Chunks.push(String(data.delta || ""));' in delta
     assert "surface.thread.textContent" not in delta
+    flush = js[js.index("function flushStreamDeltas(surface) {") :]
+    flush = flush[: flush.index("function finishAssistant")]
+    assert 'target.__u08Buffer = String(target.__u08Buffer || "") + chunks.join("");' in flush
+    assert "last.data = streamSurfaceText(target.__u08Buffer);" in flush
     assert "innerHTML" not in js
     # 工具卡原地更新：同一 run 复用同一张卡，行按 callId 找
     assert "function toolCardForRun(surface, runId) {" in js

@@ -2510,3 +2510,31 @@ scheme 策略是**渲染层的 sink 策略**，不是"这条数据长什么样"�
 **通用判据**：一个函数如果既处理**所有会话类型**又负责某个**类型专属**的字段，那个字段就要
 被 `kind` 守住，否则后调用的通用分支会静默覆盖先调用的专属分支。判据不是"我这次传了正确的
 name"，而是"下一次别人从这个入口进来，还会不会传"。
+
+### T108 ❌ 流式 delta 一个事件写一次 DOM + 读一次 `scrollHeight`：主线程被切成 60–70 ms 的片段（Q03 已修）
+
+**症状**：`onAssistantDelta` 每收到一个 delta 就（1）把整段累积文本重跑一次 marker 守卫正则、
+（2）写一次 `Text.data`、（3）读一次 `thread.scrollHeight` 再写 `scrollTop`；`onChatEvent` 还在
+每个 delta 之前读一次 `scrollHeight` 判断钉底。三条都是 O(已收文本) 或强制布局，于是成本随回复
+长度超线性增长。真实 Chrome 里一条 60 KB（3 000 个 delta）的回复（`tools/acceptance/q03_ui.mjs`）：
+
+```text
+CHECK ✗ Q03 U1 longest main-thread task while deltas stream  (budget 50ms) MISSED
+        {"measuredMs":69,"longest":[69,68,68,67,65,65,64,62],"streamedChars":60018}
+CHECK ✗ Q03 U2 input-event duration p95 while deltas stream   (budget 100ms) MISSED
+```
+
+——8 个长任务，最坏 69 ms；流式期间的输入延迟 p95 144 ms（Event Timing 的 `duration`，含
+presentation）。页面没崩、DOM 也对，**只是用户打字要等**。
+
+**正解（Q03）**：delta 只**入队**（`__u08Chunks`，不再 `buffer + delta` 的二次方拷贝），
+`requestAnimationFrame` 里每帧拼一次、写一次同一个 Text 节点、钉一次底（每帧一次布局而不是每个
+事件一次）；新气泡**创建时**就按事件进来时的钉底状态滚一次（文字要下一帧才到，否则这 60 px 会
+被判成「用户滚上去了」）；`streamSurfaceText` 在文本里没有 `<` 时直接返回（marker 正则的每个
+分支都以 `<` 开头）。事件进来时读一次 `pinned` 的语义**保持不变**——变的只是写与布局的频率。
+修后同一条测量：`CHECK ✓ Q03 U1`（0 个长任务）、`CHECK ✓ Q03 U2`（无 ≥16 ms 的输入事件）。
+
+**通用判据**：一个在高频事件里**读几何属性**（`scrollHeight` / `offsetWidth` /
+`getBoundingClientRect`）或在**增长中的字符串**上跑正则的处理函数，就是在给主线程排长任务。
+问一句：这个写操作能不能延到一帧一次？读几何属性的那次，能不能和写同帧合并？
+
