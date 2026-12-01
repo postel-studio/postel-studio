@@ -2326,3 +2326,36 @@ U01c 把三处都记在 §4.3 里，`:root` 的配色差异（本页有自己的
 **通用判据**：一个测试如果"见到某个终态事件就停"，就问一句——**它接下来断言的那一帧，是不是
 也可能排在这个终态之后？** 能，就不能靠 break 的位置，只能靠条件 + 总期限。第二条：**清理步
 也是断言**——它触发的每个错误码都要问「这是产品在说'状态已经变了'，还是测试在说'我读错了'」。
+
+## 接线缺口（V07 首次出现）
+
+### T100 ❌ 一个服务有测试、但**没有调用方**：它测的是"这段代码对"，不是"这条路径通"（V07 已修）
+
+**现象（D06 §6 F2 的实测）**：V02 的 `WorktreeProvider.acquire` 是 `worktrees` 行的**唯一**
+写入者，V02 的整条测试套件绿、V04/V05 的提交/评审/集成服务也全绿——而**发布的内核里没有
+任何东西调用它**：`worktree.acquire {purpose:"main"}` 走的是 S7 的 git-only 服务，
+`{purpose:"fix"}` 建的检出不写行。于是四个方法组（九个方法）在帧层全部"按契约应答"，实际是：
+
+- `worktree.get` 永远 `state:"absent"`；
+- `worktree.reset` 永远 `reset:false`（它在读脏之前就 return 了，所以 `WORKTREE_DIRTY` /
+  `WORKTREE_BUSY` **没有生产者**——07 §1.3 早就登记了这两个码）；
+- `submission.create` 永远 `WORKTREE_CONFLICT`（它要一行、且那行的分支要是工作流的分支）；
+- 结果是**提交 → 评审 → 集成**这条用户路径在 RPC 上根本没有 happy path。
+
+还有第二半：S7 的分支是 `bot/<bot>/workspace`，V03 的是 `bot/<bot>/<ulid>`——**两条不同的分支**。
+所以"把行补上"也不够：行的分支必须是工作流那条，否则 `submission.create` 会改判
+`MSG_WRONG_BRANCH`。
+
+**为什么容易踩**：每个切片都按"我这个服务对不对"验收（V02 验收 provider、V04 验收 squash），
+没人按"**用户按一次按钮，帧打到哪一层、最后落到谁**"验收。协议一致性套件（D06）能发现它，正是
+因为它按**方法**枚举而不是按**服务**枚举——`test_every_documented_code_has_an_exercised_producer`
+把"登记了却没人产生的码"变成红。
+
+**正解（V07）**：一个取得路径（`worktree_service.WorktreeLifecycle`），分支由 V03 定、行与租约
+由 V02 写、git 机制仍是 S7 的 `gitops/worktrees.py`；编排器与帧层**注入同一个** acquirer。
+判据不是"服务测试绿"，而是 `tests/test_v07_worktree_wiring.py`：真内核 + 真 WS + 真 git 上
+acquire → ready → commit → submit → diff → review → integrate → **main 前进**。
+
+**通用判据**：一个模块如果只在**自己的测试**里被构造，就问一句——**发布的内核里谁 new 它？**
+`git grep "<ClassName>("` 的答案只有测试文件时，它就是死的。反向同理：07 §1.3 里每个码都要能说出
+"哪条真实流程会产生它"（D06 #17 已把这条机械化）。

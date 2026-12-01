@@ -585,6 +585,14 @@ async def _scenario(driver: Driver, observation: Observation, fixture: Fixture) 
     await _poll_run(driver, str(fixture.world["secondRunId"]), want=("running", "waiting_approval"))
     await driver.refuse(cases.RUN_BUSY_SEND)
     await driver.valid(cases.RUN_STATUS_SECOND)
+    # V07: the live run leases the worker Bot's workspace — doc 19 §1's "a run holds it" — so a
+    # second acquire and a reset both answer the registered WORKTREE_BUSY, and `release` hands the
+    # workspace back without deleting a byte.
+    await driver.valid(cases.WORKTREE_LEASE)
+    await driver.valid(cases.WORKTREE_LEASED_DETAIL)
+    await driver.refuse(cases.BUSY_ACQUIRE)
+    await driver.refuse(cases.BUSY_RESET)
+    await driver.valid(cases.WORKTREE_LEASE_RELEASE)
     await driver.valid(cases.INTERRUPT)
     gate.open()
     await _poll_run(driver, str(fixture.world["secondRunId"]), want=("done", "failed", "cancelled"))

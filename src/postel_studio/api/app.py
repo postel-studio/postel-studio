@@ -70,6 +70,7 @@ from postel_studio.storage.worktree_store import WorktreeStore
 from postel_studio.submission_service import SubmissionService
 from postel_studio.web.assets import render_index
 from postel_studio.workstream_service import WorkstreamService
+from postel_studio.worktree_service import TaskWorkspaceAcquirer
 
 API_VERSION: Final = "1"
 
@@ -130,10 +131,9 @@ def create_app(
     # 与编排器一样由这里装配注入，不 import 同层 handler（D13）。
     candidate_store = CandidateStore()
     candidates = CandidateService(store, candidate_store, hub)
-    # A01：派活走原生 runtime（`LoopRuntime` + provider seam），不再起 ACP 子进程。
-    orchestrator = Orchestrator(
-        bot_store, tasks, leases, worktrees, candidates, hub, session_factory=runtime
-    )
+    # V07：编排器的 `WorktreeAcquirer` 缝在下面装配完 `worktree_rpc` 之后才填（同一个工作区
+    # 取得路径：任务拿到的是工作流分支上的检出，而不是 S7 的占位分支）。`cancel_bot_work` 与
+    # `close_stores` 都只在调用时读名字，所以构造顺序可以留在路由表收尾处。
     # ---- D04 RPC core (spec §3). A01's native runtime is also the production run factory for
     # chat runs; R06/R08 will absorb the D04 state binding and the scheduler. ----
     protocol_store = ProtocolStore()
@@ -230,6 +230,18 @@ def create_app(
     workstream_rpc = WorkstreamRpc(workstream_service, store)
     submission_rpc = SubmissionRpc(submission_service, integration_service)
     integration_rpc = IntegrationRpc(integration_service)
+    # V07 (D5)：派活与 RPC 用同一个工作区取得路径。之前这里传的是 S7 的 `worktrees`
+    # （git-only、不落库、占位分支），于是任务写出来的东西不在工作流分支上——提交页永远拿不到。
+    # 编排器只把它当成 `dict → dict` 的能力，`FrameError` 的码原样透传（orchestrator.py:383）。
+    orchestrator = Orchestrator(
+        bot_store,
+        tasks,
+        leases,
+        TaskWorkspaceAcquirer(worktree_rpc.acquire),
+        candidates,
+        hub,
+        session_factory=runtime,
+    )
     remote_accounts = RemoteAccountsService(
         remote_accounts_store, protocol_store, account_service, hub
     )
@@ -307,9 +319,9 @@ def create_app(
             bot_set_permission=bots.set_permission,  # S8
             memory_charter_get=bots.charter_get,  # S6
             memory_context_preview=bots.context_preview,  # S17
-            worktree_acquire=worktree_rpc.acquire,  # S7 + D04b's `purpose:"fix"`
-            worktree_list=worktrees.list,  # S7
-            worktree_release=worktrees.release,  # S7
+            worktree_acquire=worktree_rpc.acquire,  # V07: the one acquisition path
+            worktree_list=worktrees.list,  # S7 (frozen 07 §2.8 payload)
+            worktree_release=worktree_rpc.release,  # V07: lease first, then S7's removal
             agent_list=agents.list,  # S9
             agent_capabilities=agents.capabilities,  # S9
             task_dispatch=orchestrator.dispatch,  # S10

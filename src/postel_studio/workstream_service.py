@@ -63,6 +63,9 @@ from postel_studio.gitops.worktree_provider import AcquireRequest
 
 #: Shape of a repo id (06 §2.1): the same 12 lowercase hex every path/token derivation requires.
 _REPO_ID_RE: Final = re.compile(r"^[0-9a-f]{12}$")
+#: Shape of an explicit base (V07): a full object id, never a ref name. The caller resolved it
+#: through S5's `gitops.resolve_commit`, so this is the last assertion before the row records it.
+_OBJECT_ID_RE: Final = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 #: Shape of a run id this module forwards to V02 (kernel-minted; the provider re-validates).
 _RUN_ID_MAX_LENGTH: Final = 128
@@ -121,11 +124,20 @@ class WorktreeLeaseSource(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AllocationRequest:
-    """One allocation attempt. ``workstream_id`` is the idempotency key (spec D4)."""
+    """One allocation attempt. ``workstream_id`` is the idempotency key (spec D4).
+
+    ``base_sha`` is V07's additive field: an **already resolved** commit id the caller chose
+    explicitly (S7's `baseRef`, resolved through S5's single ref→sha entry point by
+    `worktree_service.WorktreeLifecycle`). It is not a ref name and it is not HEAD — D3's rule
+    ("the base comes from the recorded default branch, never from a detached HEAD") still holds for
+    every caller that leaves it ``None``, and an explicit base is exactly the caller saying which
+    commit they mean.
+    """
 
     repo_id: str
     bot_id: str
     workstream_id: str | None = None
+    base_sha: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,7 +263,11 @@ class WorkstreamService:
         if facts.deleted:
             raise WorkstreamServiceError(INVALID_PARAMS, MSG_BOT_TOMBSTONED)
         branch = self._branch_for(bot_id, workstream_id)
-        base_sha = self._default_branch_base(repo)
+        base_sha = (
+            self._default_branch_base(repo)
+            if request.base_sha is None
+            else self._checked_base_sha(request.base_sha)
+        )
         now = self._clock()
         existing = self._store.get(workstream_id)
         if existing is not None:
@@ -452,6 +468,13 @@ class WorkstreamService:
         )
 
     # -- validation helpers ------------------------------------------------
+    @staticmethod
+    def _checked_base_sha(value: object) -> str:
+        """V07's explicit base: already resolved, so only its shape is left to check."""
+        if not isinstance(value, str) or _OBJECT_ID_RE.fullmatch(value) is None:
+            raise WorkstreamServiceError(BAD_BASE_REF, MSG_BAD_BASE_REF)
+        return value
+
     @staticmethod
     def _checked_repo_id(value: object) -> str:
         if not isinstance(value, str) or _REPO_ID_RE.fullmatch(value) is None:

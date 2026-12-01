@@ -462,11 +462,12 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 |---|---|---|---|
 | C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:909` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
 | C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:562`、`domain/protocol.py:50`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
-| C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:121`、`:211` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
-| C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:278`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |
-| C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:166` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |
+| C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:132`、`:291` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
+| C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:362`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |
+| C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:215` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |
 | C59 | 提交/看提交（轮次、评论、diff 增量）、评审开始/评论/决策（**移状态**，不只关轮次） | `api/submission_rpc.py:92`…`:210` | 同上（`test_submission_*` / `test_review_*`） |
 | C60 | 集成到 main（ff-only）：成功给 sha、拒绝给 `blockers`/`nextStep`（拒绝是结果不是错误帧） | `api/submission_rpc.py:243` | 同上（`test_submission_integrate_*`） |
+| C60b | **分配一个工作区就能提交**：`worktree.acquire` 写 M4 行、在**工作流分支**上检出，于是 `get` = ready、`reset` 真的会 reset、`submission.create` 不再 `WORKTREE_CONFLICT`；租约由 `runId` 取得/`release` 交还 | `worktree_service.py:117`（`WorktreeLifecycle`）、`api/worktree_rpc.py:184` | `tests/test_v07_worktree_wiring.py`（真内核 + 真 WS + 真 git）；D06 的一致性场景 |
 | C60a | `defaultApprovalMode` 有消费者：新建 Bot 继承它，run 的 `approval_policy.mode` 用它 | `api/protocol_rpc.py:129`、`:183` | `tests/test_d04b_events_tools.py::test_the_approval_default_reaches_a_run` |
 | C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:459`、`api/protocol_rpc.py:368` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |
 

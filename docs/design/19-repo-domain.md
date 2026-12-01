@@ -16,12 +16,25 @@ absent ──acquire──▶ ready(clean|dirty) ──lease──▶ leased ─
 
 - `acquire`: create the worktree from the repo's default branch at the recorded base sha; path
   `<state root>/worktrees/<repo-id>/<bot-slug>/`; branch `bot/<bot-slug>/<workstream-ulid>`.
+  **V07:** the workstream is the branch's owner and is allocated on demand when the Bot has none
+  (`worktree.acquire` = "give this Bot a workspace in the repo"), so one acquisition produces the
+  row *and* the branch a submission can carry. The workspace row follows the Bot's **current**
+  workstream: after an integration (which merges the workstream) the next acquisition hands the
+  same checkout to the new workstream — refusing while the tree is dirty, moving it at the new
+  base otherwise. A pre-V07 checkout left on `bot/<bot>/workspace` is moved onto the workstream
+  branch at the same HEAD (uncommitted files ride along). See
+  [V07](issues/V07-worktree-wiring.md) §2 D2/D4/D6.
 - `lease`: one active lease per Bot; a run holds it; a second acquire returns `WORKTREE_BUSY`.
+  **V07:** the lease is taken over the RPC (`worktree.acquire {runId}`, a real `runs` row)
+  and handed back by `worktree.release`. The M3 task flow does not lease:
+  `worktrees.lease_run_id` references `runs(run_id)` and a task is a `tasks` row (V07 Q1).
 - Dirty state: a worktree with uncommitted changes is `dirty`; the run records a **WIP checkpoint
   commit** (`wip(<task>): …`) before any branch switch/rebase. WIP commits are local-only, never
   pushed, and squashed before the next submission (D10). No automatic reset: `reset` is explicit and
   requires the lease to be free; it records the discarded diff hash in the audit log.
 - `release`: clears the lease, leaves the worktree on disk (`ready`), keeps `dirty` as-is.
+  **V07:** that is what `worktree.release` does while the row is leased (`removed:false`);
+  with no lease it keeps S7's meaning (remove the checkout, dirty is `WORKTREE_CONFLICT`).
 - Fix checkouts: at most **2** per workstream (the main worktree + one fix checkout); more returns
   `WORKTREE_LIMIT`.
 - Removal: only when no lease and no unpushed branch (or after explicit abandon).

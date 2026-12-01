@@ -262,7 +262,7 @@ S7 是内核第一次往用户仓库里写东西。全部写操作就在这一�
 | `branch_exists(root, branch)` | 185 | 本地分支在不在（决定 `-b` 还是检出） | 服务层 `acquire` |
 | `is_dirty(worktree)` | 194 | `status --porcelain` 非空 = 有会被丢掉的东西（判不出来也按脏处理） | 服务层 `release` 的拒绝翻译 |
 | `squash_branch(root, branch, *, base_sha, head_sha, message)` | 256 | **V04**：把 `base..head` 压成一个提交（`commit-tree` + **CAS** `update-ref <new> <old>`），拒绝改分支名/非对象 id 的输入 | `submission_service._squash` |
-| `GIT_WRITE_ERRORS` | 295 | 三个异常的元组（"能抛什么"的显式清单） | 服务层 |
+| `GIT_WRITE_ERRORS` | 326 | 三个异常的元组（"能抛什么"的显式清单） | 服务层 |
 
 四条值得记住的理由：
 

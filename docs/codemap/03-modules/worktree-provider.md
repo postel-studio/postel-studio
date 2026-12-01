@@ -39,31 +39,31 @@ v9 `worktrees` 行上。两个文件各管一件、边界不重叠：
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `INVALID_PARAMS` / `BUSY` / `WORKTREE_CONFLICT` / `ADAPTER_UNAVAILABLE` | 78-90 | 错误码常量：**只用 07 §1.3 已登记的码**（V02 D9/Q2：doc-19 的冻结名由 D04b 登记，V02 映射到 `BUSY` / `WORKTREE_CONFLICT`） | `WorktreeProviderError`、D04b 的 RPC 映射、测试 |
-| `WORKTREE_STATES` | 94 | v9 `worktrees.state` 的五个值（D02 CHECK 的同一份词汇） | store 的写前校验 |
+| `WORKTREE_STATES` | 95 | v9 `worktrees.state` 的五个值（D02 CHECK 的同一份词汇） | store 的写前校验 |
 | `MSG_*` | 98-118 | 固定文案：不含路径/用户输入/git 本地化输出（05 §4.2） | 所有错误路径 |
 | `_REPO_ID_RE` / `_BOT_TOKEN_RE` / `_OBJECT_ID_RE` / `_BRANCH_RE` / `_TASK_RE` | 125-137 | 进路径或 argv 前的形状白名单 | `layout_path` / `acquire` / `checkpoint` |
-| `_COMMIT_CONFIG` | 142 | 内核提交身份 + `commit.gpgsign=false`（用户的 git 配置不能改结果） | `_commit_checkpoint` |
-| `WorktreeProviderError` | 162 | 类型化失败：`code` 是契约 | D04b、测试 |
-| `WorktreeStateError` | 171 | store 层拒绝写入时抛的同一套码；provider 原样翻成自己的异常 | `WorktreeStore` |
-| `WorktreeRecord` | 197 | 一行 `worktrees` 的不可变快照（十个字段） | store / provider / D04b |
-| `AcquireRequest` | 213 | acquire 的入参（ids、`bot_token`、repo 根、base sha、branch、run） | 调用方（未来的 D04b） |
+| `_COMMIT_CONFIG` | 144 | 内核提交身份 + `commit.gpgsign=false`（用户的 git 配置不能改结果） | `_commit_checkpoint` |
+| `WorktreeProviderError` | 164 | 类型化失败：`code` 是契约 | D04b、测试 |
+| `WorktreeStateError` | 173 | store 层拒绝写入时抛的同一套码；provider 原样翻成自己的异常 | `WorktreeStore` |
+| `WorktreeRecord` | 199 | 一行 `worktrees` 的不可变快照（十个字段） | store / provider / D04b |
+| `AcquireRequest` | 215 | acquire 的入参（ids、`bot_token`、repo 根、base sha、branch、run） | 调用方（未来的 D04b） |
 | `AcquireResult` / `ReleaseResult` / `CheckpointResult` / `ResetResult` | 226-257 | 类型化结果（`reused`/`created`/`dirty`/`wip_commit`/discarded hash） | 调用方、测试 |
 | `CheckoutEntry` / `FixCheckoutResult` | 260-280 | git 注册表里的 checkout（main/fix）与 fix checkout 结果 | Workspace 面板（U06） |
-| `WorktreeStateStore` | 282 | 持久化 Protocol（七个方法）；实现见 `storage/worktree_store.py` | `WorktreeProvider.__init__` |
-| `WorktreeProvider` | 360 | 生命周期门面；注入 store/root/clock/emit | D04b |
-| `layout_path()` | 388 | `<root>/<repo-id>/<bot-token>`，含 symlink/包含断言（不创建任何东西） | acquire、测试、D04b |
-| `_canonical_root()` | 393 | 拒绝非绝对 / symlink / 非目录的 worktrees 根 | `layout_path` |
-| `_layout_under()` | 402 | 路径形状 + `resolved != root/repo/token` 的双重断言（反向注入 V02 #2 的锚点） | `layout_path`、fix checkout |
-| `_run()` | 463 | **唯一 git 外壳**：字面 argv、`shell=False`、30s、`git_env()`、`stdin=DEVNULL` | 全部 git 调用 |
-| `_checkout_state()` | 502 | dirty 的唯一判定（`status --porcelain` 非空；反向注入 V02 #1 的锚点） | acquire / release |
-| `_verify_base_sha()` | 527 | base 必须是真实 commit 的完整 object id（`cat-file -e <sha>^{commit}`） | acquire、fix checkout |
-| `acquire()` | 632 | 创建/收养/复用 + 租约；崩溃窗口按 D11 处理 | D04b |
-| `_acquire_existing()` | 687 | 行已存在的一半：租约占用 → `BUSY`；缺目录 → 重建 | `acquire` |
-| `_adopt()` | 746 | 把磁盘上已有的 checkout 落成一行（创建或崩溃收养） | `acquire` |
-| `release()` | 841 | 清租约；**零 git 写**；脏仍是脏 | D04b |
-| `checkpoint()` | 876 | 本地 `wip(<task>): checkpoint`；clean 时 no-op | run / D04b |
-| `reset()` | 906 | 唯一 destructive 路径：confirm 检查 → WIP checkpoint → hard reset → 审计 | D04b |
-| `acquire_fix_checkout()` | 988 | main + 1 fix 的第二个 checkout（git 注册表计数，`WORKTREE_CONFLICT`） | V04/D04b |
+| `WorktreeStateStore` | 284 | 持久化 Protocol（七个方法）；实现见 `storage/worktree_store.py` | `WorktreeProvider.__init__` |
+| `WorktreeProvider` | 373 | 生命周期门面；注入 store/root/clock/emit | D04b |
+| `layout_path()` | 401 | `<root>/<repo-id>/<bot-token>`，含 symlink/包含断言（不创建任何东西） | acquire、测试、D04b |
+| `_canonical_root()` | 406 | 拒绝非绝对 / symlink / 非目录的 worktrees 根 | `layout_path` |
+| `_layout_under()` | 415 | 路径形状 + `resolved != root/repo/token` 的双重断言（反向注入 V02 #2 的锚点） | `layout_path`、fix checkout |
+| `_run()` | 476 | **唯一 git 外壳**：字面 argv、`shell=False`、30s、`git_env()`、`stdin=DEVNULL` | 全部 git 调用 |
+| `_checkout_state()` | 515 | dirty 的唯一判定（`status --porcelain` 非空；反向注入 V02 #1 的锚点） | acquire / release |
+| `_verify_base_sha()` | 546 | base 必须是真实 commit 的完整 object id（`cat-file -e <sha>^{commit}`） | acquire、fix checkout |
+| `acquire()` | 651 | 创建/收养/复用 + 租约；崩溃窗口按 D11 处理 | D04b |
+| `_acquire_existing()` | 706 | 行已存在的一半：租约占用 → `BUSY`；缺目录 → 重建 | `acquire` |
+| `_adopt()` | 765 | 把磁盘上已有的 checkout 落成一行（创建或崩溃收养） | `acquire` |
+| `release()` | 313 | 清租约；**零 git 写**；脏仍是脏 | D04b |
+| `checkpoint()` | 895 | 本地 `wip(<task>): checkpoint`；clean 时 no-op | run / D04b |
+| `reset()` | 925 | 唯一 destructive 路径：confirm 检查 → WIP checkpoint → hard reset → 审计 | D04b |
+| `acquire_fix_checkout()` | 1070 | main + 1 fix 的第二个 checkout（git 注册表计数，`WORKTREE_CONFLICT`） | V04/D04b |
 
 ## 符号表（`storage/worktree_store.py`）
 

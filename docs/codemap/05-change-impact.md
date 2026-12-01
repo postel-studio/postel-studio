@@ -69,6 +69,9 @@
 | `remove_worktree` 加 `--force` | S7 D5 的红线；反向注入 S7 #3、`test_release_dirty_worktree_is_conflict_and_keeps_files` | 未提交的工作被静默删掉 |
 | `add_worktree` 的两个形态（`-b` vs 检出已有分支） | 06 T40（传 sha 会变成游离 HEAD）；`test_acquire_after_release_keeps_the_workspace_branch_tip` | 分支上的提交"看不见"，`worktree list` 的 `branch` 也消失 |
 | `worktree` 载荷的七个字段 | 07 §2.8 / §4.9、`api/worktrees.py:_payload`、页面 `#workspace-*` | 客户端字段错位；`list` 的条目**不该有** `reused` |
+| `worktree.acquire` 走的是哪条路径（V07：V02 的 provider，不再是 S7 的 git-only） | V07 spec §2 D1–D6、`worktree_service.py`、`api/worktree_rpc.py` 的 `_acquire_main`、`tests/test_v07_worktree_wiring.py`（真内核 + 真 WS + 真 git）；D06 的 `NO_PRODUCER` 必须**不**再列出 `WORKTREE_BUSY` / `WORKTREE_DIRTY` | 又会回到「服务全绿、用户路径死掉」：`get` 永远 `absent`、`reset` 永远空操作、`submission.create` 永远 `WORKTREE_CONFLICT`（D06 §6 F2） |
+| 行的 `branch` 与工作流分支的一致性（V07 D2/D6） | doc 19 §1/§2、V03 的 `acquire_request`、V02 的 `rebranch` + `storage.worktree_store.retarget`、`submission_service._checkout_of` | 两个分支方案重新分叉：提交 squash 到一条 V03 从没记过的 ref，评审看的又是另一条 |
+| `worktree.release` 的租约分支（V07 D3） | doc 19 §1 的 release 语义、07 §2.8/§4.14.3、`test_v07_busy_lease_blocks_acquire_and_reset` | 让 `release` 也拒绝被租约持有的行 → **唯一的解锁动作被自己的锁挡住**（死结）；或者反过来在租用时直接删目录 → 删掉正在被 run 写的东西 |
 | `WORKTREE_CONFLICT` 的触发条件 | 07 §1.3 的码表 + `ERROR_TEXT` + `tests/test_worktree.py` | 把"正常用户处境"报成 `INTERNAL`（S4 D5 的同一课） |
 | `storage/paths.worktree_dir` 的白名单 / 越界断言 | S7 D2；反向注入 S7 #1 | 用户可控的 bot 名进了路径（`..` 恰好 resolve 回根） |
 | `gitops/worktree_provider.py` 的 `reset --hard` | V02 D7、doc 19 §1（explicit reset）、doc 11 D11（只在 Bot 自己 checkout）；`tests/test_worktree_provider.py::test_reset_*`、反向注入见下 | **未提交的工作被静默丢弃**——没有 confirm / 没有先 WIP checkpoint / lease 未释放时会变成数据丢失 |

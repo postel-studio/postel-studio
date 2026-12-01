@@ -476,33 +476,20 @@ def _commit(checkout: str, name: str) -> None:
 
 def _commit_on_the_branch(world: dict[str, object]) -> None:
     """One real commit on the workstream's branch — what `submission.create` squashes."""
-    _commit(str(world["submissionCheckoutPath"]), "feature.txt")
+    _commit(str(world["checkoutPath"]), "feature.txt")
 
 
-def _adopt_the_workstream_checkout(world: dict[str, object]) -> None:
-    """Ask V02's provider for the workstream's checkout — the row no shipped method creates.
+def _write_uncommitted_file(world: dict[str, object]) -> None:
+    """A worker edit that has not been committed: the state `WORKTREE_DIRTY` describes.
 
-    `submission.create`'s service requires a `worktrees` row **on the workstream's branch**, and
-    nothing on the RPC surface produces one (`worktree.acquire` with `main` delegates to S7, which
-    is git-only; `purpose:"fix"` writes no row). D06 reports that gap; the scenario needs the state
-    a real workstream acquisition would have, so it asks the same provider the kernel would.
+    This is a *test-process* write (the worker is a text editor, not the kernel); the kernel only
+    ever reads it. V07's spec §5 names this effect as one of the three codes' producers.
     """
-    from postel_studio.gitops.worktree_provider import WorktreeProvider
-    from postel_studio.storage import paths
-    from postel_studio.storage.db import RepoStore
-    from postel_studio.storage.workstream_store import WorkstreamStore
-    from postel_studio.storage.worktree_store import WorktreeStore
-    from postel_studio.workstream_service import WorkstreamService
+    import pathlib
 
-    with (
-        RepoStore() as repos,
-        WorktreeStore() as worktree_store,
-        WorkstreamStore() as workstream_store,
-    ):
-        provider = WorktreeProvider(worktree_store, worktrees_root=paths.worktrees_root())
-        service = WorkstreamService(workstream_store, repos, worktrees=worktree_store)
-        request = service.acquire_request(str(world["workstreamId"]))
-        world["submissionCheckoutPath"] = provider.acquire(request).record.path
+    (pathlib.Path(str(world["checkoutPath"])) / "uncommitted.txt").write_text(
+        "work in progress\n", encoding="utf-8"
+    )
 
 
 def _write_conflicting_charter(world: dict[str, object]) -> None:
@@ -669,22 +656,10 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     Case("model.list", {}, "§4.14.1", Array(MODEL)),
     Case("agent.list", {}, "§4.11", Array(AGENT_ITEM)),
     Case("agent.capabilities", {"agentKind": "native"}, "§4.11", AGENT_CAPABILITIES),
-    # -- worktrees (S7 semantics: git-derived, no M4 row) --------------------
-    Case(
-        "worktree.acquire",
-        {"repoId": "$repoId", "botId": "$workerBotId"},
-        "§4.9 / §2.8",
-        WORKTREE_ACQUIRED,
-        save=(Capture("checkoutPath", "path"),),
-    ),
-    # Before anything creates an M4 row, `worktree.get` can only say "absent" — the wiring gap the
-    # D06 spec reports; the driver records this answer for `test_m4_worktree_row_is_unreachable`.
-    Case(
-        "worktree.get", {"repoId": "$repoId", "botId": "$workerBotId"}, "§4.14.3", WORKTREE_DETAIL
-    ),
-    Case("worktree.list", {"repoId": "$repoId"}, "§2.8", Array(WORKTREE_ITEM)),
-    Case("worktree.release", {"repoId": "$repoId", "botId": "$workerBotId"}, "§2.8", REMOVED),
     # -- workstreams (V03) + the M4 lifecycle the submission path needs ------
+    # The workstream is the branch's owner, so it comes first: V07 made `worktree.acquire` route
+    # through V02's provider on that branch (D04b D6 amended), which is what makes the nine
+    # submission-path methods below reachable at all (D06 §6 F2).
     Case(
         "workstream.allocate",
         {"repoId": "$repoId", "botId": "$workerBotId"},
@@ -692,15 +667,46 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         WORKSTREAM_ALLOCATED,
         save=(Capture("workstreamId", "workstreamId"),),
     ),
-    Effect("acquire-the-workstream-checkout", _adopt_the_workstream_checkout),
+    Case(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "§4.9 / §2.8 / §4.14.3",
+        WORKTREE_ACQUIRED,
+        save=(Capture("checkoutPath", "path"),),
+    ),
+    # The M4 row exists now and is `ready` on the workstream's branch (V07); `checkouts` reports
+    # the same directory from git, which is the two-question split D04b's D4 exists for.
     Case(
         "worktree.get", {"repoId": "$repoId", "botId": "$workerBotId"}, "§4.14.3", WORKTREE_DETAIL
+    ),
+    Case("worktree.list", {"repoId": "$repoId"}, "§2.8", Array(WORKTREE_ITEM)),
+    Case(
+        "worktree.reset",
+        {"repoId": "$repoId", "botId": "$workerBotId", "confirm": True},
+        "§4.14.3",
+        WORKTREE_RESET,
+    ),
+    # The three doc-19 codes, each from a real flow: a dirty reset without `confirm` is
+    # WORKTREE_DIRTY (bytes kept), and the same call with `confirm` checkpoints then resets.
+    Effect("write-an-uncommitted-file", _write_uncommitted_file),
+    Refusal(
+        "worktree.reset",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "WORKTREE_DIRTY",
+        "§4.14.3 (doc 19 §1: discarding needs `confirm:true`)",
     ),
     Case(
         "worktree.reset",
         {"repoId": "$repoId", "botId": "$workerBotId", "confirm": True},
         "§4.14.3",
         WORKTREE_RESET,
+    ),
+    # A clean checkout without `confirm` is a parameter mistake, not data loss (07 §4.14.3).
+    Refusal(
+        "worktree.reset",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "INVALID_PARAMS",
+        "§4.14.3 (clean checkout, no confirm)",
     ),
     Case(
         "worktree.acquire",
@@ -823,6 +829,35 @@ RETRY = Case(
     save=(Capture("retryRunId", "run.runId"),),
 )
 CANCEL = Case("run.cancel", {"runId": "$retryRunId"}, "§4.14.1", RUN)
+
+#: V07's `WORKTREE_BUSY`, produced by a **real** lease: while the gated second run is live, it
+#: leases the worker Bot's workspace (`worktree.acquire {runId}`); the two calls after it must
+#: refuse — once for an acquire, once for the destructive reset — without touching a byte.
+WORKTREE_LEASE = Case(
+    "worktree.acquire",
+    {"repoId": "$repoId", "botId": "$workerBotId", "runId": "$secondRunId"},
+    "§4.14.3",
+    WORKTREE_ACQUIRED,
+)
+WORKTREE_LEASED_DETAIL = Case(
+    "worktree.get", {"repoId": "$repoId", "botId": "$workerBotId"}, "§4.14.3", WORKTREE_DETAIL
+)
+BUSY_ACQUIRE: Final[Refusal] = Refusal(
+    "worktree.acquire",
+    {"repoId": "$repoId", "botId": "$workerBotId"},
+    "WORKTREE_BUSY",
+    "§4.14.3 (doc 19 §1: a run holds the lease)",
+)
+BUSY_RESET: Final[Refusal] = Refusal(
+    "worktree.reset",
+    {"repoId": "$repoId", "botId": "$workerBotId", "confirm": True},
+    "WORKTREE_BUSY",
+    "§4.14.3 (doc 19 §1: reset needs the lease free)",
+)
+#: Doc 19 §1's `release`: clearing the lease keeps every byte on disk (`removed:false`).
+WORKTREE_LEASE_RELEASE = Case(
+    "worktree.release", {"repoId": "$repoId", "botId": "$workerBotId"}, "§2.8 / §4.14.3", REMOVED
+)
 
 RUN_CASES: Final[tuple[Case | Refusal, ...]] = (
     CHAT_SEND,
@@ -980,9 +1015,12 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         "INVALID_PARAMS",
         "§4.14.3",
     ),
+    # No active workstream → a fix checkout has no branch or base to stand on. The Bot here must be
+    # one that never worked: since V07 (D5) a dispatched task allocates the workstream, so the
+    # maker/blocked Bots *do* have one by the time this list runs.
     Refusal(
         "worktree.acquire",
-        {"repoId": "$repoId", "botId": "$makerBotId", "purpose": "fix"},
+        {"repoId": "$repoId", "botId": "$botId", "purpose": "fix"},
         "INVALID_PARAMS",
         "§4.14.3",
     ),

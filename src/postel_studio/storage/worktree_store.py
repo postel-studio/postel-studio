@@ -281,6 +281,45 @@ class WorktreeStore:
         assert updated is not None
         return _row_to_record(updated)
 
+    def retarget(
+        self,
+        repo_id: str,
+        bot_id: str,
+        *,
+        branch: str,
+        base_sha: str,
+        state: str,
+        now: float,
+    ) -> WorktreeRecord:
+        """Point an **un-leased** row at another workstream branch (V07 D6).
+
+        A Bot has one row (v9's ``UNIQUE(repo_id, bot_id)``) while it may work through several
+        workstreams over time; after an integration the merged workstream leaves the row pointing at
+        a branch nobody can submit to any more. This is the one write that follows the Bot's current
+        workstream. It refuses a leased row (the run owns the checkout) and a ``leased`` state
+        (only :meth:`claim` may take a lease) — the same two rules as :meth:`set_state`.
+        """
+        if state not in {"ready", "dirty", "absent"}:
+            raise WorktreeStateError(INVALID_PARAMS, _MSG_WRONG_STATE)
+        if not branch:
+            raise WorktreeStateError(INVALID_PARAMS, _MSG_WRONG_STATE)
+        with self._lock:
+            row = self._select(repo_id, bot_id)
+            if row is None:
+                raise WorktreeStateError(WORKTREE_CONFLICT, _MSG_ROW_REQUIRED)
+            record = _row_to_record(row)
+            if record.state == "leased":
+                raise WorktreeStateError(BUSY, _MSG_LEASE_HELD)
+            with self._conn:
+                self._conn.execute(
+                    "UPDATE worktrees SET branch = ?, base_sha = ?, state = ?, updated_at = ?"
+                    " WHERE worktree_id = ?",
+                    (branch, base_sha, state, now, record.worktree_id),
+                )
+            updated = self._select(repo_id, bot_id)
+        assert updated is not None
+        return _row_to_record(updated)
+
     # -- internals ---------------------------------------------------------
     def _select(self, repo_id: str, bot_id: str) -> sqlite3.Row | None:
         row = self._conn.execute(
