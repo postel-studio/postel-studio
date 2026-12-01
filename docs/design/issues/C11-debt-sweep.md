@@ -73,6 +73,7 @@ contracts it changed:
 | `docs/design/issues/Q03-performance.md` | same acceptance: the §3 verdict, §4.2 headline, §5 "recorded miss" note and §9 Q03-U1 row all said "missed" | B3 row + §4.2 + §5 + §9 |
 | `tests/test_rpc_repo_remote.py` | pinned `repo.unbind`'s old `ok {removed:false}` for an unknown id (D4) | one assertion rewritten |
 | `tests/test_perf_budgets.py` | was the recorded-miss guard; now guards the streaming read (item 1) | one test rewritten |
+| `tests/test_rpc_threads_runs.py` | CI (2-core runner) failed `test_cancel_running_run_is_cooperative_and_terminal_once` with the last published `run.updated` still `queued`: the test polled the **store** state and then read the publisher, but `_finish` writes the row before it publishes — a pre-existing race in the test, not in the kernel | the wait now polls the published terminal frame (the thing the test asserts) and asserts it is the only non-queued one |
 
 `tools/acceptance/q03_perf.py` itself is **untouched**: it already measured B3 correctly, which is how
 the miss was found.
