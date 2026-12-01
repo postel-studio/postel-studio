@@ -216,9 +216,9 @@ were fixed in the same PR (each is listed in `06-pitfalls`):
 1. **U04-S14** — the Bots tab was `display:block`, so `.repo-chat{flex:1}` did nothing and the
    composer floated mid-page; `#pg-bots` is now `display:flex; flex-direction:column; padding:0`.
 2. **U01b-S22/Q6** — `openNewBotDialog` wrote `titleNode.textContent = …`, deleting the `.modal-x`
-   close button; it now updates the first text node only (T110).
+   close button; it now updates the first text node only (T113).
 3. **U01b-S23** — closing a dialog opened from the `+` menu restored focus to the hidden menu item;
-   it now falls back to `#new-menu` when the invoker is invisible (T111).
+   it now falls back to `#new-menu` when the invoker is invisible (T114).
 4. **Acceptance-script drift** — `u01a_shell.mjs` A13 assumed `prefers-color-scheme` still switches
    the theme (U07 made `localStorage["postel.theme"]` the single door), A7 counted the PR pill in
    the tab label, and `u01b_shell.mjs` S35 still expected the dead rule's `0.12s`; all three now
