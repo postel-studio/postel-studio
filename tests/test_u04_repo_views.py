@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import subprocess
@@ -405,6 +406,22 @@ def test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses(
         author = first["author"]
         assert isinstance(author, dict)
         assert author["displayName"] == "U04"
+
+
+def test_submission_list_shipped_but_its_row_lacks_the_cells_the_pr_row_draws() -> None:
+    """规格 §4 偏差 6 的可检验版本：`submission.list` 已合入（D04b），但它的行**没有**
+    U04-S30 要画的三格（diff 统计 / 分支名 / Bot 名）。哪天载荷长出这些字段，这条测试会红，
+    偏差就过期了 —— 那时 PR tab 可以直接切过去。
+    """
+    from postel_studio.api import submission_rpc
+
+    source = inspect.getsource(submission_rpc.submission_payload)
+    for field in ("submissionId", "state", "title", "headSha", "baseSha", "createdAt"):
+        assert f'"{field}"' in source, field
+    for absent in ("insertions", "deletions", "filesChanged", "branch", "botName", "round"):
+        assert f'"{absent}"' not in source, absent
+    listing = inspect.getsource(submission_rpc.SubmissionRpc.list)
+    assert '"submissions"' in listing and '"counts"' in listing
 
 
 def test_issue_and_run_listing_frames_do_not_exist_so_the_pages_must_say_so(

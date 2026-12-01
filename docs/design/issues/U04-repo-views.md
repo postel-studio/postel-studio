@@ -187,7 +187,7 @@ an annotation.
 | 3 | Issues / Actions / Projects copy differs from the prototype | The prototype is a mock of a remote that has these surfaces. This kernel cannot read them, so the honest sentence is "no frame", not "empty" (§2 D5, Q15/Q16). |
 | 4 | About omits Languages / Releases / Packages | No `repo.stats` frame (D04b out of scope); Contributors is shown from the real commit log with the page bound stated. |
 | 5 | Insights: overview throughput, forks, dependency graph, Actions usage/perf show no-frame lines | No submission/issue/fork/dependency/run frames. Code frequency and network keep the reference copy because "nothing to draw" is true there. |
-| 6 | PR rows have no round number and no decision text | Candidates have no rounds; rounds arrive with U05's submission frames. |
+| 6 | PR tab reads `candidate.list`, not `submission.list`; rows have no round number | `submission.list` **is** on `main` now (D04b) and was D04b's own recommendation for this tab, but its payload has no `stats` / `branch` / `botName` / round — the four things U04-S30's row draws (title, state, bot, branch, `+N −M`). Reading it would trade a complete row for an incomplete one, plus a seven-state → three-tab mapping (`open/in_review/changes_requested/accepted/merged/rejected/abandoned`) that the prototype never drew. Kept as a one-line change behind U05: when the submission page lands, the tab switches to `submission.list` and the stat cell comes from `submission.get`'s `stat`. |
 | 7 | `.cn` counts are injected by JS, not in the static HTML | Keeps the eight verbatim labels that U01a's assertions pin, and lets a count exist only when a source does (§2 D1). |
 
 ## 5. Missing frames (reported, not faked)
@@ -198,7 +198,7 @@ Confirmed missing by `d04b-rpc` (2026-11-30, D04b scope reply) and by reading `a
 | Frame the UI needs | State on this tree | What the page does instead |
 |---|---|---|
 | `repo.file {repoId, path, ref}` | service method exists (`repo_service.file`), **no RPC row** | a file row explains the frame is missing; no content is invented |
-| `submission.list {repoId, state?}` | D04b adds it (in review); not on `main` | PR tab uses `candidate.list`, which is the shipped local-submission read |
+| `submission.list {repoId, state?}` | **landed** (D04b, `c9a30f610`): returns `{submissions[], counts}` where each row is `submissionId, repoId, workstreamId, botId, title, body, state, headSha, baseSha, createdAt, updatedAt` — **no diff stat, no branch name, no round, no bot name** | PR tab keeps `candidate.list`: it is the shipped local-submission read and the only one carrying the three cells U04-S30 draws (`branch`, `botName`, `insertions/deletions`). Switching would regress that row, so it waits for U05's submission page (see §4 deviation 6) |
 | `remote.issue.list` | adapter has `list_issues`, no RPC row | Issues says "no frame" |
 | per-repo run/task listing (`task.list {repoId}`) | not planned in D04b | Actions says "no frame"; no mock rows (Q15) |
 | `repo.stats` / tags (languages, releases, packages) | no service method | About omits those blocks |
