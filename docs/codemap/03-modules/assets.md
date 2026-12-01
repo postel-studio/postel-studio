@@ -1,6 +1,6 @@
 # 03 · assets — `src/postel_studio/web/assets.py`
 
-> 层 L4 · 15305 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
+> 层 L4 · 15366 行 · 上游：[模块索引](README.md) · 相关：[03-ui-spec §2/§4.4](../../design/03-ui-spec.md) · [06-pitfalls T8/T9/T27](../06-pitfalls.md)
 > ⚠️ **本模块是 Code Map 里覆盖最薄的一块**：JS 的 DOM 行为没有自动化测试。见 §测试。
 
 ## 职责
@@ -172,8 +172,8 @@ U05 起主区还有**提交页**（规格 `docs/design/issues/U05-submission-pag
 | `REQUIRED_PARAMS` | 53 | 全部占位符元组（10 个；S18 加 `%%UNKNOWN_CODE_TEXT%%`） |
 | `ERROR_TEXT_FALLBACK` | 69 | **绑定表单专用**的兜底（「绑定失败」）；全局码表已搬到 `api/errors.py`（S18 D1） |
 | `INDEX_HTML` | 71 | 页面本体（CSS 变量 + 八个面板 + 内联 JS） |
-| `error_text_json(error_text)` | 15324 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
-| `render_index(...)` | 15333 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
+| `error_text_json(error_text)` | 15326 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
+| `render_index(...)` | 15335 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
 
 页面内的 DOM / JS（S3 左栏仓库区）：
 

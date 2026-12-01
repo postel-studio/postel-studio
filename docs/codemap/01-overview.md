@@ -203,7 +203,7 @@ fail()（唯一向下出口）→ setState("disconnected","已断开")
   "port": 43813,          // 内核自行分配，每次启动可能不同
   "pid": 12345,
   "apiVersion": "1",      // 破坏性协议变更时递增
-  "version": "0.2.0",
+  "version": "0.3.0",   // 与 `--version` / `pyproject.toml` 同一个数（Q05）
   "stateRoot": "/home/u/.postel",
   "wsPath": "/gateway/aeddb9231080161f",   // 由状态根 sha256 派生，重启不变（D7）
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体

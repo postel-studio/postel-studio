@@ -6,7 +6,7 @@
 
 | 层 | 模块页 | 源文件 | 行数 | 一句话 |
 |---|---|---|---|---|
-| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 140 | CLI 入口，解析 `serve` / `doctor` / `version` / `backup` / `restore` |
+| L0 | [entry](entry.md) | `src/postel_studio/__init__.py` | 160 | CLI 入口，解析 `serve` / `doctor` / `version` / `backup` / `restore` |
 | L0 | [paths](paths.md) | `src/postel_studio/storage/paths.py` | 489 | 状态根、锁、原子写、权限、Bot 记忆空间（S6/D04a id 派生）、工作区目录（S7）、日志目录（S19）；C03 加 `owns_state_root()`（启动期回收的资格判据） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/models.py` | 480 | `Repo` / `Bot` / `Task` 实体、origin 归一化、`repo_id`、权限阶梯、任务状态机与 ULID（S8/S10）（**无 IO**） |
 | L0 | [submissions](submissions.md) | `src/postel_studio/domain/submissions.py` | 794 | V04：提交/评审轮次词汇（状态机、轮次上限）、评论闭集、受保护路径匹配、评审策略求值（**无 IO**） |
@@ -100,7 +100,7 @@
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 936 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 133 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 15364 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 15366 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 763 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1146 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收） |

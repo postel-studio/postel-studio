@@ -89,6 +89,7 @@ not-found 码**，不是 `ok` + `null`/`false`：
 | `LISTEN_FAILED` | 1 | 指定端口无法监听 | 换端口 |
 | `PORT_INVALID` | 1 | `--port` 超出 `0..65535` | 修正参数 |
 | `HOST_NOT_ALLOWED` | 2 | `--host` 不是 `127.0.0.1`（硬约束，见 05 §1.1） | 不可绕过 |
+| `STATE_ROOT_UNAVAILABLE` | 1 | 状态根无法创建/写入（`POSTEL_HOME` 指向普通文件、父目录是文件、父目录只读…）；Q05 新增，取代裸 traceback | 修好路径/权限后 |
 
 #### 备份 / 恢复与 schema 版本错误码（非协议帧，由 CLI 输出到 stderr）
 
@@ -661,7 +662,7 @@ schema v7 删除（#38 / 06 U17②）；`memory.charter.set`（S22）尚未实�
 {"type":"req","id":"c14","method":"agent.capabilities","params":{"agentKind":"native"}}
 {"type":"res","id":"c14","ok":true,"result":{"seq":14,"data":{
   "agentKind":"native","available":true,"protocolVersion":"native/1",
-  "agentName":"Postel native runtime","agentVersion":"0.2.0",
+  "agentName":"Postel native runtime","agentVersion":"0.3.0",
   "flags":["streaming","tools","approvals"],
   "unsupported":[],"elapsedMs":0}}}
 ```

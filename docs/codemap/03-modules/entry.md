@@ -1,6 +1,6 @@
 # 03 · entry — `src/postel_studio/__init__.py`
 
-> 层 L0 · 140 行 · 上游：[模块索引](README.md)
+> 层 L0 · 160 行 · 上游：[模块索引](README.md)
 
 ## 职责
 
@@ -11,9 +11,10 @@ CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`、`doctor` 交给 
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `__version__` | 14 | **版本号的唯一事实源** | `server.py`、`app.py`、`paths.py`、`test_server_boot.py` |
-| `main(argv)` | 17 | CLI 入口，返回退出码 | `pyproject.toml` 的 `[project.scripts]`、`test_smoke.py`、`test_doctor.py` |
-| `doctor` 子命令 | 31 | **S19**：函数内 import `diagnostics.run`，返回它的退出码 | `test_doctor.py::test_cli_subcommand_is_wired` |
+| `__version__` | 15 | **版本号的唯一事实源** | `server.py`、`app.py`、`paths.py`、`test_server_boot.py` |
+| `main(argv)` | 18 | CLI 入口，返回退出码 | `pyproject.toml` 的 `[project.scripts]`、`test_smoke.py`、`test_doctor.py` |
+| `--version` | 27 | **Q05 D2**：`action="version"`，打印 `__version__` 退出 0（发版探针的常规写法） | `test_q05_version.py` |
+| `doctor` 子命令 | 43 | **S19**：函数内 import `diagnostics.run`，返回它的退出码 | `test_doctor.py::test_cli_subcommand_is_wired` |
 | `LOOPBACK` | — | 从 `server.py` 导入（函数内） | — |
 
 ## 关键决策与理由
@@ -46,7 +47,7 @@ CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`、`doctor` 交给 
 | 码 | 场景 |
 |---|---|
 | `0` | 正常（含 `version`、`--help`、`doctor` 没有 fail 项） |
-| `1` | `KERNEL_ALREADY_RUNNING` / `LISTEN_FAILED` / `PORT_INVALID`；`doctor` 至少一项 fail |
+| `1` | `KERNEL_ALREADY_RUNNING` / `LISTEN_FAILED` / `PORT_INVALID` / `STATE_ROOT_UNAVAILABLE`（Q05）；`doctor` 至少一项 fail |
 | `2` | `HOST_NOT_ALLOWED`（参数类错误，argparse 也走 2） |
 
 `doctor` 的 `warn` **不影响**退出码（S19 D3）：内核没跑是全新安装的常态，
@@ -59,15 +60,23 @@ CLI 入口。解析 argv，把 `serve` 交给 `api/server.py`、`doctor` 交给 
 | 如果你要… | 还要改 |
 |---|---|
 | 加子命令 | `test_smoke.py`；`README.md` 的用法段；退出码表（若它有新码） |
-| 改版本号 | **只改这里**；`pyproject.toml` 的 `version` 另有一份（`uv_build` 从 pyproject 取），两处需同步 —— 见下 |
+| 改版本号 | **两处**：这里 + `pyproject.toml:version`（`uv_build` 从它取），然后跑 `tests/test_q05_version.py` —— 页面/README/文档里的「当前版本槽位」由它机械对账，见下 |
 | 改退出码 | `07-api-contract §1.3` 的表 + `test_smoke.py` |
 
-> **版本号有两个来源**：`pyproject.toml:version`（打包用）和 `__init__.py:__version__`（运行时用）。
-> 它们是**同一个数字的两份副本**，发版时必须一起改。S20 会把这件事自动化（或加一条校验测试）。
+> **版本号有两个来源，且只有两个**：`pyproject.toml:version`（打包用，决定 wheel 文件名）和
+> `__init__.py:__version__`（运行时用，页面 `<meta name="postel-version">`、页脚、`server.json`
+> 与锁文件都读它）。它们是**同一个数字的两份副本**，发版时必须一起改。
 > 曾经在 `paths.py` 里出现过第三份（硬编码 `_VERSION`），S1 审核时删掉了。
+>
+> **Q05 起这件事有测试**（不只是注释）：`tests/test_q05_version.py` 断言两份事实相等，并把
+> 「当前版本会出现的槽位」逐条对账（页面两个占位符、渲染后的 meta/页脚、README 的状态行与启动
+> banner、`docs/codemap/01-overview.md` 的 `server.json` 样例），外加一条「src 里除包根外不许有
+> 版本字面量」与「docs 里旧版本号必须在历史清单内」的扫描。所以 bump 只改两处、跑一次测试；
+> **改完不跑它 = 半落地**，这正是 Q05 要挡的。
 
 ## 测试
 
 | 测试 | 守什么 |
 |---|---|
 | `tests/test_smoke.py` | `version` 输出、`--host 0.0.0.0` → 退出码 2、`--port -1` → 退出码 1 |
+| `tests/test_q05_version.py` | 两份版本事实 + 每个「当前版本槽位」+ 无残留旧版本字面量（Q05） |

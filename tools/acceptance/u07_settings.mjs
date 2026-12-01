@@ -341,11 +341,15 @@ async function main() {
         titles: items.map((b) => b.dataset.title),
         descriptions: items.map((b) => b.dataset.desc),
         foot: (document.getElementById("st-nav-foot") || {}).textContent || "",
+        // Q05 D3：页脚版本号从页面**自己**的 meta 读，而不是在脚本里写死一个字面量。
+        // 写死的那个会在每一次发版后静默变红（而这条脚本不在 CI 里，等于没人发现）。
+        version: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
         expanded: document.getElementById("open-settings").getAttribute("aria-expanded"),
       };
     });
     check("S03 7 项导航、顺序/文案/图标/页脚版本号都对",
-      nav.count === 7 && nav.icons === 7 && nav.foot === "Postel Studio · 0.2.0"
+      nav.count === 7 && nav.icons === 7 && nav.version !== ""
+        && nav.foot === `Postel Studio · ${nav.version}`
         && nav.names.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
         && nav.titles.join(",") === "通用,模型,审批,仓库,记忆,工作区,更新"
         && nav.descriptions.every((d) => d && d.length > 0)

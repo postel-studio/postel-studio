@@ -30,6 +30,7 @@ from typing import Any, cast
 import pytest
 import websockets
 
+import postel_studio
 from postel_studio.api import errors
 from postel_studio.api.protocol_store import SettingsStore
 from postel_studio.api.runs import DEFAULT_LIMITS, RunSpec
@@ -48,8 +49,10 @@ from .gateway_util import decode_frame, frame_result, in_process_kernel
 
 
 def _page() -> str:
+    # Q05 D1：版本号只有两个事实源（`pyproject.toml` 与包根 `__version__`），这里**读源码里的
+    # 值**而不是再抄一个字面量——抄一份就是下一次 bump 之后"测试还在验旧版本"的入口。
     return assets.render_index(
-        version="0.2.0",
+        version=postel_studio.__version__,
         api_version="1",
         state_root="/tmp/state",
         handshake_ticket="t" * 64,
@@ -313,12 +316,14 @@ def test_page_update_pane_is_the_prototype_disabled_state() -> None:
     """**U07-S17**：版本取内核注入的那一份（不写死两个版本），检查更新保持原型 disabled。"""
     markup = _settings_markup(_page())
     upd = markup[markup.index('data-stpane="update"') :]
-    assert 'id="st-version">0.2.0 · M4</span>' in upd
+    assert f'id="st-version">{postel_studio.__version__} · M4</span>' in upd
     assert "本地构建" in upd
     assert "已是最新" in upd and "disabled" in upd
-    # 版本号的唯一来源是 meta（页面里只有一个写死的 `0.2.0` fallback）
+    # 版本号的唯一来源是 meta；页面源码里**没有**字面量（Q05 D1：页脚与 JS 缺省值都是
+    # `%%VERSION%%` 占位符，渲染期由内核注入）
     page = _page()
-    assert '<meta name="postel-version" content="0.2.0">' in page
+    assert f'<meta name="postel-version" content="{postel_studio.__version__}">' in page
+    assert "0.2.0" not in assets.INDEX_HTML
     js = _js(page)
     assert "el = document.querySelector('meta[name=\"postel-version\"]');" in js
     assert 'stVersion.textContent = metaVersion + " · M4";' in js

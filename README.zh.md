@@ -1,7 +1,8 @@
 # Postel Studio
 
 > 以仓库为第一视图的 Agent 工作台。
-> 状态：**M3 已交付**（`v0.2.0`，第一个面向安装的版本）：本地内核 + 工作台页面，能绑仓库、
+> 状态：**M4 已交付**（`v0.3.0` — schema v10，从 `v0.2.0`/v7 原地升级并留下 `.vN.bak` 快照，
+> 口径见[升级指南](docs/upgrade-guide.md)）：本地内核 + 工作台页面，能绑仓库、
 > 给 Bot 派活、审它的候选 diff 并批准；带崩溃恢复、执行前的越权拦截（`git push` 根本不会跑）、
 > 可见的上下文注入、可读的空态/错误态，以及只读的 `postel-studio doctor`。
 > 一条命令验收，**离线、免凭据**：`uv run python scripts/accept_m1.py`（M1）、
@@ -32,11 +33,11 @@ postel-studio serve
 机器上没有 `uv`？`pip install postel-studio` 再 `postel-studio serve` 是兜底。（clone 仓库 +
 `uv sync` 是下面「开发」那一节的贡献路径，不是安装路径。）
 
-内核只监听 `127.0.0.1`，默认自动挑空闲端口（`--port 0`；想固定就传 `--port 7777`），`v0.2.0`
-启动后会打印：
+内核只监听 `127.0.0.1`，默认自动挑空闲端口（`--port 0`；想固定就传 `--port 7777`）。
+`postel-studio --version` 打印你装的是哪个版本；`v0.3.0` 启动后会打印：
 
 ```text
-Postel Studio 内核 v0.2.0 已启动
+Postel Studio 内核 v0.3.0 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel
