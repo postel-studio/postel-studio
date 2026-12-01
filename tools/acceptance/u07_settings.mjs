@@ -32,6 +32,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1086,7 +1087,7 @@ async function main() {
       { console: consoleErrors.slice(0, 3), page: pageErrors.slice(0, 3) });
 
     // ---- 截图归档（docs/design/shots/u07/）----
-    const archive = join(REPO_ROOT, "docs", "design", "shots", "u07");
+    const archive = shotsDir("u07");
     await mkdir(archive, { recursive: true });
     for (const name of [
       "01-settings-dark-1440.png", "02-settings-light-1440.png", "03-settings-system-light.png",

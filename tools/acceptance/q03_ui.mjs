@@ -28,8 +28,16 @@
  * installed puppeteer-core and Chrome; without them it prints SKIP and exits 0 — a skip is not a
  * pass, and `tools/acceptance/README.md` says so.
  *
- * Usage: node tools/acceptance/q03_ui.mjs [--keep]
+ * Usage: node tools/acceptance/q03_ui.mjs [--no-budgets]
  * Exit:  0 = every budget met or skipped; 1 = a budget was missed (`CHECK ✗`).
+ *
+ * **`--no-budgets`** is for the D29 correctness sweep (`u09_all.mjs`), which runs this script for
+ * its functional path: a long-task budget is measured against a wall clock, so a loaded machine
+ * turns it into "this box is busy" (`docs/design/issues/U09b-gate-reliability.md` §2). Under that
+ * flag a miss prints `CHECK ⚠ …` and is counted as `budgetMisses`, not `failures`; the run still
+ * fails on a real error (a crash, a timeout, a page that will not boot). The authoritative perf
+ * guard stays `tests/test_perf_budgets.py` (a same-test baseline, not a wall clock) plus a
+ * standalone run of this script, which keeps exit 1 on a miss.
  */
 
 import { execFile, spawn } from "node:child_process";
@@ -247,6 +255,9 @@ class Frames {
 // ---------------------------------------------------------------------------
 
 let failures = 0;
+let budgetMisses = 0;
+/** 门禁的正确性扫描用 `--no-budgets`：超预算只打 ⚠，不判红（见文件头）。 */
+const NO_BUDGETS = process.argv.includes("--no-budgets");
 const measured = {};
 
 function check(row, value, detail) {
@@ -257,6 +268,12 @@ function check(row, value, detail) {
   const tail = detail === undefined ? "" : "  " + JSON.stringify(detail);
   if (ok) {
     process.stdout.write(`CHECK ✓ Q03 ${row} ${BUDGETS[row].label} (budget ${budget}${unit})${tail}\n`);
+  } else if (NO_BUDGETS) {
+    budgetMisses += 1;
+    process.stdout.write(
+      `CHECK ⚠ Q03 ${row} ${BUDGETS[row].label} (budget ${budget}${unit}) MISSED `
+      + `—— --no-budgets：超预算不判红${tail}\n`,
+    );
   } else {
     failures += 1;
     process.stdout.write(
@@ -756,6 +773,13 @@ async function main() {
         + `(budget ${m2Budget}MB), mean slope ${meanSlope.toFixed(2)}MB/cycle `
         + `(budget ${slopeBudget}MB)\n`,
       );
+    } else if (NO_BUDGETS) {
+      budgetMisses += 1;
+      process.stdout.write(
+        `CHECK ⚠ Q03 M2 leak check: heap growth ${growth.toFixed(1)}MB over 10 cycles `
+        + `(budget ${m2Budget}MB), mean slope ${meanSlope.toFixed(2)}MB/cycle `
+        + `(budget ${slopeBudget}MB) MISSED —— --no-budgets：超预算不判红\n`,
+      );
     } else {
       failures += 1;
       process.stdout.write(
@@ -777,6 +801,12 @@ async function main() {
       + `U3 ${measured.U3?.toFixed(1)}ms · U4 ${measured.U4?.toFixed(1)}ms · `
       + `U5 ${measured.U5?.toFixed(1)}ms · M1 ${measured.M1}MB\n`,
     );
+    if (budgetMisses > 0) {
+      process.stdout.write(
+        `BUDGETS ⚠ ${budgetMisses} 项超预算（--no-budgets：不判红；权威守门是 `
+        + `tests/test_perf_budgets.py，单独跑本脚本仍会红）\n`,
+      );
+    }
     return failures === 0 ? 0 : 1;
   } finally {
     if (frames) frames.close();

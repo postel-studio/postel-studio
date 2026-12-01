@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -807,7 +808,7 @@ async function main() {
     await page.screenshot({ path: join(shots, "09-disconnected.png") });
 
     // ---- 截图归档（docs/design/shots/u01a/）----
-    const archive = join(REPO_ROOT, "docs", "design", "shots", "u01a");
+    const archive = shotsDir("u01a");
     await mkdir(archive, { recursive: true });
     for (const name of [
       "01-rail-dark.png", "02-folder-collapsed.png", "03-bot-selected.png",

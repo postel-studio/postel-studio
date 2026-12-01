@@ -268,8 +268,12 @@ The re-runnable verdict is the evidence digest in §3 (rendered, not pasted).
   fails when a budget is exceeded. It also asserts the spec's table (§1) and the JSON agree — a
   budget cannot be silently changed in code without changing the document that justifies it.
 - **UI**: `tools/acceptance/q03_ui.mjs` follows the repo's acceptance convention: it `SKIP`s (exit
-  0) when Chrome/puppeteer-core is absent, and is **not** wired into CI — a skipped run is printed
-  as skipped, never as passed (09 §3.2).
+  0) when Chrome/puppeteer-core is absent. Since U09b it **is** wired into the D29 sweep
+  (`check.sh parity` / `parity-assert`) with `--no-budgets`: the sweep is a correctness gate, so a
+  wall-clock miss prints `CHECK ⚠` and does not fail it, while a standalone run still exits 1 on a
+  miss and this slice's `tests/test_perf_budgets.py` remains the authoritative guard
+  ([U09b-gate-reliability.md](U09b-gate-reliability.md) §2). A skipped run is printed as skipped,
+  never as passed (09 §3.2).
 
 ## 6. The fixture: what is measured on what
 

@@ -28,13 +28,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { shotsDir } from "./archive.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..");
 const CLI = join(REPO_ROOT, ".venv", "bin", "postel-studio");
 const PYTHON = join(REPO_ROOT, ".venv", "bin", "python");
-const SHOTS = join(REPO_ROOT, "docs", "design", "shots", "u03");
+const SHOTS = shotsDir("u03");
 const BOOT_SECONDS = 40;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

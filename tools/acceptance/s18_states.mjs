@@ -182,6 +182,19 @@ async function ready(page) {
   await page.waitForFunction(
     () => document.getElementById("status")?.dataset.state === "connected", { timeout: 20000 },
   );
+  // U09b：**连接就绪 ≠ 面板就绪**。`status=connected` 只是 WS 握手完成；仓库列表要等第一轮
+  // `repo.list` 回来，在那之前分支面板说的是「正在连接内核…」（产品的 resetBranches 在
+  // 断连/重连路径上就写成这句），"从左侧选择一个仓库"是**列表回来之后**的稳定文案。
+  // 旧写法在握手完成的一瞬间取样，于是在 CI 上红了：status=connected 而 branchState=正在连接内核…
+  // （见 U09b 规格 §2.4）。这里等被测的那个状态真的落定，再断言它的文案——
+  // 是"等事件"，不是"拉长超时"。
+  await page.waitForFunction(
+    () => {
+      const text = document.getElementById("branches-state")?.textContent || "";
+      return text.length > 0 && !text.includes("正在连接内核") && !text.includes("正在加载");
+    },
+    { timeout: 20000 },
+  );
 }
 
 async function main() {

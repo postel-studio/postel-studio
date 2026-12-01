@@ -14,17 +14,27 @@
  * 用法：
  *   node tools/acceptance/u09_all.mjs                       # 跑全部切片
  *   node tools/acceptance/u09_all.mjs --record rec.json     # 落 run-record（gate 读它）
+ *   node tools/acceptance/u09_all.mjs --summary all-scripts.json  # 机读汇总（U09b）
+ *   node tools/acceptance/u09_all.mjs --evidence            # 把截图证据写回仓库（默认写临时目录）
  *   node tools/acceptance/u09_all.mjs --only u02_chat,u04_repo
  *   node tools/acceptance/u09_all.mjs --list                # 只打印计划
  *
  * 退出码：0 = 全部绿；1 = 有脚本缺失/红；2 = 用法错误。
  * 没装 Chrome/puppeteer 时子脚本会自己 SKIP 并 exit 0 —— 本脚本把 SKIP 记成 `skipped`，
  * gate 在浏览器不可用时整体 SKIP（不是假绿：run-record 里写着原因）。
+ *
+ * 两条 U09b 的口径：
+ *   1. **截图归档默认写到工作区外**（`POSTEL_SHOTS_ROOT`，缺省是一个临时目录）：
+ *      27 个脚本连着跑会把 90+ 个已提交 PNG 原地重写，跑一次门禁就弄脏一次树（规格 §3）。
+ *      要刷新提交的证据：`--evidence`（写回 `docs/design/shots`，并打印 WROTE 行）。
+ *   2. **`q03_ui.mjs` 在扫描里带 `--no-budgets`**：50 ms 长任务预算是墙钟测量，机器一忙就
+ *      「红」，而扫描是**正确性**门；权威性能守门是 `tests/test_perf_budgets.py`（规格 §2）。
  */
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { loadavg, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,23 +78,39 @@ export const SLICE_SCRIPTS = [
 /** 浏览器脚本超时：一条脚本最多 15 分钟。 */
 const SCRIPT_TIMEOUT_SECONDS = 900;
 
-/** 两种 CHECK 格式：切片脚本 `CHECK ✓ <n> <label>`；u00_coverage `CHECK <name> ✓ …`。 */
+/**
+ * 三种 `CHECK` 行格式（U09b 补了第三种）：
+ *   `CHECK ✓ <n> <label>`     切片脚本
+ *   `CHECK <name> ✓ …`        u00_coverage / u09_shots / u09_motion / u09_keyboard
+ *   `CHECK ✓ <name> <row> …`  q03_ui（标记在前）
+ *
+ * 第三种是 U09b 的可诊断性缺陷：旧解析器只认前两种，于是 q03_ui 打红的那些行**一条也进不了
+ * run-record**——记录里是 `checks=0 failed=0`，门禁只能说「u09_all.mjs 这次是红的（exit 1）」，
+ * 谁也看不出是哪个脚本、哪条断言（规格 §1）。
+ */
 const CHECK_LINE = /^CHECK\s+([✓✗])\s+(\d+)\s+(.*)$/;
 const CHECK_NAMED = /^CHECK\s+(\S+)\s+([✓✗])(?:\s|$)/;
+const CHECK_MARKER_FIRST = /^CHECK\s+([✓✗])\s+(\S+)(?:\s+(\S+))?(?:\s|$)/;
 const SKIP_LINE = /^SKIP\s+(.+)$/;
 
+/** 每个脚本最多记多少条失败行：够读，不至于把 run-record 撑爆。 */
+const MAX_FAILED_LINES = 8;
+
 function parseArgs(argv) {
-  const args = { record: "", only: [], skip: [], list: false };
+  const args = { record: "", summary: "", only: [], skip: [], list: false, evidence: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--list") args.list = true;
+    else if (arg === "--evidence") args.evidence = true;
     else if (arg === "--record") args.record = argv[++i] ?? "";
+    else if (arg === "--summary") args.summary = argv[++i] ?? "";
     else if (arg === "--only") {
       args.only = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     } else if (arg === "--skip") {
       args.skip = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     } else if (arg === "--help" || arg === "-h") {
-      process.stdout.write("用法：node tools/acceptance/u09_all.mjs [--record FILE] [--only a,b] [--list]\n");
+      process.stdout.write("用法：node tools/acceptance/u09_all.mjs [--record FILE] [--summary FILE] "
+        + "[--only a,b] [--skip a,b] [--evidence] [--list]\n");
       process.exit(0);
     } else {
       process.stderr.write(`未知参数：${arg}\n`);
@@ -94,10 +120,23 @@ function parseArgs(argv) {
   return args;
 }
 
+/**
+ * 截图证据根（U09b）：默认写工作区外的临时目录，`--evidence` 才写回仓库。
+ * 子脚本通过 `POSTEL_SHOTS_ROOT` 收到它（`tools/acceptance/archive.mjs`）。
+ */
+function evidenceRoot(evidence) {
+  if (evidence) return join(REPO_ROOT, "docs", "design", "shots");
+  if (process.env.POSTEL_SHOTS_ROOT) return resolve(process.env.POSTEL_SHOTS_ROOT);
+  return mkdtempSync(join(tmpdir(), "postel-acceptance-shots-"));
+}
+
+/** 扫描里 q03_ui 只验功能路径：性能预算按墙钟，机器一忙就红，不能给正确性门投票。 */
+const SWEEP_ARGS = { "q03_ui.mjs": ["--no-budgets"] };
+
 function runScript(name) {
   return new Promise((resolvePromise) => {
     const started = Date.now();
-    const proc = spawn(process.execPath, [join(HERE, name)], {
+    const proc = spawn(process.execPath, [join(HERE, name), ...(SWEEP_ARGS[name] ?? [])], {
       cwd: REPO_ROOT,
       env: { ...process.env },
       stdio: ["ignore", "pipe", "pipe"],
@@ -116,6 +155,7 @@ function runScript(name) {
       const failedLines = [];
       let failed = 0;
       let skipped = null;
+      let timedOut = false;
       for (const line of stdout.split("\n")) {
         const text = line.trim();
         const match = CHECK_LINE.exec(text);
@@ -128,10 +168,22 @@ function runScript(name) {
         if (named && named[1] !== "✓" && named[1] !== "✗") {
           labels.push(named[1]);
           if (named[2] === "✗") { failed += 1; failedLines.push(text); }
+          continue;
+        }
+        // 标记在前的格式（q03_ui）：`CHECK ✓ Q03 U1 …`
+        const marked = CHECK_MARKER_FIRST.exec(text);
+        if (marked) {
+          labels.push([marked[2], marked[3]].filter(Boolean).join(" "));
+          if (marked[1] === "✗") { failed += 1; failedLines.push(text); }
+          continue;
         }
         const skip = SKIP_LINE.exec(line.trim());
         if (skip && skipped === null) skipped = skip[1];
+        if (/^TIMEOUT\s/.test(text)) timedOut = true;
       }
+      // 失败行里第一条就是"哪一个断言先红"；没有 CHECK ✗（崩溃/超时）时退到 TIMEOUT 行。
+      const timeoutLine = timedOut ? `TIMEOUT 超过 ${SCRIPT_TIMEOUT_SECONDS}s，已杀` : "";
+      const firstFailLine = failedLines[0] ?? timeoutLine;
       resolvePromise({
         name,
         exitCode: code,
@@ -139,6 +191,8 @@ function runScript(name) {
         checks: labels.length,
         labels,
         failedLines,
+        firstFailLine,
+        timedOut,
         skipped,
         seconds: Number(((Date.now() - started) / 1000).toFixed(1)),
         tail: stdout.split("\n").slice(-6).join("\n"),
@@ -156,6 +210,13 @@ function verdict(record) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  const shotsRoot = evidenceRoot(args.evidence);
+  process.env.POSTEL_SHOTS_ROOT = shotsRoot;
+  const summaryPath = args.summary
+    ? resolve(args.summary)
+    : (args.evidence
+      ? join(REPO_ROOT, "docs", "design", "shots", "u09", "all-scripts.json")
+      : join(tmpdir(), "postel-u09-all-scripts.json"));
   const plan = SLICE_SCRIPTS.filter(([slice, script]) =>
     !args.skip.includes(script.replace(/\.mjs$/, ""))
       && !args.skip.includes(slice)
@@ -170,6 +231,7 @@ async function main() {
     return 0;
   }
 
+  process.stdout.write(`截图归档：${shotsRoot}${args.evidence ? "（写仓库：--evidence）" : "（工作区外）"}\n`);
   const records = [];
   let failed = 0;
   for (const [slice, script] of plan) {
@@ -177,7 +239,8 @@ async function main() {
     if (!existsSync(path)) {
       process.stdout.write(`CHECK ✗ all-scripts 缺少 ${slice} 的验收脚本 ${script}\n`);
       records.push({ slice, name: script, exitCode: 127, missing: true, checks: 0,
-        labels: [], failedChecks: 0, skipped: null, seconds: 0 });
+        labels: [], failedChecks: 0, failedLines: [], firstFailLine: `缺脚本：${script}`,
+        skipped: null, seconds: 0 });
       failed += 1;
       continue;
     }
@@ -195,7 +258,9 @@ async function main() {
         const first = record.failedLines[0] ?? `exit=${record.exitCode}`;
         process.stdout.write(`::error title=acceptance ${script}::${String(first).slice(0, 300)}\n`);
       }
-      for (const line of record.failedLines.slice(0, 5)) process.stdout.write(`${line}\n`);
+      for (const line of record.failedLines.slice(0, MAX_FAILED_LINES)) {
+        process.stdout.write(`${line}\n`);
+      }
       process.stdout.write(`${record.tail}\n`);
       if (record.stderrTail) process.stdout.write(`${record.stderrTail}\n`);
     } else if (state === "skipped") {
@@ -206,15 +271,43 @@ async function main() {
 
   const summary = {
     generatedAt: new Date().toISOString(),
+    loadAverage: loadavg().map((value) => Number(value.toFixed(2))),
+    shotsRoot,
+    sweep: { q03: "no-budgets" },
     scripts: records,
     green: records.filter((record) => verdict(record) === "green").length,
     red: records.filter((record) => verdict(record) === "red").length,
     skipped: records.filter((record) => verdict(record) === "skipped").length,
   };
+  // 机读汇总（U09b §1）：门禁的 artefact-proof 失败行直接引它，谁红了、第一条红在哪行，
+  // 不重跑也读得到。人读的输出保持原样。
+  const machine = {
+    generatedAt: summary.generatedAt,
+    loadAverage: summary.loadAverage,
+    scripts: records.map((record) => ({
+      script: record.name,
+      slice: record.slice,
+      exit: record.exitCode,
+      checks: record.checks,
+      failed: record.failedChecks,
+      seconds: record.seconds,
+      skipped: record.skipped,
+      firstFailLine: record.firstFailLine ?? "",
+    })),
+    green: summary.green,
+    red: summary.red,
+    skipped: summary.skipped,
+  };
+  await mkdir(dirname(summaryPath), { recursive: true });
+  await writeFile(summaryPath, JSON.stringify(machine, null, 2), "utf8");
   if (args.record) {
     await mkdir(dirname(resolve(args.record)), { recursive: true });
     await writeFile(resolve(args.record), JSON.stringify(summary, null, 2), "utf8");
     process.stdout.write(`\nrun-record：${resolve(args.record)}\n`);
+  }
+  process.stdout.write(`all-scripts.json：${summaryPath}\n`);
+  if (args.evidence) {
+    process.stdout.write(`WROTE ${summaryPath}（截图证据已在 ${shotsRoot}；需要一起提交）\n`);
   }
   process.stdout.write(
     `\nU09-S01：${summary.green} 绿 / ${summary.red} 红 / ${summary.skipped} 跳过（共 ${records.length} 个脚本）\n`);

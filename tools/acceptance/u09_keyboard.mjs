@@ -12,7 +12,8 @@
  * 退出码：0 = 全过（或环境不具备 SKIP）；1 = 有控件到不了 / 没有环 / 焦点逃逸。
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,10 +67,16 @@ async function pressTab(page, times) {
 
 async function main() {
   const argv = process.argv.slice(2);
-  let outDir = OUT;
+  // U09b §3：默认写工作区外的临时目录；`--evidence` 才刷新仓库里已提交的证据。
+  let outDir = "";
+  let evidence = false;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--out") outDir = resolve(argv[++i] ?? outDir);
+    else if (argv[i] === "--evidence") evidence = true;
   }
+  if (evidence) outDir = OUT;
+  if (!outDir) outDir = mkdtempSync(join(tmpdir(), "postel-u09-evidence-"));
+  process.stdout.write(`证据目录：${outDir}${evidence ? "（--evidence：写仓库）" : "（工作区外）"}\n`);
   const env = await probeEnvironment();
   const session = await bootSeededPage(env);
   const { page } = session;

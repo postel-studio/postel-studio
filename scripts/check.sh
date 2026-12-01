@@ -90,9 +90,10 @@ gate_parity_assert() {
     return 0
   fi
   node tools/acceptance/u09_gate.mjs --static || return 1
-  # 性能预算脚本（q03_ui）只在本机全量 parity 跑：共享 runner 的调度抖动会让
-  # "50ms 长任务" 变成测机器而不是测代码（Q03 自己的 pytest 守门仍在 check.sh all 里）。
-  node tools/acceptance/u09_all.mjs --skip q03_ui || return 1
+  # q03_ui 也在扫描里：`u09_all.mjs` 用 `--no-budgets` 调它，超预算只打 `CHECK ⚠` 不判红
+  # （共享 runner 的调度抖动会让 "50ms 长任务" 变成测机器而不是测代码；权威的性能守门是
+  # `tests/test_perf_budgets.py`，仍在 check.sh all 里）。U09b §2。
+  node tools/acceptance/u09_all.mjs || return 1
   node tools/acceptance/u09_motion.mjs || return 1
   node tools/acceptance/u09_keyboard.mjs || return 1
 }

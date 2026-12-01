@@ -190,5 +190,56 @@ def test_check_sh_parity_target_is_opt_in() -> None:
     assert "SKIP" in parity_fn
 
 
+def test_a_red_inner_script_names_the_script_and_its_first_failing_line(
+    tmp_path: Path,
+) -> None:
+    """U09b §1：内层脚本红了，门禁必须点名「哪个脚本 + 哪条 CHECK 先红」。
+
+    旧行为只有 `run:u09_all.mjs → u09_all.mjs 这次是红的（exit 1）`——27 个脚本里谁红的、
+    哪条断言红的，读完全部门禁输出也不知道（U09b 规格 §0 D1）。这里用一个 run-record 的
+    副本证明：`failedScripts`/`firstFailLine` 会进 artefact-proof 与 reaudit 的失败行。
+    """
+    failed_line = (
+        "CHECK ✗ Q03 U1 longest main-thread task while deltas stream (one turn) "
+        '(budget 50ms) MISSED  {"measuredMs":75,"longest":[75]}'
+    )
+    record = tmp_path / "record.json"
+    record.write_text(
+        json.dumps(
+            {
+                "scripts": [
+                    {
+                        "name": "u09_all.mjs",
+                        "exitCode": 1,
+                        "checks": 6,
+                        "failedChecks": 1,
+                        "labels": [],
+                        "skipped": None,
+                        "seconds": 17.4,
+                        "failedScripts": [
+                            {
+                                "script": "q03_ui.mjs",
+                                "exit": 1,
+                                "failed": 1,
+                                "firstFailLine": failed_line,
+                            }
+                        ],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = _run_gate(tmp_path, "--record", str(record))
+    assert result.returncode != 0
+    verdict = {item["name"]: item for item in _report(tmp_path)["results"]}
+    problems = "\n".join(verdict["artefact-proof"]["problems"])
+    assert "q03_ui.mjs" in problems, result.stdout
+    assert "CHECK ✗ Q03 U1" in problems, result.stdout
+    # reaudit 的降级行也要带原因，而不是一句「应降为 todo」。
+    reaudit = "\n".join(verdict["reaudit"]["problems"])
+    assert "q03_ui.mjs" in reaudit, result.stdout
+
+
 if __name__ == "__main__":  # pragma: no cover
     sys.exit(pytest.main([__file__]))
