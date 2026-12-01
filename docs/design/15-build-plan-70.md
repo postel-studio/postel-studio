@@ -195,7 +195,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 | R06 | Sessions/transcripts + compaction | R03, D01 | restart resumes a session; transcript reload matches |
 | R07 | Interrupt/cancel/retry/usage | R03 | stop ends within a turn; retry is idempotent; usage recorded |
 | R08 | Single-process run scheduler (claim, state, checkpoint) | R03, D01 | restart-safe run states; no double dispatch |
-| R09 | Runtime conformance suite | R02–R08 | fake-provider suite green incl. interrupt/approval/compaction |
+| R09 | Runtime conformance suite | R02–R08 | **not done as a separate slice** (2026-12-02): the acceptance is distributed across the per-slice suites (`tests/test_runtime_*.py`: contracts, fake provider, loop, tools, approvals, sessions, interrupt, compaction); D06 is the only dedicated conformance *runner* in the tree. See §4.2 accounting. |
 
 ### E2 — ACP removal
 
@@ -217,6 +217,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 | D04b | Worktree/workstream/submission/review RPCs + integrate | D04, V02–V05 | contract tests for the deferred method groups |
 | D05 | Backup/restore + migration safety | D01–D03 | restore round-trip; failed migration rolls back |
 | D06 | Protocol conformance suite | D04, D04b | every method/event covered by fixtures |
+| D07 | Read frames: `repo.file` / `repo.stats` / `remote.issue.list` / `task.list` / `audit.list` | D04, V01, G02 | **added mid-M4** (U04/U01c found the blocked rows): five read frames with caps + contract tests; spec [D07](issues/D07-read-frames.md) |
 
 **Plan amendment 2026-11-30 (wave 1, lead).** **D04 is split**: D03's review left state decisions
 that D04's RPC must not invent mid-protocol — global bot identity (new ULID ids while legacy
@@ -281,6 +282,8 @@ is affected.
 | V04 | Submission/review rounds + review policy | V03, D02 | submit → review rounds → accept/reject with events |
 | V05 | Maintainer integration (ff-only, protected paths) | V04 | integrate succeeds only ff-only; protected path blocks |
 | V06 | Remote sync: fetch/push, divergence/conflict cases | V01, G04 | push/PR path works; conflicts surface as states |
+| V07 | Worktree-row wiring: one acquisition path, so submit → review → integrate has an RPC happy path | V02, V03, D04b | **added mid-M4** (D06 finding F2): `worktree.acquire/release` go through the provider + lease; spec [V07](issues/V07-worktree-wiring.md) |
+| V08 | Comment idempotency keys on the **attempt**, not the Bot; align the reference fake with G04 D3 | G04, Q02 | **added mid-M4** (Q02 audit G1/G3): a Bot's second review-round comment is no longer suppressed; spec [V08](issues/V08-comment-idempotency.md) |
 
 ### E6 — UI
 
@@ -297,6 +300,9 @@ is affected.
 | U07 | Settings + new Bot/group/folder/repo dialogs | U01b, D03, D04 | all prototype dialogs functional; settings persist |
 | U08 | Marker + deleted-Bot rendering across pages | U02, G05, D03 | tombstone/unresolved states render without breakage |
 | U09 | Browser acceptance + screenshot parity for all §1.1 paths | U01a, U01b, U02–U08 | every prototype screen/state has a scripted check **and** a side-by-side screenshot diff; any missing or inert prototype interaction fails |
+| U00b | Backfill the U00/U01a parity rows; build `u00_coverage.mjs` (the D29 gate's first gate) | U00, U01a, U01b, U02 | **added mid-M4** (wave 2): rows flipped only where an artefact exists; the coverage script has a self-test that goes red for each seeded violation; spec [U00b](issues/U00b-checklist-coverage.md) |
+| U01c | Rail completeness: the 24 prototype rail features never implemented + 3 measured defects | U00b, U01a | **added mid-M4**: every row `done` with an artefact or `n/a` with a reason; `u_tokens.mjs` / `u_motion.mjs` catch seeded wrong values; spec [U01c](issues/U01c-rail-completeness.md) |
+| U10 | Closing sweep: wire the D07 read frames, rule S21/S23, close U02-S08/U07-S19 | D07, U05, U06, U08, V07 | **added mid-M4**: ten rows closed or ruled; G2 href sink fixed; spec [U10](issues/U10-closing-sweep.md) |
 
 ### E7 — Quality and release
 
@@ -312,6 +318,83 @@ is affected.
 
 `X01` routines; `X02` multi-space; `X03` Gitee/GitCode adapters; `X04` session resume/always-on.
 Each starts only after M5 and requires amending §1.1.
+
+**Q01 has no spec of its own.** Its acceptance is the combined run — `bash scripts/check.sh all` plus
+the 27 live browser scripts — recorded in [U09](issues/U09-parity-gate.md) §8 (27/27 scripts, 260
+rows) and in [Q05](issues/Q05-packaging-release.md)'s harness. There is no separate Q01 artefact to
+point at; that is stated here rather than papered over.
+
+### 4.1 Process chores folded into M4 (not in the 2026-11-30 epic list)
+
+These were opened from the execution ledger as the wave exposed contention, not planned as product
+slices. Each has its own spec except C06; `C10` was never opened (the chore ledger jumps C09 → C11).
+
+| ID | Slice | Status at `0.3.0` |
+|---|---|---|
+| C01 | Kernel readiness order (marker only after `state.db` migration) | shipped ([C01](issues/C01-kernel-readiness-order.md)) |
+| C02 | GitHub ETag/cache staleness (304 must not serve stale) | shipped ([C02](issues/C02-etag-staleness.md)) |
+| C03 | Reclaim stale worktree leases on boot | shipped ([C03](issues/C03-lease-reclaim.md)) |
+| C04 | Queued-cancel race (two windows) | shipped ([C04](issues/C04-cancel-race.md)) |
+| C04b | C04's cancel-test barrier: order, not a race | shipped ([C04b](issues/C04b-barrier-order.md)) |
+| C05 | One shared URL-redaction helper (userinfo passwords) | shipped ([C05](issues/C05-url-redaction.md)) |
+| C06 | Split the three append-only shared files (reverse checks, pitfalls, layer table) | **NOT DONE** — see §4.2 |
+| C07 | `fast`/`full` gate split, xdist `loadfile`, re-runnable evidence digests | shipped ([C07](issues/C07-gate-and-evidence.md)) |
+| C08 | Spec-first guard accepts `chore`; close the remaining redaction side doors | shipped ([C08](issues/C08-redaction-and-guard-hygiene.md)) |
+| C09 | Two pre-existing test races (teardown cancel, frame ordering) | shipped ([C09](issues/C09-test-races.md)) |
+| C11 | Debt sweep: `audit.list` streaming, `system.echo` row, dead topic, unknown-id rule | shipped ([C11](issues/C11-debt-sweep.md)) |
+| C12 | `scripts/docfix.py` (seed/refs/tables) + `scripts/spec.py` (new/render evidence blocks) | shipped ([C12](issues/C12-doc-generators.md)) |
+
+### 4.2 M4 accounting — every slice, one bucket
+
+The rule this table establishes (Q04): a slice that exists is **in the plan**, and it is in exactly
+one bucket. "Absorbed" keeps its ID reserved; "not done" states why. No slice disappears by being
+left out of a table.
+
+**Shipped** (merged with a spec or a named design artefact): P01–P06 (docs
+[16](16-runtime-design.md)–[20](20-design-freeze.md) plus the budget retirement), R01–R08, A01–A03,
+D01–D06, **D07**, G01, G02, G04–G07, V01–V06, **V07, V08**, U00 (the checklist itself,
+[22](22-ui-parity-checklist.md)), U00b, U01a/U01b/U01c, U02–U09, U10, Q02, Q03, Q05 and the chores
+C01–C05, C07–C09, C11, C12. Q01 is shipped as the combined acceptance run (no spec; see above).
+
+**Absorbed**: **G03** (GitHub read of PRs/issues/reviews/comments) → G02; the ID stays reserved.
+**U00** has no issue doc because the checklist *is* the artefact. **R09** is not "absorbed" — it is
+not done as a slice (below).
+
+**Added mid-flight** (the amendment that added it): G03 was absorbed (E4 note), D04 split into
+D04a/D04/D04b (E3 notes), U01 split into U01a/U01b and U00 added (E6 note), then D07, V07, V08,
+U00b, U01c, U10 and C01–C12. The epic tables above carry one row per slice, so a reader can diff
+this section against them.
+
+**Deferred to M5** (explicitly not in `0.3.0`):
+
+| Item | Reason | Recorded |
+|---|---|---|
+| U31 `submitReview` (PR review/approve on the remote) | doc 20 U31 default: M5; comments + PR creation only | [20 §2](20-design-freeze.md) |
+| `U04-S44` forks (`listForks`) | G01's frozen `RemoteAdapter` has 15 operations and no fork read; extending the adapter interface is an M5 change, not a page change | [22](22-ui-parity-checklist.md) row `U04-S44`, parity gate allowed list |
+| `U05-S20` chat-side `approval.requested` producer | the submission page exists; the one-click entry from the chat approval card needs a producer in the run event path — U05's follow-on | [22](22-ui-parity-checklist.md) row `U05-S20`, parity gate allowed list |
+| `U07-S19` density / language / timezone / chat preferences | no server key exists in the v10 settings schema; controls stay disabled with an `M5` tag (Q13 ruling) | [U07](issues/U07-settings.md), [22](22-ui-parity-checklist.md) |
+| 导入智能体 (import an existing agent) | disabled entry with an `M5` tag (U01b user ruling) — no importer, no silent no-op | [U01b](issues/U01b-shell-motion.md) |
+| U32 external MCP OAuth | local bearer token only until a non-local client exists | [20 §2](20-design-freeze.md) |
+| Gitee/GitCode production adapters | the seam + conformance runner are documented; no production adapter is in scope | [21](21-prp-adapter-seam.md) |
+| E8 X01–X04 (routines, multi-space, adapters, always-on sessions) | stretch; each starts only after M5 and amends §1.1 | §11 |
+
+**Not done** (no artefact, no M5 plan):
+
+- **C06 — split the append-only shared files.** Approved 2026-11-30, queued as the first process
+  chore; it was never started. Reason: it touches exactly the three files every in-flight wave was
+  appending to (`tests/test_reverse_checks.py`, `docs/codemap/06-pitfalls.md`,
+  `scripts/gate-layers.py`), so landing it mid-wave would have conflicted with the branches it was
+  meant to de-conflict; it was deferred to the endgame and the endgame is this slice, whose write
+  scope is docs. The contention it targeted is measurable on the base tree
+  (`git log --oneline --no-merges -- <path> | wc -l`): **87** commits touching
+  `tests/test_reverse_checks.py`, **98** touching `docs/codemap/06-pitfalls.md`, **40** touching
+  `scripts/gate-layers.py`. Re-measure, do not trust those numbers after another wave — they move.
+  Owner: first M5 chore.
+- **R09 — runtime conformance suite.** It never got a spec. Its acceptance ("fake-provider suite
+  green incl. interrupt/approval/compaction") is met by the per-slice runtime tests, but there is no
+  single runtime conformance runner like D06's protocol suite. Recorded as "not done as a slice;
+  acceptance distributed" rather than claimed as shipped.
+- **C10** was never opened; the chore ledger goes C09 → C11.
 
 ---
 

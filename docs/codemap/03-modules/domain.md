@@ -1,6 +1,6 @@
 # 03 · domain — `src/postel_studio/domain/`
 
-> 层 L0（纯函数，**无 IO**）· `models.py` 477 + `state.py` 370 + `permission.py` 77 + `__init__.py` 5 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1](../../design/06-data-model.md) · [08-repo-id-stability](../../design/08-repo-id-stability.md)
+> 层 L0（纯函数，**无 IO**）· `models.py` 477 + `state.py` 370 + `repo_stats.py` 326 + `permission.py` 77 + `__init__.py` 5 行 · 上游：[模块索引](README.md) · 相关：[06-data-model §2.1](../../design/06-data-model.md) · [08-repo-id-stability](../../design/08-repo-id-stability.md)
 
 ## 职责
 
@@ -19,6 +19,7 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `__init__.py` | 5 | 包标记 + 本层"无 IO"的声明 |
 | `permission.py` | 77 | ⚠️ **退役（A01 之后无调用方）**：S16 的「权限级别 → opencode 规则」纯翻译层。原生 runtime 的权限真值表在 `runner.policy_for` + `runtime/approvals.py`（见 [runner](runner.md)）；本文件只剩历史与潜在复用价值 |
 | `state.py` | 370 | D04a：全局 Bot id / 路径 token / `BotIdentity` / review+permission 写闭集 / provider 读时映射（纯函数） |
+| `repo_stats.py` | 326 | D07：`repo.stats` 的纯算术——git 走查/`ls-tree` 的文本进，数字出；窗口、截断与时间归属都在这里定，**不碰子进程/时钟/路径** |
 | `models.py` | 477 | `Repo` / `Bot` / `normalize_origin` / `repo_id*` / `origin_hash` / `bot_name_ok` / `bot_id` / `ref_name_ok`（S7）/ `Permission`（S8）/ `ulid` / `prompt_ok` / `Task` / `WorktreeLease` / 任务状态机（S10）/ 审核状态机（S13） |
 
 ## 符号表（`domain/models.py`）
@@ -99,6 +100,22 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `PROVIDER_ACP_LEGACY` / `provider_for_new_run()` | 311/314 | `acp-legacy` → 原生 provider 的读时映射 | A01 |
 
 完整说明见 [state](state.md)（D04a 的裁决、测试、修改须知）。
+
+## 符号表（`domain/repo_stats.py`）
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `WalkCommit` | 93 | 一条 `git log` 走查记录（sha / 作者 / `%aI` / 文件数） | `parse_walk`、`activity` |
+| `StatsParseError` | 108 | 走查输出不合形状 → 类型化失败（不返回半个答案） | `parse_walk` |
+| `iso_date(text)` | 117 | 严格 ISO-8601 → 秒；容忍 `+00:00` 与 `Z` | `activity`、`last_touch` |
+| `parse_walk(text)` | 139 | NUL/US 分隔的 `git log` 文本 → `WalkCommit` 元组 | `repo.stats` 读路径 |
+| `contributors(commits)` | 188 | 窗口内去重作者数 | `repo.stats` |
+| `activity(commits, max_weeks=…)` | 193 | 按作者日期的周桶（图表数据；窗口外不编数） | `repo.stats` |
+| `per_file(commits, …)` | 208 | 每文件改动次数（有上限 + 截断标记） | `repo.stats` |
+| `last_touch(commits, …)` | 239 | 路径 → 窗口内最后一次触碰 `{sha, author, at}`；**没碰过就不出现** | `repo.stats` |
+| `parse_tree_blobs(text)` | 261 | `git ls-tree -l` 文本 → `(path, bytes)` | `repo.stats` 语言统计 |
+| `languages(blobs, …)` | 286 | 按字节占比算语言条；上限 + 截断标记 | `repo.stats` |
+| `LANGUAGES` / `OTHER` | 33/82 | 扩展名 → 语言名；认不出的落 `Other`，**不猜**（D07 D2） | `languages()` |
 
 ## 关键决策与理由
 
