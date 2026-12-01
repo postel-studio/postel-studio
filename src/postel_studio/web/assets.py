@@ -1206,6 +1206,80 @@ INDEX_HTML: Final = """<!doctype html>
     background: transparent; box-shadow: none; }
 
   /* =====================================================================
+     U03 · 输入条的提及（规格 docs/design/issues/U03-mentions.md §2 D2–D9）。
+
+     编码是**可见的纯名字 + 不可见的 `<postel-m-ULID>`**（doc 14 §2，冻结决策 D27）：
+     marker 只在发出的正文里，页面上永远是名字（`.rkb-mchip` 的 `@` 是显示，不是字节）。
+     视觉沿用原型已有的 pill/tag 语言（`.rkb-tag` P:569–576、`.newmenu` P:931–935），
+     不另起一套 chip 系统（清单 §17 Q10）。
+     ===================================================================== */
+  /* 输入条变成一列：chip 行在上，胶囊在下。原型 P:760–767 的 padding 与胶囊几何不变。 */
+  .rkb-composer { flex-direction: column; align-items: stretch; gap: 8px;
+    position: relative; }
+  .rkb-mentions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rkb-mentions[hidden] { display: none; }
+  /* 输入条里的提及 chip：头像 16×16 + 可见名字 + `×`（清单 U03-S02）。 */
+  .rkb-mention { display: inline-flex; align-items: center; gap: 6px; height: 26px;
+    padding: 0 4px 0 5px; border-radius: 999px; border: 1px solid var(--rk-border);
+    background: var(--rk-card); font-size: 12px; line-height: 16px; color: var(--rk-fg);
+    max-width: 220px; }
+  .rkb-mention .rkb-av { width: 16px; height: 16px; gap: 2px; }
+  .rkb-mention .rkb-av .e { width: 2px; height: 3px; }
+  .rkb-mention .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rkb-mention .x { width: 18px; height: 18px; border-radius: 50%; border: 0; flex: none;
+    background: transparent; color: var(--rk-muted-fg); cursor: pointer; font: inherit;
+    font-size: 13px; line-height: 1; display: grid; place-items: center; }
+  .rkb-mention .x:hover { background: var(--rk-secondary); color: var(--rk-fg); }
+  /* 候选面板（从输入条**向上**弹出）：`.newmenu` 的取值（P:931–935 / :993 / :1004）。 */
+  .rkb-pick { position: absolute; left: 20px; bottom: calc(100% + 4px); width: 320px;
+    max-width: calc(100% - 40px); max-height: 280px; overflow: auto; z-index: 40;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 22%); padding: 8px;
+    animation: popIn .16s cubic-bezier(.2,.8,.2,1) both; transform-origin: bottom left; }
+  .rkb-pick[hidden] { display: none; }
+  .rkb-pick-h { padding: 2px 8px 6px; font-size: 11px; line-height: 16px; color: var(--muted); }
+  .rkb-pick-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    padding: 9px 10px; border-radius: 9px; font: inherit; font-size: 13.5px; color: var(--text);
+    background: none; border: none; cursor: pointer; transition: background .12s ease; }
+  .rkb-pick-item:hover:not(:disabled) { background: var(--field); }
+  .rkb-pick-item.on { background: var(--field); }
+  .rkb-pick-item:disabled { opacity: .55; cursor: not-allowed; }
+  .rkb-pick-item .rkb-av { width: 18px; height: 18px; gap: 2px; flex: none; }
+  .rkb-pick-item .rkb-av .e { width: 2px; height: 4px; }
+  .rkb-pick-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rkb-pick-item .why { margin-left: auto; font-size: 11px; line-height: 16px;
+    color: var(--muted); flex: none; }
+  .rkb-pick-empty { margin: 4px 6px 6px; font-size: 12px; color: var(--muted); }
+  .rkb-pick-empty[hidden] { display: none; }
+  /* 正文里的提及 chip（doc 14 §5.2 三态；身份色来自本地 Bot 行，@ 只是显示）。 */
+  .rkb-mchip { display: inline-flex; align-items: baseline; gap: 1px; padding: 0 7px;
+    border-radius: 999px; border: 1px solid currentColor; font-size: 12px; line-height: 18px;
+    font-weight: 500; vertical-align: baseline; white-space: nowrap; }
+  .rkb-mchip .at { font-weight: 700; }
+  .rkb-mchip[data-state="active"] { cursor: pointer; }
+  .rkb-mchip[data-state="active"]:hover { background: var(--rk-secondary); }
+  .rkb-mchip[data-state="deleted"], .rkb-mchip[data-state="unresolved"] {
+    color: var(--rk-muted-fg); border-style: dashed; cursor: default; }
+  /* 排队 chip（规格 D8）：位置 + 预览 + 移出，绝不静默丢弃。 */
+  .rkb-queue { display: flex; align-items: center; gap: 8px; width: max-content;
+    max-width: 82%; margin: 0 auto 18px; padding: 3px 5px 3px 10px; border-radius: 999px;
+    background: var(--rk-secondary); font-size: 11.5px; line-height: 16px;
+    color: var(--rk-faint); }
+  .rkb-queue .pos { color: var(--rk-working); font-weight: 600; flex: none; }
+  .rkb-queue .prev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 46ch; }
+  .rkb-queue[data-state="held"] .pos { color: var(--rk-warning); }
+  /* 失败提示 + 重试控件（规格 D9）：失败那一行**不**被重写。 */
+  .rkb-fail { display: flex; align-items: center; gap: 8px; width: max-content;
+    max-width: 82%; margin: 0 auto 18px; }
+  .rkb-fail .rkb-sys { margin: 0; }
+  .rkb-retry { flex: none; }
+  /* 围栏代码块：正文里按块显示（marker 在里面是**字面量**，清单 U03-S05）。 */
+  .rkb-text pre.rkb-code, .rkb-bubble pre.rkb-code { margin: 4px 0; padding: 8px 10px;
+    border-radius: 8px; background: var(--rk-secondary); font-family: var(--rk-mono);
+    font-size: 12.5px; line-height: 19px; white-space: pre; overflow-x: auto; }
+
+  /* =====================================================================
      U07 · 设置弹窗 + 左栏页脚（原型 #settings-modal，P:806–849 与 P:881–886 逐值）。
      颜色只取上面那两套 token：原型的 `--bg`/`--border`/`--fg-muted`/`--bg-muted`/
      `--bg-emphasis`/`--success` 在本页对应的名字是 `--bg`/`--line`/`--muted`/`--bg-muted`/
@@ -1787,6 +1861,9 @@ INDEX_HTML: Final = """<!doctype html>
           <button type="button" id="bot-jump-btn">↓ 跳到最新</button>
         </div>
         <div class="rkb-composer">
+          <!-- U03：已选提及的 chip 行（规格 D2；空时 hidden）与向上弹出的候选面板（D3）。 -->
+          <div class="rkb-mentions" id="rkc-mentions" aria-label="已提及的 Bot" hidden></div>
+          <div class="rkb-pick" id="rkc-pick" role="listbox" aria-label="提及 Bot" hidden></div>
           <div class="rkb-pill">
             <button class="rkb-plus" id="bot-plus" type="button" disabled
                     title="添加上下文属于 M5：内核还没有附件帧"
@@ -1861,6 +1938,9 @@ INDEX_HTML: Final = """<!doctype html>
           <button type="button" id="grp-jump-btn">↓ 跳到最新</button>
         </div>
         <div class="rkb-composer">
+          <!-- U03：已选提及的 chip 行（规格 D2；空时 hidden）与向上弹出的候选面板（D3）。 -->
+          <div class="rkb-mentions" id="grp-mentions" aria-label="已提及的 Bot" hidden></div>
+          <div class="rkb-pick" id="grp-pick" role="listbox" aria-label="提及 Bot" hidden></div>
           <div class="rkb-pill">
             <span class="rkb-route" id="grp-route" title="这条消息会交给谁"></span>
             <textarea class="rkb-input" id="grp-input" rows="1" placeholder="给群聊发消息"
@@ -2004,6 +2084,9 @@ INDEX_HTML: Final = """<!doctype html>
           <button type="button" id="rp-jump-btn">↓ 跳到最新</button>
         </div>
         <div class="rkb-composer">
+          <!-- U03：已选提及的 chip 行（规格 D2；空时 hidden）与向上弹出的候选面板（D3）。 -->
+          <div class="rkb-mentions" id="rp-mentions" aria-label="已提及的 Bot" hidden></div>
+          <div class="rkb-pick" id="rp-pick" role="listbox" aria-label="提及 Bot" hidden></div>
           <div class="rkb-pill">
             <span class="rkb-route" id="rp-route" title="这条消息会交给谁"></span>
             <textarea class="rkb-input" id="rp-input" rows="1"
@@ -5224,6 +5307,8 @@ INDEX_HTML: Final = """<!doctype html>
       status: cfg.status ? document.getElementById(cfg.status) : null,
       title: cfg.title ? document.getElementById(cfg.title) : null,
       placeholder: cfg.placeholder,
+      mentionsEl: cfg.mentions ? document.getElementById(cfg.mentions) : null,
+      pick: cfg.pick ? document.getElementById(cfg.pick) : null,
       messages: [],            // 已渲染的消息（按 seq）；工具卡/审批卡作为条目一起排
       entries: {},             // callId → 工具卡 DOM；approvalId → 审批卡 DOM
       threadId: null,
@@ -5235,7 +5320,12 @@ INDEX_HTML: Final = """<!doctype html>
       pinned: true,
       loading: false,
       historyLoaded: false,
-      nodes: {}                // messageId → 消息 DOM（流式原地追加用）
+      nodes: {},               // messageId → 消息 DOM（流式原地追加用）
+      // ---- U03（规格 D2/D8/D9） ----
+      mentions: [],            // 当前草稿的提及：{botId, name, at}（at = 输入框里的插入偏移）
+      lastValue: "",           // 上一次的输入框内容（算 caret delta，D2 的 anchor 跟随）
+      queued: [],              // 排队消息：{targetId, kind, text, mentions, body, state}
+      failedRunId: null        // 失败回合的 runId（重试控件用，D9）
     };
   }
   var chatSurfaces = {
@@ -5243,19 +5333,22 @@ INDEX_HTML: Final = """<!doctype html>
       key: "bot", kind: "bot",
       thread: "bot-thread", empty: "bot-thread-empty", emptyTitle: "bot-empty-title",
       emptyBody: "bot-empty-body", jump: "bot-jump", input: "rkc-input", send: "rkc-send",
-      status: "rkc-status", title: "rkc-name", placeholder: "给 {name} 发消息"
+      status: "rkc-status", title: "rkc-name", placeholder: "给 {name} 发消息",
+      mentions: "rkc-mentions", pick: "rkc-pick"
     }),
     group: makeSurface({
       key: "group", kind: "group",
       thread: "grp-thread", empty: "grp-thread-empty", emptyTitle: "grp-empty-title",
       emptyBody: "grp-empty-body", jump: "grp-jump", input: "grp-input", send: "grp-send",
-      route: "grp-route", placeholder: "给 {name} 发消息"
+      route: "grp-route", placeholder: "给 {name} 发消息",
+      mentions: "grp-mentions", pick: "grp-pick"
     }),
     repo: makeSurface({
       key: "repo", kind: "repo",
       thread: "rp-thread", empty: "rp-thread-empty", emptyTitle: "rp-empty-title",
       emptyBody: "rp-empty-body", jump: "rp-jump", input: "rp-input", send: "rp-send",
-      route: "rp-route", title: "rp-title", placeholder: "给这个仓库的 Bot 发消息"
+      route: "rp-route", title: "rp-title", placeholder: "给这个仓库的 Bot 发消息",
+      mentions: "rp-mentions", pick: "rp-pick"
     })
   };
   var chatSurface = null;          // 当前表面（null = 没有选中任何会话）
@@ -5313,6 +5406,11 @@ INDEX_HTML: Final = """<!doctype html>
     var ph = surface.placeholder.replace("{name}", name || "这个会话");
     surface.input.placeholder = ph;
     surface.input.value = surface.draft || "";
+    surface.lastValue = surface.input.value;
+    surface.mentions = [];               // U03：chip 属于上一个会话的作用域，不跟过来
+    surface.failedRunId = null;
+    closeMentionPicker(surface);
+    renderMentionChips(surface);
     autosizeInput(surface);
     setChatStatus(surface, "idle", null);
     syncChatComposer(surface);
@@ -5331,11 +5429,737 @@ INDEX_HTML: Final = """<!doctype html>
       : "这个会话还没有能接活的 Bot";
   }
 
+  // =========================================================================
+  // U03 · 提及（mentions）→ marker、排队规则、重试（规格 docs/design/issues/U03-mentions.md）
+  // -------------------------------------------------------------------------
+  // 四条纪律：
+  //   1. 发出的正文里，提及是**可见的纯名字 + 不可见的 `<postel-m-ULID>`**，`@` 永远不进正文
+  //      （doc 14 §2 / 冻结决策 D27）。页面上看到的 `@` 只在 chip 里，是显示。
+  //   2. marker 的 ULID 就是 Bot id 的 ULID 部分：`bot_<ULID>` → `<postel-m-ULID>`（D1）。
+  //      历史 Bot（`{repo}/{name}`）没有 ULID，因此**不可提及**，候选列表里写明原因。
+  //   3. 解析必须与 `markers.parse` 同语义：**先跳过围栏与行内代码**，再认 marker，可见名字
+  //      取 `<` 前那段连续非空白（doc 14 §4；G05 D4）。围栏里的 marker 是字面量。
+  //   4. 回合进行中发送 = **排队**（不是静默丢），排队 chip 带位置；用户停止时保留（D8）。
+  // =========================================================================
+  var MENTIONS_MAX = 10;           // 07 §4.14 caps（与 protocol.MENTIONS_MAX 同值）
+  var MENTION_TOKEN_RE = /<(postel-[bm])-([0-9A-HJKMNP-TV-Z]{26})>/y;
+  var MENTION_LIKE_RE = /<\\/?postel-[bm]-[^<>]*>/iy;
+  var FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})([^\\n]*)/;
+  var MENTION_QUERY_RE = /(^|\\s)@([^\\s@]*)$/;
+  var MENTION_UI = {
+    pickTitle: "提及 Bot",
+    pickEmpty: "没有匹配的 Bot",
+    legacy: "历史 Bot（id 不是 ULID），marker 无法编码",
+    cap: "一条消息最多提及 10 个 Bot（07 §4.14 的上限）；这一条没有加进去。",
+    deleted: "这个 Bot 已删除：历史里的提及保留，不能再派活",
+    unresolved: "未知 Bot：这条提及的目标不在这台机器上",
+    queue: "排队中 · 第 ",
+    held: "已保留 · 点发送继续：",
+    requeue: "没有发出去，已放回排队："
+  };
+
+  // ---- D1：Bot id ⇄ marker ULID（`bot_` + 26 位 Crockford） ----
+  function mentionUlidOf(botId) {
+    var value = String(botId || "");
+    if (!/^bot_[0-9A-HJKMNP-TV-Z]{26}$/.test(value)) { return null; }
+    return value.slice(4);
+  }
+  function mentionMarkerFor(botId) {
+    var ulid = mentionUlidOf(botId);
+    return ulid === null ? "" : "<postel-m-" + ulid + ">";
+  }
+
+  // ---- D2/D6：草稿序列化（顺序 = `at` 升序；前面没有空白就补一个空格，G05 §9.3） ----
+  function serializeDraft(text, mentions) {
+    var value = String(text === undefined || text === null ? "" : text);
+    var ordered = (mentions || []).slice().sort(function (a, b) { return a.at - b.at; });
+    var out = "";
+    var cursor = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      var marker = mentionMarkerFor(ordered[i].botId);
+      if (!marker) { continue; }                      // 不可提及的 Bot 不会走到这里（D4）
+      var pos = Math.max(cursor, Math.min(Number(ordered[i].at) || 0, value.length));
+      var piece = value.slice(cursor, pos);
+      var prev = piece ? piece.charAt(piece.length - 1)
+        : (out ? out.charAt(out.length - 1) : "");
+      if (prev && !/[\\s<>`]/.test(prev)) { piece += " "; }
+      out += piece + String(ordered[i].name || "") + marker;
+      cursor = pos;
+    }
+    return out + value.slice(cursor);
+  }
+
+  function uniqueMentionIds(mentions) {
+    var ids = [];
+    for (var i = 0; i < (mentions || []).length; i++) {
+      var id = String(mentions[i].botId || "");
+      if (id && ids.indexOf(id) < 0 && mentionUlidOf(id)) { ids.push(id); }
+    }
+    return ids;
+  }
+
+  // ---- D4：会话作用域里的候选（墓碑排除；历史 id 列出但禁用） ----
+  function mentionCandidates(surface) {
+    var out = [];
+    var seen = {};
+    function push(bot) {
+      var id = String(bot && bot.botId ? bot.botId : "");
+      if (!id || seen[id]) { return; }
+      seen[id] = true;
+      out.push(bot);
+    }
+    if (surface.kind === "bot") {
+      var self = botById(surface.targetId);
+      if (self) { push(self); }
+      var folderId = self && self.folderId ? String(self.folderId) : "";
+      if (folderId) {
+        for (var i = 0; i < railBots.length; i++) {
+          if (String(railBots[i].folderId || "") === folderId) { push(railBots[i]); }
+        }
+      }
+    } else if (surface.kind === "group") {
+      var group = null;
+      for (var g = 0; g < railGroups.length; g++) {
+        if (String(railGroups[g].groupId) === surface.targetId) { group = railGroups[g]; break; }
+      }
+      var members = group && group.memberIds ? group.memberIds : [];
+      for (var m = 0; m < members.length; m++) {
+        var member = botById(String(members[m]));
+        if (member) { push(member); }
+      }
+    } else {
+      var bots = repoBots(surface.targetId);
+      for (var b = 0; b < bots.length; b++) { push(bots[b]); }
+    }
+    return out;
+  }
+
+  function mentionCandidateRows(surface, query) {
+    var q = String(query || "").toLowerCase();
+    var bots = mentionCandidates(surface);
+    var rows = [];
+    for (var i = 0; i < bots.length; i++) {
+      var name = String(bots[i].name || "");
+      if (q && name.toLowerCase().indexOf(q) < 0) { continue; }
+      rows.push({ bot: bots[i], name: name, disabled: mentionUlidOf(bots[i].botId) === null });
+    }
+    return rows;
+  }
+
+  // ---- D3：候选面板（`@` 触发；↑/↓ + Enter/Tab 插入；Esc 只关面板） ----
+  function pickerRows(surface) {
+    if (!surface.pick) { return []; }
+    return Array.prototype.slice.call(surface.pick.querySelectorAll(".rkb-pick-item"));
+  }
+  function pickerVisibleRows(surface) {
+    return pickerRows(surface).filter(function (row) { return !row.hidden && !row.disabled; });
+  }
+  function closeMentionPicker(surface) {
+    if (!surface.pick || surface.pick.hidden) { return; }
+    surface.pick.hidden = true;
+    surface.pick.textContent = "";
+    surface.pickIndex = -1;
+    surface.pickAt = null;
+    surface.pickQuery = null;
+  }
+  function highlightPickerRow(surface) {
+    var rows = pickerRows(surface);
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].classList.remove("on");
+      rows[i].setAttribute("aria-selected", "false");
+    }
+    var visible = pickerVisibleRows(surface);
+    if (surface.pickIndex >= 0 && surface.pickIndex < visible.length) {
+      visible[surface.pickIndex].classList.add("on");
+      visible[surface.pickIndex].setAttribute("aria-selected", "true");
+    }
+  }
+  function renderMentionPicker(surface, at, query) {
+    if (!surface.pick) { return; }
+    surface.pickAt = at;
+    surface.pickQuery = String(query || "");
+    var rows = mentionCandidateRows(surface, surface.pickQuery);
+    surface.pick.textContent = "";
+    var head = document.createElement("div");
+    head.className = "rkb-pick-h";
+    head.textContent = MENTION_UI.pickTitle;
+    surface.pick.appendChild(head);
+    for (var i = 0; i < rows.length; i++) {
+      (function (row) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rkb-pick-item";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", "false");
+        btn.dataset.botId = String(row.bot.botId);
+        btn.appendChild(makeBotAvatar(row.bot, true));
+        var nm = document.createElement("span");
+        nm.className = "nm";
+        nm.textContent = row.name;
+        btn.appendChild(nm);
+        if (row.disabled) {
+          btn.disabled = true;
+          var why = document.createElement("span");
+          why.className = "why";
+          why.textContent = MENTION_UI.legacy;
+          btn.appendChild(why);
+        } else {
+          btn.addEventListener("click", function () { insertMention(surface, row.bot); });
+        }
+        surface.pick.appendChild(btn);
+      }(rows[i]));
+    }
+    if (rows.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "rkb-pick-empty";
+      empty.textContent = MENTION_UI.pickEmpty;
+      surface.pick.appendChild(empty);
+    }
+    surface.pick.hidden = false;
+    surface.pickIndex = -1;
+    highlightPickerRow(surface);
+  }
+
+  // 当前光标前是不是 `@query`（`@` 必须在行首或空白之后，D3）。
+  function mentionTriggerAt(surface) {
+    var value = surface.input.value;
+    var caret = typeof surface.input.selectionStart === "number"
+      ? surface.input.selectionStart : value.length;
+    var head = value.slice(0, caret);
+    var match = MENTION_QUERY_RE.exec(head);
+    if (!match) { return null; }
+    return { at: head.length - match[2].length - 1, query: match[2] };
+  }
+  function syncMentionTrigger(surface) {
+    if (!surface.pick) { return; }
+    if (surface.input.disabled) { closeMentionPicker(surface); return; }
+    var trigger = mentionTriggerAt(surface);
+    if (!trigger) { closeMentionPicker(surface); return; }
+    if (!surface.pick.hidden && surface.pickAt === trigger.at
+        && surface.pickQuery === trigger.query) { return; }
+    renderMentionPicker(surface, trigger.at, trigger.query);
+  }
+
+  // 插入：把 `@query` 整段从正文里删掉（**这是「绝不发 @」的可执行保证**），并把 chip 锚在
+  // `@` 原来的偏移上。超过 10 个时如实拒绝，不截断也不静默丢（D5）。
+  function insertMention(surface, bot) {
+    if (!mentionUlidOf(bot && bot.botId)) { return; }
+    if (surface.mentions.length >= MENTIONS_MAX) {
+      closeMentionPicker(surface);
+      toast(MENTION_UI.cap);
+      return;
+    }
+    var at = surface.pickAt;
+    if (at === null || at === undefined) {
+      var trigger = mentionTriggerAt(surface);
+      at = trigger ? trigger.at : surface.input.value.length;
+    }
+    var value = surface.input.value;
+    var caret = typeof surface.input.selectionStart === "number"
+      ? surface.input.selectionStart : value.length;
+    var query = String(surface.pickQuery || "");
+    var end = Number(at) + 1 + query.length;
+    if (value.slice(Number(at), end) !== "@" + query) {
+      end = Math.max(Number(at) + 1, caret);       // 文本已经变了：退回光标位置
+    }
+    if (end > value.length) { end = value.length; }
+    var removed = end - Number(at);
+    surface.input.value = value.slice(0, Number(at)) + value.slice(end);
+    for (var i = 0; i < surface.mentions.length; i++) {
+      if (surface.mentions[i].at >= end) { surface.mentions[i].at -= removed; }
+    }
+    var pos = Number(at);
+    surface.input.setSelectionRange(pos, pos);
+    surface.mentions.push({ botId: String(bot.botId), name: String(bot.name || ""), at: pos });
+    surface.lastValue = surface.input.value;
+    surface.draft = surface.input.value;
+    renderMentionChips(surface);
+    closeMentionPicker(surface);
+    autosizeInput(surface);
+    syncChatComposer(surface);
+    surface.input.focus();
+  }
+
+  // ---- D2：chip 行（头像 + 可见名字 + ×；Backspace 在空输入框里删最后一个整 chip） ----
+  function renderMentionChips(surface) {
+    if (!surface.mentionsEl) { return; }
+    surface.mentionsEl.textContent = "";
+    for (var i = 0; i < surface.mentions.length; i++) {
+      (function (mention, index) {
+        var chip = document.createElement("span");
+        chip.className = "rkb-mention";
+        chip.dataset.botId = mention.botId;
+        chip.dataset.at = String(mention.at);
+        var bot = botById(mention.botId) || { botId: mention.botId, color: "#6A6BF5" };
+        chip.appendChild(makeBotAvatar(bot, true));
+        var nm = document.createElement("span");
+        nm.className = "nm";
+        nm.textContent = mention.name;
+        chip.appendChild(nm);
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "x";
+        x.textContent = "×";
+        x.setAttribute("aria-label", "移除 @" + mention.name);
+        x.title = "移除 @" + mention.name;
+        x.addEventListener("click", function () {
+          surface.mentions.splice(index, 1);
+          renderMentionChips(surface);
+          syncChatComposer(surface);
+        });
+        chip.appendChild(x);
+        surface.mentionsEl.appendChild(chip);
+      }(surface.mentions[i], i));
+    }
+    surface.mentionsEl.hidden = surface.mentions.length === 0;
+  }
+
+  // D2：anchor 跟随文本编辑（插入/删除都按 caret delta 调整，避免提及漂到别处）。
+  function applyCaretDelta(surface) {
+    var value = surface.input.value;
+    var prev = typeof surface.lastValue === "string" ? surface.lastValue : value;
+    var delta = value.length - prev.length;
+    if (delta !== 0) {
+      var caret = typeof surface.input.selectionStart === "number"
+        ? surface.input.selectionStart : value.length;
+      var editStart = delta > 0 ? Math.max(0, caret - delta) : caret;
+      for (var i = 0; i < surface.mentions.length; i++) {
+        var anchor = surface.mentions[i].at;
+        if (delta > 0) {
+          // 在锚点上**打字**不移动提及（提及仍然插在光标原来的位置）；锚点之后的文字才把它推后。
+          if (anchor > editStart) { surface.mentions[i].at = anchor + delta; }
+        } else if (anchor >= editStart - delta) {
+          surface.mentions[i].at = anchor + delta;
+        } else if (anchor > editStart) {
+          surface.mentions[i].at = editStart;
+        }
+        if (surface.mentions[i].at < 0) { surface.mentions[i].at = 0; }
+      }
+    }
+    surface.lastValue = value;
+  }
+
+  // ---- D7：正文解析（`markers.parse` 的 JS 镜像：代码不透明、位置精确） ----
+  function lineEndOf(raw, start) {
+    var found = raw.indexOf("\\n", start);
+    return found < 0 ? raw.length : found + 1;
+  }
+  function matchFenceAt(raw, start) {
+    if (start !== 0 && raw.charAt(start - 1) !== "\\n") { return null; }
+    var line = raw.slice(start).split("\\n")[0];
+    var match = FENCE_OPEN_RE.exec(line);
+    if (!match) { return null; }
+    if (match[1].charAt(0) === "`" && match[2].indexOf("`") >= 0) { return null; }
+    return match[1];
+  }
+  function fencedBlockEnd(raw, start, fence) {
+    var ch = fence.charAt(0);
+    var index = lineEndOf(raw, start);
+    while (index < raw.length) {
+      var end = lineEndOf(raw, index);
+      var line = raw.slice(index, end).replace(/[\\r\\n]+$/, "");
+      var stripped = line.replace(/^ +/, "");
+      var indent = line.length - stripped.length;
+      var closing = stripped.replace(/\\s+$/, "");
+      var same = true;
+      for (var i = 0; i < closing.length; i++) {
+        if (closing.charAt(i) !== ch) { same = false; break; }
+      }
+      if (indent <= 3 && closing.length >= fence.length && same) { return end; }
+      index = end;
+    }
+    return raw.length;
+  }
+  function backtickRunAt(raw, start) {
+    var index = start;
+    while (index < raw.length && raw.charAt(index) === "`") { index++; }
+    return index - start;
+  }
+  function inlineCodeEnd(raw, start) {
+    var run = backtickRunAt(raw, start);
+    var index = start + run;
+    while (index < raw.length) {
+      if (raw.charAt(index) !== "`") { index++; continue; }
+      var length = backtickRunAt(raw, index);
+      if (length === run) { return index + length; }
+      index += length;
+    }
+    return null;
+  }
+  function visibleNameStart(raw, textStart, markerStart) {
+    var index = markerStart;
+    while (index > textStart) {
+      var ch = raw.charAt(index - 1);
+      if (/\\s/.test(ch) || ch === "<" || ch === ">" || ch === "`") { break; }
+      index--;
+    }
+    return index;
+  }
+  function markerAt(raw, index) {
+    MENTION_TOKEN_RE.lastIndex = index;
+    var match = MENTION_TOKEN_RE.exec(raw);
+    return match && match.index === index
+      ? { tag: match[1], botId: match[2], text: match[0] } : null;
+  }
+  function markerLikeAt(raw, index) {
+    MENTION_LIKE_RE.lastIndex = index;
+    var match = MENTION_LIKE_RE.exec(raw);
+    return match && match.index === index ? match[0] : null;
+  }
+  function parseBodyParts(raw) {
+    var parts = [];
+    var textStart = 0;
+    var index = 0;
+    var length = raw.length;
+    function flush(end) {
+      if (end > textStart) { parts.push({ kind: "text", text: raw.slice(textStart, end) }); }
+    }
+    while (index < length) {
+      var ch = raw.charAt(index);
+      if (ch === "`") {
+        var fence = matchFenceAt(raw, index);
+        if (fence) {
+          var blockEnd = fencedBlockEnd(raw, index, fence);
+          flush(index);
+          parts.push({ kind: "code", text: raw.slice(index, blockEnd), fenced: true });
+          index = textStart = blockEnd;
+          continue;
+        }
+        var codeEnd = inlineCodeEnd(raw, index);
+        if (codeEnd !== null) {
+          flush(index);
+          parts.push({ kind: "code", text: raw.slice(index, codeEnd), fenced: false });
+          index = textStart = codeEnd;
+          continue;
+        }
+        index += backtickRunAt(raw, index);
+        continue;
+      }
+      if (ch !== "<") { index++; continue; }
+      var marker = markerAt(raw, index);
+      if (marker) {
+        var markerEnd = index + marker.text.length;
+        if (marker.tag === "postel-b") {
+          flush(index);                      // Bot 头：不渲染成文字（正文行已有作者）
+        } else {
+          var nameStart = visibleNameStart(raw, textStart, index);
+          flush(nameStart);
+          parts.push({
+            kind: "mention", botId: marker.botId, marker: marker.text,
+            visibleName: raw.slice(nameStart, index)
+          });
+        }
+        index = textStart = markerEnd;
+        continue;
+      }
+      var inert = markerLikeAt(raw, index);
+      if (inert) {                           // marker 形状但不是合法 marker：像未知标签一样丢掉
+        flush(index);
+        index = textStart = index + inert.length;
+        continue;
+      }
+      index++;
+    }
+    flush(length);
+    return parts;
+  }
+
+  // D7：身份解析（墓碑要 `bot.get`，一页一次；未知 id 缓存为 null → unresolved）。
+  var mentionBots = {};        // botId → payload | null
+  var mentionPending = {};     // botId → true（在途）
+  function rememberMentionBot(bot) {
+    if (bot && bot.botId) { mentionBots[String(bot.botId)] = bot; }
+  }
+  function mentionBotFor(botId) {
+    var id = String(botId || "");
+    if (Object.prototype.hasOwnProperty.call(mentionBots, id)) { return mentionBots[id]; }
+    var known = botById(id);
+    if (known) { mentionBots[id] = known; return known; }
+    if (!mentionPending[id]) {
+      mentionPending[id] = true;
+      request("bot.get", { botId: id }, function (err, data) {
+        delete mentionPending[id];
+        mentionBots[id] = (err || !data) ? null : data;
+        var chips = document.querySelectorAll('.rkb-mchip[data-bot-id="' + id + '"]');
+        for (var i = 0; i < chips.length; i++) { paintMentionChip(chips[i]); }
+      });
+    }
+    return null;              // 先按 unresolved 画；回包后原地重画
+  }
+  function paintMentionChip(chip) {
+    var botId = String(chip.dataset.botId || "");
+    var visible = String(chip.dataset.visibleName || "");
+    var bot = mentionBotFor(botId);
+    chip.textContent = "";
+    chip.dataset.state = "unresolved";
+    var at = document.createElement("span");
+    at.className = "at";
+    at.textContent = "@";
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    chip.appendChild(at);
+    chip.appendChild(nm);
+    if (bot && bot.deletedAt) {
+      chip.dataset.state = "deleted";
+      chip.removeAttribute("role");
+      chip.removeAttribute("tabindex");
+      chip.removeAttribute("aria-label");
+      chip.title = MENTION_UI.deleted;
+      nm.textContent = String(bot.name || visible || "Bot");
+      return;
+    }
+    if (!bot) {
+      chip.title = MENTION_UI.unresolved;
+      nm.textContent = visible;             // 可见名字照抄正文，**不猜**（doc 14 §5.2）
+      return;
+    }
+    chip.dataset.state = "active";
+    chip.style.color = botColor(bot);
+    nm.textContent = String(bot.name || visible || "Bot");
+    chip.title = "打开 " + nm.textContent;
+    chip.setAttribute("role", "button");
+    chip.setAttribute("tabindex", "0");
+    chip.setAttribute("aria-label", "提及 " + nm.textContent + "（打开）");
+  }
+  function mentionChipFor(part) {
+    var chip = document.createElement("span");
+    chip.className = "rkb-mchip";
+    chip.dataset.botId = "bot_" + part.botId;
+    chip.dataset.visibleName = part.visibleName || "";
+    chip.addEventListener("click", function () {
+      if (chip.dataset.state !== "active") { return; }
+      selectRail("bot", chip.dataset.botId);
+    });
+    chip.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" && ev.key !== " ") { return; }
+      if (chip.dataset.state !== "active") { return; }
+      ev.preventDefault();
+      selectRail("bot", chip.dataset.botId);
+    });
+    paintMentionChip(chip);
+    return chip;
+  }
+  function inlineCodeContent(text) {
+    var lead = String(text).match(/^`+/);
+    var run = lead ? lead[0].length : 0;
+    var tail = String(text).match(/`+$/);
+    var back = tail ? tail[0].length : 0;
+    return String(text).slice(run, back ? text.length - back : text.length);
+  }
+  function fenceContent(text) {
+    var lines = String(text).split("\\n");
+    lines.shift();                                  // 开围栏那一行（含 info string）
+    var end = lines.length;
+    while (end > 0 && lines[end - 1] === "") { end--; }   // 行尾换行留下的空串
+    if (end > 0 && /^ {0,3}(`{3,}|~{3,})\\s*$/.test(lines[end - 1])) { end--; }
+    return lines.slice(0, end).join("\\n");
+  }
+  // 消息正文：text / code / mention 三种分段（U02 的 `appendRichText` 保留给纯文本调用点）。
+  function appendBody(host, body) {
+    var parts = parseBodyParts(String(body === undefined || body === null ? "" : body));
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (part.kind === "text") { appendRichText(host, part.text); }
+      else if (part.kind === "code") {
+        if (part.fenced) {
+          var pre = document.createElement("pre");
+          pre.className = "rkb-code";
+          pre.textContent = fenceContent(part.text);
+          host.appendChild(pre);
+        } else {
+          var code = document.createElement("code");
+          code.textContent = inlineCodeContent(part.text);
+          host.appendChild(code);
+        }
+      } else {
+        host.appendChild(mentionChipFor(part));
+      }
+    }
+  }
+
+  // ---- D8：排队（FIFO + 可见位置 + 用户停止时保留 + 失败放回队头） ----
+  function queueItems(surface) {
+    var out = [];
+    for (var i = 0; i < surface.queued.length; i++) {
+      var item = surface.queued[i];
+      if (String(item.targetId) === String(surface.targetId)) { out.push(item); }
+    }
+    return out;
+  }
+  function queuePreview(text, body) {
+    var visible = String(text || "").trim();
+    if (!visible) {
+      // 只有提及没有文字：预览用 chip 名（正文里是 marker，不能直接显示）
+      var names = [];
+      var list = body || [];
+      for (var i = 0; i < list.length; i++) {
+        names.push("@" + String(list[i].name || ""));
+      }
+      visible = names.join(" ");
+    }
+    return visible.length > 24 ? visible.slice(0, 24) + "…" : visible;
+  }
+  function renderQueue(surface) {
+    var existing = surface.thread.querySelectorAll(".rkb-queue");
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].parentNode) { existing[i].parentNode.removeChild(existing[i]); }
+    }
+    var items = queueItems(surface);
+    for (var n = 0; n < items.length; n++) {
+      (function (item, index) {
+        var chip = document.createElement("div");
+        chip.className = "rkb-queue";
+        chip.dataset.state = item.state === "held" ? "held" : "queued";
+        var pos = document.createElement("span");
+        pos.className = "pos";
+        pos.textContent = item.state === "held" ? "已保留 ·" : "排队中 ·";
+        var label = document.createElement("span");
+        label.className = "prev";
+        label.textContent = (item.state === "held"
+          ? "点发送继续："
+          : "第 " + (index + 1) + " 位：") + queuePreview(item.text, item.mentions);
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "x";
+        x.textContent = "×";
+        x.setAttribute("aria-label", "移出排队");
+        x.title = "移出排队";
+        x.addEventListener("click", function () {
+          var at = surface.queued.indexOf(item);
+          if (at >= 0) { surface.queued.splice(at, 1); }
+          renderQueue(surface);
+          syncChatComposer(surface);
+        });
+        chip.appendChild(pos);
+        chip.appendChild(label);
+        chip.appendChild(x);
+        surface.thread.appendChild(chip);
+      }(items[n], n));
+    }
+    scrollToBottomIfPinned(surface, false);
+  }
+  function enqueueDraft(surface, text, mentions, body) {
+    surface.queued.push({
+      targetId: surface.targetId, kind: surface.kind, text: String(text || ""),
+      mentions: (mentions || []).slice(), body: String(body || ""), state: "queued"
+    });
+    clearComposerDraft(surface);
+    renderQueue(surface);
+    syncChatComposer(surface);
+  }
+  function clearComposerDraft(surface) {
+    surface.input.value = "";
+    surface.mentions = [];
+    surface.lastValue = "";
+    surface.draft = "";
+    renderMentionChips(surface);
+    autosizeInput(surface);
+  }
+  function markQueueHeld(surface) {
+    var items = queueItems(surface);
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].state === "queued") { items[i].state = "held"; }
+    }
+    renderQueue(surface);
+  }
+  // 把队头发出去；成功才移除，失败放回队头（绝不静默丢）。
+  // `force` = 用户按了发送（空输入条）：那一刻「已保留」的队头就是他要继续发的消息（D8）。
+  function flushQueue(surface, force) {
+    if (!surface || surface.running) { return false; }
+    if (!socket || socket.readyState !== 1) { return false; }
+    if (!surface.threadId) { return false; }
+    var items = queueItems(surface);
+    if (!items.length) { return false; }
+    var head = items[0];
+    if (head.state === "held") {
+      if (!force) { return false; }
+      head.state = "queued";
+    }
+    if (head.state !== "queued") { return false; }
+    head.state = "sending";
+    var params = { threadId: surface.threadId, body: head.body };
+    var ids = uniqueMentionIds(head.mentions);
+    if (ids.length) { params.mentions = ids; }
+    if (surface.kind !== "bot") {
+      var addr = addressedBot(surface);
+      if (!addr) {
+        head.state = "queued";
+        appendSystemChip(surface, MENTION_UI.requeue + "这个会话没有能接活的 Bot", true);
+        return false;
+      }
+      params.botId = addr.botId;
+    }
+    surface.running = true;
+    surface.stopping = false;
+    surface.pinned = true;
+    setChatStatus(surface, "running", runOrdinalFor(surface));
+    syncChatComposer(surface);
+    request("thread.send", params, function (err, data) {
+      var at = surface.queued.indexOf(head);
+      if (err) {
+        surface.running = false;
+        head.state = "queued";
+        setChatStatus(surface, "idle", null);
+        syncChatComposer(surface);
+        appendSystemChip(surface, MENTION_UI.requeue + errorText(err), true);
+        renderQueue(surface);
+        return;
+      }
+      if (at >= 0) { surface.queued.splice(at, 1); }
+      if (data && data.run && data.run.runId) { surface.runId = String(data.run.runId); }
+      if (data && data.run && data.run.state && !RUN_ACTIVE_STATES[data.run.state]) {
+        surface.running = false;
+        setChatStatus(surface, "idle", null);
+      }
+      renderQueue(surface);
+      syncChatComposer(surface);
+    });
+    return true;
+  }
+
+  // ---- D9：失败 → 重试（同一 prompt 的新 run；失败那一行不重写） ----
+  function renderRunFailure(surface, code, runId) {
+    var wrap = document.createElement("div");
+    wrap.className = "rkb-fail";
+    var chip = document.createElement("span");
+    chip.className = "rkb-sys err";
+    chip.textContent = "运行失败：" + (RUN_ERROR_TEXT[code]
+      || (code ? "错误码 " + code : "未知原因")) + "（可以重试）";
+    var retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "rkb-pillbtn rkb-retry";
+    retry.textContent = "重试";
+    retry.title = "用同一个 prompt 重跑这一回合（不会复制你的消息）";
+    retry.addEventListener("click", function () { retryRun(surface, runId, retry); });
+    wrap.appendChild(chip);
+    wrap.appendChild(retry);
+    surface.thread.appendChild(wrap);
+    scrollToBottomIfPinned(surface, false);
+  }
+  function retryRun(surface, runId, button) {
+    if (!runId || !socket || socket.readyState !== 1) { return; }
+    if (button) { button.disabled = true; }
+    request("run.retry", { runId: runId }, function (err, data) {
+      if (err) {
+        if (button) { button.disabled = false; }
+        appendSystemChip(surface, "重试没有成功：" + errorText(err), true);
+        return;
+      }
+      surface.failedRunId = null;
+      if (data && data.run && data.run.runId) { surface.runId = String(data.run.runId); }
+      surface.running = true;
+      surface.stopping = false;
+      setChatStatus(surface, "running", runOrdinalFor(surface));
+      syncChatComposer(surface);
+    });
+  }
+
   // 清空**消息**，但保留线程里的头部胶囊与空态块（原型把 `.chat-pill` 放在 `.rkb-thread`
   // 里面，P:1096–1100；整体 textContent="" 会把胶囊一起删掉——真实浏览器第一版就抓到这一点）。
   function clearThread(surface) {
     var kill = surface.thread.querySelectorAll(
-      ".rkb-msg, .rkb-act, .rkb-diff, .rkb-approval, .rkb-sys, .rkb-day, .rkb-more");
+      ".rkb-msg, .rkb-act, .rkb-diff, .rkb-approval, .rkb-sys, .rkb-day, .rkb-more,"
+      + " .rkb-queue, .rkb-fail");
     for (var i = 0; i < kill.length; i++) {
       if (kill[i].parentNode) { kill[i].parentNode.removeChild(kill[i]); }
     }
@@ -5396,6 +6220,7 @@ INDEX_HTML: Final = """<!doctype html>
       var more = data && data.hasMore === true
         ? Number(data.nextBefore || (rows.length ? rows[0].seq : 0)) : null;
       updateMoreRow(surface, more);
+      renderQueue(surface);                    // U03 D8：排队消息属于这个会话，切回来还在
       surface.empty.hidden = surface.messages.length > 0;
       if (surface.messages.length === 0) {
         showChatEmpty(surface, emptyTitleFor(surface), emptyBodyFor(surface));
@@ -5465,7 +6290,7 @@ INDEX_HTML: Final = """<!doctype html>
     if (isUser) {
       var bubble = document.createElement("div");
       bubble.className = "rkb-bubble";
-      appendRichText(bubble, String(row.body || ""));
+      appendBody(bubble, String(row.body || ""));
       wrap.appendChild(bubble);
     } else {
       var who = document.createElement("div");
@@ -5475,7 +6300,7 @@ INDEX_HTML: Final = """<!doctype html>
       if (bot) { who.style.color = botColor(bot); }
       var text = document.createElement("div");
       text.className = "rkb-text";
-      appendRichText(text, String(row.body || ""));
+      appendBody(text, String(row.body || ""));
       wrap.appendChild(who);
       wrap.appendChild(text);
     }
@@ -5590,14 +6415,19 @@ INDEX_HTML: Final = """<!doctype html>
   }
   function syncChatComposer(surface) {
     if (!surface || !surface.send) { return; }
-    var hasText = surface.input.value.trim().length > 0;
+    // U03：chip 里的提及也算「草稿有内容」（空文字 + 有 chip 不该禁用发送）。
+    // 排队中的消息**不算**草稿：回合进行中那颗圆钮必须还是「停止」（否则排了队的用户停不下来），
+    // 它只让发送钮在**空闲**时可用 —— 那一按就是「继续发送保留的排队消息」（规格 D8）。
+    var hasText = surface.input.value.trim().length > 0 || surface.mentions.length > 0;
+    var hasQueue = queueItems(surface).length > 0;
     var connected = Boolean(socket && socket.readyState === 1);
     var isStop = !hasText && surface.running;
     surface.send.classList.toggle("stop", isStop);
     paintSendIcon(surface.send, isStop);
     surface.send.title = isStop ? "停止当前回合" : "发送";
     surface.send.setAttribute("aria-label", isStop ? "停止当前回合" : "发送");
-    surface.send.disabled = surface.stopping || (!hasText && !surface.running) || !connected;
+    surface.send.disabled = surface.stopping
+      || (!hasText && !surface.running && !hasQueue) || !connected;
     surface.input.disabled = !connected;
     if (!connected) {
       surface.input.title = "已断开：内核没有连着";
@@ -5610,8 +6440,14 @@ INDEX_HTML: Final = """<!doctype html>
 
   function sendChatMessage(surface) {
     if (!surface || !socket || socket.readyState !== 1) { return; }
-    var text = surface.input.value.trim();
-    if (!text) { return; }
+    var text = surface.input.value;
+    var mentions = surface.mentions.slice();
+    var body = serializeDraft(text, mentions);        // D6：字节就是这里产生的
+    if (!body) {
+      // 空输入条：如果有被保留的排队消息，这一下就是「继续发送」（D8，停止后保留）
+      if (flushQueue(surface, true)) { return; }
+      return;
+    }
     if (!surface.threadId) {
       // 会话还没解析出来：先解析再发，别把消息丢进虚空
       resolveThread(surface, function (err, threadId) {
@@ -5620,12 +6456,16 @@ INDEX_HTML: Final = """<!doctype html>
           return;
         }
         surface.threadId = threadId;
-        surface.input.value = text;
+        publishThreadHook();
         sendChatMessage(surface);
       });
       return;
     }
-    var params = { threadId: surface.threadId, body: text };
+    // D8：回合进行中发送 = 排队（可见位置；绝不静默丢）
+    if (surface.running) { enqueueDraft(surface, text, mentions, body); return; }
+    var params = { threadId: surface.threadId, body: body };
+    var ids = uniqueMentionIds(mentions);
+    if (ids.length) { params.mentions = ids; }        // 07 §4.14.1：id 列表，正文带 marker 字节
     if (surface.kind !== "bot") {
       var addr = addressedBot(surface);
       if (!addr) {
@@ -5634,9 +6474,11 @@ INDEX_HTML: Final = """<!doctype html>
       }
       params.botId = addr.botId;   // 群聊/仓库线程必须点名一个 Bot（规格 §8 第 4 条）
     }
-    surface.draft = "";
-    surface.input.value = "";
-    autosizeInput(surface);
+    // 验收接缝（只读）：浏览器脚本用它把「页面产出的字节」与内核落库的字节逐字节对照。
+    window.__u03LastSend = {
+      threadId: params.threadId, body: body, mentions: params.mentions || []
+    };
+    clearComposerDraft(surface);
     surface.running = true;
     surface.stopping = false;
     surface.pinned = true;
@@ -5645,8 +6487,11 @@ INDEX_HTML: Final = """<!doctype html>
     request("thread.send", params, function (err, data) {
       if (err) {
         surface.running = false;
-        surface.input.value = text;          // 没发出去就把文字还回去（不吞用户输入）
+        surface.input.value = text;          // 没发出去就把草稿还回去（不吞用户输入）
+        surface.mentions = mentions;
+        surface.lastValue = text;
         surface.draft = text;
+        renderMentionChips(surface);
         autosizeInput(surface);
         setChatStatus(surface, "idle", null);
         syncChatComposer(surface);
@@ -5829,7 +6674,7 @@ INDEX_HTML: Final = """<!doctype html>
     var body = node.querySelector(".rkb-text");
     if (body) {
       body.textContent = "";
-      appendRichText(body, String(msg.body || ""));
+      appendBody(body, String(msg.body || ""));
     }
     for (var i = 0; i < surface.messages.length; i++) {
       if (surface.messages[i].messageId === id) {
@@ -6097,8 +6942,8 @@ INDEX_HTML: Final = """<!doctype html>
     if (state === "failed") {
       setChatStatus(surface, "failed", null);
       var code = data.errorCode ? String(data.errorCode) : "";
-      appendSystemChip(surface, "运行失败：" + (RUN_ERROR_TEXT[code]
-        || (code ? "错误码 " + code : "未知原因")) + "（可以重试）", true);
+      surface.failedRunId = data.runId ? String(data.runId) : null;   // D9：重试控件要它
+      renderRunFailure(surface, code, surface.failedRunId);
     } else if (state === "cancelled") {
       setChatStatus(surface, "cancelled", null);
       appendSystemChip(surface, "已停止当前回合 · 工作流与排队消息保留", false);
@@ -6109,6 +6954,9 @@ INDEX_HTML: Final = """<!doctype html>
       setChatStatus(surface, "idle", null);
     }
     if (wasStopping) { /* 停止请求已被内核以终态确认，不再重复提示 */ }
+    // U03 D8：终态后的排队规则。用户主动停止 → 保留（不自动发）；其余终态 → 发队头。
+    if (state === "cancelled") { markQueueHeld(surface); }
+    else { flushQueue(surface); }
     syncChatComposer(surface);
     scrollToBottomIfPinned(surface, false);
   }
@@ -6167,9 +7015,56 @@ INDEX_HTML: Final = """<!doctype html>
   (function wireChatSurfaces() {
     function bindSurface(surface) {
       surface.input.addEventListener("input", function () {
+        applyCaretDelta(surface);                 // U03 D2：chip 的锚点跟着文本编辑走
         surface.draft = surface.input.value;
+        syncMentionTrigger(surface);              // U03 D3：`@query` → 候选面板
         autosizeInput(surface);
         syncChatComposer(surface);
+      });
+      // U03 的键盘规则先注册：命中候选面板/空输入框退格时用 stopImmediatePropagation 吃掉事件，
+      // 下面的「回车发送」就不会也执行（不然选人同时会把半截消息发出去）。
+      surface.input.addEventListener("keydown", function (ev) {
+        if (ev.isComposing) { return; }
+        var open = surface.pick && !surface.pick.hidden;
+        if (ev.key === "Escape" && open) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          closeMentionPicker(surface);           // D3：Esc 只关面板，不插入（已输入的文字保留）
+          return;
+        }
+        if (open && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          var rows = pickerVisibleRows(surface);
+          if (!rows.length) { return; }
+          surface.pickIndex = ev.key === "ArrowDown"
+            ? (surface.pickIndex + 1) % rows.length
+            : (surface.pickIndex <= 0 ? rows.length - 1 : surface.pickIndex - 1);
+          highlightPickerRow(surface);
+          return;
+        }
+        if (open && (ev.key === "Enter" || ev.key === "Tab")) {
+          var list = pickerVisibleRows(surface);
+          var chosen = surface.pickIndex >= 0 && list[surface.pickIndex]
+            ? list[surface.pickIndex] : (list.length ? list[0] : null);
+          if (chosen) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            chosen.click();                      // 插入走同一个入口（含 10 个上限的诚实拒绝）
+          }
+          return;
+        }
+        if (ev.key === "Backspace" && !surface.input.value && surface.mentions.length
+            && (surface.input.selectionStart === 0
+              || surface.input.selectionStart === surface.input.selectionEnd)) {
+          // D2：chip 是**一个整 token** —— 空输入框里退格删掉最后一个 chip，不partial 编辑
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          surface.mentions.pop();
+          renderMentionChips(surface);
+          syncChatComposer(surface);
+          return;
+        }
       });
       surface.input.addEventListener("keydown", function (ev) {
         if (ev.key !== "Enter" || ev.isComposing) { return; }
@@ -6182,6 +7077,17 @@ INDEX_HTML: Final = """<!doctype html>
         if (surface.send.classList.contains("stop")) { stopChatRun(surface); return; }
         sendChatMessage(surface);
       });
+      // U03 D3：面板关闭的三个入口——点外面、输入框失焦、Esc（Esc 在 keydown 里）。
+      // `mousedown` 的 preventDefault 让面板内的点击不会先把焦点丢回 body（否则 click 打空）。
+      if (surface.pick) {
+        surface.pick.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+        document.addEventListener("click", function (ev) {
+          if (surface.pick.hidden) { return; }
+          if (surface.pick.contains(ev.target) || ev.target === surface.input) { return; }
+          closeMentionPicker(surface);
+        });
+      }
+      surface.input.addEventListener("blur", function () { closeMentionPicker(surface); });
       var jumpBtn = surface.jump.querySelector("button");
       if (jumpBtn) {
         jumpBtn.addEventListener("click", function () {
