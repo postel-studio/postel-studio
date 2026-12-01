@@ -456,15 +456,19 @@ def test_the_charter_and_readme_reach_the_page_as_text(state_home: Path, tmp_pat
     assert readme["truncated"] is False
 
 
-def test_g2_a_hostile_origin_url_reaches_the_one_href_sink(
+def test_g2_a_hostile_origin_url_never_reaches_the_href_sink(
     state_home: Path, tmp_path: Path
 ) -> None:
-    """G2 (owner U02): the About panel assigns an unvalidated `originUrl` to `link.href`.
+    """G2 (owner U02, **fixed by U10**): the About panel never assigns `javascript:` to `href`.
 
-    Not a passing check of the *design* — a characterisation of the shipped gap, kept as a test so
-    the fix has something to turn red. `git config remote.origin.url` is user data; no layer between
-    it and the page restricts the scheme, and the page has no CSP. When U02 (or a server-side
-    `originUrl` policy) fixes it, this test fails and must be inverted — that is the point.
+    The shipped gap was `link.href = origin` with `origin = repo.originUrl`, i.e.
+    `git config remote.origin.url` verbatim. U10 fixed the **sink**: the page assigns `href` only
+    when `u04SafeOriginHref()` returns an https / loopback-http / ssh / `git@host:path` URL, and
+    renders everything else as inert text. The frame keeps shipping the git fact verbatim (option 1
+    of the two Q02 offered), so this test still characterises the boundary and then asserts the
+    sink is guarded. The browser acceptance (`tools/acceptance/u10_sweep.mjs`) reads the **actual
+    rendered `href`** for a hostile and for a legitimate origin; this test is the served-bytes bar
+    Q02's C4 asked for, so a future data-driven `href` must come past it.
     """
     hostile = URL_SCHEMES[1]  # javascript:alert(document.cookie)//
     repo = _make_repo(tmp_path / "hostile-origin", origin=hostile)
@@ -478,18 +482,24 @@ def test_g2_a_hostile_origin_url_reaches_the_one_href_sink(
         bind_origin, get_origin = _drive(kernel, scenario)
         page = httpx.get(f"http://{kernel.host}:{kernel.port}/", timeout=5.0).text
 
-    # 1. the value crosses the boundary verbatim (the redactor is not a scheme policy, C05 D1)
+    # 1. the value still crosses the boundary verbatim: the redactor is not a scheme policy
+    #    (C05 D1), and `repo.get` keeps reporting the git fact. The **page** refuses to link it.
     assert bind_origin == hostile
     assert get_origin == hostile
-    # 2. exactly one `href` in the page is fed from server data, and the rest are constants.
-    #    (Extracted from the served bytes rather than hard-coded: a UI slice that adds another
-    #    data-driven `href` has to come past this assertion and say what it points at.)
+    # 2. the sink is guarded: the only data-driven `.href` is the value returned by the allowlist.
     import re as _re
 
     href_targets = _re.findall(r"\.href = ([^;]+);", page)
-    assert sorted(href_targets) == ['"#"', "origin"], href_targets
-    assert "link.href = origin" in page
-    # 3. there is no CSP header that would stop a `javascript:` URL from executing
+    assert sorted(href_targets) == ['"#"', "href"], href_targets
+    assert ".href = origin" not in page  # the shipped gap: a bare server value into href
+    assert "var href = u04SafeOriginHref(origin);" in page
+    guard = page[page.index("function u04SafeOriginHref(") :]
+    guard = guard[: guard.index("\n  }")]
+    # the allowlist is https / loopback-http / ssh / git@ — and **no** script-capable scheme
+    assert "https:" in guard and "ssh:" in guard and "git@" in guard
+    for dangerous in ("javascript", "vbscript", "data:", "file:"):
+        assert dangerous.lower() not in guard.lower(), dangerous
+    # 3. there is no CSP header (Q02's measurement stays true); the sink fix does not depend on one
     with in_process_kernel("/gateway/q02") as probe:
         headers = httpx.get(f"http://{probe.host}:{probe.port}/", timeout=5.0).headers
     assert "content-security-policy" not in {name.lower() for name in headers}

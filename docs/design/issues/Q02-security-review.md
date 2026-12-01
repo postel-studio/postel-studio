@@ -148,12 +148,14 @@ Of the page's two `href` assignments (the second, `title.href = "#"`, arrives wi
 a constant), this is the only one fed from server data — the characterising test derives that from
 the served bytes, so a future data-driven `href` has to come past the same assertion.
 
-Not fixed here: `web/assets.py` is off-limits for this slice (D6 — three UI slices are editing it),
-and the alternative server-side fix lives in `domain/protocol.py`, also outside this slice's write
-scope. The one-line fix on either side: the page should assign `href` only for an `http(s)` URL and
-leave everything else a text span (which is already what README links do), or the payload's
-`originUrl` should be scheme-checked at egress. Proof and repro in §8.3; the characterising test is
-`::test_g2_a_hostile_origin_url_reaches_the_one_href_sink`.
+**Fixed by U10** (`docs/design/issues/U10-closing-sweep.md` §4), at the sink: the page assigns
+`href` only when `u04SafeOriginHref()` returns an https / loopback-http / ssh / `git@host:path` URL,
+and renders everything else as inert text (the same treatment README links get). The frame keeps
+shipping the git fact verbatim — a protocol-level refusal would either break binding for unlisted
+but legitimate transports or silently null a real value. The inverted test is
+`::test_g2_a_hostile_origin_url_never_reaches_the_href_sink` (it now asserts the guarded sink and
+the allowlist), and the browser acceptance reads the **actual rendered `href`** for a hostile and
+a legitimate origin. Proof and repro in §8.3.
 
 ### G3 — the fake adapter's idempotency is a **substring** match (owner: **G01/G07**)
 
@@ -223,7 +225,7 @@ All of `tests/test_q02_security_review.py` (`Q`), `tests/q02_corpus.py` (the pay
 | C4 the corpus arrives as data (model shape + serializer) | `Q::test_the_corpus_never_becomes_markup` · `Q::test_the_serializer_output_is_at_most_text` |
 | C4 a hostile Bot name cannot exist | `Q::test_a_hostile_bot_name_is_refused_before_the_row_exists` |
 | C4 README/charter text crosses the boundary unescaped **and** unfiltered (so the page is the only escaper) | `Q::test_the_charter_and_readme_reach_the_page_as_text` |
-| C4 (G2) a hostile `originUrl` reaches the page's one `href` sink | `Q::test_g2_a_hostile_origin_url_reaches_the_one_href_sink` |
+| C4 (G2) a hostile `originUrl` never reaches the page's one `href` sink (U10 fixed it) | `Q::test_g2_a_hostile_origin_url_never_reaches_the_href_sink` |
 | C5 every C05-inventoried egress is still **wired** to the shared helper | `Q::test_every_c05_egress_still_routes_through_the_shared_helper` |
 | C5 the hostile URL corpus never survives an egress | `Q::test_the_hostile_url_corpus_never_survives_an_egress` |
 | C6 no edit/delete is ever issued | `Q::test_the_write_path_never_issues_a_mutating_request` |

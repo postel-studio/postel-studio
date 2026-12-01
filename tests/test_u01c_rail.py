@@ -109,7 +109,7 @@ def test_page_has_per_section_create_buttons() -> None:
     # 段 `+` 与空态动作走的是 U01b **已有**的那四个弹窗，不新建创建路径。
     for opening in (
         'if (action === "bot") { openNewBotDialog(); }',
-        "function openNewBotDialog() {",
+        "function openNewBotDialog(folderId) {",
         "function openGroupDialog() {",
         "function openRepoDialog() {",
     ):
