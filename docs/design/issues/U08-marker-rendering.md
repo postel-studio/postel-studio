@@ -10,7 +10,7 @@ Depends on and **supersedes** two paragraphs of [U03](U03-mentions.md):
 
 | U03 paragraph | What U08 replaces | Why |
 |---|---|---|
-| §2 **D7** "the page parses message bodies with a JS mirror of `markers.parse`" | the page no longer parses anything: `markers.view` composes the model on the server and the payload carries it (D1) | one parser, one grammar, one place to get the fence rules right ([06-pitfalls](../06-pitfalls.md) T31: a second implementation drifts the moment G05 changes) |
+| §2 **D7** "the page parses message bodies with a JS mirror of `markers.parse`" | the page no longer parses anything: `markers.view` composes the model on the server and the payload carries it (D1) | one parser, one grammar, one place to get the fence rules right ([06-pitfalls](../../codemap/06-pitfalls.md) T31: a second implementation drifts the moment G05 changes) |
 | §2 **D10** "the page parses markers only in bodies that come from our own kernel" | trust is now an **explicit per-body flag** in the payload, not an inference from which function produced the body (D4) | U03's rule was honest but unfalsifiable: any body reaching the page was "ours", so the boundary could never be tested from the outside |
 
 Everything else in U03 §2 stays in force — the encoding (D1), the composer model (D2), the cap (D5),
@@ -72,7 +72,7 @@ Consequences (each asserted somewhere in §5):
 ```jsonc
 {
   "trusted": true,                    // did the server honour this body's markers?
-  "bot": null,                        // or {"botId", "name", "state", "deleted": bool}
+  "bot": null,                        // or {"botId", "name", "state"} — `state` decides the label
   "parts": [
     {"kind": "text",    "text": "收到，开始改。"},
     {"kind": "code",    "text": "```…```", "fenced": true},
@@ -273,17 +273,115 @@ bash scripts/check.sh all                      # once, on the final tree
 
 | Group | Injection | Must go red |
 |---|---|---|
-| **no raw marker text** | make `markers.view` pass `honoured=True` for an untrusted body (i.e. honour a spoof) | `test_markers_view.py::test_untrusted_body_has_no_mention_parts`, browser `#trust` |
-| | make the streaming guard return its input unchanged | `#stream` |
-| | make the README renderer skip `dropMarkerText` | `#readme` |
-| **tombstone renders neutral** | make `_resolve` report `active` for a tombstones row | `test_markers_view.py::test_deleted_bot_renders_the_tombstone_state`, browser `#deleted` |
-| | make the page paint `data-state="active"` regardless of the model | `#deleted`, `#no-reuse` |
+| **no raw marker text** | `markers/view.py`: force `parse_body(..., honoured=True)` even for an untrusted body (honour a spoof) | `tests/test_markers_view.py::test_untrusted_body_has_no_mention_parts` |
+| | `markers/view.py`: drop the visible-name fallback (`display_name or ""`) | `tests/test_markers_view.py::test_b7_unknown_id_is_unresolved_with_the_visible_name` |
+| | `api/protocol_payload.py`: ignore the caller's resolved model | `tests/test_u08_marker_payload.py::test_thread_messages_resolve_active_deleted_and_unresolved` |
+| **tombstone renders neutral** | `markers/view.py`: write `state: "active"` for a mention | `tests/test_markers_view.py::test_b8_tombstone_renders_the_deleted_state_with_the_row_name` |
+| | `markers/view.py`: write `state: "active"` for the author header | `tests/test_markers_view.py::test_b8_tombstoned_bot_header_degrades_too` |
 
-Append-only, at the **end** of the file (two other slices may be rebasing it).
+Implemented as `_U08_INJECTIONS` + `test_u08_injected_defect_turns_the_target_test_red` in
+`tests/test_reverse_checks.py`, **appended at the end** (two other slices may be rebasing it) and
+reproducible with `uv run pytest -q tests/test_reverse_checks.py -k u08` (5 injections, ~3 s).
+
+Two page-side defects are proven only in the browser, because pytest has no DOM: the streaming
+guard (D9) and the README strip (D10) are `dom:` assertions (`#stream`, `#readme`) with no server
+counterpart to inject into — there is no server-side line that could be wrong without the page
+being wrong too.
 
 ## 8. Results
 
-Filled in on the final tree (§8 is evidence, not intent — every number below is pasted from a run).
+Every number below is pasted from a run on this tree (`feat/u08-markers`, base `1c3d2a350`).
+
+### 8.1 Server model + payload (pytest)
+
+```
+$ uv run pytest -q tests/test_markers_view.py tests/test_u08_marker_payload.py
+37 passed
+```
+
+26 model cases (`test_markers_view.py`, the whole §4 boundary matrix) and 11 payload cases
+(`test_u08_marker_payload.py`: the one-field addition, the real `bots` table with a tombstone, the
+fail-closed default, cross-thread-kind equality, and "a marker-shaped body never raises").
+
+### 8.2 Browser (real Chrome 157 + real kernel + real WS)
+
+```
+$ node tools/acceptance/u08_markers.mjs
+✅ U08 验收：合计 18 项检查，失败 0 项
+```
+
+| # | CHECK | Row |
+|---|---|---|
+| 1 | `#identity` author line = local Bot row's name + identity colour | U08-S01 |
+| 2 | `#active` chip: `@reviewer`, identity colour, `role=button`, focusable | U08-S02 |
+| 3 | `#deleted` chip: tombstone name, neutral, not actionable, `title` explains | U08-S03 |
+| 4 | `#deleted` author line: name + `已删除` label, neutral | U08-S03 |
+| 5 | `#unresolved`: visible name kept verbatim, neutral, `未知 Bot` | U08-S04 |
+| 6 | B4: a fenced marker is literal code (no chip) | §4 B4 |
+| 7 | B10: a 200-char visible name survives whole in the chip | §4 B10 |
+| 8 | `#mixed`: active + deleted + unresolved in one message; no message dropped | U08-S05 |
+| 9 | `#no-at`: no `<postel-…>` in any rendered prose | U08-S09 |
+| 10 | `#cross-surface` (group): identical parts/chips to the Bot thread | U08-S05 |
+| 11 | `#cross-surface` (repo Bots): identical | U08-S05 |
+| 12 | `#readme`: a spoofed marker in an untrusted README is dropped, no chip | D10 / §4 B9 |
+| 13 | `#tombstone-page`: banner + disabled composer with reasons + history readable | U08-S06 |
+| 14 | `#excluded`: no rail row and no mention candidate for the deleted Bot | U08-S07 |
+| 15 | `#stream`: the D9 guard hides complete and half-written markers only | D9 |
+| 16 | `#no-reuse`: same-name re-creation refused; old marker still the tombstone | U08-S08 |
+| 17 | `#reload`: after deletion + reload the chip flips `active → deleted` | §4 B17 |
+| 18 | `#mixed` (no-crash): zero JS runtime errors in the whole run | U08-S05 |
+
+Screenshots (`docs/design/shots/u08/`): `01-thread-states.png` (all three states + fence + long
+name in one thread), `02-mixed-message.png` (clipped to the mixed message), `04-group-thread.png`,
+`05-untrusted-readme.png`, `06-tombstone-page.png`, `07-after-delete-reload.png`.
+
+**Regressions the same run guards.** U03's browser acceptance was re-run unchanged and stays 32/32
+green (`node tools/acceptance/u03_mentions.mjs`) — the chips, the fence literal, the round trip and
+the queue all still pass while their *parser* moved to the server.
+
+### 8.3 Gate tails
+
+```
+$ bash scripts/check.sh fast
+✅ lint  ✅ format  ✅ types  ✅ docs  ✅ layers  ✅ codemap  ✅ secrets
+
+$ node tools/acceptance/u00_coverage.mjs
+CHECK counts ✓  260 行 / todo 53 / done 205，§1 与表格一致
+u00_coverage: 8/8 checks passed
+
+$ uv run pytest -q tests/test_reverse_checks.py -k u08
+5 passed
+```
+
+`check.sh all` on the final tree (fast + the full pytest suite) is recorded in the PR body.
+
+### 8.4 What changed in the page (so a reviewer can look at the right diff)
+
+- **Deleted**: `parseBodyParts`, `matchFenceAt`, `fencedBlockEnd`, `inlineCodeEnd`, `markerAt`,
+  `markerLikeAt`, `visibleNameStart`, `backtickRunAt`, `lineEndOf`, `MENTION_TOKEN_RE`,
+  `MENTION_LIKE_RE`, `FENCE_OPEN_RE`, `mentionBots`/`mentionPending`/`mentionBotFor`/
+  `paintMentionChip` — 12 functions and 3 regexes.
+- **Added**: `renderBodyModel` (the one renderer), `mentionChipFor` (model-driven), `paintTombstone`
+  / `refreshTombstone` (+ the `bot.get` tombstone cache), `streamSurfaceText`, `dropMarkerText`,
+  and the `.rkb-tombstone` banner + `.rkb-bname .gone` label.
+- **Updated contracts of earlier slices**: `tests/test_u02_chat.py::test_page_streaming_appends_to_
+  one_text_node` (still one text node; its content now comes from the D9 buffer) and
+  `tests/test_u03_mentions.py::test_page_marker_parser_mirrors_the_python_grammar` → renamed
+  `test_page_renders_the_server_marker_model_and_has_no_grammar_of_its_own` (the mirror is gone; the
+  same three states and the same copy are still asserted).
+
+### 8.5 Three deviations, recorded rather than hidden
+
+1. **`markers/view.py`, not `web/markers.py`** (§2 D1): the layer gate forbids `postel_studio.web`
+   in the three `api/` modules that must call the composer. No layer rule was relaxed for this
+   slice; `gate-layers.py` gained exactly one registration (`markers/view.py`).
+2. **U08-S10 is `n/a`**, not `done`: hard purge is frozen out of M4 by D04a §2 and the prototype
+   has no purge UI. The row says so in its flag column instead of pretending.
+3. **U08-S08 is satisfied more strongly than written**: D04a keeps a tombstoned name occupied, so
+   "re-creating a Bot with the same name" is **refused** (`ALREADY_EXISTS`) rather than minting a
+   new ULID. The property the row cares about — historical markers never silently point at a new
+   Bot — holds; the browser check asserts both halves (the seeded refusal + the chip still
+   `deleted`).
 
 ## 9. Open questions / rulings recorded here
 
