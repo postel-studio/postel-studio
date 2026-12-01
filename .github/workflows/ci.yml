@@ -90,6 +90,9 @@ jobs:
           name: coverage-${{ matrix.part }}
           path: .coverage.${{ matrix.part }}
           if-no-files-found: warn
+          # `.coverage.1` 是**隐藏文件**，upload-artifact 默认不收；少了这一行，覆盖率
+          # job 只会拿到空目录（第一次跑就是这样红的）。
+          include-hidden-files: true
 
   coverage:
     # 覆盖率下限唯一判定点：合并两片的数据再判 60%，与本地 `check.sh test` 同一标准。

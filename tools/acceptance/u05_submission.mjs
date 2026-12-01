@@ -898,7 +898,15 @@ async function main() {
       submissionId: capped.submissionId, decision: "changes_requested",
       decidedBy: "human:seed", body: "再看一轮",
     });
-    const capOut = await python(stateHome, ["cap", stateHome, capped.submissionId], 240000);
+    // 上限场景要真的走完 10 轮（每轮：写文件 → commit → resubmit → 算一次 diff），
+    // 2 核 runner 上比 12 核慢得多，240s 会在 CI 上被 execFile 杀掉并报成
+    // "Command failed"（看不出是超时）。给足时间，并把 stderr 带进错误信息，
+    // 这样下次真失败时一眼能看出是超时还是 seed 自己报错。
+    const capOut = await python(stateHome, ["cap", stateHome, capped.submissionId], 900000)
+      .catch((err) => {
+        const detail = String((err && (err.stderr || err.message)) || err).trim().slice(0, 600);
+        throw new Error(`u05_seed cap 失败（10 轮上限场景）：${detail}`);
+      });
     const capInfo = JSON.parse(capOut.stdout.trim().replace(/^capped\s+/, ""));
     await openSubmission(page, kernel.url, capped.submissionId);
     await sleep(1200);
