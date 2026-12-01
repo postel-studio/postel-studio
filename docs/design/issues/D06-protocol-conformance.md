@@ -61,19 +61,20 @@ replay entry equal the live frame; is every code in the table produced by someth
 
 ### Coverage matrix (per group)
 
-| Group | Methods | Valid cases | Documented refusals |
+| Group | Methods served | Valid cases | Documented refusals |
 |---|---|---|---|
-| `system.*` | 2 (+`subscribe`) | 3 | — |
-| `repo.*` | 11 | 16 | 12 |
-| `bot.*` | 6 | 14 | 8 |
-| `folder.*` / `group.*` | 11 | 12 | 3 |
-| `thread.*` (+`thread.subscribe`) | 9 | 22 | 9 |
-| `run.*` / `session.get` / `model.list` | 7 | 13 | 5 |
-| `settings.*` / `agent.*` / `memory.*` / `audit.list` / `task.*` | 14 | 20 | 12 |
-| `worktree.*` / `workstream.*` | 7 | 9 | 9 |
-| `submission.*` / `review.*` | 9 | 9 | 7 |
-| `candidate.*` | 5 | 3 (+2 declared unimplemented refusals) | 4 |
-| `remote.*` | 8 | 8 | 6 |
+| `system.*` + `subscribe` | 3 | 3 | — |
+| `repo.*` | 10 | 13 | 12 |
+| `bot.*` | 6 | 12 | 5 |
+| `folder.*` / `group.*` | 11 | 11 | 2 |
+| `thread.*` + `thread.subscribe` | 9 | 12 | 10 |
+| `run.*` / `session.get` / `model.list` | 7 | 7 | 3 |
+| `settings.*` / `agent.*` / `memory.*` / `audit.list` / `task.*` | 14 | 14 | 13 |
+| `worktree.*` / `workstream.*` | 7 | 13 | 15 |
+| `submission.*` / `review.*` | 8 | 9 | 7 |
+| `candidate.*` | 3 (+2 documented-unimplemented) | 3 | 6 |
+| `remote.*` | 7 | 7 | 6 |
+| *(no such method / `permission.check`)* | — | — | 2 |
 
 (Counts come from the registry itself: `tests/protocol_cases.py`; the suite fails if the totals
 disagree with `dispatch()`.)
