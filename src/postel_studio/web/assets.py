@@ -1365,6 +1365,104 @@ INDEX_HTML: Final = """<!doctype html>
     color: var(--muted); flex: none; }
   .rkb-pick-empty { margin: 4px 6px 6px; font-size: 12px; color: var(--muted); }
   .rkb-pick-empty[hidden] { display: none; }
+  /* =====================================================================
+     U12 · 模型选择（对话框底行 + Bot 右侧设置面板；规格 U12 D2/D3/D4）。
+
+     popover 复用 U03 那套「弹出面板」的语言（圆角 14px / 0 16px 40px 阴影 / popIn .16s），
+     不另起一套选择器。**唯一的结构差别**：这里是 `position: fixed`（右栏 `.rkb-pane` 有
+     overflow:auto，absolute 的弹层会被裁掉），并且列表按 provider 分组。
+     ===================================================================== */
+  .rkb-modelbar { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+  .rkb-model-trigger { display: inline-flex; align-items: center; gap: 6px; height: 26px;
+    max-width: 100%; padding: 0 8px; border-radius: 999px; border: 0; background: none;
+    color: var(--rk-fg); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+  .rkb-model-trigger:hover:not(:disabled) { background: var(--rk-secondary); }
+  .rkb-model-trigger:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+  .rkb-model-trigger:disabled { opacity: .55; cursor: not-allowed; }
+  .rkb-model-trigger .k { color: var(--rk-muted-fg); flex: none; }
+  .rkb-model-trigger .v { font-family: var(--rk-mono); font-size: 11.5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rkb-model-trigger .tag { flex: none; padding: 0 6px; border-radius: 999px;
+    border: 1px solid var(--rk-border); color: var(--rk-muted-fg);
+    font-size: 10px; line-height: 15px; }
+  .rkb-model-trigger .chev { flex: none; color: var(--rk-muted-fg); font-size: 11px; }
+  /* 右栏的两行（`模型` / `推理等级`）：整行是按钮，右侧 `›` 与原型信息栏同形。 */
+  .rkb-rowbtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 4px;
+    border: 0; border-top: 1px solid var(--rk-border); border-radius: 8px; background: none;
+    color: var(--rk-fg); font: inherit; font-size: 12.5px; line-height: 18px;
+    text-align: left; cursor: pointer; }
+  .rkb-rowbtn:first-of-type { border-top: 0; }
+  .rkb-rowbtn:hover:not(:disabled) { background: var(--rk-secondary); }
+  .rkb-rowbtn:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  .rkb-rowbtn:disabled { opacity: .55; cursor: not-allowed; }
+  .rkb-rowbtn .k { flex: none; color: var(--rk-muted-fg); }
+  .rkb-rowbtn .v { flex: 1; min-width: 0; text-align: right; font-family: var(--rk-mono);
+    font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rkb-rowbtn .chev { flex: none; color: var(--rk-muted-fg); }
+  .mp-panel-note { padding: 2px 0 0; font-size: 11px; line-height: 16px;
+    color: var(--rk-muted-fg); }
+  /* 面板本体：fixed（见上），宽度由 JS 量视口夹取。 */
+  .mp-pop { position: fixed; z-index: 70; display: flex; flex-direction: column;
+    max-height: 360px; padding: 8px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 26%);
+    animation: popIn .16s cubic-bezier(.2,.8,.2,1) both; }
+  /* 与 U01b 的弹层同一条：没有全局 reset，所以本段自己的盒子显式 border-box，
+     否则 JS 定的 `width:380px` 会量成 398px（贴到视口右边之外）。 */
+  .mp-pop, .mp-pop * { box-sizing: border-box; }
+  .mp-pop[hidden] { display: none; }
+  .mp-search-row { display: flex; align-items: center; gap: 8px; flex: none;
+    padding: 2px 6px 8px; border-bottom: 1px solid var(--line); }
+  .mp-search-row[hidden] { display: none; }
+  .mp-search-row svg { flex: none; color: var(--muted); }
+  .mp-search { flex: 1; min-width: 0; height: 28px; border: 0; background: none;
+    color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  .mp-search::placeholder { color: var(--muted); }
+  .mp-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
+  .mp-list:focus { outline: none; }
+  .mp-list:focus-visible { outline: 2px solid var(--link); outline-offset: -2px;
+    border-radius: 8px; }
+  .mp-group + .mp-group { margin-top: 4px; border-top: 1px solid var(--line); }
+  .mp-group-h { display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px;
+    font-size: 11px; line-height: 16px; color: var(--muted); }
+  .mp-group-h .chip { flex: none; padding: 0 6px; border-radius: 999px;
+    border: 1px solid var(--line); font-size: 10px; line-height: 15px; }
+  .mp-group-h .chip.bad { color: var(--danger-text); border-color: currentColor; }
+  .mp-group-note { padding: 2px 8px 6px; font-size: 11.5px; line-height: 17px;
+    color: var(--muted); }
+  .mp-opt { display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+    border-radius: 8px; font-size: 13px; line-height: 18px; color: var(--text);
+    cursor: pointer; }
+  .mp-opt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .mp-opt .id { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-family: var(--rk-mono); font-size: 11px; color: var(--muted); }
+  .mp-opt .tag { flex: none; padding: 0 6px; border-radius: 999px;
+    border: 1px solid var(--line); font-size: 10px; line-height: 15px; color: var(--muted); }
+  .mp-opt .why { flex: none; font-size: 10.5px; color: var(--danger-text); }
+  .mp-opt .tick { flex: none; width: 14px; text-align: center; color: var(--ok); }
+  .mp-opt[aria-selected="true"] { background: var(--field); }
+  .mp-opt.active { background: var(--field); }
+  .mp-opt[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
+  .mp-empty { padding: 14px 10px; text-align: center; font-size: 12px; line-height: 18px;
+    color: var(--muted); }
+  .mp-empty .t2 { margin-bottom: 4px; font-size: 13px; color: var(--text); }
+  .mp-empty .mp-btn { margin-top: 10px; }
+  .mp-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: none;
+    padding: 8px 8px 2px; border-top: 1px solid var(--line); font-size: 11px;
+    line-height: 16px; color: var(--muted); }
+  .mp-foot[hidden] { display: none; }
+  .mp-foot .cur { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .mp-foot .note { width: 100%; color: var(--muted); }
+  .mp-foot .note[data-tone="error"] { color: var(--danger-text); }
+  .mp-link { padding: 0; border: 0; background: none; color: var(--link); font: inherit;
+    font-size: 11px; text-decoration: underline; cursor: pointer; }
+  .mp-btn { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font: inherit; font-size: 12px;
+    line-height: 18px; cursor: pointer; }
+  .mp-btn:hover:not(:disabled) { background: var(--field); }
+  .mp-btn:disabled { opacity: .55; cursor: not-allowed; }
   /* 正文里的提及 chip（doc 14 §5.2 三态；身份色来自本地 Bot 行，@ 只是显示）。 */
   .rkb-mchip { display: inline-flex; align-items: baseline; gap: 1px; padding: 0 7px;
     border-radius: 999px; border: 1px solid currentColor; font-size: 12px; line-height: 18px;
@@ -2472,6 +2570,19 @@ INDEX_HTML: Final = """<!doctype html>
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
                 data-icon="stop" hidden><rect x="1" y="1" width="8" height="8" rx="1.5"
                   fill="currentColor"/></svg>
+            </button>
+          </div>
+          </div>
+          <!-- U12 · 输入条底行的模型选择（仿 dsh 的 `模型 <current> Default ⌄`）。
+               数据 = `provider.list` + `settings.get`；选择写 `settings.set`（规格 U12 D1）。
+               群聊输入条**没有**这一行：一次群聊会派给多个 Bot，一个共同的模型选择会是假承诺。 -->
+          <div class="rkb-modelbar" data-source="provider.list · settings.get">
+            <button class="rkb-model-trigger" id="bot-model-trigger" type="button"
+                    aria-haspopup="listbox" aria-expanded="false" aria-controls="model-picker">
+              <span class="k">模型</span>
+              <span class="v" id="bot-model-name">读取中…</span>
+              <span class="tag" id="bot-model-tag" hidden></span>
+              <span class="chev" aria-hidden="true">⌄</span>
             </button>
           </div>
         </div>
@@ -4243,6 +4354,22 @@ INDEX_HTML: Final = """<!doctype html>
               data-wired="provider">创建提供商</button>
     </div>
   </div>
+</div>
+<!-- U12 · 模型选择器：对话框底行与 Bot 右栏**共用同一个** popover（规格 U12 D2）。
+     列表内容由 `provider.list` 渲染、当前值由 `settings.get` 渲染；选择写 `settings.set`。
+     骨架是静态 HTML（id 与 JS 的 getElementById 一次对得上），行由 createElement 生成。 -->
+<div class="mp-pop" id="model-picker" role="dialog" aria-label="模型" hidden>
+  <div class="mp-search-row" id="model-picker-searchrow">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
+      d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0
+        1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0
+        0 0 11.5 7Z"/></svg>
+    <input class="mp-search" id="model-picker-search" type="text" placeholder="搜索模型…"
+           role="combobox" aria-expanded="true" aria-controls="model-picker-list"
+           aria-autocomplete="list" aria-label="搜索模型" autocomplete="off">
+  </div>
+  <div class="mp-list" id="model-picker-list" role="listbox" aria-label="模型" tabindex="-1"></div>
+  <div class="mp-foot" id="model-picker-foot" hidden></div>
 </div>
 <script>
 (function () {
@@ -10234,6 +10361,8 @@ INDEX_HTML: Final = """<!doctype html>
     var bot = botById(surface.targetId);
     var pane = document.querySelector("#bot-panel .rkb-pane.on");
     var which = pane ? pane.dataset.rpane : "ws";
+    // U12：`provider.list` + `settings.get` 是模型那两行的真值；面板出现就取一次。
+    if (typeof mpLoad === "function") { mpLoad(); }
     if (which === "ws") { renderWsPane(surface, bot, pane); return; }
     if (which === "mem") { renderMemPane(surface, bot, pane); return; }
     if (which === "settings") { renderSettingsPane(surface, bot, pane); return; }
@@ -10356,6 +10485,17 @@ INDEX_HTML: Final = """<!doctype html>
 
   function renderSettingsPane(surface, bot, pane) {
     pane.textContent = "";
+    // U12（规格 D2）：右栏的两行 `模型 <current> ›` / `推理等级 <current> ›`。
+    // 它们与对话框底行**写同一把键**（settings.defaultProvider/defaultModel/defaultReasoning），
+    // 所以两处显示永远一致；这里不引入第二个模型存储。
+    var models = panelCard(pane, MP_UI.panelTitle, MP_UI.panelSub);
+    mpPanelRow(models, MP_UI.model, "model");
+    mpPanelRow(models, MP_UI.reasoning, "reasoning");
+    var modelsNote = document.createElement("div");
+    modelsNote.className = "mp-panel-note";
+    modelsNote.textContent = MP_UI.panelNote;
+    models.appendChild(modelsNote);
+    mpPaintPanelRows();
     var body = panelCard(pane, "权限与评审");
     if (bot) {
       kvRow(body, "权限", bot.permission || "");
@@ -16581,6 +16721,780 @@ INDEX_HTML: Final = """<!doctype html>
       }
     }
   }
+
+  // =========================================================================
+  // U12 · 模型选择（规格 docs/design/issues/U12-model-picker.md）
+  // -------------------------------------------------------------------------
+  // 一个 popover，两个入口：Bot 输入条底行的 `模型 … Default ⌄`，和右栏设置页的两行
+  // `模型 … ›` / `推理等级 … ›`。四条纪律：
+  //   1. **数据只走帧**：`provider.list`（有哪些提供商/模型、密钥读不读得出来）+
+  //      `settings.get`（当前默认）。选择写 `settings.set {defaultProvider, defaultModel}`
+  //      或 `{defaultReasoning}` —— 这就是 D08 D5 的 level 2，不另开一份存储（U12 D1）。
+  //   2. **降级说实话**（D3）：没有提供商不是说列表为空；`keyState != ok` 的提供商的模型照列，
+  //      但行不可选并写明原因（选它就是默认一条注定 ADAPTER_UNAVAILABLE 的配置）。
+  //   3. **写失败/断连不装成功**（Q13）：请求发不出去时 footer 说「内核未连接，设置不可写」，
+  //      不关面板、不改标签。
+  //   4. **键盘/ARIA 与 U03 的候选面板同一条路**（D4）：combobox + listbox + option，
+  //      ↑/↓ 走、Enter 选、Esc 关、焦点回触发器。
+  // =========================================================================
+  var MP_TAG_DEFAULT = "Default";
+  var MP_TAG_BOT = "Bot";
+  var MP_LEVEL_TEXT = { off: "关闭", low: "低", medium: "中", high: "高" };
+  var MP_UI = {
+    model: "模型",
+    reasoning: "推理等级",
+    listLabel: "模型",
+    levelListLabel: "推理等级",
+    unset: "未选择",
+    loading: "读取中…",
+    unknownSettings: "设置未知",
+    providersLoading: "正在读取模型提供商…",
+    noProvidersTitle: "还没有模型提供商",
+    noProvidersBody: "先去设置里添加一个模型提供商。",
+    openSettings: "打开 设置 → 模型",
+    footerLink: "管理提供商和模型（设置 → 模型）",
+    keyMissing: "密钥缺失",
+    keyUnreadable: "密钥不可读",
+    rowMissing: "密钥缺失 · 不能运行",
+    rowUnreadable: "密钥不可读 · 重新填一次",
+    keyFix: "先到 设置 → 模型 里补这个提供商的密钥，它才能运行",
+    emptyProvider: "这个提供商还没有模型",
+    readFailed: "读取模型提供商失败：",
+    offline: "内核未连接，读不到模型提供商",
+    retry: "重试",
+    saveFailed: "保存失败：",
+    saving: "保存中…",
+    notWritable: "内核未连接，设置不可写",
+    current: "当前：",
+    notInList: "（不在已登记的清单里）",
+    follow: "跟随 Bot / 环境",
+    noMatch: "没有匹配的模型",
+    panelTitle: "模型与推理",
+    panelSub: "provider.list · settings.get",
+    panelNote: "改的是新一跑的默认模型（Bot 自己固定的模型优先）。",
+    botPinnedTail: "（Bot 固定）",
+    reasoningReset: "默认（不选）",
+    reasoningNoMapping: "这个模型没有登记推理档位",
+    reasoningNote: "只对新一跑生效。",
+    triggerDefaultTitle: "当前默认模型（新一跑用它）",
+    triggerBotTitle: "这个 Bot 固定了模型（Bot 配置优先）",
+    triggerNoDefaultTitle: "还没有选默认模型：新一跑由 Bot 或环境决定"
+  };
+  var mpProviders = null;      // null = 还没读到；[] = 读到了 0 个提供商
+  var mpSettings = null;       // settings.get 的最近一次应答（null = 未知）
+  var mpError = null;          // provider.list 失败原因（错误码，或 "OFFLINE"）
+  var mpLoading = true;        // 首帧就是「读取中…」：还没连上之前没有资格说「未选择」
+  var mpToken = 0;
+  var mpOpenMode = null;       // null | "model" | "reasoning"
+  var mpAnchor = null;         // 打开 popover 的那颗按钮
+  var mpActive = -1;           // 当前高亮行（-1 = 没有）
+  var mpEntries = [];          // 当前渲染的行（DOM 顺序；disabled 也算）
+  var mpBusy = false;
+  var mpNote = null;           // footer 的临时说明 {tone, text}
+  var mpQuery = "";
+  var mpPop = document.getElementById("model-picker");
+  var mpSearchRow = document.getElementById("model-picker-searchrow");
+  var mpSearch = document.getElementById("model-picker-search");
+  var mpList = document.getElementById("model-picker-list");
+  var mpFoot = document.getElementById("model-picker-foot");
+
+  function mpErrorText(code) {
+    if (code === "OFFLINE") { return MP_UI.offline; }
+    return errorText(String(code || "INTERNAL"));
+  }
+  function mpSettingsNow() { return mpSettings || currentSettings || {}; }
+  function mpProvider(providerId) {
+    if (!mpProviders) { return null; }
+    for (var i = 0; i < mpProviders.length; i++) {
+      if (String(mpProviders[i].providerId) === String(providerId)) { return mpProviders[i]; }
+    }
+    return null;
+  }
+  function mpModel(providerId, modelId) {
+    var provider = mpProvider(providerId);
+    if (!provider || !Array.isArray(provider.models)) { return null; }
+    for (var i = 0; i < provider.models.length; i++) {
+      if (String(provider.models[i].modelId) === String(modelId)) { return provider.models[i]; }
+    }
+    return null;
+  }
+  function mpProviderLabel(providerId) {
+    var provider = mpProvider(providerId);
+    return (provider && provider.displayName) || String(providerId || "");
+  }
+  function mpModelLabel(providerId, modelId) {
+    var model = mpModel(providerId, modelId);
+    return (model && (model.displayName || model.modelId)) || String(modelId || "");
+  }
+  // 当前「默认」选择：就是 settings 的两把键（D08 D5 的 level 2）。
+  function mpDefaultSelection() {
+    var settings = mpSettingsNow();
+    var providerId = settings.defaultProvider ? String(settings.defaultProvider) : "";
+    var modelId = settings.defaultModel ? String(settings.defaultModel) : "";
+    if (!providerId && !modelId) { return null; }
+    return { providerId: providerId, modelId: modelId };
+  }
+  // Bot 自己固定的 provider/model 是 D08 D5 的 level 1：只在它真的是**已登记**的提供商时
+  // 才算提示（`acp-legacy` 这类历史值不是，D04a D4 / D08 D5）。
+  function mpPinnedModel() {
+    if (!chatSurface || chatSurface.kind !== "bot") { return null; }
+    var bot = botById(chatSurface.targetId);
+    if (!bot || !bot.provider || !bot.model) { return null; }
+    var providerId = String(bot.provider);
+    if (!mpProvider(providerId)) { return null; }
+    return { providerId: providerId, modelId: String(bot.model) };
+  }
+  function mpEffective() {
+    var pinned = mpPinnedModel();
+    if (pinned) {
+      return { providerId: pinned.providerId, modelId: pinned.modelId, source: "bot" };
+    }
+    var selected = mpDefaultSelection();
+    if (selected) {
+      return { providerId: selected.providerId, modelId: selected.modelId, source: "default" };
+    }
+    return { providerId: "", modelId: "", source: "none" };
+  }
+  function mpTriggerLabel(eff) {
+    if (eff.source !== "none") {
+      return mpModelLabel(eff.providerId, eff.modelId) || eff.modelId || MP_UI.unset;
+    }
+    if (mpSettings === null) { return mpLoading ? MP_UI.loading : MP_UI.unknownSettings; }
+    return MP_UI.unset;
+  }
+  function mpCanWrite() {
+    return mpSettings !== null && socket !== null && socket.readyState === 1;
+  }
+  // 两帧一起取：provider.list + settings.get。任何一帧发不出去（断连）都当场结算，
+  // 不把「等一个永远不来的回调」伪装成「正在读」。
+  function mpLoad(done) {
+    var token = ++mpToken;
+    mpLoading = true;
+    mpError = null;
+    var queued = 2;
+    var settle = function () {
+      if (token !== mpToken) { return; }
+      queued -= 1;
+      if (queued > 0) { return; }
+      mpLoading = false;
+      mpRenderTriggers();
+      mpPaintPanelRows();
+      if (mpOpenMode !== null) { mpRender(); }
+      if (typeof done === "function") { done(); }
+    };
+    var pid = request("provider.list", {}, function (err, data) {
+      if (token !== mpToken) { return; }
+      if (err) {
+        mpError = String(err);
+        mpProviders = null;
+      } else {
+        var payload = data && typeof data === "object" ? data : {};
+        mpProviders = Array.isArray(payload.providers) ? payload.providers : [];
+      }
+      settle();
+    });
+    if (pid === null) { mpError = "OFFLINE"; mpProviders = null; settle(); }
+    var sid = request("settings.get", {}, function (err, data) {
+      if (token !== mpToken) { return; }
+      if (!err && data && typeof data === "object") {
+        mpSettings = data;
+        currentSettings = data;      // 设置弹窗与这里读同一份服务端真值，不存第二份
+      }
+      settle();
+    });
+    if (sid === null) { settle(); }
+  }
+  function mpRenderTriggers() {
+    var trigger = document.getElementById("bot-model-trigger");
+    if (!trigger) { return; }
+    var name = document.getElementById("bot-model-name");
+    var tag = document.getElementById("bot-model-tag");
+    var eff = mpEffective();
+    var label = mpTriggerLabel(eff);
+    if (name) { name.textContent = label; }
+    if (tag) {
+      if (eff.source === "default") {
+        tag.hidden = false;
+        tag.textContent = MP_TAG_DEFAULT;
+        tag.title = "新一跑的默认模型";
+      } else if (eff.source === "bot") {
+        tag.hidden = false;
+        tag.textContent = MP_TAG_BOT;
+        tag.title = "这个 Bot 固定的模型（Bot 配置优先）";
+      } else {
+        tag.hidden = true;
+        tag.textContent = "";
+        tag.title = "";
+      }
+    }
+    trigger.dataset.source = eff.source;
+    var detail = mpProviderLabel(eff.providerId) + " / "
+      + mpModelLabel(eff.providerId, eff.modelId);
+    trigger.title = eff.source === "default" ? MP_UI.triggerDefaultTitle + "：" + detail
+      : (eff.source === "bot" ? MP_UI.triggerBotTitle + "：" + detail
+        : MP_UI.triggerNoDefaultTitle);
+    trigger.setAttribute("aria-label", MP_UI.model + "：" + label + "（打开模型选择）");
+  }
+  // 右栏设置页的两行（`模型` / `推理等级`）：整行是按钮，样式与信息栏的 `kv` 同形。
+  function mpPanelRow(host, key, kind) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rkb-rowbtn";
+    btn.dataset.mpRow = kind;
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = key;
+    var v = document.createElement("span");
+    v.className = "v";
+    v.textContent = MP_UI.loading;
+    var chev = document.createElement("span");
+    chev.className = "chev";
+    chev.setAttribute("aria-hidden", "true");
+    chev.textContent = "›";
+    btn.appendChild(k);
+    btn.appendChild(v);
+    btn.appendChild(chev);
+    btn.addEventListener("click", function () {
+      mpOpen(kind === "reasoning" ? "reasoning" : "model", btn);
+    });
+    host.appendChild(btn);
+    return btn;
+  }
+  function mpPaintPanelRows() {
+    var rows = document.querySelectorAll(".rkb-rowbtn[data-mp-row]");
+    for (var i = 0; i < rows.length; i++) {
+      var value = rows[i].querySelector(".v");
+      if (!value) { continue; }
+      if (rows[i].dataset.mpRow === "reasoning") {
+        value.textContent = mpReasoningLabel();
+        rows[i].title = MP_UI.reasoning + "：新一跑发给模型的档位";
+      } else {
+        value.textContent = mpTriggerLabel(mpEffective());
+        rows[i].title = MP_UI.model + "：新一跑的默认模型";
+      }
+    }
+  }
+  function mpReasoningLabel() {
+    var level = mpSettingsNow().defaultReasoning;
+    if (!level) { return MP_TAG_DEFAULT; }
+    var name = String(level);
+    return MP_LEVEL_TEXT[name] || name;
+  }
+  // 只列**当前模型真的登记了**的档位：D08 D7 在没有映射时不发 reasoning_effort，
+  // 摆一个永远到不了线上的档位就是 Q13 的缺陷。
+  function mpReasoningLevels() {
+    var eff = mpEffective();
+    var model = eff.providerId && eff.modelId ? mpModel(eff.providerId, eff.modelId) : null;
+    var mapping = model && Array.isArray(model.reasoning) ? model.reasoning : [];
+    var levels = [];
+    for (var i = 0; i < mapping.length; i++) {
+      var level = mapping[i] && mapping[i].level ? String(mapping[i].level) : "";
+      if (level) { levels.push(level); }
+    }
+    return levels;
+  }
+  function mpIsDefault(providerId, modelId) {
+    var selected = mpDefaultSelection();
+    return Boolean(selected) && selected.providerId === String(providerId)
+      && selected.modelId === String(modelId);
+  }
+  function mpEmptyBox(text) {
+    var box = document.createElement("div");
+    box.className = "mp-empty";
+    if (text) {
+      var line = document.createElement("div");
+      line.textContent = String(text);
+      box.appendChild(line);
+    }
+    return box;
+  }
+  function mpGroupHead(provider) {
+    var head = document.createElement("div");
+    head.className = "mp-group-h";
+    var name = document.createElement("span");
+    name.textContent = String(provider.displayName || provider.providerId || "");
+    head.appendChild(name);
+    var state = String(provider.keyState || "");
+    if (state !== "ok") {
+      var chip = document.createElement("span");
+      chip.className = "chip bad";
+      chip.textContent = state === "unreadable" ? MP_UI.keyUnreadable : MP_UI.keyMissing;
+      chip.title = MP_UI.keyFix;
+      head.appendChild(chip);
+    }
+    return head;
+  }
+  function mpGroupNote(text) {
+    var note = document.createElement("div");
+    note.className = "mp-group-note";
+    note.textContent = String(text);
+    return note;
+  }
+  function mpModelOption(provider, model) {
+    var providerId = String(provider.providerId || "");
+    var modelId = String(model.modelId || "");
+    var keyOk = String(provider.keyState || "") === "ok" && provider.configured !== false;
+    var selected = mpIsDefault(providerId, modelId);
+    var opt = document.createElement("div");
+    opt.className = "mp-opt";
+    opt.setAttribute("role", "option");
+    opt.setAttribute("aria-selected", selected ? "true" : "false");
+    opt.id = "model-opt-" + providerId + "-" + modelId;
+    opt.dataset.providerId = providerId;
+    opt.dataset.modelId = modelId;
+    if (!keyOk) {
+      opt.setAttribute("aria-disabled", "true");
+      opt.title = MP_UI.keyFix;
+    } else {
+      opt.title = mpProviderLabel(providerId) + " / " + modelId;
+    }
+    var tick = document.createElement("span");
+    tick.className = "tick";
+    tick.setAttribute("aria-hidden", "true");
+    tick.textContent = selected ? "✓" : "";
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = String(model.displayName || modelId);
+    opt.appendChild(tick);
+    opt.appendChild(nm);
+    if (model.displayName) {
+      var id = document.createElement("span");
+      id.className = "id";
+      id.textContent = modelId;
+      opt.appendChild(id);
+    }
+    if (selected) {
+      var tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = MP_TAG_DEFAULT;
+      opt.appendChild(tag);
+    }
+    if (!keyOk) {
+      var why = document.createElement("span");
+      why.className = "why";
+      why.textContent = String(provider.keyState || "") === "unreadable"
+        ? MP_UI.rowUnreadable : MP_UI.rowMissing;
+      opt.appendChild(why);
+    }
+    opt.addEventListener("click", function () {
+      if (!keyOk) {
+        // 不可选的行也要**说话**：把原因放进 footer，而不是一次静默的点击。
+        mpNote = { tone: "error", text: MP_UI.keyFix };
+        mpRenderFoot();
+        return;
+      }
+      mpChooseModel(providerId, modelId);
+    });
+    mpEntries.push({
+      kind: "model", providerId: providerId, modelId: modelId, enabled: keyOk, el: opt
+    });
+    return opt;
+  }
+  function mpLevelOption(entry) {
+    var current = mpSettingsNow().defaultReasoning || null;
+    var selected = (entry.level === null && !current)
+      || (entry.level !== null && entry.level === current);
+    var opt = document.createElement("div");
+    opt.className = "mp-opt";
+    opt.setAttribute("role", "option");
+    opt.setAttribute("aria-selected", selected ? "true" : "false");
+    opt.id = "model-level-" + String(entry.level || "default");
+    var tick = document.createElement("span");
+    tick.className = "tick";
+    tick.setAttribute("aria-hidden", "true");
+    tick.textContent = selected ? "✓" : "";
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = String(entry.text);
+    if (entry.level) { nm.title = String(entry.level); }
+    opt.appendChild(tick);
+    opt.appendChild(nm);
+    if (selected) {
+      var tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = MP_TAG_DEFAULT;
+      opt.appendChild(tag);
+    }
+    opt.addEventListener("click", function () { mpChooseReasoning(entry.level); });
+    mpEntries.push({ kind: "level", level: entry.level, enabled: true, el: opt });
+    return opt;
+  }
+  function mpRenderModels() {
+    if (mpProviders === null) {
+      if (mpError) {
+        var failed = mpEmptyBox(MP_UI.readFailed + mpErrorText(mpError));
+        if (mpError !== "OFFLINE") {
+          var retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "mp-btn";
+          retry.textContent = MP_UI.retry;
+          retry.addEventListener("click", function () { mpLoad(); });
+          failed.appendChild(retry);
+        }
+        mpList.appendChild(failed);
+        return;
+      }
+      mpList.appendChild(mpEmptyBox(mpLoading ? MP_UI.providersLoading : MP_UI.readFailed));
+      return;
+    }
+    if (mpProviders.length === 0) {
+      var empty = mpEmptyBox("");
+      var title = document.createElement("div");
+      title.className = "t2";
+      title.textContent = MP_UI.noProvidersTitle;
+      empty.appendChild(title);
+      empty.appendChild(mpEmptyBox(MP_UI.noProvidersBody));
+      var open = document.createElement("button");
+      open.type = "button";
+      open.className = "mp-btn";
+      open.textContent = MP_UI.openSettings;
+      open.addEventListener("click", function () { mpOpenSettingsModel(); });
+      empty.appendChild(open);
+      mpList.appendChild(empty);
+      return;
+    }
+    var query = String(mpQuery || "").toLowerCase();
+    var shown = 0;
+    for (var i = 0; i < mpProviders.length; i++) {
+      (function (provider) {
+        var models = Array.isArray(provider.models) ? provider.models : [];
+        var matches = [];
+        for (var m = 0; m < models.length; m++) {
+          var model = models[m] || {};
+          var id = String(model.modelId || "");
+          if (!id) { continue; }
+          var name = String(model.displayName || id);
+          if (query && name.toLowerCase().indexOf(query) < 0
+              && id.toLowerCase().indexOf(query) < 0) { continue; }
+          matches.push(model);
+        }
+        // 空清单的提供商在**没有搜索词**时也要出现：它的分组本身就是信息（D3）。
+        if (!matches.length && (query || models.length)) { return; }
+        shown += 1;
+        var group = document.createElement("div");
+        group.className = "mp-group";
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", String(provider.displayName || provider.providerId || ""));
+        group.appendChild(mpGroupHead(provider));
+        if (!models.length) {
+          group.appendChild(mpGroupNote(MP_UI.emptyProvider));
+        } else {
+          for (var n = 0; n < matches.length; n++) {
+            group.appendChild(mpModelOption(provider, matches[n]));
+          }
+        }
+        mpList.appendChild(group);
+      }(mpProviders[i]));
+    }
+    if (!shown) { mpList.appendChild(mpEmptyBox(MP_UI.noMatch)); }
+  }
+  function mpRenderReasoning() {
+    var levels = mpReasoningLevels();
+    var opt = { level: null, text: MP_UI.reasoningReset };
+    mpList.appendChild(mpLevelOption(opt));
+    for (var i = 0; i < levels.length; i++) {
+      mpList.appendChild(mpLevelOption({
+        level: levels[i], text: MP_LEVEL_TEXT[levels[i]] || levels[i]
+      }));
+    }
+    if (!levels.length) { mpList.appendChild(mpGroupNote(MP_UI.reasoningNoMapping)); }
+  }
+  function mpCurrentLine() {
+    var eff = mpEffective();
+    if (eff.source === "none") { return MP_UI.current + MP_UI.follow; }
+    var line = MP_UI.current + mpProviderLabel(eff.providerId) + " / "
+      + mpModelLabel(eff.providerId, eff.modelId);
+    if (eff.source === "bot") { return line + MP_UI.botPinnedTail; }
+    var registered = mpProvider(eff.providerId) && mpModel(eff.providerId, eff.modelId);
+    return line + (registered ? "" : MP_UI.notInList);
+  }
+  function mpNoteNode() {
+    var note = document.createElement("div");
+    note.className = "note";
+    note.dataset.tone = mpNote.tone || "info";
+    note.setAttribute("role", "status");
+    note.textContent = mpNote.text;
+    return note;
+  }
+  function mpRenderFoot() {
+    if (!mpFoot) { return; }
+    mpFoot.textContent = "";
+    var cur = document.createElement("span");
+    cur.className = "cur";
+    if (mpOpenMode === "reasoning") {
+      cur.textContent = mpReasoningLevels().length ? MP_UI.reasoningNote : MP_UI.reasoningNoMapping;
+    } else {
+      cur.textContent = mpCurrentLine();
+    }
+    mpFoot.appendChild(cur);
+    if (mpOpenMode !== "reasoning" && mpProviders !== null) {
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "mp-link";
+      link.textContent = MP_UI.footerLink;
+      link.addEventListener("click", function () { mpOpenSettingsModel(); });
+      mpFoot.appendChild(link);
+    }
+    if (mpNote) { mpFoot.appendChild(mpNoteNode()); }
+    mpFoot.hidden = false;
+  }
+  function mpRender() {
+    if (!mpPop || !mpList) { return; }
+    mpList.textContent = "";
+    mpEntries = [];
+    if (mpOpenMode === "reasoning") { mpRenderReasoning(); } else { mpRenderModels(); }
+    mpRenderFoot();
+    mpSetActive(mpInitialActive());
+    mpPosition();
+  }
+  // 打开时高亮**当前选择**（有就选它，没有就第一行可选）；键盘从当前值开始走，
+  // 与参考的「当前行高亮」一致，也让 Enter 在不动方向键时是一个可预期的动作。
+  function mpInitialActive() {
+    for (var i = 0; i < mpEntries.length; i++) {
+      if (mpEntries[i].enabled
+          && mpEntries[i].el.getAttribute("aria-selected") === "true") { return i; }
+    }
+    return mpFirstEnabled();
+  }
+  function mpFirstEnabled() {
+    for (var i = 0; i < mpEntries.length; i++) {
+      if (mpEntries[i].enabled) { return i; }
+    }
+    return -1;
+  }
+  function mpLastEnabled() {
+    for (var i = mpEntries.length - 1; i >= 0; i--) {
+      if (mpEntries[i].enabled) { return i; }
+    }
+    return -1;
+  }
+  function mpSetActive(index) {
+    for (var i = 0; i < mpEntries.length; i++) {
+      mpEntries[i].el.classList.remove("active");
+    }
+    mpActive = index;
+    var focused = document.activeElement;
+    if (index >= 0 && index < mpEntries.length) {
+      var entry = mpEntries[index];
+      entry.el.classList.add("active");
+      if (focused && focused.setAttribute) {
+        focused.setAttribute("aria-activedescendant", entry.el.id);
+      }
+      if (entry.el.scrollIntoView) { entry.el.scrollIntoView({ block: "nearest" }); }
+      return;
+    }
+    if (focused && focused.removeAttribute) { focused.removeAttribute("aria-activedescendant"); }
+  }
+  function mpMove(delta) {
+    if (!mpEntries.length) { return; }
+    var index = mpActive;
+    if (index < 0) { index = delta > 0 ? -1 : mpEntries.length; }
+    for (var step = 0; step < mpEntries.length; step++) {
+      index += delta;
+      if (index < 0) { index = 0; }
+      if (index > mpEntries.length - 1) { index = mpEntries.length - 1; }
+      if (mpEntries[index].enabled) { mpSetActive(index); return; }
+      if ((delta > 0 && index === mpEntries.length - 1)
+          || (delta < 0 && index === 0)) { return; }
+    }
+  }
+  // popover 的锚定：fixed + 视口夹取。输入条在底部 → 向上开；右栏中部 → 上下看空间。
+  function mpPosition() {
+    if (!mpPop || mpPop.hidden || !mpAnchor) { return; }
+    var rect = mpAnchor.getBoundingClientRect();
+    var width = Math.min(380, Math.max(260, window.innerWidth - 24));
+    mpPop.style.width = width + "px";
+    var height = mpPop.offsetHeight || 320;
+    // 输入条底行的触发器在胶囊**下面**：贴着触发器向上开就会盖住输入框。参考里弹层是
+    // 整个输入条的上面，所以这里以 `.rkb-composer` 的上沿为界（右栏的行仍然按行算）。
+    var frame = mpAnchor.closest ? mpAnchor.closest(".rkb-composer") : null;
+    var anchorTop = frame ? frame.getBoundingClientRect().top : rect.top;
+    var top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8 && anchorTop - height - 6 >= 8) {
+      top = anchorTop - height - 6;
+    }
+    top = Math.max(8, Math.min(top, Math.max(8, window.innerHeight - height - 8)));
+    var left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    mpPop.style.top = Math.round(top) + "px";
+    mpPop.style.left = Math.round(left) + "px";
+  }
+  function mpOpenSettingsModel() {
+    mpClose(false);
+    if (typeof openSettings === "function") { openSettings(); }
+    if (typeof showSettingsPane === "function") { showSettingsPane("model"); }
+    var modal = document.getElementById("settings-modal");
+    if (!modal) { return; }
+    var item = modal.querySelector(".st-nav-item");
+    var target = null;
+    var items = modal.querySelectorAll(".st-nav-item");
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].dataset.st === "model") { target = items[i]; }
+    }
+    setTimeout(function () { if (target) { target.focus(); } }, 30);
+  }
+  function mpOpen(mode, anchor) {
+    if (!mpPop) { return; }
+    if (mpOpenMode === mode && mpAnchor === anchor) { mpClose(true); return; }
+    if (mpOpenMode !== null) { mpClose(false); }
+    mpOpenMode = mode;
+    mpAnchor = anchor || null;
+    mpQuery = "";
+    mpNote = null;
+    mpActive = -1;
+    if (mpSearch) { mpSearch.value = ""; }
+    mpPop.dataset.mode = mode;
+    if (mpSearchRow) { mpSearchRow.hidden = mode !== "model"; }
+    mpPop.hidden = false;
+    mpPop.setAttribute("aria-label", mode === "reasoning" ? MP_UI.reasoning : MP_UI.listLabel);
+    if (mpList) {
+      mpList.setAttribute("aria-label",
+        mode === "reasoning" ? MP_UI.levelListLabel : MP_UI.listLabel);
+    }
+    if (mpAnchor) { mpAnchor.setAttribute("aria-expanded", "true"); }
+    mpRender();
+    // 打开就取一次真值：标签不靠上一次的缓存装新鲜（U12 D1 的「服务端是唯一真值」）。
+    mpLoad();
+    var focusTarget = mode === "model" ? mpSearch : mpList;
+    if (focusTarget) { focusTarget.focus(); }
+  }
+  function mpClose(restoreFocus) {
+    if (!mpPop || mpOpenMode === null) { return; }
+    mpPop.hidden = true;
+    if (mpAnchor) {
+      mpAnchor.setAttribute("aria-expanded", "false");
+      if (restoreFocus) { mpAnchor.focus(); }
+    }
+    mpOpenMode = null;
+    mpAnchor = null;
+    mpActive = -1;
+    mpEntries = [];
+    mpQuery = "";
+    mpNote = null;
+    if (mpList) { mpList.textContent = ""; }
+    if (mpFoot) { mpFoot.textContent = ""; }
+  }
+  function mpChooseModel(providerId, modelId) {
+    mpWrite({ defaultProvider: String(providerId), defaultModel: String(modelId) });
+  }
+  function mpChooseReasoning(level) {
+    mpWrite({ defaultReasoning: level === null ? null : String(level) });
+  }
+  // 写：一次一个 `settings.set`。失败/断连**不关面板、不装成功**（Q13）。
+  function mpWrite(patch) {
+    if (mpBusy) { return; }
+    if (!mpCanWrite()) {
+      mpNote = { tone: "error", text: MP_UI.notWritable };
+      mpRenderFoot();
+      return;
+    }
+    mpBusy = true;
+    mpNote = { tone: "info", text: MP_UI.saving };
+    mpRenderFoot();
+    var id = request("settings.set", patch, function (err, saved) {
+      mpBusy = false;
+      if (err) {
+        mpNote = { tone: "error", text: MP_UI.saveFailed + mpErrorText(err) };
+        mpRenderFoot();
+        return;
+      }
+      mpSettings = saved && typeof saved === "object" ? saved : mpSettings;
+      currentSettings = mpSettings;
+      mpNote = null;
+      if (typeof renderSettings === "function") { renderSettings(); }
+      mpClose(true);
+      mpRenderTriggers();
+      mpPaintPanelRows();
+    });
+    if (id === null) {
+      mpBusy = false;
+      mpNote = { tone: "error", text: MP_UI.notWritable };
+      mpRenderFoot();
+    }
+  }
+  // 键盘：combobox/listbox + aria-activedescendant；↑/↓ 夹住两端、Enter 选、Esc 关。
+  function mpOnKeydown(ev) {
+    if (mpOpenMode === null || ev.isComposing) { return; }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      mpClose(true);
+      return;
+    }
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      mpMove(ev.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (ev.key === "Home" || ev.key === "End") {
+      if (document.activeElement !== mpSearch && document.activeElement !== mpList) { return; }
+      ev.preventDefault();
+      ev.stopPropagation();
+      mpSetActive(ev.key === "Home" ? mpFirstEnabled() : mpLastEnabled());
+      return;
+    }
+    if (ev.key === "Enter") {
+      if (document.activeElement !== mpSearch && document.activeElement !== mpList) { return; }
+      ev.preventDefault();
+      ev.stopPropagation();
+      var index = mpActive;
+      if (index < 0 || !mpEntries[index] || !mpEntries[index].enabled) { index = mpFirstEnabled(); }
+      var entry = index >= 0 ? mpEntries[index] : null;
+      if (entry) { entry.el.click(); }
+    }
+  }
+  (function wireModelPicker() {
+    var trigger = document.getElementById("bot-model-trigger");
+    if (trigger) {
+      trigger.addEventListener("click", function () { mpOpen("model", trigger); });
+    }
+    if (mpPop) {
+      // 行是 `role="option"` 的 div：mousedown 的默认行为会把焦点从搜索框抢走，
+      // 所以只在行上 preventDefault（搜索框本身要能点进去放光标）。
+      mpPop.addEventListener("mousedown", function (ev) {
+        var target = ev.target;
+        if (target && target.closest && target.closest(".mp-opt")) { ev.preventDefault(); }
+      });
+      mpPop.addEventListener("keydown", mpOnKeydown);
+      mpPop.addEventListener("focusout", function (ev) {
+        if (mpOpenMode === null) { return; }
+        var next = ev.relatedTarget;
+        if (next && (mpPop.contains(next) || next === mpAnchor)) { return; }
+        setTimeout(function () {
+          if (mpOpenMode === null) { return; }
+          var active = document.activeElement;
+          if (active && (mpPop.contains(active) || active === mpAnchor)) { return; }
+          mpClose(false);
+        }, 0);
+      });
+    }
+    if (mpSearch) {
+      mpSearch.addEventListener("input", function () {
+        mpQuery = String(mpSearch.value || "");
+        mpRender();
+      });
+    }
+    document.addEventListener("click", function (ev) {
+      if (mpOpenMode === null) { return; }
+      var target = ev.target;
+      if (target && mpPop.contains(target)) { return; }
+      if (mpAnchor && (target === mpAnchor || mpAnchor.contains(target))) { return; }
+      mpClose(false);
+    });
+    window.addEventListener("resize", function () {
+      if (mpOpenMode !== null) { mpClose(false); }
+    });
+    // 页面滚动会让 fixed 面板与触发器脱开；面板**自己**滚动不算（否则滚列表就关掉了）。
+    document.addEventListener("scroll", function (ev) {
+      if (mpOpenMode === null) { return; }
+      if (ev.target && mpPop.contains(ev.target)) { return; }
+      mpClose(false);
+    }, true);
+    mpRenderTriggers();
+    mpPaintPanelRows();
+  }());
 
   connect(metaTicket ? metaTicket.content : "");
 }());
