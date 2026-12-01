@@ -2704,3 +2704,17 @@ keydown 会**插到** `Runtime.evaluate` 前面。`.closing` 加完 140 ms 后�
 
 **通用判据**：任何"在页面里埋探针，再用真实输入触发"的验收，**先 await 埋好**再触发；
 跨通道（Runtime / Input / Page）的先后顺序不是靠代码上相邻就有的。
+
+### T121 ⚠️ 网络恢复是异步的：`offline:false` 之后立刻 fetch，会撞在"还没恢复"上（U09b 已修，s3 D1）
+
+**症状**：`s3_bind.mjs` 的 D1 用 CDP `Network.emulateNetworkConditions` 断网 → 等
+`disconnected` → `offline:false` → 立刻 `.click(#reconnect)`。三台并发 lane 各红一次，都卡在
+「重连后列表回来」那 20s 超时上。原因是"恢复网络"和"页面能发请求"不是同一件事：重连的
+`freshTicket()` 先 `fetch("/api/where")`；这次 fetch 撞在还没恢复的网络上 → 产品走
+`fail("unreachable")`，而它**不会自动重试**（重连是显式动作），脚本就白等。
+
+**正解**：点重连之前先等一次页面内请求真的成功（`fetch` 返回 ok 再看），再点。
+等的是"网络真的回来了"这个事件，不是把超时从 20s 调到 60s。
+
+**通用判据**：任何"改环境 → 立刻触发动作"的验收，都要先证明环境真的到位（一次成功的
+读），否则你测的是环境生效的延迟，不是产品。与 T117–T120 同族：**等事件，别抢拍**。

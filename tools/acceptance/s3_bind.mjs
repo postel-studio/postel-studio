@@ -291,6 +291,18 @@ async function main() {
     await cdp.send("Network.emulateNetworkConditions", {
       offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
     });
+    // U09b：**网络恢复是异步的**。先等页面里的请求真的成功，再点重连——否则 `freshTicket()`
+    // 的 fetch 会撞在还没恢复的网络上，产品走 `fail("unreachable")` 且**不自动重试**，
+    // 于是这一等就是 20s 超时（U09b 里 3 条并发 lane 各红一次，都是这一步）。
+    // 等的是"网络真的回来了"这个事件，不是把超时调大。
+    await page.waitForFunction(async () => {
+      try {
+        const response = await fetch("/api/where", { cache: "no-store" });
+        return response.ok === true;
+      } catch (error) {
+        return false;
+      }
+    }, { timeout: 20000 });
     await page.evaluate(() => document.getElementById("reconnect").click());
     await page.waitForFunction(
       () => document.getElementById("repos").dataset.state === "ready"

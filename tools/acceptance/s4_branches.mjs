@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { waitReposRendered, waitStateSettled } from "./settle.mjs";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -277,10 +278,11 @@ async function main() {
 
   try {
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(
-      () => document.getElementById("repos").dataset.state === "ready",
-      { timeout: 15000 },
-    );
+    await waitReposRendered(page);
+    // U09b：`repos[data-state=ready]` 只是握手就绪；分支面板的 idle 文案要等第一轮 repo.list
+    // 回来（在那之前是「正在连接内核…」）。等被测面板落定再取初始态——CI 就是在这里红的：
+    // CHECK ✗ D6 初始文案「从左侧选择一个仓库」  "正在连接内核…"
+    await waitStateSettled(page, ["branches-state"]);
 
     // 初始态：没选仓库 → #branches 是 idle，不显示空态也不显示错误（D6）
     const initial = await snapshot(page);
