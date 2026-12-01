@@ -2641,3 +2641,58 @@ def test_u05_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+# ---------------------------------------------------------------------------
+# Q02 · marker 查重必须认作者（公开的 marker 不是凭据）
+#
+# 09 §2.1：这一刀给写面加了一条安全约束（`expected_author`），所以它必须有一条注入证明
+# 「目标测试守得住它」。两条注入分别是这条约束的两半：
+#   1. 只按前缀认领（陌生人的评论被当成我们的 → 抑制 + 顶替）；
+#   2. vault 只 base64 不加密（「唯一的密文副本」变成一份可 decode 的明文）。
+# 与 U06 段同一纪律：append-only，不夹进上面的元组，不与别人的 hunk 抢位置。
+# ---------------------------------------------------------------------------
+
+_Q02_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/remote/github/adapter.py",
+        "            if comment.author.login.casefold() == wanted:\n",
+        "            if True:  # 注入：只按前缀认领，不核对作者\n",
+        _target_test(
+            "test_g1_a_stranger_cannot_satisfy_our_marker_lookup",
+            file="test_q02_security_review",
+        ),
+        "Q02 #1 / G1：marker 查重不再核对作者（陌生人复制 marker 即可抑制并顶替我们的评论）",
+    ),
+    (
+        "postel_studio/security/vault.py",
+        '        ciphertext = self._aes.encrypt(nonce, secret.encode("utf-8"), self._aad(name))',
+        '        ciphertext = secret.encode("utf-8")  # 注入：只做 base64，不再加密',
+        _target_test(
+            "test_token_lives_only_in_the_vault_across_a_real_kernel_run",
+            file="test_q02_security_review",
+        ),
+        "Q02 #2 / C1：vault 只 base64 不加密（唯一的密文副本变成可 decode 的明文）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _Q02_INJECTIONS,
+    ids=[item[4] for item in _Q02_INJECTIONS],
+)
+def test_q02_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """Q02's two write-path/vault invariants each have an injection proving a test holds them."""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)
