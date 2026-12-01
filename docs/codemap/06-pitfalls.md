@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:12126` 的 `setRepoState()`）。
+（`assets.py:12251` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1966,7 +1966,9 @@ U01a/U01b 的全部断言，改切法等于是把一整批验收的门槛挪了�
 直接溜到浏览器 chrome、再回到页面顶部的左栏。静默失败：不报错、只是键盘用户走丢了。
 
 **正解**：取完集合再按"真的占位置"过滤一遍——`el.getClientRects().length > 0`
-（`assets.py:8349` 的 Tab 陷阱）。断言不要读"陷阱代码里有没有过滤"（那就成了抄代码），要读**行为**：
+（`assets.py` 里那段 Tab 陷阱的 `getClientRects()` 过滤——**不写行号**：它在大字符串中间，
+行号会随任何插入漂移，而这里要的是「过滤器存在」这件事）。断言不要读"陷阱代码里有没有过滤"
+（那就成了抄代码），要读**行为**：
 `u07_settings.mjs` 的 B7 连按 26 次 Tab，断言每一次 `document.activeElement` 都在面板内、
 且 `disabled === false`。改坏过滤器这条当场红。
 
