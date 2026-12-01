@@ -35,13 +35,16 @@
 
 ## 原型
 
-**当前基线：v2**，按真实 GitHub 复刻 7 个一级 tab + Insights 11 子页。
+**当前基线：v3**（D29 冻结的验收基线，2026-12-02）。按真实 GitHub 的结构与信息架构 +
+Rakazo 派生的视觉语言：chat-first 外壳、Bots / 群聊 / 仓库三段左栏、仓库第一个 tab 是 Bots。
+`0.3.0` 的逐屏对等证据在 [`shots/u09/`](shots/u09/)（32 个 parity case，见 [U09](issues/U09-parity-gate.md)）。
 
-![Code 页](shots/v2/v2-code.png)
+![Code 页（v3 原型）](shots/u09/parity/1440x900/dark/code/prototype.png)
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| **v2（当前）** | [`prototype/postel-studio-proto-v2.html`](prototype/postel-studio-proto-v2.html) | 7 个一级 tab，不含 Agents |
+| **v3（当前基线）** | [`prototype/postel-studio-proto-v3.html`](prototype/postel-studio-proto-v3.html) | M4 验收基线（D29）：chat-first 外壳 + 仓库视图 + 本地提交/评审 + 收件箱；逐屏对等见 [22](22-ui-parity-checklist.md) |
+| v2（M1–M3 基线） | [`prototype/postel-studio-proto-v2.html`](prototype/postel-studio-proto-v2.html) | 7 个一级 tab，不含 Agents |
 | v1 | [`prototype/postel-studio-proto-v1.html`](prototype/postel-studio-proto-v1.html) | 含变更收件箱与 Agents 页 |
 | v0 | [`prototype/v0/postel-studio-proto.html`](prototype/v0/postel-studio-proto.html) | 最初骨架，仅留档 |
 

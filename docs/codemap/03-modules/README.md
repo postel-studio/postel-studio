@@ -18,6 +18,7 @@
 | L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 350 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed）——⚠️ **A01 起无调用方**（原生真值表在 `runner.policy_for`） |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 171 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
+| L0 | [domain](domain.md) | `src/postel_studio/domain/repo_stats.py` | 326 | D07：`repo.stats` 的纯算术（git 走查输出 → 数字；窗口显式、缺省即缺失，**无 IO**） |
 | L0 | [memory](memory.md) | `src/postel_studio/memory/inject.py` | 263 | S17：实时读取 AGENTS.md/README.md/charter 的分层上下文（只读，不复制）+ 冲突/预算判定 |
 | L1 | [run-spec](run-spec.md) | `src/postel_studio/run_spec.py` | 159 | A01：kernel ⇄ 原生 runtime 的纯接缝（`RunSpec` / `RunOutcome` / `SessionFactory` Protocol；**无 IO**） |
 | L0 | [runtime](runtime.md) | `src/postel_studio/runtime/events.py` | 353 | R01：事件联合（17 个变体）+ `EVENT_TYPES` 封闭注册表 + JSON 编解码 |
