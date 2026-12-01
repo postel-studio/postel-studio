@@ -254,6 +254,11 @@ Required test coverage of 60.0% reached. Total coverage: 88.94%
 Both are single-file text injections into a copy of `src/` (the existing mechanism), and their
 target is a test that fails on an **assertion**, not on an import/name error.
 
+> **Follow-up:** the barrier in this test was still not an ordering primitive — it waited on a
+> conditional side-effect, which a claim that wins the window starves. That is
+> [C04b](C04b-barrier-order.md) (06-pitfalls T90). This section keeps the *delivery-path* lesson;
+> C04b fixes the witness.
+
 **A barrier-ordering correction (found by CI, not locally).** The first version of
 `test_cancel_losing_the_claim_still_stops_the_worker` released the worker's gate and then joined the
 cancel thread. That makes "the session was not built yet" a race: if the worker grabs

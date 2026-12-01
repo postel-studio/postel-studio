@@ -2135,3 +2135,38 @@ handler 层一次 `git` 都不该跑，脏的定义只有一份。
 `truncated = 切了 or 已经带截断标记`。live 路径与 `thread.events` 的重放路径都调它同一个函数
 （D04b 反向注入 #3 把 live 那半拆掉，目标测试立刻红）。**别**给两条路径各写一份截断逻辑：
 重放与实时必须逐字节一致，否则刷新前后两张卡长得不一样。
+
+## 并发测试的闸门（C04b 首次出现）
+
+### T90 ❌ 闸门不是「条件副作用碰巧触发」：`armed` 由竞态结果决定，worker 抢先认领它就永远不亮（C04b 已修）
+
+**现象**：C04 的回归测试要制造「`cancel` 读到 `queued`、worker 在同一窗口里认领」这一格。它
+`start()` 取消线程后等 `ClaimRacingTaskStore.armed`——而那个事件只在 `transition` 里
+`current.state == "queued"` 时才置位。于是它测的其实是**竞态恰好倒向测试这边**，不是**竞态被
+安排成这样**：worker 若抢在 cancel 的读之前认领，cancel 走 running 分支、根本不进 queued 迁移，
+`armed` 永不置位；若抢在 guard 的那次**重读**之前认领，guard 也是 False，同样不置位（而迁移
+照样在合法边 `running → cancelled` 上成功——产品是对的，只有见证瞎了）。两种都会让测试在
+30 秒后红在「前提没成立」，而 worker 同时卡在 `snapshot_base` 的闸门上等一个永远不会来的
+`resume`：两边互相等对方，看日志像死锁。
+
+**为什么容易踩**：这种见证看起来"只是加了个 Event"，工程师心里的模型是「我在观察竞态」。但
+观察者本身也是有条件的：**只有竞态倒向你，你才看得见它**——最需要它的那 1/6 次恰好看不见。
+它在空载机器上几乎 100% 绿（cancel 线程 `start()` 后立刻被调度），在 xdist `-n auto` 抢 CPU
+时才会红，于是被当成"又一个 flake"重跑掉了（06 T23 的同一个坑，换了一层）。
+
+**正解（C04b）**：
+
+1. **按住所声称的那一方。** 要断言"cancel 读到 `queued`"，就必须让 worker **不能**先认领：
+   给 `FakeAcquirer` 一个 gate，把 worker 按在认领之前，`entered` 证明它到了那一步。
+2. **见证要无条件。** `entered_transition` 只要 cancel 真进了迁移就置位，不看行是什么状态；
+   它读到什么记进 `states_seen`，让用例**断言** `states_seen == ["queued"]`，而不是靠某个
+   可能不触发的副作用事件去推断。
+3. **用**后**一个闸门证明这一格发生了。** `GatedCandidateMaker.claimed` 在 `queued→running`
+   之后（`snapshot_base`），它是"认领确实发生过"的证据；最终断言仍然要求 `snapshot_calls == 1`
+   与 `session.cancel()` 送达——接受两格不等于放弃断言。
+4. **先记账，后置事件。** 第一版把 `states_seen.append(...)` 放在 `set()` 之后，被唤醒的用例
+   读到了空列表（`assert [] == ['queued']`，本刀自己 5 次里红 1 次）。Event 是"我此刻的状态
+   已经就绪"的承诺，不是"你待会儿再看"的提示——**同一个 bug 的下一层**。
+
+**通用判据**：一个 Event 能不能当闸门，问两句——「它是不是**无条件**置位？」「它置位时，我要
+断言的那个事实是不是**已经写好了**？」任一为否，它就不是闸门，是抽奖。
