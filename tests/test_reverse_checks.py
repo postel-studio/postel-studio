@@ -2026,6 +2026,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C11 #5：`run.started` 直播帧用 run 行的时钟（重放与直播差 ~1 ms，D06 F4 回来）",
     ),
+    # ---- Q05：版本号只有两个事实源；页面/CLI 都是"槽位" ----
+    (
+        "postel_studio/web/assets.py",
+        '<div class="st-nav-foot" id="st-nav-foot">Postel Studio · %%VERSION%%</div>',
+        '<div class="st-nav-foot" id="st-nav-foot">Postel Studio · 0.2.0</div>',
+        _target_test(
+            "test_the_page_carries_the_runtime_version_and_no_literal", file="test_q05_version"
+        ),
+        "Q05 #1：页脚退回写死的 0.2.0（下一次 bump 后页面就在撒谎）",
+    ),
+    (
+        "postel_studio/__init__.py",
+        '__version__ = "0.3.0"',
+        '__version__ = "9.9.9"',
+        _target_test("test_pyproject_and_runtime_agree", file="test_q05_version"),
+        "Q05 #2：只改运行时版本号（bump 半落地：wheel 名与 `--version` 分家）",
+    ),
+    (
+        "postel_studio/__init__.py",
+        "        version=__version__,",
+        '        version="0.0.0",',
+        _target_test("test_cli_reports_the_version_in_both_forms", file="test_q05_version"),
+        "Q05 #3：`--version` 打印一个和事实源不一样的号（探针说谎）",
+    ),
 )
 
 

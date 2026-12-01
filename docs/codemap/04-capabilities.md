@@ -309,6 +309,18 @@
 | 由谁守住 | `tests/test_accept_m3.py`（真跑 + 失败语义 + 静态契约）；`tests/test_accept_native.py` 验 launcher 本身（plan 坏掉先报错、离线跑通、取消语义） |
 | 边界 | `src/` 零改动；PLAYWRIGHT 无关（不吃浏览器） |
 
+### Q05 收口 · 发布物验收（`0.3.0` / schema v10）
+
+| | |
+|---|---|
+| 验收入口 | `uv run python scripts/accept_q05.py`：18 条 `CHECK ✓ <id>`，成功 `Q05 OK (18/18 checks)`；`scripts/evidence.py q05` 是它的登记条目 |
+| 干净安装 | 真 `uv build` → **干净 venv** 装 wheel → 只用装好的 CLI（`cwd` 在 checkout 之外、`PYTHONPATH` 已剥、临时 `POSTEL_HOME`）。`--version` / `version` / `uvx --from <wheel>` 三条探针都必须是同一个号 |
+| wheel manifest | required 由**源码树推导**（`src/postel_studio/**/*.py` 与 wheel 里的模块集双向相等），forbidden 是 `tests/ docs/ scripts/ tools/ .github/ __pycache__ *.pyc`；`tests/test_q05_packaging.py` 从另一条路径验同一批规则（不进 venv、直接读 zip） |
+| 版本一致性 | 两个事实（`pyproject.toml:version`、包根 `__version__`）+ 每个"当前版本槽位"（页面 meta/页脚/设置面板、README 状态行与启动 banner、`01-overview` 的 `server.json` 样例）；`tests/test_q05_version.py` 还拒收任何历史清单之外的 `vX.Y.Z`。反向注入 Q05 #1–#3 |
+| 升级矩阵 | 用**装好的内核**去开 v7 / v8 / v9 三个旧状态根（由 shipped 的 `_MIGRATIONS` 前缀造出来，即 0.2.0 跑过的那些语句），断言 `.v7/.v8/.v9.bak` 出现、`user_version=10`、repo/bot/thread/run/submission 仍可读；v9 快照还能 `restore --force` 回滚 |
+| 备份/恢复 | `backup` → 复制 `vault/`+`master.key` → `rm -rf` 状态根 → `restore` → 内核起、页面出、`doctor` 0 fail；**令牌仍可用**（`git_credential()` 解回同一个 secret，不是"那一行还在"） |
+| 失败即停 | `STATE_ROOT_UNAVAILABLE`（`POSTEL_HOME` 是普通文件 / 父目录是文件 / 父目录只读）、`BACKUP_CORRUPT`、`BACKUP_EMPTY_STATE`、`BACKUP_INSIDE_STATE_ROOT`：非零退出 + 指名路径 + 不留 `server.json`（不半启动） |
+
 ---
 
 ## 2. 常见任务 → 文件
