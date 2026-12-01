@@ -1,0 +1,31 @@
+{
+  "_provenance": {
+    "source": "GitHub Markdown API, POST https://api.github.com/markdown, mode=gfm",
+    "recorded_at": "2026-12-01",
+    "recorded_by": "U03 (tools/acceptance/u03_markers.mjs consumes this file; no live network in CI)",
+    "why": "doc 14 §1 measured this table by hand; this file is the recorded fixture doc 14 §6 asks for, so U03-S06 can assert the no-user-mention-link property offline.",
+    "http_status": 200
+  },
+  "samples": {
+    "mention_visible_name_plus_marker": {
+      "input": "请 Reviewer<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W3> 看一下这个提交。",
+      "html": "<p>请 Reviewer 看一下这个提交。</p>"
+    },
+    "bot_body_header": {
+      "input": "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>收到，开始改。",
+      "html": "<p>收到，开始改。</p>"
+    },
+    "at_before_marker_would_be_wrong": {
+      "input": "请 @Reviewer<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W3> 看一下。",
+      "html": "<p>请 <a class=\"user-mention notranslate\" data-hovercard-type=\"user\" data-hovercard-url=\"/users/Reviewer/hovercard\" data-octo-click=\"hovercard-link-click\" data-octo-dimensions=\"link_type:self\" href=\"https://github.com/Reviewer\">@Reviewer</a> 看一下。</p>"
+    },
+    "marker_inside_fenced_code": {
+      "input": "```\nReviewer<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W3>\n```",
+      "html": "<pre class=\"notranslate\"><code class=\"notranslate\">Reviewer&lt;postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W3&gt;\n</code></pre>"
+    },
+    "plain_user_mention_control": {
+      "input": "你好 @octocat 看一下",
+      "html": "<p>你好 <a class=\"user-mention notranslate\" data-hovercard-type=\"user\" data-hovercard-url=\"/users/octocat/hovercard\" data-octo-click=\"hovercard-link-click\" data-octo-dimensions=\"link_type:self\" href=\"https://github.com/octocat\">@octocat</a> 看一下</p>"
+    }
+  }
+}
