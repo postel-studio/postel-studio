@@ -1919,7 +1919,6 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_defines_the_type_scale_tokens", file="test_u01c_rail"),
         "U01c #2：`--font` 未定义（T06：页面静默退回另一套字体族）",
     ),
-
     # ---- D06：协议一致性套件自己的四条反向验证 ----
     # 每一条都只该弄红 D06 的那**一个**检查（目标节点写在第四列）。这正是 D06 声称的
     # "套件能失败"：不是"有测试"，而是"把这处改坏，这条测试就红"。
