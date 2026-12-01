@@ -97,6 +97,7 @@ from postel_studio.runtime.events import (
     ToolDoneEvent,
     ToolStartedEvent,
     ToolState,
+    ToolUpdatedEvent,
     TurnDoneEvent,
     TurnStartedEvent,
     Usage,
@@ -125,6 +126,10 @@ INVALID_ARGUMENTS_MESSAGE: Final = "tool call arguments are not a JSON object"
 NO_EXECUTOR_MESSAGE: Final = "tool execution is not available in this run"
 DENIED_MESSAGE: Final = "tool call denied by the approval policy"
 FAILED_MESSAGE: Final = "tool execution failed"
+# C11 / D06 F3: the one mid-flight state change a tool call has — attempt n failed and the
+# bounded retry is about to run it again. Static like the others: never built from a raised
+# exception's text (that is provider/tool body content, D7).
+RETRYING_MESSAGE: Final = "tool execution failed; retrying"
 # R07 D4: a seam timeout is not a ``ProviderError`` yet; normalising it here keeps
 # "exhaustion surfaces the normalised provider error" true for both shapes.
 PROVIDER_TIMEOUT_MESSAGE: Final = "provider request timed out"
@@ -533,10 +538,16 @@ class LoopRuntime:
                             input=dict(tool_call.input),
                         )
                         tools_executed += 1
-                        result = _truncate(
-                            await self._execute(tool_call, cancellation),
-                            request.limits.max_tool_output_bytes,
-                        )
+                        # C11 / D06 F3: `_execute` yields a `tool.updated` for every attempt it
+                        # retries; the one result lands in `tool_outcome` (an async generator
+                        # cannot return a value, and a mutable out-parameter is the smallest
+                        # honest shape).
+                        tool_outcome: list[ToolResult] = []
+                        async for progress in self._execute(
+                            request, tool_call, cancellation, tool_outcome
+                        ):
+                            yield progress
+                        result = _truncate(tool_outcome[0], request.limits.max_tool_output_bytes)
                         results.append((call, result))
                         yield _tool_done(
                             request,
@@ -818,29 +829,62 @@ class LoopRuntime:
         except Exception:
             return "deny"
 
-    async def _execute(self, call: ToolCall, cancellation: _Cancellation) -> ToolResult:
+    async def _execute(
+        self,
+        request: RunRequest,
+        call: ToolCall,
+        cancellation: _Cancellation,
+        outcome: list[ToolResult],
+    ) -> AsyncIterator[ToolUpdatedEvent]:
         """Run one approved call with the bounded, opt-in tool retry (R07 D9).
 
         A tool failure is normally a result, never a crash (R03 D4); the one retryable shape is the
         executor **raising** (a seam/infrastructure failure) on a descriptor that declares
         ``idempotent``. A returned ``state="error"`` result is deterministic tool data and is fed
         back once, never re-executed.
+
+        The result is appended to ``outcome`` (an async generator cannot return one), and every
+        retried attempt **yields** a ``tool.updated`` first: between the failed attempt and the next
+        one the call sits in the jittered backoff (0.5 s … 8 s), which is the only moment a tool
+        call's state changes mid-flight. Without it a subscriber's card says `running` with nothing
+        behind it — the dead topic D06 F3 reported.
         """
         if self._executor is None:
-            return ToolResult(
-                content=NO_EXECUTOR_MESSAGE, state="error", result={"error": NO_EXECUTOR_MESSAGE}
+            outcome.append(
+                ToolResult(
+                    content=NO_EXECUTOR_MESSAGE,
+                    state="error",
+                    result={"error": NO_EXECUTOR_MESSAGE},
+                )
             )
+            return
         attempt = 1
         while True:
             try:
-                return await self._race_cancellation(self._executor.execute(call), cancellation)
+                outcome.append(
+                    await self._race_cancellation(self._executor.execute(call), cancellation)
+                )
+                return
             except _AbortedError:
                 raise
             except Exception:
                 if not self._should_retry_tool(call, attempt):
-                    return ToolResult(
-                        content=FAILED_MESSAGE, state="error", result={"error": FAILED_MESSAGE}
+                    outcome.append(
+                        ToolResult(
+                            content=FAILED_MESSAGE, state="error", result={"error": FAILED_MESSAGE}
+                        )
                     )
+                    return
+                yield ToolUpdatedEvent(
+                    run_id=request.run_id,
+                    thread_id=request.thread_id,
+                    call_id=call.call_id,
+                    name=call.name,
+                    state="running",
+                    output=RETRYING_MESSAGE,
+                )
+                # Same backoff arithmetic as before C11: the **current** attempt index is the
+                # exponent, and the counter advances after the wait (R07 D9's exact delays).
                 await self._sleep_cancellable(
                     self._retry.delay(attempt, rand=self._rand), cancellation
                 )
@@ -1018,6 +1062,7 @@ __all__ = [
     "INVALID_ARGUMENTS_MESSAGE",
     "NO_EXECUTOR_MESSAGE",
     "PROVIDER_TIMEOUT_MESSAGE",
+    "RETRYING_MESSAGE",
     "TRUNCATION_MARKER",
     "ApprovalGate",
     "LoopRuntime",

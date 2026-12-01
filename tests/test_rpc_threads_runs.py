@@ -739,9 +739,25 @@ def test_cancel_running_run_is_cooperative_and_terminal_once(state_home: Path) -
         wait_until(lambda: bool(environment.publisher.payloads("run.started")), timeout=3.0)
         current = _dict(environment.runs.cancel({"runId": run_id}))
         assert current["state"] in {"running", "cancelled"}
-        wait_until(lambda: _run(environment, str(run_id)).state == "cancelled", timeout=3.0)
-        terminal = _dict(environment.publisher.payloads("run.updated")[-1])
-        assert terminal["state"] == "cancelled"
+        # Wait on **the thing this test asserts**, not on a proxy for it: `_finish` writes the
+        # terminal row and then publishes, so polling the store's state and reading the publisher
+        # straight afterwards is a race (C11 saw it fail on a 2-core CI runner with the last
+        # published `run.updated` still `queued`). The published frame is what "terminal once"
+        # means, so poll it, then assert it is the only terminal one.
+        wait_until(
+            lambda: any(
+                payload.get("state") == "cancelled"
+                for payload in environment.publisher.payloads("run.updated")
+            ),
+            timeout=3.0,
+        )
+        assert _run(environment, str(run_id)).state == "cancelled"
+        terminal_frames = [
+            _dict(payload)
+            for payload in environment.publisher.payloads("run.updated")
+            if payload.get("state") != "queued"
+        ]
+        assert [frame["state"] for frame in terminal_frames] == ["cancelled"]
         # Exactly one terminal event was persisted by the runtime.
         types = [event.type for event in environment.store.list_events(thread_id)]
         assert types.count("run.cancelled") == 1
@@ -791,6 +807,10 @@ def test_stub_runtime_maps_every_documented_topic(state_home: Path) -> None:
             "thread.message.delta",
             "thread.message.done",
             "agent.tool.started",
+            # The stub runtime is the fixture that walks every event variant; C11 gave the
+            # **production** loop a producer for this one too (its tool-retry path), so the
+            # stub's `tool.updated` event keeps this frame covered here as well.
+            "agent.tool.updated",
             "agent.tool.done",
             "workspace.updated",
         ):

@@ -64,22 +64,23 @@ NOT_IMPLEMENTED: Final[frozenset[str]] = frozenset(
     }
 )
 
-#: Methods the gateway serves that `07`'s *method tables* do not list. `system.echo` is a channel
-#: self-check documented in the code map instead (`docs/codemap/01-overview.md` §2.3 and
-#: `04-capabilities.md` C7) — recorded here so a *new* undocumented route still fails the suite.
-#: Reported to the D06 review as a doc gap in `07 §2.1` (not fixed here: `07` is outside this
-#: slice's write scope and D04b had just rewritten its tail).
-ROUTED_OUTSIDE_07: Final[frozenset[str]] = frozenset({"system.echo"})
-
-#: Topics in `frames.KNOWN_TOPICS` with **no producer in the shipped runtime**, each with the
-#: verification. The suite asserts none of them ever arrives (a stale declaration fails) and that
-#: every other registered topic does arrive — so registering a topic without a publisher, or
-#: publishing one nobody can subscribe to, both go red.
-NO_PRODUCER_TOPICS: Final[dict[str, str]] = {
+#: Topics that **do** have a producer but that the conformance scenario cannot provoke, each with
+#: the shipped test that proves the producer. D06 F3 required this to stop being a dead
+#: registration; C11 gave `agent.tool.updated` a producer, so the claim narrows from "nothing
+#: publishes it" to "this suite does not drive the path that publishes it".
+#:
+#: The suite still asserts that none of them arrives **here** (a stale declaration fails the day the
+#: scenario provokes one, and the entry must then be deleted) and that every other registered topic
+#: does arrive — so a topic with no producer anywhere, or one nobody can subscribe to, both go red.
+UNPROVOKED_TOPICS: Final[dict[str, str]] = {
     "agent.tool.updated": (
-        "`ToolUpdatedEvent` exists in doc 16 §3's union, but only `runtime/stub.py` ever "
-        "constructs one: the R03 loop emits `tool.started` / `tool.done` and no progress event. "
-        "Reported by D06; the topic is subscribable but nothing shipped publishes it"
+        "`runtime/loop.py` publishes it from R07 D9's tool-retry path (C11): an idempotent tool "
+        "whose executor raises once emits `tool.updated` before the backoff. Provoking it needs an "
+        "executor that raises, and the conformance kernel uses the shipped composition root (no "
+        "executor seam), so no scenario run retries. Proven end to end by "
+        "tests/test_d04b_events_tools.py::"
+        "test_a_retried_tool_call_publishes_and_replays_the_same_frame "
+        "and tests/test_runtime_retry.py::test_a_retried_tool_call_publishes_tool_updated"
     ),
 }
 

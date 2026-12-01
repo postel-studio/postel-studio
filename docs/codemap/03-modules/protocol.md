@@ -93,15 +93,16 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `EventPublisher` / `NullPublisher` | 104/112 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
 | `RunSpec` / `RunFactory` | 133/152 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
 | `RunsService` | 179 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
+| `RunsService.session_get` | 373 | 最新 session 行；**未知 `threadId` → `INVALID_PARAMS`**（C11 / 07 §1.2），已知会话无 session 行仍回 `null` | 帧 |
 | `RunsService.approve` | 270 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
 | `RunsService._decide` | 333 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
-| `RunsService.send` | 381 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
-| `RunsService.execute` | 455 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
-| `RunsService._drive` | 495 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；恰好一个终态 | `execute` |
-| `RunsService._finish` | 667 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 740 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 757 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
-| `RunsService._spec_for` | 771 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
+| `RunsService.send` | 389 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
+| `RunsService.execute` | 463 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
+| `RunsService._drive` | 503 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；`run.started.createdAt` 取**事件行**的时钟（C11：直播与重放同一个值，D06 F4）；恰好一个终态 | `execute` |
+| `RunsService._finish` | 683 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
+| `RunsService._fail_run` | 756 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
+| `RunsService._cancel` | 773 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
+| `RunsService._spec_for` | 787 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 
 ## 符号表（`api/repo_rpc.py`）
 
@@ -113,6 +114,7 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `RepoRpc.bind` | 79 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
 | `RepoRpc.tree` / `RepoRpc.commits` | 116/136 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
 | `RepoRpc.update` | 215 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
+| `RepoRpc.unbind` | 233 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）
 
@@ -144,6 +146,16 @@ store**（R06 的 `RunStore` 接缝还在飞，`storage/` 不在 D04 写域内�
 candidates / worktrees / submissions / review）。R06 合入后把这个绑定搬到 `storage/`，
 handler 侧协议不变。
 
+### 未知 id 是错误，不是「空操作」（C11 / D06 F5）
+
+`repo.get` 回 `REPO_NOT_BOUND`、`thread.get` 回 `INVALID_PARAMS`，而 `repo.unbind` 曾回
+`ok {removed:false}`、`session.get` 曾回 `ok null`——同一个问题两种答案，客户端只能背表。C11 把
+规则写进 07 §1.2（**点名了不存在的 id → 该模块已登记的 not-found 码**），并在**帧层**落实这两处：
+
+- `RepoRpc.unbind` 先 `_require(params)`；`RepoService.unbind` 的幂等仍是 service 契约（V01 D6），
+  别把它挪到帧层来"修"这个问题；
+- `RunsService.session_get` 先 `get_thread`；**已知**会话没有 session 行仍回 `null`（D04 A8：不捏造行）。
+
 ### 事件顺序是两条硬规则，不是注释
 
 1. **先落库再发布**：`_drive` 对每个运行时事件先 `append_event`（线程内 `seq` 由 store 在
@@ -151,6 +163,18 @@ handler 侧协议不变。
    （反向注入 D04 #2）。
 2. **恰好一个终态**：只有 `_drive` 的终态分支调 `_finish`，且 `transition_run` 的迁移表把
    终态封死；没有终态的流按 `failed` + `INTERNAL` 记账，绝不默认"成功"。
+
+### `agent.tool.updated` 的生产者是 loop 的重试（C11 / D06 F3）
+
+`_drive` 早就有一条会把 `ToolUpdatedEvent` 发成 `agent.tool.updated` 的分支，但**没有任何东西构造
+这个事件**（只有 `runtime/stub.py` 的固定剧本），于是订阅者永远等不到。C11 在 `runtime/loop.py`
+的重试处补上生产者：一次 attempt 抛错、调用还在跑、接着要等 0.5–8 s 的退避——这段窗口里卡片只会
+写「运行中」，而 `tool.updated` 正是为这种进度而生。帧新增 `outputTruncated`（与 `agent.tool.done`
+同一个 `protocol.frame_output`），否则重放帧比直播帧多一个字段。
+
+契约测试因此把 `NO_PRODUCER_TOPICS` 改名为 `UNPROVOKED_TOPICS`：它现在声明的是"生产者存在，但
+这条 conformance 剧本触发不到"（组合根没有 executor 接缝），并点名证明它的测试。**别把它改回
+"没有生产者"**——那会让下一刀又把它当死 topic。
 
 ### `run.approve` 是 R05 park 的**帧侧接线**，不是第二套审批
 
@@ -184,7 +208,7 @@ S3 的五字段载荷。这样 D04 不重写已发布契约，只**加**新方�
 | 你动了什么 | 必须连带检查 |
 |---|---|
 | caps 数字（`domain/protocol.py`） | 07 §4.14 的 caps 段、`04-capabilities` 的条目、`tests/test_domain_protocol.py`、反向注入 D04 #1 |
-| 事件 topic 名 | `api/frames.py:KNOWN_TOPICS`（唯一白名单）、07 §3/§4.14、`tests/test_rpc_threads_runs.py` 的顺序断言、D04 spec D12 |
+| 事件 topic 名 | `api/frames.py:KNOWN_TOPICS`（唯一白名单）、07 §3/§4.14、`tests/test_rpc_threads_runs.py` 的顺序断言、D04 spec D12；`agent.tool.updated` 的生产者在 `runtime/loop.py` 的重试处（C11） |
 | 运行时事件的映射 | `RunsService._drive`；顺序测试 + 反向注入 D04 #2；`events` 表的 type 列是 R06 重放的输入 |
 | `transition_run` 的迁移表 | D01 的 `runs.state` CHECK、`_finish` 的唯一终态、`tests/test_rpc_threads_runs.py::test_run_cancel_queued_and_terminal` |
 | 新增 RPC 方法 | gateway `Providers` + `dispatch` + `app.create_app` 注入 + 07 §4.14 + codemap 本页；**deferred 组不要加占位**；**D06 的一致性套件会当场变红**，直到 `tests/protocol_cases.py` 里加了它的合法用例（见下节） |

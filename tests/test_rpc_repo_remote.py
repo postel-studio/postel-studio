@@ -221,7 +221,13 @@ def test_repo_unbind_is_row_only_and_refuses_dependents(
     assert isinstance(repo_id, str)
     assert rpc.unbind({"repoId": repo_id}) == {"removed": True, "repoId": repo_id}
     assert root.is_dir()  # never touches user files
-    assert rpc.unbind({"repoId": repo_id}) == {"removed": False, "repoId": repo_id}
+    # C11 / D06 F5: the **frame** follows 07 §1.2's unknown-id rule — after the first unbind the id
+    # names nothing, so the second call answers `REPO_NOT_BOUND` like `repo.get` does. The
+    # service-level idempotency (`RepoService.unbind` → `removed=False`) is unchanged and asserted
+    # in `test_repo_service.py::test_unbind_missing_id_is_removed_false`.
+    with pytest.raises(frames.FrameError) as refused:
+        rpc.unbind({"repoId": repo_id})
+    assert refused.value.code == "REPO_NOT_BOUND"
 
 
 def test_repo_bind_remote_kind_is_explicit(

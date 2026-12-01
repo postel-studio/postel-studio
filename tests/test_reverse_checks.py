@@ -1266,8 +1266,13 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         (
             "                            if decision is not None and decision.decision"
             ' == "allow":\n'
-            "                                await self._execute(tool_call, cancellation)"
-            "  # 注入：resume 先多执行一次\n"
+            # C11 把 `_execute` 改成了 async generator（要在重试时 yield `tool.updated`），
+            # 所以注入点跟着变成「多消费一次」，语义仍是"resume 先多执行一次"。
+            "                                _probe: list[ToolResult] = []\n"
+            "                                async for _extra in self._execute(\n"
+            "                                    request, tool_call, cancellation, _probe\n"
+            "                                ):\n"
+            "                                    pass  # 注入：resume 先多执行一次\n"
             "                                if _confirmed(self._gate, ask, tool_call):"
         ),
         _target_test(
@@ -1466,13 +1471,16 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/api/runs.py",
-        """                self._store.append_event(
+        """                persisted = self._store.append_event(
                     run.thread_id,
                     run_id=run.run_id,
                     event_type=event.type,
                     payload=event_to_dict(event),
                 )""",
-        "                pass  # 注入：发布前不再落库（门铃先响、事件行不存在）",
+        # C11 起 `append_event` 的返回值被 `run.started.createdAt` 用到（事件行的时钟），所以注入
+        # 不能只是 `pass`：顶一条假行进去，缺陷仍是"门铃先响、事件行不存在"。
+        '                persisted = type("_R", (), {"created_at": 0.0})()'
+        "  # 注入：发布前不再落库（门铃先响、事件行不存在）",
         _target_test(
             "test_events_are_persisted_before_they_are_published",
             file="test_rpc_threads_runs",
@@ -1848,8 +1856,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 补丁当成完整补丁显示。目标测试断言长度与截断标记，两个都红。
     (
         "postel_studio/api/runs.py",
-        "                    output, truncated = protocol.frame_output(event.output)\n",
-        "                    output, truncated = event.output, False  # 注入：不截断\n",
+        "                    # (U02 §7 D-i / §8.3).\n"
+        "                    output, truncated = protocol.frame_output(event.output)\n"
+        "                    self._publish(\n"
+        '                        "agent.tool.done",',
+        "                    # (U02 §7 D-i / §8.3).\n"
+        "                    output, truncated = event.output, False  # 注入：不截断\n"
+        "                    self._publish(\n"
+        '                        "agent.tool.done",',
         _target_test("test_tool_done_output_is_capped_and_marked", file="test_d04b_events_tools"),
         "D04b #3：agent.tool.done 的 output 不截断（超帧上限、且截断不可见）",
     ),
@@ -1978,11 +1992,39 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/api/audit_rpc.py",
-        "        for ordinal, row in _numbered_rows(text):",
-        "        for _index, (ordinal, row) in enumerate(_numbered_rows(text)):\n"
-        "            ordinal = _index + 1  # D07 注入：seq 改成过滤后的下标",
+        "                for ordinal, row in _rows(lines):",
+        "                for _index, (ordinal, row) in enumerate(_rows(lines)):\n"
+        "                    ordinal = _index + 1  # D07 注入：seq 改成过滤后的下标",
         _target_test("test_audit_list_pages_by_sequence", file="test_rpc_read_frames"),
         "D07 #3：`audit.list` 的 `seq` 改成过滤后的下标（坏行之后的行号整体前移，游标失效）",
+    ),
+    # ---- C11：两处「已报未修」的收敛，各一条注入 ----
+    (
+        "postel_studio/api/audit_rpc.py",
+        "                    if len(page) >= limit:\n                        break",
+        "                    pass  # C11 注入：不提前停止，回到「整文件扫描再过滤」",
+        _target_test("test_audit_list_on_a_large_log_does_not_regress", file="test_perf_budgets"),
+        "C11 #1：`audit.list` 读完整个文件才停（Q03-U1 的 442 ms 回归重新出现）",
+    ),
+    (
+        "postel_studio/api/repo_rpc.py",
+        "        self._require(params)",
+        "        pass  # C11 注入：未知仓库 id 不再回 REPO_NOT_BOUND",
+        _target_test(
+            "test_documented_invalid_cases_return_their_registered_code",
+            file="test_protocol_conformance",
+        ),
+        "C11 #4：`repo.unbind` 对未知 id 回 ok（D06 F5 的不一致约定回来了）",
+    ),
+    (
+        "postel_studio/api/runs.py",
+        '"createdAt": persisted.created_at,',
+        '"createdAt": run.created_at,  # C11 注入：直播帧回到 run 行的时钟',
+        _target_test(
+            "test_thread_events_replay_matches_the_live_subscriber",
+            file="test_protocol_conformance",
+        ),
+        "C11 #5：`run.started` 直播帧用 run 行的时钟（重放与直播差 ~1 ms，D06 F4 回来）",
     ),
 )
 

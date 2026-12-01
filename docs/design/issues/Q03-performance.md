@@ -101,7 +101,7 @@ page cache, local `tmpfs` state root — §8) and the re-runnable verdict is the
 
 ```text
 $ uv run python scripts/evidence.py q03
-digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 $ node tools/acceptance/q03_ui.mjs          # Chrome + puppeteer-core only; SKIPs without them
 ```
 
@@ -115,7 +115,7 @@ Backend rows (`q03_perf.py`, 20 turns / 10–20 reads each, first sample per dis
 | T4 | 200-event replay p95 ≤ 150 ms | 2.6 ms | **3.0 ms** | met |
 | B1 | `repo.stats` p95 ≤ 500 ms | 23.3 ms | **25.3 ms** | met |
 | B2 | `repo.file` p95 ≤ 150 ms | 12.1 ms | **12.8 ms** | met |
-| B3 | `audit.list` p95 ≤ 250 ms | 392.0 ms | **442.3 ms** | **missed — recorded** (§4.2) |
+| B3 | `audit.list` p95 ≤ 250 ms | 0.5 ms | **0.7 ms** | met (**fixed by C11**, §4.2) |
 
 UI rows (`q03_ui.mjs`, real Chrome 157, one streaming turn of 3 000 deltas / 60 018 chars):
 
@@ -166,21 +166,27 @@ The same 3 000-delta stream afterwards produces **zero** long tasks (U1) and p95
 **This is the one place Q03 touched a file U10 owns in this wave**; it is confined to the four
 functions above and no other surface, DOM id, class or string changed.
 
-### 4.2 B3: `audit.list` on a 100 000-line log — missed, recorded, not fixed here
+### 4.2 B3: `audit.list` on a 100 000-line log — missed here, **fixed by C11**
 
-Measured 392 ms p50 / 442 ms p95 against a 250 ms budget. The cause is structural, not incidental:
-`AuditService.list` reads the **whole** `audit.jsonl` and `json.loads` every line before filtering
-and stopping at `limit` (`_numbered_rows`). The design's `seq` is a 1-based line ordinal (D07 D5),
-so a paged read only needs a forward line scan that stops after `limit` matching rows — the same
-frame contract, ~40× less work.
+Measured **392 ms p50 / 442 ms p95** against a 250 ms budget when this slice shipped. The cause was
+structural, not incidental: `AuditService.list` read the **whole** `audit.jsonl` and `json.loads`
+every line before filtering and stopping at `limit` (`_numbered_rows`). The design's `seq` is a
+1-based line ordinal (D07 D5), so a paged read only needs a forward line scan that stops after
+`limit` matching rows — the same frame contract, a fraction of the work.
 
-It is **not fixed in Q03** because `src/postel_studio/api/audit_rpc.py` is outside this slice's
-write scope. The budget row carries `accepted_miss: true` + its plan in
-`tools/acceptance/q03_budgets.json`; the harness prints `CHECK − … recorded miss` (kept in the
-evidence digest, so the miss stays visible and turns into `CHECK ✓` the day the read is fixed), and
-`tests/test_perf_budgets.py::test_audit_list_on_a_large_log_does_not_regress_further` fails if the
-read costs more than 3× the full-file scan it performs (timed in the same test, so the guard is
-portable across machines). **Follow-up owner: the next slice that owns `api/audit_rpc.py`.**
+It was **not fixed in Q03** because `src/postel_studio/api/audit_rpc.py` is outside that slice's
+write scope; the row carried `accepted_miss: true` + its plan in
+`tools/acceptance/q03_budgets.json`, the harness printed `CHECK − … recorded miss`, and
+`tests/test_perf_budgets.py` compared the read against the full-file scan it performed.
+
+**C11 (the follow-up owner) fixed it:** the handler now opens the file, numbers the lines and stops
+as soon as `limit` rows matched (still a lazy scan, so a page deep in the file reads only up to its
+offset — that is what a line-ordinal cursor means). Measured on this machine with the same harness
+and fixture: **0.5 ms p50 / 0.7 ms p95** (20 reads), so the row is `CHECK ✓` and the
+`accepted_miss`/`plan` pair is gone. The unit guard is
+`tests/test_perf_budgets.py::test_audit_list_on_a_large_log_does_not_regress`: it still compares
+against the same-test full-file baseline (no wall-clock ceiling, §5) and fails if the reader goes
+back to reading the file.
 
 ### 4.3 Diagnostics that are not budgets
 
@@ -202,7 +208,7 @@ portable across machines). **Follow-up owner: the next slice that owns `api/audi
 
 ```text
 $ uv run python scripts/evidence.py q03
-digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 ```
 
 - **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed, and
@@ -210,9 +216,11 @@ digest sha256:7237aa9254eb6884 · commands 2 · failed 0
   `CHECK` line naming **the budget, never the measured value** — so the digest moves when a verdict
   moves, not when the machine is 3 ms slower; the timings are printed in the table above the
   verdicts and never enter the digest (C07).
-- **Recorded miss**: a row with `accepted_miss: true` (today: B3) prints `CHECK − … recorded miss`
-  instead of failing, and its `plan` lives in the same JSON. The line is kept by the digest, so the
-  miss cannot quietly disappear; the moment the read is fixed the line becomes `CHECK ✓`.
+- **Recorded miss**: a row with `accepted_miss: true` prints `CHECK − … recorded miss` instead of
+  failing, and its `plan` lives in the same JSON. The line is kept by the digest, so the miss cannot
+  quietly disappear; the moment the read is fixed the line becomes `CHECK ✓`. **No row carries it
+  today** — B3 was the only one and C11 fixed it (§4.2); the mechanism stays for the next honest
+  miss.
 - **Unit-level guard**: `tests/test_perf_budgets.py` runs the cheap rows in-process (no subprocess,
   no browser) with the **same** budget constants read from `tools/acceptance/q03_budgets.json`, and
   fails when a budget is exceeded. It also asserts the spec's table (§1) and the JSON agree — a
@@ -270,7 +278,7 @@ re-run after the change (§9).
 
 | # | Item | Owner | Why it is not in Q03 |
 |---|---|---|---|
-| Q03-U1 | `audit.list` should scan the append-only file forward and stop after `limit` rows (D07 D5's line-ordinal `seq` makes that exact); today it parses all 100 000 lines per page (392 ms p50 vs a 250 ms budget) | next slice owning `src/postel_studio/api/audit_rpc.py` | outside Q03's write scope; recorded as `accepted_miss` in `q03_budgets.json` with this plan |
+| ~~Q03-U1~~ | ~~`audit.list` should scan the append-only file forward and stop after `limit` rows~~ — **closed by C11** (`feat/c11-debt-sweep`): the read streams and stops, 392 ms p50 → **0.5 ms p50**, `accepted_miss` removed (§4.2) | C11 (was: next slice owning `src/postel_studio/api/audit_rpc.py`) | fixed, not re-scoped |
 | Q03-U2 | A **DOM memory** budget (renderer RSS, not JS heap) for a 2 000-message thread + a large diff | next UI/perf slice | the instrument G1/M1 chose (JS heap) turned out not to measure DOM memory; a published budget is not retro-fitted onto another instrument (§4.3) |
 | Q03-U3 | Attribute the ≈ 41 ms per-run bootstrap (§4.3): it is 97 % of TTFT on this fixture and independent of the stream | runtime slice | within budget; chasing it is a runtime change, not a measurement |
 | Q03-U4 | The rail renders empty while a `bot.list` refresh is in flight after a long stream ("正在读取 Bot…") | UI slice (U01c/U10) | observed, not measured against any §1 row — reported rather than asserted |

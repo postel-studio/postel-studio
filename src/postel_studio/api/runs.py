@@ -371,9 +371,17 @@ class RunsService:
             raise _fail(INTERNAL, "审批决策超时") from exc
 
     def session_get(self, params: dict[str, object]) -> dict[str, object] | None:
-        """`session.get {threadId, botId?}` → the newest session row, or `null` (no fake row)."""
+        """`session.get {threadId, botId?}` → the newest session row, or `null` (no fake row).
+
+        07 §1.2's unknown-id rule (C11 / D06 F5): a thread id nobody created answers
+        `INVALID_PARAMS`, the same code `thread.get` answers, instead of a `null` that reads like
+        "this thread has no session yet". A **known** thread without a session row still answers
+        `null` — that is the documented "no fabricated row" (D04 A8), not an unknown id.
+        """
         thread_id = protocol.require_id(params, "threadId")
         bot_id = protocol.optional_id(params, "botId")
+        if self._store.get_thread(thread_id) is None:
+            raise _fail(INVALID_PARAMS, "找不到这个会话")
         row = self._store.get_session_for_thread(thread_id, bot_id)
         return None if row is None else session_payload(row)
 
@@ -504,7 +512,7 @@ class RunsService:
         try:
             async for event in runtime.run(request):
                 # D19 rule 1: the event row exists before the topic is published (reverse D04 #2).
-                self._store.append_event(
+                persisted = self._store.append_event(
                     run.thread_id,
                     run_id=run.run_id,
                     event_type=event.type,
@@ -527,6 +535,11 @@ class RunsService:
                     if not accumulated and event.text:
                         accumulated.append(event.text)
                 elif isinstance(event, RunStartedEvent):
+                    # C11 / D06 F4: `createdAt` is the timestamp of the **persisted `run.started`
+                    # event row**, not the run row's. `thread.events` replays *events*, and
+                    # `api/protocol_events.live_frame` reads the event row's clock back, so the two
+                    # clocks (used to differ by ~1 ms) are now one value: the live frame and its
+                    # replay are byte-identical, and the persisted payload does not change.
                     self._publish(
                         "run.started",
                         {
@@ -536,7 +549,7 @@ class RunsService:
                             "state": "running",
                             "provider": event.provider,
                             "model": event.model,
-                            "createdAt": run.created_at,
+                            "createdAt": persisted.created_at,
                         },
                     )
                 elif isinstance(event, ToolStartedEvent):
@@ -560,10 +573,12 @@ class RunsService:
                     )
                 elif isinstance(event, ToolUpdatedEvent):
                     # Same frame cap as `tool.done` (D04b D2): progress text is not exempt from
-                    # the 1 MiB envelope just because it is partial.
-                    output, _ = protocol.bounded_bytes(
-                        event.output, protocol.TOOL_OUTPUT_FRAME_MAX_BYTES
-                    )
+                    # the 1 MiB envelope just because it is partial. `outputTruncated` is on the
+                    # frame too (C11): without it the replayed frame carried a field the live frame
+                    # did not, so a card re-rendered after a reload could not tell a cut output
+                    # from a complete one — and `thread.events` would not equal what the subscriber
+                    # saw. `protocol.frame_output` is the single function both sides call.
+                    output, truncated = protocol.frame_output(event.output)
                     self._publish(
                         "agent.tool.updated",
                         {
@@ -573,6 +588,7 @@ class RunsService:
                             "name": event.name,
                             "state": event.state,
                             "output": output,
+                            "outputTruncated": truncated,
                         },
                     )
                 elif isinstance(event, ToolDoneEvent):

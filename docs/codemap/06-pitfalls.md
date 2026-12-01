@@ -2538,3 +2538,39 @@ presentation）。页面没崩、DOM 也对，**只是用户打字要等**。
 `getBoundingClientRect`）或在**增长中的字符串**上跑正则的处理函数，就是在给主线程排长任务。
 问一句：这个写操作能不能延到一帧一次？读几何属性的那次，能不能和写同帧合并？
 
+
+### T109 ❌ 一个「已注册但没人发」的 topic，会让重放/直播的一致性缺陷一直看不见（C11 已修）
+
+**症状**：`agent.tool.updated` 从 D04 起就在 `frames.KNOWN_TOPICS` 和 07 §4.14.2 里，
+`RunsService._drive` 也有一条把它发成 `agent.tool.updated` 的分支——但**没有任何东西构造
+`ToolUpdatedEvent`**（只有 `runtime/stub.py` 的固定剧本）。D06 把它记成 `NO_PRODUCER_TOPICS`
+的例外。修它的时候才露出第二个缺陷：直播帧不带 `outputTruncated`，而 `protocol_events.live_frame`
+的投影**会**重新算这个字段，于是同一张卡直播与重放不一致（`thread.events` 的契约就是"重放 =
+订阅者看到的帧"）。这个不一致在**没有生产者时永远量不到**——两边都没有行。
+
+**正解（C11）**：给 topic 一个真生产者——`runtime/loop.py` 的工具**重试**是唯一一次"调用还在跑、
+状态变了"的时刻（attempt 抛错 → 退避 0.5–8 s），在那里发一条
+`tool.updated {state:"running", output:"tool execution failed; retrying"}`；直播帧补上
+`outputTruncated`（与 `agent.tool.done` 共用 `protocol.frame_output`），重放与直播逐字段相等，
+`REPLAY_FRAME_EXCEPTIONS` 随之删除。
+
+**通用判据**：一个"注册了但没人发"的 topic / 字段 / 分支，不只是"死代码"——它让**下游一致性
+断言全部空转**（没有行就没有比较）。要么给它生产者，要么从白名单里删掉并写明理由；不要留着
+"以后会有人发"。同理：给某个 topic 补生产者之后，第一件要跑的是**重放↔直播的相等断言**。
+
+### T110 ❌ 把方法改成 async generator，会打断所有按"调用一次"写的反向注入锚点（C11 已修）
+
+**症状**：`LoopRuntime._execute` 从 `async def ... -> ToolResult` 改成 async generator（要在重试时
+`yield` 事件）之后，`tests/test_reverse_checks.py` 里三条注入还在按旧形状改代码：R05 #2 注入的
+`await self._execute(tool_call, cancellation)` 少两个参数（红在 `TypeError`，不是被测断言），
+D04 #2 / D04b #3 的锚点在新增分支后**命中两次**（注入器要求恰好一次）。反向注入的红必须红在
+**被测断言**上，红在 `TypeError` 等于这条防线失效。
+
+**正解（C11）**：改形状的同时改锚点——R05 #2 的注入变成"多消费一次 generator"（语义不变：
+resume 多执行一次），D04b #3 的锚点带上只有 `tool.done` 分支才有的注释行；D04 #2 锚点跟着
+`persisted = self._store.append_event(...)` 的返回绑定一起改。跑
+`uv run pytest tests/test_reverse_checks.py` 验证，而不是只跑被测文件。
+
+**通用判据**：`tests/test_reverse_checks.py` 的字符串锚点是**代码形状的镜像**。任何重命名、
+加返回值、把函数改成 generator、复制一段相同语句，都要顺手 `grep` 那个文件里的锚点；判断标准是
+"注入后红的是被测断言，不是 Python 语法/参数错误"。
