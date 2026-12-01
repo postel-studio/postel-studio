@@ -323,10 +323,41 @@ JS side of the same two constraints is asserted by the browser script's `#serial
 checks (and the page's serializer is compared to the Python output on the same corpus, so a
 divergence fails either way).
 
-## 7. Results (filled by the author from commands, not memory)
+## 7. Results (pasted from the commands; the author ran them on this tree)
 
-_This section is replaced with the gate tail, the CHECK counts and the PR number when the slice is
-done._
+```text
+$ uv run pytest tests/test_u03_mentions.py -q --no-cov
+...............                                                          [100%]
+
+$ node tools/acceptance/u03_markers.mjs
+✅ U03 marker 验收全部通过（12 条 CHECK）
+
+$ node tools/acceptance/u03_mentions.mjs
+✅ U03 提及验收全部通过（32 条 CHECK）
+
+$ node tools/acceptance/u00_coverage.mjs
+CHECK counts ✓  260 行 / todo 125 / done 135，§1 与表格一致
+u00_coverage: 8/8 checks passed
+
+$ bash scripts/check.sh fast
+✅ lint ✅ format ✅ types ✅ docs ✅ layers ✅ codemap ✅ secrets
+质量门禁全部通过
+```
+
+The exact body a mention produces (Bot `Reviewer`, id `bot_01J8Z3K4M5N6P7Q8R9S0T1V2W3`), pasted
+from the browser run's `window.__u03LastSend.body` **and** from `state.db` (they are equal):
+
+```text
+请 reviewer<postel-m-01M8RHQ3G7H3K6MB0GWSD648FT> 看一下这个提交。
+```
+
+(`reviewer` is that run's real Bot name; the fixture/§2 D1 example uses the same shape with the
+fixed ULID above. `markers.parse` on the persisted bytes returns `TextSegment("请 ")`,
+`MentionSegment(visible_name="reviewer")`, `TextSegment(" 看一下这个提交。")`, and `visible_text()`
+is `请 reviewer 看一下这个提交。` — no `@` anywhere in the body.)
+
+Screenshots: `docs/design/shots/u03/` (picker, composer chip, three marker states + code fence,
+cap, round-trip, queue, stop-held, retry, empty scope, legacy disabled, group scope).
 
 ## 8. Open questions / rulings recorded here
 

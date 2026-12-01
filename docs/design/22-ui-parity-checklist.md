@@ -100,14 +100,14 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U01a | rail sections, folders, collapse, selection, keyboard, rail tokens | 39 | 24 | 15 | 32 | 7 |
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 1 | 39 | 30 | 10 |
-| U03 | composer mentions → markers, interrupt, queue, retry | 12 | 12 | 0 | 0 | 12 |
+| U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 6 | 41 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 20 | 0 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 10 | 0 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 1 | 23 | 22 | 2 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 10 | 0 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 12 | 0 | — | 12 |
-| **Total** | | **260** | **96** | **164** | **178** | **73** |
+| **Total** | | **260** | **84** | **176** | **178** | **73** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -483,18 +483,18 @@ The prototype renders mentions as plain text inside message bodies (`Builder`, `
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U03-S01 | interaction | Typing `@` in the composer opens an autocomplete listing the conversation's participants (Bots + folder groups), filterable as you type; `↑/↓` + `Enter`/`Tab` inserts, `Esc` dismisses without inserting. | `dom:u03_mentions.mjs#autocomplete` | todo | spec-derived |
-| U03-S02 | view | A selected mention renders as a chip in the composer (avatar + name + remove `×`), and the chip is a single token for editing purposes (Backspace removes the whole chip). | `dom:u03_mentions.mjs#chip` | todo | spec-derived |
-| U03-S03 | interaction | Serialization: a mention becomes `Reviewer<postel-m-<ULID>>` in the outgoing body — visible plain name plus invisible marker, **no `@` character** anywhere next to a Bot name (doc 14 §2–§3). | `run:u03_markers.mjs#serialize` | todo | spec-derived |
-| U03-S04 | interaction | A Bot-authored body starts with exactly one `<postel-b-<ULID>>`; a body without it is a user message (doc 14 §3). | `run:u03_markers.mjs#bot-prefix` | todo | spec-derived |
-| U03-S05 | interaction | Markers inside code spans/fenced blocks are not parsed (doc 14 §4.2) and the renderer shows them literally inside code. | `dom:u03_mentions.mjs#code-span` | todo | spec-derived |
-| U03-S06 | view | In-app rendering shows the chip as `@Name` with the Bot's identity colour; on GitHub the same body renders as plain `Name` with no user-mention link (recorded Markdown-API fixture, doc 14 §6). | `run:u03_markers.mjs#github-noop` | todo | spec-derived |
-| U03-S07 | interaction | Trust boundary: `<postel-…>` tags in README, issue bodies or any comment not created by our integration are dropped like unknown HTML (doc 14 §4 trust paragraph). | `run:u03_markers.mjs#trust` | todo | spec-derived |
-| U03-S08 | state | Deleted-Bot mention renders the tombstone chip (greyed, `已删除`, non-actionable) — cross-checked with U08. | `dom:u08_markers.mjs#deleted-mention` | todo | spec-derived |
-| U03-S09 | state | Unresolved marker: visible plain name kept, neutral `未知 Bot` tooltip, body intact, no crash (doc 14 §5.2). | `dom:u08_markers.mjs#unresolved` | todo | spec-derived |
-| U03-S10 | interaction | Interrupt: the stop control cancels the current turn server-side (ACP `session/cancel` / runtime `abort`), the turn ends with `stopReason=cancelled`, and the workstream + queued messages are preserved (doc 11 §6, D12). | `run:u02_stop.mjs#interrupt` | todo | spec-derived |
-| U03-S11 | state | Queue: a message typed while a turn is running is queued (visible as "queued" in the thread or composer), dispatched when the turn ends, and survives a stop (doc 11 §6; doc 16 §11 M1 default). | `dom:u03_queue.mjs#queue` | todo | spec-derived |
-| U03-S12 | state | Retry: a failed turn offers retry with the same prompt; the retry produces a new turn row, never overwrites the failed one. | `dom:u03_queue.mjs#retry` | todo | spec-derived |
+| U03-S01 | interaction | Typing `@` in the composer opens an autocomplete listing the conversation's participants (Bots + folder groups), filterable as you type; `↑/↓` + `Enter`/`Tab` inserts, `Esc` dismisses without inserting. | `dom:u03_mentions.mjs#autocomplete` | done | spec-derived |
+| U03-S02 | view | A selected mention renders as a chip in the composer (avatar + name + remove `×`), and the chip is a single token for editing purposes (Backspace removes the whole chip). | `dom:u03_mentions.mjs#chip` | done | spec-derived |
+| U03-S03 | interaction | Serialization: a mention becomes `Reviewer<postel-m-<ULID>>` in the outgoing body — visible plain name plus invisible marker, **no `@` character** anywhere next to a Bot name (doc 14 §2–§3). | `run:u03_markers.mjs#serialize` | done | spec-derived |
+| U03-S04 | interaction | A Bot-authored body starts with exactly one `<postel-b-<ULID>>`; a body without it is a user message (doc 14 §3). | `run:u03_markers.mjs#bot-prefix` | done | spec-derived |
+| U03-S05 | interaction | Markers inside code spans/fenced blocks are not parsed (doc 14 §4.2) and the renderer shows them literally inside code. | `dom:u03_mentions.mjs#code-span` | done | spec-derived |
+| U03-S06 | view | In-app rendering shows the chip as `@Name` with the Bot's identity colour; on GitHub the same body renders as plain `Name` with no user-mention link (recorded Markdown-API fixture, doc 14 §6). | `run:u03_markers.mjs#github-noop` | done | spec-derived |
+| U03-S07 | interaction | Trust boundary: `<postel-…>` tags in README, issue bodies or any comment not created by our integration are dropped like unknown HTML (doc 14 §4 trust paragraph). | `run:u03_markers.mjs#trust` | done | spec-derived |
+| U03-S08 | state | Deleted-Bot mention renders the tombstone chip (greyed, `已删除`, non-actionable) — cross-checked with U08. | `dom:u03_mentions.mjs#deleted-mention` | done | spec-derived |
+| U03-S09 | state | Unresolved marker: visible plain name kept, neutral `未知 Bot` tooltip, body intact, no crash (doc 14 §5.2). | `dom:u03_mentions.mjs#unresolved` | done | spec-derived |
+| U03-S10 | interaction | Interrupt: the stop control cancels the current turn server-side (ACP `session/cancel` / runtime `abort`), the turn ends with `stopReason=cancelled`, and the workstream + queued messages are preserved (doc 11 §6, D12). | `run:u03_mentions.mjs#interrupt` | done | spec-derived |
+| U03-S11 | state | Queue: a message typed while a turn is running is queued (visible as "queued" in the thread or composer), dispatched when the turn ends, and survives a stop (doc 11 §6; doc 16 §11 M1 default). | `dom:u03_mentions.mjs#queue` | done | spec-derived |
+| U03-S12 | state | Retry: a failed turn offers retry with the same prompt; the retry produces a new turn row, never overwrites the failed one. | `dom:u03_mentions.mjs#retry` | done | spec-derived |
 
 ---
 
