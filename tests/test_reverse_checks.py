@@ -1142,8 +1142,9 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
         "postel_studio/remote/github/adapter.py",
         '        require_capability(self.capabilities(), Capability.COMMENT, op="post_comment")\n'
-        "        marker = marker_envelope.marker\n",
-        "        marker = marker_envelope.marker  # 注入：去掉 comment 能力门\n",
+        "        marker = idempotency_prefix(body, marker_envelope.marker)\n",
+        "        marker = idempotency_prefix(body, marker_envelope.marker)  "
+        "# 注入：去掉 comment 能力门\n",
         _target_test(
             "test_post_comment_requires_the_comment_capability_before_any_request",
             file="test_github_write",
@@ -1232,7 +1233,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/markers/serializer.py",
-        "        body = bot_marker(message.bot_id) + body",
+        "        body = bot_marker(message.bot_id, message.attempt_id) + body",
         "        body = body  # 注入：bot marker 不再是正文前缀（G04 的前缀身份被拆）",
         _target_test(
             "test_bot_body_starts_with_the_body_marker_and_g04_prefix_holds",

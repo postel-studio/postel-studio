@@ -1,0 +1,24 @@
+slice = "V08"
+title = "comment idempotency keys on the attempt, not the Bot"
+spec = "docs/design/issues/V08-comment-idempotency.md"
+
+# 正向：本切片的验收 + 纯 marker 语法（doc 14 §2.1 的追加式扩写）+ 一致性套件
+# （fake / local / GitHub 三个 profile，含新的 write_idempotency:authorship）
+[[command]]
+id = "slice-tests"
+argv = [
+    "uv",
+    "run",
+    "pytest",
+    "tests/test_comment_idempotency.py",
+    "tests/test_markers.py",
+    "tests/test_conformance.py",
+    "--no-cov",
+]
+
+# 反向 1：摘掉 marker 里的 attempt 判别符 →「同一 Bot 两条评论」必须红
+# 反向 2/3：参考 fake 退回作者盲 / 退回子串匹配 → 它自己的对齐用例必须红
+# 连同 Q02 的 G1 作者校验注入一起跑，证明两条约束都还在
+[[command]]
+id = "reverse-injection"
+argv = ["uv", "run", "pytest", "tests/test_reverse_checks.py", "-k", "V08 or Q02", "--no-cov"]

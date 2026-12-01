@@ -220,8 +220,95 @@ quoted inside a fence as "already posted" (substring). The real adapter does nei
 
 ## 9. Evidence
 
-Filled at the end of the slice (the green-after run, the gate tail, the diffstat). The red-before
-output above stays: it cannot be regenerated after the fix.
+The red-before output above stays: it cannot be regenerated after the fix. Everything below is the
+tail of the command shown next to it.
+
+### 9.1 Green-after — the same two probes on this branch
+
+```text
+$ PYTHONPATH=src:. uv run python /tmp/v08/probe_green.py
+first call   -> id 2001 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3-01J8Z3K4M5N6P7Q8R9S0T1VX01>round 1: please fix A
+second call  -> id 2002 | <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3-01J8Z3K4M5N6P7Q8R9S0T1VX02>round 2: please fix B
+both attempts posted: True
+retry of round 1 -> 2001 | retry of round 2 -> 2002
+comments stored: ['<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3-01J8Z3K4M5N6P7Q8R9S0T1VX01>round 1: please fix A', '<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3-01J8Z3K4M5N6P7Q8R9S0T1VX02>round 2: please fix B']
+fake returned id: 9001 | author: postel-user | body: <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3-01J8Z3K4M5N6P7Q8R9S0T1VX01>our genuine comment
+stranger returned: False
+fenced substring suppressed: False
+```
+
+Two attempts → two comments, retries converge; the fake returns our comment (author `postel-user`,
+not `mallory`) and is not suppressed by a marker quoted in a fence.
+
+### 9.2 The slice's evidence registry
+
+```text
+$ uv run python scripts/evidence.py v08
+[1/2] slice-tests — PASS
+[2/2] reverse-injection — PASS
+digest sha256:08027a343ba209d6 · commands 2 · failed 0
+```
+
+### 9.3 Reverse injections (09 §2.1)
+
+```text
+$ uv run pytest tests/test_reverse_checks.py --no-cov -k "V08 or Q02" -q
+5 passed
+```
+
+- `Q02 #1` — authorship check removed → `test_g1_a_stranger_cannot_satisfy_our_marker_lookup`
+  red (unchanged from Q02);
+- `Q02 #2` — vault base64 instead of encryption → C1's artifact scan red (unchanged);
+- `V08 #1` — `bot_marker` drops the attempt discriminator (round-trip check disabled with it) →
+  `test_two_comments_from_the_same_bot_are_two_comments` red;
+- `V08 #2` — the fake goes author-blind → `test_the_fake_rejects_a_strangers_marker_copy` red;
+- `V08 #3` — the fake goes substring-based → `test_the_fake_matches_a_prefix_not_a_fenced_substring`
+  red. Two **existing** injections (`G04 #2` capability gate, `G05 #3` bot-marker prefix) kept
+  their semantics with their anchors moved to the changed lines; both still go red.
+
+### 9.4 `bash scripts/check.sh all` (run once on the final code tree)
+
+```text
+=== lint ===      All checks passed!                                        ✅ lint
+=== format ===    440 files already formatted                                ✅ format
+=== types ===     Success: no issues found in 257 source files               ✅ types
+=== test ===      2792 passed, 1 skipped in 124.41s
+                  Required test coverage of 60.0% reached. Total coverage: 90.07%   ✅ test
+=== docs ===      ✅ 文档门禁通过（md 文件 156 / 内联行号 197 / 模块符号行 1619 /
+                  符号行 20 / 行数表 105 / 链接 949 / 页面 id 1）
+=== layers ===    ✅ 层依赖门禁通过（121 个模块，121 条登记）
+=== codemap ===  ✅ 代码与代码地图同时改动
+=== secrets ===   未发现凭据                                               ✅ secrets
+质量门禁全部通过
+```
+
+### 9.5 Diffstat
+
+```text
+ docs/codemap/03-modules/README.md             |  14 +-
+ docs/codemap/03-modules/github.md             |  22 +-
+ docs/codemap/03-modules/markers.md            |  45 +--
+ docs/codemap/03-modules/remote.md             |  25 +-
+ docs/codemap/06-pitfalls.md                   |  30 ++
+ docs/design/14-agent-comment-markers.md       |  30 +-
+ docs/design/issues/V08-comment-idempotency.md | 232 ++++++++++++
+ scripts/evidence/v08.toml                     |  24 ++
+ src/postel_studio/markers/parser.py           |  15 +-
+ src/postel_studio/markers/serializer.py       |  33 +-
+ src/postel_studio/markers/tokens.py           |  29 +-
+ src/postel_studio/remote/adapter.py           |  45 ++-
+ src/postel_studio/remote/fake.py              |  18 +-
+ src/postel_studio/remote/github/adapter.py    |  30 +-
+ src/postel_studio/remote/types.py             |   6 +-
+ tests/conformance/checks.py                   |  50 +++
+ tests/conformance/model.py                    |  19 +
+ tests/conformance/profiles.py                 |  28 ++
+ tests/test_comment_idempotency.py             | 487 ++++++++++++++++++++++++++
+ tests/test_conformance.py                     |   1 +
+ tests/test_markers.py                         |  40 +++
+ tests/test_reverse_checks.py                  |  96 ++++-
+ 22 files changed, 1236 insertions(+), 83 deletions(-)
+```
 
 ## 10. Open questions
 
