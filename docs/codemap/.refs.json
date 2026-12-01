@@ -608,14 +608,14 @@
       "in_line": 0,
       "fingerprint": "| 心跳判活 | `web/assets.py:«N»` `startHeartbeat()` |",
       "target": "src/postel_studio/web/assets.py",
-      "ref": "`web/assets.py:14610`",
+      "ref": "`web/assets.py:14611`",
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
-      "offset": 14539,
-      "anchor": "",
+      "offset": 14540,
+      "anchor": "function startHeartbeat() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14610
+      "last_line": 14611
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -833,14 +833,14 @@
       "in_line": 0,
       "fingerprint": "| 前端入口 | `web/assets.py:«N»` `submitBind()`（真 `<form>`，回车也可） |",
       "target": "src/postel_studio/web/assets.py",
-      "ref": "`web/assets.py:14490`",
+      "ref": "`web/assets.py:14491`",
       "kind": "enclosing",
       "symbol": "INDEX_HTML",
-      "offset": 14419,
-      "anchor": "",
+      "offset": 14420,
+      "anchor": "function submitBind() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14490
+      "last_line": 14491
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
