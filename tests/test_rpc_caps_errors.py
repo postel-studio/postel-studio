@@ -108,7 +108,8 @@ def test_deferred_method_groups_are_unknown_method() -> None:
         "review.revert",
         "session.transcript",
         "session.compact",
-        "task.list",
+        # `task.list` left this list in D07: it is served now (the Actions tab's read), and
+        # `tests/protocol_cases.py` covers its payload/refusals in the conformance suite.
         "system.echo.x",
     ]
     for method in deferred:

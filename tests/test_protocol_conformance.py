@@ -200,6 +200,9 @@ def _make_repo(path: Path, *, origin: str | None = None) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     _git("init", "-q", "--initial-branch=main", cwd=path)
     (path / "README.md").write_text("# demo\n\nA conformance fixture.\n", encoding="utf-8")
+    # D07: a real binary blob, so `repo.file`'s `binary:true` answer is exercised over the wire.
+    (path / "assets").mkdir(exist_ok=True)
+    (path / "assets" / "logo.bin").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00binary")
     _git("add", "-A", cwd=path)
     _git(
         "-c",
@@ -219,9 +222,13 @@ def _make_repo(path: Path, *, origin: str | None = None) -> Path:
 
 def _make_bulk_repo(path: Path, *, files: int = 1001) -> Path:
     """A repository with more tree entries than the cap and a README over the readme cap."""
+    from postel_studio.domain import protocol
+
     path.mkdir(parents=True, exist_ok=True)
     _git("init", "-q", "--initial-branch=main", cwd=path)
     (path / "README.md").write_text("x" * (300 * 1024), encoding="utf-8")
+    # D07: one file above `FILE_MAX_BYTES`, so `repo.file`'s truncation is proven at the boundary.
+    (path / "huge.py").write_text("y" * (protocol.FILE_MAX_BYTES + 4096), encoding="utf-8")
     for index in range(files - 1):
         (path / f"f{index:04d}.txt").write_text(f"{index}\n", encoding="utf-8")
     _git("add", "-A", cwd=path)
@@ -373,6 +380,7 @@ class Fixture:
     root: Path
     repo: Path
     remote_repo: Path
+    stats_remote_repo: Path
     conflict_repo: Path
     bulk_repo: Path
     plain_dir: Path
@@ -713,6 +721,66 @@ async def _caps(driver: Driver, observation: Observation, fixture: Fixture) -> N
     if readme_data.get("truncated") is not True:
         observation.caps.append("repo.readme: truncated must be true past the cap")
 
+    # D07 §4.14.4: `repo.file` ≤ 1 MiB of text (with the real size and `truncated`), and the
+    # binary answer for a file that is not text at all.
+    view_frame = await driver._wire.call(
+        "repo.file", {"repoId": bulk_repo_id, "path": "huge.py", "ref": "main"}
+    )
+    view = cast(dict[str, object], _data_of(view_frame))
+    text = view.get("text")
+    if not isinstance(text, str) or len(text.encode("utf-8")) > protocol.FILE_MAX_BYTES:
+        observation.caps.append("repo.file: text exceeds the 512 KiB view cap")
+    if view.get("truncated") is not True:
+        observation.caps.append("repo.file: truncated must be true past the view cap")
+    if view.get("size") != protocol.FILE_MAX_BYTES + 4096:
+        observation.caps.append(f"repo.file: size must be the real length, got {view.get('size')}")
+    binary_frame = await driver._wire.call(
+        "repo.file",
+        cast(
+            dict[str, object],
+            resolve({"repoId": "$repoId", "path": "assets/logo.bin"}, fixture.world),
+        ),
+    )
+    binary_data = _data_of(binary_frame)
+    binary = cast(dict[str, object], binary_data) if isinstance(binary_data, dict) else {}
+    if binary_frame.get("ok") is not True or binary.get("binary") is not True:
+        observation.caps.append(
+            f"repo.file: a binary blob must answer binary:true ({binary!r}, "
+            f"error {_code_of(binary_frame)})"
+        )
+    if binary.get("text") != "":
+        observation.caps.append("repo.file: a binary blob must carry no text")
+
+    # D07 §4.14.4: `repo.stats` caps — 100 files, 52 weeks, and an exact commit count from git.
+    stats_frame = await driver._wire.call("repo.stats", {"repoId": bulk_repo_id})
+    stats = cast(dict[str, object], _data_of(stats_frame))
+    files = stats.get("files")
+    if not isinstance(files, list) or len(files) > protocol.STATS_FILES_MAX:
+        observation.caps.append(
+            f"repo.stats: {len(files) if isinstance(files, list) else files!r} per-file rows "
+            f"(cap {protocol.STATS_FILES_MAX})"
+        )
+    if stats.get("filesTruncated") is not True:
+        observation.caps.append("repo.stats: filesTruncated must be true past the cap")
+    weeks = stats.get("activity")
+    if not isinstance(weeks, list) or len(weeks) > protocol.STATS_WEEKS_MAX:
+        observation.caps.append("repo.stats: activity must not exceed 52 weeks")
+    window = stats.get("window")
+    if not isinstance(window, dict) or window.get("commits") != 1:
+        observation.caps.append(f"repo.stats: window must report the walk ({window!r})")
+
+    # D07 §4.14.4: the two paged reads refuse a page size over the contract cap (never clamp).
+    for method, params, label in (
+        ("task.list", {"repoId": "$repoId", "limit": protocol.PAGE_SIZE_MAX + 1}, "page ≤ 100"),
+        ("audit.list", {"limit": protocol.PAGE_SIZE_MAX + 1}, "page ≤ 100"),
+    ):
+        frame = await driver._wire.call(
+            method, cast(dict[str, object], resolve(params, fixture.world))
+        )
+        code = _code_of(frame)
+        if code != frames.INVALID_PARAMS:
+            observation.caps.append(f"{method} {label}: expected INVALID_PARAMS, got {code}")
+
     # Tool output: 1 MiB at the loop, 64 KiB on the frame, both with the marker (07 §4.14.1).
     capped, truncated = protocol.frame_output("x" * (protocol.TOOL_OUTPUT_MAX_BYTES + 1))
     if not truncated or not capped.endswith(protocol.TRUNCATION_MARKER):
@@ -870,6 +938,11 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
         remote_repo = _make_repo(
             root / "work" / "remote", origin="https://github.com/octo/demo.git"
         )
+        # A second GitHub-origin checkout that nothing unbinds: `repo.stats`'s GitHub refusal has
+        # to run while the binding still exists (the first one is unbound by the deletes).
+        stats_remote_repo = _make_repo(
+            root / "work" / "remote-stats", origin="https://github.com/octo/demo.git"
+        )
         conflict_repo = _make_repo(root / "work" / "conflict")
         (conflict_repo / "AGENTS.md").write_text("permission: L1\n", encoding="utf-8")
         _git("add", "-A", cwd=conflict_repo)
@@ -916,6 +989,7 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
             world: dict[str, object] = {
                 "repoPath": str(repo),
                 "remoteRepoPath": str(remote_repo),
+                "statsRemoteRepoPath": str(stats_remote_repo),
                 "conflictRepoPath": str(conflict_repo),
                 "plainDirPath": str(plain_dir),
                 "githubToken": TEST_TOKEN,
@@ -938,6 +1012,7 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
                 root=root,
                 repo=repo,
                 remote_repo=remote_repo,
+                stats_remote_repo=stats_remote_repo,
                 conflict_repo=conflict_repo,
                 bulk_repo=bulk_repo,
                 plain_dir=plain_dir,

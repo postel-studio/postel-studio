@@ -53,13 +53,14 @@ METHOD_NAME: Final = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 
 #: Methods `07` documents inside a table but marks as not implemented yet. The suite asserts each
 #: one still answers `UNKNOWN_METHOD` (an honest refusal is part of the contract too).
+#: D07 removed `task.list` from this set: it is served now, and the suite's own
+#: `test_every_documented_method_is_routed_or_declared_not_implemented` requires that change.
 NOT_IMPLEMENTED: Final[frozenset[str]] = frozenset(
     {
         "candidate.push",
         "candidate.open_pr",
         "memory.charter.set",
         "permission.check",
-        "task.list",
     }
 )
 

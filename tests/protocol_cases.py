@@ -70,6 +70,63 @@ TREE_ENTRY = Payload(("path", "type", "sha", "size"), exact=True)
 README = Payload(("path", "text", "truncated"), exact=True)
 COMMIT = Payload(("sha", "message", "author", "date", "parents"), exact=True)
 BRANCH = Payload(("name", "sha", "isCurrent", "upstream"), exact=True)
+# D07 §4.14.4: `fileView` — exactly the eight documented fields.
+FILE_VIEW = Payload(
+    ("path", "ref", "size", "text", "bytes", "truncated", "binary", "encoding"), exact=True
+)
+# D07 §4.14.4: `stats`. `window` and the four `*Truncated` flags are part of the contract: a
+# number derived from a bounded walk must not be able to look like a global one.
+STATS_WINDOW = Payload(("commits", "truncated"), exact=True)
+WEEK = Payload(("week", "commits"), exact=True)
+FILE_CHANGES = Payload(("path", "changes", "insertions", "deletions"), exact=True)
+LANGUAGE = Payload(("name", "files", "bytes"), exact=True)
+STATS = Payload(
+    (
+        "ref",
+        "commits",
+        "contributors",
+        "firstCommitAt",
+        "lastCommitAt",
+        "window",
+        "activity",
+        "files",
+        "filesTruncated",
+        "lastTouched",
+        "lastTouchedTruncated",
+        "languages",
+        "languagesTruncated",
+    ),
+    exact=True,
+    nested={
+        "window": STATS_WINDOW,
+        "activity": Array(WEEK),
+        "files": Array(FILE_CHANGES),
+        "languages": Array(LANGUAGE),
+    },
+)
+# D07 §4.14.4: `issue` — six fields; `author` is the login, like `pr.author`.
+ISSUE = Payload(("number", "title", "body", "state", "labels", "author"), exact=True)
+ISSUE_LIST = Payload(("issues", "nextCursor"), exact=True, nested={"issues": Array(ISSUE)})
+# D07 §4.14.4: a `task.list` row is the `task` payload plus `repoId` / `durationMs`. Every field is
+# present (null when there is nothing to say): a row whose key set shrinks would break the table.
+TASK_ROW = Payload(
+    (
+        "taskId",
+        "repoId",
+        "botId",
+        "state",
+        "prompt",
+        "baseRef",
+        "createdAt",
+        "startedAt",
+        "endedAt",
+        "durationMs",
+        "errorCode",
+        "candidateId",
+    ),
+    exact=True,
+)
+TASK_LIST = Payload(("tasks", "nextCursor"), exact=True, nested={"tasks": Array(TASK_ROW)})
 DIFF = Payload(
     ("stat", "patch", "truncated"),
     exact=True,
@@ -364,9 +421,10 @@ TASK = Payload(
     ("taskId", "botId", "state", "prompt", "baseRef", "createdAt"),
     optional=("startedAt", "endedAt", "errorCode", "candidateId"),
 )
-AUDIT_ROW = Payload(
-    ("at", "botId", "permission", "action", "resource", "effect", "source"), exact=True
-)
+# D07 D5: the stored row verbatim + `seq` (its 1-based line in `audit.jsonl`, the paging cursor).
+# NOT `exact`: `runner.RunAudit` writes five more fields (`tool`, `callId`, `argsHash`,
+# `resultBytes`, `durationMs`) and the frame passes them through on purpose.
+AUDIT_ROW = Payload(("at", "botId", "permission", "action", "resource", "effect", "source", "seq"))
 CANDIDATE = Payload(
     (
         "candidateId",
@@ -541,6 +599,19 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         Payload(("commits", "nextCursor"), exact=True, nested={"commits": Array(COMMIT)}),
     ),
     Case("repo.branches", {"repoId": "$repoId"}, "§4.5", Array(BRANCH)),
+    # -- D07: the read frames the repo views lacked --------------------------
+    Case(
+        "repo.file",
+        {"repoId": "$repoId", "path": "README.md", "ref": "main"},
+        "§4.14.4",
+        FILE_VIEW,
+        note="the Code tab's file view: text at a ref, size and `bytes` both reported",
+    ),
+    Case("repo.stats", {"repoId": "$repoId", "ref": "main"}, "§4.14.4", STATS),
+    # A local checkout has no issue tracker: an empty page, not an error (G06 D11).
+    Case("remote.issue.list", {"repoId": "$repoId"}, "§4.14.4", ISSUE_LIST),
+    # `task.list` before any task ran: the honest empty page an unused repo answers.
+    Case("task.list", {"repoId": "$repoId"}, "§4.14.4", TASK_LIST),
     Case("repo.diff", {"repoId": "$repoId", "base": "main", "head": "main"}, "§4.6", DIFF),
     Case("repo.list", {}, "§2.2", Array(REPO_LIST_ITEM)),
     Case("repo.update", {"repoId": "$repoId", "reviewPolicy": "manual"}, "§4.14.1", REPO_V10),
@@ -559,12 +630,36 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         REPO_V10,
         save=(Capture("remoteRepoId", "repoId"),),
     ),
+    # D07: the Issues tab's read, against the real loopback fake server (2 issues per page).
+    Case(
+        "remote.issue.list",
+        {"repoId": "$remoteRepoId"},
+        "§4.14.4",
+        ISSUE_LIST,
+        save=(Capture("issueCursor", "nextCursor"),),
+    ),
+    Case(
+        "remote.issue.list",
+        {"repoId": "$remoteRepoId", "cursor": "$issueCursor"},
+        "§4.14.4",
+        ISSUE_LIST,
+        note="page 2 of the same query: the cursor is opaque and page-bound",
+    ),
     Case(
         "repo.bind",
         {"path": "$conflictRepoPath"},
         "§4.1",
         REPO_BOUND,
         save=(Capture("conflictRepoId", "repoId"),),
+    ),
+    # A second GitHub binding that no case unbinds: `repo.stats`'s GitHub refusal (D07 D2) has to
+    # run while the binding still exists, and the first one is removed by the deletes in phase 4.
+    Case(
+        "repo.bind",
+        {"path": "$statsRemoteRepoPath", "remoteKind": "github"},
+        "§4.14.1",
+        REPO_V10,
+        save=(Capture("statsRemoteRepoId", "repoId"),),
     ),
     # -- bots ----------------------------------------------------------------
     Case("bot.create", {"name": "builder"}, "§4.14.1", BOT_V10, save=(Capture("botId", "botId"),)),
@@ -907,10 +1002,36 @@ CONTEXT_CONFLICT_TASK = Case(
 )
 TASK_STATUS = Case("task.status", {"taskId": "$taskId"}, "§4.3", TASK)
 TASK_LATEST = Case("task.latest", {"botId": "$makerBotId"}, "§2.4", TASK)
+# D07: the Actions tab's read — real runs of this repo, newest first, with the paged cursor.
+TASK_LIST_BY_REPO = Case(
+    "task.list",
+    {"repoId": "$repoId"},
+    "§4.14.4",
+    TASK_LIST,
+    save=(Capture("taskCursor", "nextCursor"),),
+)
+TASK_LIST_BY_BOT = Case(
+    "task.list", {"botId": "$makerBotId", "state": "succeeded"}, "§4.14.4", TASK_LIST
+)
 #: `task.cancel` needs a *live* task: cancelling a terminal one is INVALID_PARAMS by contract
 #: (§4.3), and that is the refusal below. The valid case runs against the parked worker.
 TASK_CANCEL = Case("task.cancel", {"taskId": "$blockedTaskId"}, "§4.3", TASK)
 AUDIT = Case("audit.list", {"botId": "$makerBotId"}, "§2.6", Array(AUDIT_ROW))
+# D07 D5: the repo-scoped read the Security tab uses (one call, not the page's `bot.list` join),
+# and the paged continuation with an `afterSeq` cursor taken from the row that just arrived.
+AUDIT_BY_REPO = Case(
+    "audit.list",
+    {"repoId": "$repoId", "limit": 2},
+    "§2.6 / §4.14.4",
+    Array(AUDIT_ROW),
+    save=(Capture("auditSeq", "0.seq"),),
+)
+AUDIT_AFTER_SEQ = Case(
+    "audit.list",
+    {"repoId": "$repoId", "afterSeq": "$auditSeq", "limit": 1},
+    "§2.6 / §4.14.4",
+    Array(AUDIT_ROW),
+)
 CONFLICT_STATUS = Case("task.status", {"taskId": "$conflictTaskId"}, "§4.3", TASK)
 TERMINAL_CANCEL: Final[Refusal] = Refusal(
     "task.cancel", {"taskId": "$taskId"}, "INVALID_PARAMS", "§4.3 (terminal task)"
@@ -922,6 +1043,10 @@ TASK_CASES: Final[tuple[Case | Refusal, ...]] = (
     TASK_LATEST,
     TERMINAL_CANCEL,
     AUDIT,
+    AUDIT_BY_REPO,
+    AUDIT_AFTER_SEQ,
+    TASK_LIST_BY_REPO,
+    TASK_LIST_BY_BOT,
     BLOCKING_TASK,
     BUSY_DISPATCH,
     TASK_CANCEL,
@@ -1174,8 +1299,61 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     Refusal("candidate.reject", {"candidateId": "$unknownCandidateId"}, "INVALID_PARAMS", "§4.13"),
     Refusal("thread.create", {"kind": "banana", "botId": "$botId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("thread.get", {"threadId": "$unknownThreadId"}, "INVALID_PARAMS", "§4.14.1"),
+    # -- D07 §4.14.4: the read frames' own rules ---------------------------
+    Refusal("repo.file", {"repoId": "$repoId"}, "INVALID_PARAMS", "§4.14.4（缺 path）"),
+    Refusal(
+        "repo.file",
+        {"repoId": "$repoId", "path": "src/../../etc/passwd"},
+        "INVALID_PARAMS",
+        "§4.14.4（路径必须是仓库相对、不含 `..`）",
+    ),
+    Refusal(
+        "repo.file",
+        {"repoId": "$repoId", "path": "no-such-file.txt"},
+        "INVALID_PARAMS",
+        "§4.14.4（该 ref 上不存在这个路径）",
+    ),
+    Refusal(
+        "repo.file",
+        {"repoId": "$repoId", "path": "README.md", "ref": "no-such-ref"},
+        "BAD_REF",
+        "§4.14.4 / §1.3",
+    ),
+    Refusal(
+        "repo.file", {"repoId": "$unknownRepoId", "path": "README.md"}, "REPO_NOT_BOUND", "§4.14.4"
+    ),
+    Refusal("repo.stats", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.4"),
+    Refusal("repo.stats", {"repoId": "$repoId", "ref": "no-such-ref"}, "BAD_REF", "§4.14.4"),
+    # A GitHub binding's numbers are a different question (D2): refuse rather than answer with the
+    # checkout's git.
+    Refusal(
+        "repo.stats", {"repoId": "$statsRemoteRepoId"}, "NOT_SUPPORTED", "§4.14.4（只读本地 git）"
+    ),
+    Refusal(
+        "remote.issue.list",
+        {"repoId": "$remoteRepoId", "state": "banana"},
+        "INVALID_PARAMS",
+        "§4.14.4（state 闭集 open/closed）",
+    ),
+    Refusal("remote.issue.list", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.4"),
+    Refusal("task.list", {}, "INVALID_PARAMS", "§4.14.4（repoId/botId 恰好一个）"),
+    Refusal(
+        "task.list",
+        {"repoId": "$repoId", "botId": "$makerBotId"},
+        "INVALID_PARAMS",
+        "§4.14.4（两个作用域都给）",
+    ),
+    Refusal("task.list", {"repoId": "$repoId", "state": "banana"}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("task.list", {"repoId": "$repoId", "limit": 101}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("task.list", {"repoId": "$repoId", "limit": 0}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("task.list", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("task.list", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.4"),
+    Refusal("audit.list", {"repoId": "$unknownRepoId"}, "REPO_NOT_BOUND", "§4.14.4"),
+    Refusal("audit.list", {"afterSeq": -1}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("audit.list", {"afterSeq": True}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("audit.list", {"limit": 101}, "INVALID_PARAMS", "§4.14.4"),
+    Refusal("audit.list", {"botId": 7}, "INVALID_PARAMS", "§4.14.4"),
     # -- documented but not implemented: an honest UNKNOWN_METHOD ----------
-    Refusal("task.list", {"botId": "$botId"}, "UNKNOWN_METHOD", "§2.4 (未实现)"),
     Refusal(
         "permission.check", {"botId": "$botId", "need": "write"}, "UNKNOWN_METHOD", "§2.7 (未实现)"
     ),
