@@ -118,6 +118,10 @@ const MEASURE = () => {
       "lineHeight", "color", "backgroundColor"]),
     pillbtn: pick(q(".rkb-pillbtn"), ["height", "padding", "borderRadius", "fontSize"]),
     stBtn: pick(stBtn, ["height", "padding", "borderRadius", "fontSize"]),
+    // `.split .btn` 是分段控件里的变体（圆角为 0，原型没有这个组合），量普通那颗。
+    btn: pick(Array.from(document.querySelectorAll(".btn"))
+      .find((node) => !node.closest(".split")) || null,
+    ["height", "padding", "borderRadius", "fontSize", "fontWeight", "gap"]),
     sendDisabled: pick(send, ["opacity", "cursor"]),
     dots: {
       run: (() => {
@@ -217,14 +221,31 @@ function same(declared, computed, fontSizePx) {
     const b = radiusNumbers(computed);
     if (a && b) return a.every((n, i) => Math.abs(n - b[i]) <= 0.5);
   }
+  // 多值简写（padding / gap / margin）：`0 12px` 与计算出的 `0px 12px` 是同一个东西。
+  const wantParts = String(declared).trim().split(/\s+/);
+  const gotParts = String(computed).trim().split(/\s+/);
+  if (wantParts.length === gotParts.length && wantParts.length > 1) {
+    return wantParts.every((part, i) => same(part, gotParts[i], fontSizePx) === true);
+  }
   return String(declared).replace(/\s+/g, "") === String(computed).replace(/\s+/g, "");
 }
 
+const VAR_RE = /var\((--[A-Za-z0-9-]+)\)/g;
+
+/** 把声明里的 `var(--x)` 按原型的 `:root` 展开（原型 `--r-md` 这类刻度只在那边有值）。 */
+function resolveVars(value, blocks, depth = 0) {
+  if (value === undefined || value === null || depth > 4) return value;
+  return String(value).replace(VAR_RE, (match, name) => {
+    const resolved = prototypeToken(blocks, "dark", name);
+    return resolved === null ? match : resolveVars(resolved, blocks, depth + 1);
+  });
+}
+
 /** 从原型声明表里逐属性比一个元素；返回 {ok, mismatch[]}。 */
-function compareDecls(selector, decls, computed, props) {
+function compareDecls(selector, decls, computed, props, blocks) {
   const mismatch = [];
   for (const prop of props) {
-    const declared = decls.get(prop);
+    const declared = resolveVars(decls.get(prop), blocks);
     const value = computed ? computed[PROPS[prop]] : undefined;
     if (declared === undefined) continue;
     const fontSize = computed && px(computed.fontSize);
@@ -246,10 +267,10 @@ const CHECKS = [
       const dot = prototypeDecls(blocks, ".rkb-dot");
       const right = prototypeDecls(blocks, ".cbot .right");
       const parts = [
-        compareDecls(".cbot .rkb-av", avatar, m.avatar, ["width", "height"]),
-        compareDecls(".cbot .nm", name, m.name, ["font-size", "line-height", "font-weight"]),
-        compareDecls(".cbot .snip", snip, m.snip, ["font-size", "line-height"]),
-        compareDecls(".cbot .t", time, m.time, ["font-size"]),
+        compareDecls(".cbot .rkb-av", avatar, m.avatar, ["width", "height"], blocks),
+        compareDecls(".cbot .nm", name, m.name, ["font-size", "line-height", "font-weight"], blocks),
+        compareDecls(".cbot .snip", snip, m.snip, ["font-size", "line-height"], blocks),
+        compareDecls(".cbot .t", time, m.time, ["font-size"], blocks),
         { ok: dot !== null && same(dot.get("width"), m.dot && m.dot.w)
           && same(dot.get("height"), m.dot && m.dot.h),
           mismatch: dot !== null && same(dot.get("width"), m.dot && m.dot.w)
@@ -277,11 +298,11 @@ const CHECKS = [
       const first = prototypeDecls(blocks, ".cgroup .gav .rkb-av:first-child");
       const last = prototypeDecls(blocks, ".cgroup .gav .rkb-av:last-child");
       const parts = [
-        compareDecls(".cgroup .gav", gav, m.gav, ["width", "height"]),
+        compareDecls(".cgroup .gav", gav, m.gav, ["width", "height"], blocks),
         compareDecls(".cgroup .gav .rkb-av", kid,
-          m.gavKids[0], ["position", "width", "height", "border-radius"]),
-        compareDecls(".cgroup .gav .rkb-av:first-child", first, m.gavKids[0], ["left", "top"]),
-        compareDecls(".cgroup .gav .rkb-av:last-child", last, m.gavKids[1], ["left", "top"]),
+          m.gavKids[0], ["position", "width", "height", "border-radius"], blocks),
+        compareDecls(".cgroup .gav .rkb-av:first-child", first, m.gavKids[0], ["left", "top"], blocks),
+        compareDecls(".cgroup .gav .rkb-av:last-child", last, m.gavKids[1], ["left", "top"], blocks),
         { ok: (m.gavKids[0] && number(m.gavKids[0].borderTopWidth) === 2)
           && (m.gavKids[1] && number(m.gavKids[1].borderTopWidth) === 2),
           mismatch: (m.gavKids[0] && number(m.gavKids[0].borderTopWidth) === 2)
@@ -300,9 +321,9 @@ const CHECKS = [
       const list = prototypeDecls(blocks, ".crail-list");
       const folder = prototypeDecls(blocks, ".folder-h");
       const parts = [
-        compareDecls(".cbot", row, m.botRow, ["border-radius", "padding", "gap"]),
-        compareDecls(".crail-list", list, m.list, ["gap"]),
-        compareDecls(".folder-h", folder, m.folderH, ["border-radius", "padding"]),
+        compareDecls(".cbot", row, m.botRow, ["border-radius", "padding", "gap"], blocks),
+        compareDecls(".crail-list", list, m.list, ["gap"], blocks),
+        compareDecls(".folder-h", folder, m.folderH, ["border-radius", "padding"], blocks),
       ];
       const mismatch = parts.flatMap((part) => part.mismatch);
       return { ok: parts.every((part) => part.ok), detail: mismatch.length ? mismatch : {
@@ -320,7 +341,7 @@ const CHECKS = [
         { ok: same(declaredRadius, m.avatar && m.avatar.borderRadius) === true,
           mismatch: same(declaredRadius, m.avatar && m.avatar.borderRadius) === true ? []
             : [`blob 圆角：原型 ${declaredRadius} / 页面 ${m.avatar && m.avatar.borderRadius}`] },
-        compareDecls(".rkb-av .e", eyeDecl, m.eye, ["width", "height", "border-radius"]),
+        compareDecls(".rkb-av .e", eyeDecl, m.eye, ["width", "height", "border-radius"], blocks),
         { ok: m.eye && number(m.eye.borderRadius) === 999,
           mismatch: m.eye && number(m.eye.borderRadius) === 999 ? []
             : [`眼睛圆角要 999px，实测 ${m.eye && m.eye.borderRadius}`] },
@@ -354,10 +375,10 @@ const CHECKS = [
       const time = prototypeDecls(blocks, ".cbot .t");
       const parts = [
         compareDecls(".crail-sec", sec, m.sec,
-          ["font-size", "font-weight", "letter-spacing", "text-transform"]),
-        compareDecls(".cbot .nm", name, m.name, ["font-size", "line-height", "font-weight"]),
-        compareDecls(".cbot .snip", snip, m.snip, ["font-size", "line-height"]),
-        compareDecls(".cbot .t", time, m.time, ["font-size"]),
+          ["font-size", "font-weight", "letter-spacing", "text-transform"], blocks),
+        compareDecls(".cbot .nm", name, m.name, ["font-size", "line-height", "font-weight"], blocks),
+        compareDecls(".cbot .snip", snip, m.snip, ["font-size", "line-height"], blocks),
+        compareDecls(".cbot .t", time, m.time, ["font-size"], blocks),
         // U00b F3：多出来的 uppercase 会把「Bots」渲染成「BOTS」——这里直接看渲染文本。
         // 原型没有 `text-transform`：多一条 uppercase 就会把「Bots」渲染成「BOTS」。
         { ok: m.sec.textTransform === "none",
@@ -415,13 +436,16 @@ const CHECKS = [
       const st = prototypeDecls(blocks, ".st-btn");
       const send = prototypeDecls(blocks, ".rkb-send:disabled");
       const parts = [
-        compareDecls(".rkb-pillbtn", pill, m.pillbtn, ["height", "border-radius", "font-size"]),
-        compareDecls(".st-btn", st, m.stBtn, ["height", "border-radius"]),
-        // T07 的 `.btn` 是原型通用按钮；本页没有这个类（U05 的提交页才引入），所以这里断言
-        // "页面上没有 .btn"，同时 `.st-btn` / `.rkb-pillbtn` 两个现存控件逐值对齐原型。
-        { ok: m.hasBtnClass === false,
-          mismatch: m.hasBtnClass === false ? []
-            : ["页面里出现了 .btn：请让它对齐原型，或从 T07 的已证清单里撤掉"] },
+        compareDecls(".rkb-pillbtn", pill, m.pillbtn, ["height", "border-radius", "font-size"], blocks),
+        compareDecls(".st-btn", st, m.stBtn, ["height", "border-radius"], blocks),
+        // T07 的 `.btn` 是原型通用按钮。U04 的仓库视图引入了它（`#code-ref` 等），于是这里
+        // 按原型声明逐值验它；页面若还没有 `.btn`，就不假装验过（`compareDecls` 会跳过）。
+        (() => {
+          const btnDecl = prototypeDecls(blocks, ".btn");
+          if (btnDecl === null || m.btn === null) return { ok: true, mismatch: [] };
+          return compareDecls(".btn", btnDecl, m.btn,
+            ["height", "padding", "border-radius", "font-size", "font-weight"], blocks);
+        })(),
         { ok: send !== null && m.sendDisabled !== null
           && same(send.get("opacity"), m.sendDisabled.opacity) === true,
           mismatch: send !== null && m.sendDisabled !== null

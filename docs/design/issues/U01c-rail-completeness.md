@@ -48,7 +48,7 @@ cell, which is what `u00_coverage.mjs#row-shape` requires).
 | U01a-T03 | blob geometry + eyes `3.5×5.5px` + `.sh1`–`.sh10` | todo — no geometry assertion | done | `css:u_tokens.mjs#blob-avatar` |
 | U01a-T04 | label 11/600/.05em; name 13.5/19/500; snippet 11.5/16; time 10.5 | todo — no assertion; time element did not exist | done | `css:u_tokens.mjs#rail-type` |
 | U01a-T06 | `--font` / `--cjk` / `--mono` defined and used; no page falls back to a different family | todo — **none of the three was defined**; `body` used a literal stack (defect F4) | done | `css:u_tokens.mjs#font-stack` |
-| U01a-T07 | control states: `.btn`, `.rkb-pillbtn`, `.st-btn`, `#rkb-send:disabled` | todo — two of the four did not exist in the page | done | `css:u_tokens.mjs#button-states` |
+| U01a-T07 | control states: `.btn`, `.rkb-pillbtn`, `.st-btn`, `#rkb-send:disabled` | todo — two of the four did not exist in the page | done | `css:u_tokens.mjs#button-states`（`.btn` 由 U04 的仓库视图引入，harness 连同 `var(--r-md)` 一起按原型验） |
 
 Rows deliberately **not** flipped (they are in the same 24 but are not this slice's scope, and the
 gate must stay honest):
