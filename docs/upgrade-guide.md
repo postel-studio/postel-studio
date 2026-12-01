@@ -128,9 +128,9 @@ first; a failure anywhere leaves the database at the previous step.
 
 | Step | Snapshot written | What the step adds | What happens to your existing data |
 |---|---|---|---|
-| v7 → v8 | `state.db.v7.bak` | the **runtime tables** (threads, messages, events, runs, tool calls, approvals, sessions, transcripts index, usage) + `tasks.thread_id` | repos, bots, tasks, leases and candidates are copied forward untouched; the new chat/run tables start empty |
+| v7 → v8 | `state.db.v7.bak` | the **chat/runtime tables** (threads, messages, runs, events, approvals, tool calls, sessions, usage, audit log, plus bot folders and chat groups) + `tasks.thread_id` | repos, bots, tasks, leases and candidates are copied forward untouched; the new chat/run tables start empty |
 | v8 → v9 | `state.db.v8.bak` | the **repo domain** (worktrees, workstreams, submissions, review rounds/comments/decisions) + eight `repos` columns + the **candidates → submissions** copy | every historical candidate becomes exactly one submission (`legacy_candidate_id`); the old `candidate` rows stay where they are — the copy is additive |
-| v9 → v10 | `state.db.v9.bak` | the **bots rebuild** (global identity, tombstones) + `remote_accounts` / `remote_comment_refs` | bots keep their history and get a global id; the old repo is kept as an `origin_repo_id` hint. Duplicate names across repos are renamed and the report says which. Deleted bots become tombstones, not missing rows |
+| v9 → v10 | `state.db.v9.bak` | the **bots rebuild** (global identity, `deleted_at` tombstone column) + `remote_accounts` / `remote_comment_refs` | bots keep their history and get a global id; the old repo is kept as an `origin_repo_id` hint. Duplicate names across repos are renamed and the report says which. Tombstones apply to future deletes — bots deleted before the upgrade were already hard-deleted and cannot be resurrected |
 
 Everything else in `state.db` is carried forward by SQLite itself; **transcripts are files, not
 rows** (`transcripts/<thread>.jsonl`), and a GitHub account's token-free metadata is mirrored into
@@ -158,6 +158,9 @@ Read this before you upgrade; each line is a one-way door, not a caveat.
 5. **The candidate → submission copy cannot be "un-copied" without a snapshot.** It is additive
    (old candidates remain), but once the new kernel has written v9/v10-shaped rows, no shipped
    command turns them back into the v7 shape; only restoring `state.db.v7.bak` does.
+6. **Rows an older kernel deleted stay deleted.** v10 adds tombstones for *future* deletes; it does
+   not resurrect history the old schema had already removed. That is a property of the old data,
+   not something a migration can repair.
 
 **Do not downgrade by deleting `state.db`.** That is just point 1 above, seen from the terminal: an
 old build writing to a new schema would be silent data corruption, so it refuses instead. `doctor`

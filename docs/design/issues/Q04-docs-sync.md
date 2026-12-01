@@ -127,10 +127,11 @@ The execution test is written **before** the guide sections it asserts exist; on
 fails for the missing migrations/irreversibility contract (captured on the base, before the edit):
 
 ```text
-$ uv run pytest tests/test_upgrade_guide.py -q --no-cov
+$ uv run pytest tests/test_upgrade_guide.py -q --no-cov -k names_what_migrates
 FAILED tests/test_upgrade_guide.py::test_guide_names_what_migrates_and_what_is_not_reversible
-AssertionError: the guide must name each schema step and what it adds
-assert False
+>       assert "what migrates" in lowered, "the guide must have a 'what migrates' section"
+E       AssertionError: the guide must have a 'what migrates' section
+E       assert 'what migrates' in '# backup, upgrade, restore and rollback\n…'
 1 failed
 ```
 
@@ -141,6 +142,49 @@ contract it executes.
 ## 7. Evidence
 
 <!-- evidence:begin -->
+<!-- 由 `python scripts/spec.py render Q04 --base d0a5d8981 --head HEAD` 生成；不要手改（09 §3.4）。 -->
+```text
+$ uv run python scripts/evidence.py q04
+[1/3] docs-gates — PASS
+      ✅ 文档门禁通过
+      ✅ docs
+      质量门禁全部通过
+[2/3] guide-execution — PASS
+      6 passed in <t>
+[3/3] upgrade-matrix — PASS
+      CHECK ✓ build
+      CHECK ✓ install
+      CHECK ✓ manifest
+      CHECK ✓ upgrade-v7
+      CHECK ✓ upgrade-v8
+      CHECK ✓ upgrade-v9
+      CHECK ✓ rollback-v9
+      CHECK ✓ backup-restore
+digest sha256:9f9419b8c57601bb · commands 3 · failed 0
+
+$ git log --oneline d0a5d8981..HEAD
+80db2b291 test(q04): execute the upgrade guide on a v7 root and cite the wheel-level matrix
+74f87b10e docs(q04): make the DoD, the plan and the codemap describe the 0.3.0 tree
+e6ec70651 docs(q04): audit the DoD, the front door, the plan and the upgrade guide against the 0.3.0 tree
+
+$ git diff --stat d0a5d8981...HEAD
+docs/codemap/.refs.json             |  16 +--
+ docs/codemap/01-overview.md         | 352 +++++++++++++++++++++++++++++-----------------------
+ docs/codemap/03-modules/README.md   |   1 +
+ docs/codemap/03-modules/domain.md   |  19 ++-
+ docs/codemap/README.md              | 220 ++++++++++++++++++++-------------
+ docs/design/09-slice-dod.md         | 149 ++++++++++++++++------
+ docs/design/15-build-plan-70.md     |  85 ++++++++++++-
+ docs/design/README.md               |   9 +-
+ docs/design/issues/Q04-docs-sync.md | 159 ++++++++++++++++++++++++
+ docs/design/prototype/README.md     |  13 +-
+ docs/upgrade-guide.md               |  53 +++++++-
+ scripts/evidence/q04.toml           |  24 ++++
+ tests/test_upgrade_guide.py         | 375 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 13 files changed, 1179 insertions(+), 296 deletions(-)
+checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
+reverse-injection: 189 entries in tests/test_reverse_checks.py
+```
 <!-- evidence:end -->
 
 ## 8. Not done / open questions

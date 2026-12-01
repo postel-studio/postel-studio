@@ -2,7 +2,7 @@
 
 > 上游：[README.md](README.md) · 相关：[02-layers](02-layers.md) · [03/server](03-modules/server.md) · [03/protocol](03-modules/protocol.md)
 >
-> 本页按 **M4 / `0.3.0`**（schema v10）重写（Q04）：上一版停在 S20/`v0.2.0`，把 D04b、原生
+> 本页按 **M4 / `0.3.0`**（schema v10）重写（Q04）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
 > runtime 的接线、真实审批、topic 与调度都列成了「还没有」。
 
 ---
@@ -50,7 +50,8 @@ S20 让网关 handler 跑进线程池，**C01 把就绪标记挪到迁移之后*
 │                   ├─ 连接级：subscribe / thread.subscribe            │
 │                   ├─ 业务：dispatch() → Providers → store/service    │
 │                   └─ 事件：EventHub → 每连接队列 → event 帧           │
-│   ⑧ finally：等 worker 收场 → 关 store 连接 → 删 server.json/token/锁 │
+│   ⑧ finally：等 worker 收场 → 关 store 连接 → 删 server.json/token│
+│        （返回 serve() 的 finally 再删 kernel.lock）                  │
 └──────────────────────────────────────────────────────────────────────┘
                                ▲
                                │ 用户点开终端里打印的 http://127.0.0.1:PORT
