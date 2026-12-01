@@ -53,8 +53,16 @@ jobs:
         run: bash scripts/check.sh fast
 
   tests:
-    name: 测试（覆盖率）
+    # 2800+ 个测试在 2 核 runner 上是 ~241s，是拆完 UI 车道之后的**新长杆**。按测试文件
+    # 奇偶拆两片 → 每片 ~125s。覆盖率下限不能按片判（半套测试自然覆盖不到 60%），所以
+    # 片内 `--cov-fail-under=0` 只产数据，floor 由后面 `coverage` job 合并后判一次——
+    # 这正是 coverage 的 `combine` 存在的理由，不是绕过门禁。
+    name: 测试 ${{ matrix.part }}/2
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,14 +77,55 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      # 唯一的 pytest 步骤：覆盖率下限与退出码语义不变（check.sh 里 run() 原样透传）。
-      # 注入套件被排除，单独在下一个 job 里跑——它是纯 Python 侧最贵的一段（125s/268 条）。
-      - name: Tests with coverage
-        run: bash scripts/check.sh test
+      # 注入套件被排除，单独在下一个 job 里跑（它是纯 Python 侧最贵的一段：189 条 × 1 次子进程）。
+      - name: Tests shard ${{ matrix.part }}/2
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.part }}
+        run: bash scripts/check.sh test-shard ${{ matrix.part }}/2
+
+      - name: Keep this shard's coverage data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.part }}
+          path: .coverage.${{ matrix.part }}
+          if-no-files-found: warn
+
+  coverage:
+    # 覆盖率下限唯一判定点：合并两片的数据再判 60%，与本地 `check.sh test` 同一标准。
+    name: 覆盖率下限
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Download shard coverage
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: covdata
+          merge-multiple: true
+
+      - name: Combine and enforce the floor
+        run: bash scripts/check.sh coverage-floor
 
   injections:
-    name: 反向注入（测试守得住缺陷）
+    name: 反向注入 ${{ matrix.part }}/2
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,10 +140,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      # 每条注入都会 copytree 一份 src/ 到 tmp 再跑目标测试，所以它跑满一个核。
-      # 与 `tests` 并行后，两者都在 ~130s 内收工，而不再串成 213s。
-      - name: Reverse injections
-        run: uv run pytest tests/test_reverse_checks.py -n auto --dist loadfile --no-cov -q
+      # 每条注入都起一个子进程跑目标测试（copytree 是 module 级的，不是瓶颈；实测 189 条
+      # 主体 = 102s，其余 34 条 = ~25s）。按**测试函数**拆：主体一片、其余一片，
+      # 比按数量平均更省——重的那几条（A02 #1 32s、S10 组合 10s）都在主体里。
+      - name: Reverse injections ${{ matrix.part }}/2
+        run: bash scripts/check.sh test-injections-shard ${{ matrix.part }}/2
 
   build:
     name: 打包冒烟

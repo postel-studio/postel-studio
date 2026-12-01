@@ -35,6 +35,43 @@ gate_test_core() { uv run pytest --cov --cov-report=term-missing -n auto --dist 
                      --ignore=tests/test_reverse_checks.py; }
 gate_test_injections() { uv run pytest tests/test_reverse_checks.py \
                      -n auto --dist loadfile --no-cov; }
+
+# CI 的两片版：主体（189 条 test_injected_defect…）一片、其余（组合 + 各切片追加段）一片。
+# 为什么按**函数**分而不是按数量：耗时集中在主体里（实测 102s vs ~25s），按数量平均会把
+# A02 #1（33s）和 S10 组合（10s）分到同一片，另一片空转。
+gate_test_injections_shard() {
+  local spec="${1:-1/1}" index count
+  index="${spec%%/*}"; count="${spec##*/}"
+  if [ "$count" = "2" ] && [ "$index" = "1" ]; then
+    uv run pytest tests/test_reverse_checks.py \
+      -k "test_injected_defect_turns_the_target_test_red" -n auto --dist loadfile --no-cov
+  elif [ "$count" = "2" ]; then
+    uv run pytest tests/test_reverse_checks.py \
+      -k "not test_injected_defect_turns_the_target_test_red" -n auto --dist loadfile --no-cov
+  else
+    gate_test_injections
+  fi
+}
+
+# ---- CI 的两片版（本机仍用不拆的 `test` 与上面两个整块目标）-----------------------------
+# 为什么按文件奇偶分：pytest 没有"按耗时均衡"的分片能力，而测试文件的耗时分布足够均匀；
+# 按目录分会把最重的几个 test_rpc_*/test_u*_* 全塞进同一片。
+_test_files() { git ls-files 'tests/test_*.py' | grep -v 'tests/test_reverse_checks.py' | sort; }
+
+gate_test_shard() {
+  local spec="${1:-1/1}" index count files
+  index="${spec%%/*}"; count="${spec##*/}"
+  files=$(_test_files | awk -v i="$index" -v n="$count" 'NR % n == i % n')
+  # 片内不判覆盖率（半套测试必然低于 60%）：只产数据，floor 由 `coverage-floor` 合并后判。
+  # shellcheck disable=SC2086
+  uv run pytest --cov --cov-report= --cov-fail-under=0 -n auto --dist loadfile $files
+}
+
+# 合并各片的 .coverage.<n> 并判一次下限——与本地 `check.sh test` 同一标准（pyproject fail_under）。
+gate_coverage_floor() {
+  if [ -d covdata ]; then uv run coverage combine covdata; else uv run coverage combine; fi
+  uv run coverage report --fail-under=60
+}
 # 文档门禁：相对链接 / 锚点 / #L 行号 / 模块行数表 / 页面 id 一致性（S4.5）
 # 为什么单列一项：这些错 ruff/mypy/pytest 都不会报，只能靠人眼——而它每一刀都在发生
 gate_docs() { uv run python scripts/gate-docs.py; }
@@ -106,6 +143,22 @@ gate_parity_assert() {
   node tools/acceptance/u09_keyboard.mjs || return 1
 }
 
+# CI 分片版：三份 runner 各跑一片（27 个脚本串行 437s 是旧结构唯一的长杆）。
+# 一次性部分（静态门禁 + reduced motion + 键盘路径）只在第 1 片跑，避免三份 runner 重复。
+gate_parity_shard() {
+  if ! command -v node >/dev/null 2>&1; then
+    echo "SKIP parity-shard：node 不在 PATH 上"
+    return 0
+  fi
+  local spec="${1:-1/1}" index
+  index="${spec%%/*}"
+  node tools/acceptance/u09_all.mjs --shard "$spec" || return 1
+  if [ "$index" = "1" ]; then
+    node tools/acceptance/u09_motion.mjs || return 1
+    node tools/acceptance/u09_keyboard.mjs || return 1
+  fi
+}
+
 # CI 分片版（2 核 runner 上「27 个脚本串行 = 437s」是唯一的长杆，见 ci.yml 的注释）：
 #   bash scripts/check.sh parity-shard 1/3
 # 第 1 片额外跑**一次性**的部分（静态门禁 + reduced motion + 键盘路径），其余片只跑自己的
@@ -145,6 +198,10 @@ case "${1:-all}" in
   # 与 test 等价、但拆成两半——给 CI 的两个并行 job 用（本地 `all` 仍走 test）。
   test-core)       run "test-core"       gate_test_core ;;
   test-injections) run "test-injections" gate_test_injections ;;
+  test-injections-shard) run "test-injections-shard" gate_test_injections_shard "${2:-1/1}" ;;
+  # CI 专用：按文件奇偶拆两片 + 合并后判覆盖率下限（本地 all 仍走 test）。
+  test-shard)      run "test-shard"      gate_test_shard "${2:-1/1}" ;;
+  coverage-floor)  run "coverage-floor"  gate_coverage_floor ;;
   docs)    run "docs"    gate_docs ;;
   layers)  run "layers"  gate_layers ;;
   secrets) run "secrets" gate_secrets ;;
