@@ -1,0 +1,18 @@
+slice = "C11"
+title = "debt sweep: audit.list latency, contract rows, live topic, unknown-id rule, one clock"
+spec = "docs/design/issues/C11-debt-sweep.md"
+
+# 五条「已报未修」的收敛，各自由一条真测试守；一起跑一次，摘要随判定行变化。
+# 不含 tests/test_reverse_checks.py（每条注入是一次真 pytest 子进程，整套 10 分钟，不进摘要）。
+[[command]]
+id = "c11-contract"
+argv = [
+  "uv", "run", "pytest",
+  "tests/test_protocol_conformance.py",
+  "tests/test_perf_budgets.py",
+  "tests/test_runtime_retry.py",
+  "tests/test_d04b_events_tools.py",
+  "tests/test_rpc_repo_remote.py",
+  "tests/test_rpc_read_frames.py",
+  "--no-cov",
+]

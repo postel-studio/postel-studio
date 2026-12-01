@@ -91,10 +91,16 @@ the miss was found.
 ## 7. Evidence
 
 ```text
-$ bash scripts/check.sh fast
+$ uv run python scripts/evidence.py c11
+digest sha256:ef535d3b1bb6b845 · commands 1 · failed 0
+$ uv run python scripts/evidence.py q03
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 $ bash scripts/check.sh all
-$ uv run python tools/acceptance/q03_perf.py
 ```
 
-The measured B3 number is in `Q03-performance.md` §3 (and the budget row no longer carries
-`accepted_miss`). Numbers are not pasted here: the commands are (C07).
+`c11`'s single command is the six contract/performance files that carry items 1–5 (118 tests). The
+reverse-check pairs run in the full gate: `uv run pytest tests/test_reverse_checks.py` (C11 adds
+`C11 #1`, `C11 #4`, `C11 #5` and repairs three anchors the loop restructure broke — pitfall T110).
+
+The measured B3 number is in `Q03-performance.md` §3 (442.3 ms p95 → 0.7 ms p95, and the budget row
+no longer carries `accepted_miss`). Numbers are not pasted here: the commands are (C07).

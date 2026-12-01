@@ -101,7 +101,7 @@ page cache, local `tmpfs` state root — §8) and the re-runnable verdict is the
 
 ```text
 $ uv run python scripts/evidence.py q03
-digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 $ node tools/acceptance/q03_ui.mjs          # Chrome + puppeteer-core only; SKIPs without them
 ```
 
@@ -208,7 +208,7 @@ back to reading the file.
 
 ```text
 $ uv run python scripts/evidence.py q03
-digest sha256:7237aa9254eb6884 · commands 2 · failed 0
+digest sha256:20225d3ad60563e6 · commands 2 · failed 0
 ```
 
 - **Backend**: `tools/acceptance/q03_perf.py` exits non-zero when any §1 row is missed, and
