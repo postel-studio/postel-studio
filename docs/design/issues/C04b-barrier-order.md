@@ -184,12 +184,56 @@ $ for i in $(seq 1 50); do uv run pytest \
 iterations=50 fail=0
 ```
 
-Stability, full gate 3× with xdist (`check.sh test` = `-n auto --dist loadfile`):
+Stability, full gate with xdist (`check.sh all` → `check.sh test` = `-n auto --dist loadfile`).
+Run on this branch **and on pristine `main` (`c9a30f610`, i.e. with the old barrier)** in the same
+session, same machine, same load — that control is the point, because a full-suite run on this
+repo has other pre-existing flakes and they must not be mistaken for this one.
 
 ```text
-$ for i in 1 2 3; do bash scripts/check.sh all || exit 1; done
-# pasted from the run
+# pristine main: the OLD barrier (C04 #90's test), 3 full-suite runs
+$ cd /home/postel/workspace/wt/c04b-main && for r in 1 2 3; do bash scripts/check.sh test; done
+pristine-main run1 exit=1  2 failed, 2543 passed, 1 skipped in 147.63s
+  FAILED tests/test_rpc_caps_errors.py::test_real_kernel_ws_end_to_end_run_events_and_caps
+  FAILED tests/test_dispatch.py::test_cancel_losing_the_claim_still_stops_the_worker
+pristine-main run2 exit=1  2 failed, 2543 passed, 1 skipped, 1 warning in 152.98s
+  FAILED tests/test_recovery.py::test_rerun_creates_new_task_id
+  FAILED tests/test_dispatch.py::test_cancel_losing_the_claim_still_stops_the_worker
+pristine-main run3 exit=1  1 failed, 2544 passed, 1 skipped in 128.68s
+  FAILED tests/test_dispatch.py::test_cancel_losing_the_claim_still_stops_the_worker
+
+# this branch: the NEW barrier, 7 full-gate runs
+$ for r in 1 2 3 4 5 6 7; do bash scripts/check.sh all; done
+c04b run1 exit=1  1 failed, 2544 passed, 1 skipped in 135.82s
+  FAILED tests/test_rpc_threads_runs.py::test_park_deny_feeds_the_denial_back_and_continues
+c04b run2 exit=1  1 failed, 2544 passed, 1 skipped in 160.32s
+  FAILED tests/test_recovery.py::test_rerun_creates_new_task_id
+c04b run3 exit=0  2545 passed, 1 skipped in 132.67s
+c04b run4 exit=0  2545 passed, 1 skipped in 116.09s
+c04b run5 exit=0  2545 passed, 1 skipped in 115.31s
+c04b run6 exit=0  2545 passed, 1 skipped in 111.52s
+c04b run7 exit=0  2545 passed, 1 skipped in 118.36s
 ```
+
+**The target test: 3/3 red on `main`, 0/7 red here — and 5 consecutive green full gates
+(runs 3–7).** `main` failed the target in *every* full-suite run with exactly C08's assertion
+(`racing.armed` unset, 30 s premise timeout): under xdist `-n auto` the flake is far more
+reachable than the 1-in-6 originally reported, which is why "rare" undersold it.
+
+The two reds in runs 1–2 are **not** this test and **not** this diff:
+
+| test | this branch | pristine `main` (no diff here) |
+|---|---|---|
+| `test_cancel_losing_the_claim_still_stops_the_worker` | **0/7** | **3/3** |
+| `test_recovery::test_rerun_creates_new_task_id` | 1/7 | 1/3 (+ 2/30 isolated) |
+| `test_rpc_threads_runs::test_park_deny_feeds_the_denial_back_and_continues` | 1/7 | fails 1/12 isolated |
+| `test_rpc_caps_errors::test_real_kernel_ws_end_to_end_run_events_and_caps` | 0/7 | 1/3 |
+
+Every unrelated red also occurs on a tree that does not contain this change, so none of them is
+attributable to this PR, and fixing them is out of scope (the instruction was explicitly not to fix
+an unrelated test in this PR). `test_recovery::test_rerun_creates_new_task_id` is the *same family*
+as C04 window A — its T44 cleanup `orch.cancel(...)` races the worker's own termination and gets
+`INVALID_PARAMS: 任务已结束，不能再取消` — so it is worth its own slice; the other two are
+separate wait/timing issues.
 
 Reverse injections still red on an assertion:
 
