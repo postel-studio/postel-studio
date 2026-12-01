@@ -683,7 +683,13 @@ async function runGate(options) {
     const mark = result.ok ? "✓" : "✗";
     process.stdout.write(`CHECK ${mark} ${result.name}  ${result.summary}\n`);
     for (const problem of result.problems ?? []) process.stdout.write(`  - ${problem}\n`);
-    if (!result.ok) failed += 1;
+    if (!result.ok) {
+      failed += 1;
+      if (process.env.GITHUB_ACTIONS === "true") {
+        const detail = (result.problems ?? [])[0] ?? result.summary;
+        process.stdout.write(`::error title=U09 ${result.name}::${String(detail).slice(0, 300)}\n`);
+      }
+    }
     report.results.push({ name: result.name, ok: result.ok, summary: result.summary,
       problems: result.problems ?? [] });
   }

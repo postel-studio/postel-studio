@@ -386,7 +386,8 @@ node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须�
 ```
 
 `parity-assert` 在 CI 的 `ui-assertions` job 里跑（装 Chrome + puppeteer-core）；像素那半留在
-本地 opt-in：字体/DPR 不同会让 diff 变得不可复现。浏览器验收不进 CI 就会腐烂——U09 接手时
+本地 opt-in：字体/DPR 不同会让 diff 变得不可复现。`q03_ui` 的性能预算也只在本地 `parity` 跑——
+共享 runner 的调度抖动会让「50ms 长任务」变成测机器（它的 pytest 守门在 `check.sh all` 里）。浏览器验收不进 CI 就会腐烂——U09 接手时
 main 上 32 条脚本已有 11 条红，这个 job 就是防止它再发生。
 
 它**不进** `check.sh fast` / `all`：全量门禁要 Chrome，跑一次是分钟级。**跳过不是失败**：

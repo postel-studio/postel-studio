@@ -74,13 +74,15 @@ const CHECK_NAMED = /^CHECK\s+(\S+)\s+([✓✗])(?:\s|$)/;
 const SKIP_LINE = /^SKIP\s+(.+)$/;
 
 function parseArgs(argv) {
-  const args = { record: "", only: [], list: false };
+  const args = { record: "", only: [], skip: [], list: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--list") args.list = true;
     else if (arg === "--record") args.record = argv[++i] ?? "";
     else if (arg === "--only") {
       args.only = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    } else if (arg === "--skip") {
+      args.skip = String(argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     } else if (arg === "--help" || arg === "-h") {
       process.stdout.write("用法：node tools/acceptance/u09_all.mjs [--record FILE] [--only a,b] [--list]\n");
       process.exit(0);
@@ -153,9 +155,11 @@ function verdict(record) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const plan = SLICE_SCRIPTS.filter(([slice, script]) =>
-    args.only.length === 0
-      || args.only.includes(script.replace(/\.mjs$/, ""))
-      || args.only.includes(slice));
+    !args.skip.includes(script.replace(/\.mjs$/, ""))
+      && !args.skip.includes(slice)
+      && (args.only.length === 0
+        || args.only.includes(script.replace(/\.mjs$/, ""))
+        || args.only.includes(slice)));
 
   if (args.list) {
     for (const [slice, script] of plan) {
@@ -184,6 +188,10 @@ async function main() {
       + `(${record.seconds}s)\n`);
     if (state === "red") {
       failed += 1;
+      // GitHub Actions 注解：日志接口要 admin，annotation 是公开的失败名。
+      if (process.env.GITHUB_ACTIONS === "true") {
+        process.stdout.write(`::error title=acceptance ${script}::${record.name} exit=${record.exitCode}\n`);
+      }
       process.stdout.write(`${record.tail}\n`);
       if (record.stderrTail) process.stdout.write(`${record.stderrTail}\n`);
     } else if (state === "skipped") {

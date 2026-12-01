@@ -171,8 +171,10 @@ The re-audit is mechanical, not a reread:
 - **Not a fixer.** It fails; it does not edit the product or the checklist.
 - **Not CI-default, but the assertion half is.** `parity` (screenshots) needs Chrome + a stable
   font/DPR and stays opt-in; `parity-assert` (all live scripts + reduced motion + keyboard + static
-  gate) runs in CI's `ui-assertions` job with Chrome + puppeteer-core installed. `check.sh all`
-  never calls either.
+  gate) runs in CI's `ui-assertions` job with Chrome + puppeteer-core installed. The one exception
+  is `q03_ui`'s performance budgets: shared-runner scheduling makes a 50 ms long-task budget a
+  measurement of the runner, not the code, so it runs in local `parity` only (its own pytest guard
+  stays in `check.sh all`). `check.sh all` never calls either.
 
 ## 8. Results on this tree
 
