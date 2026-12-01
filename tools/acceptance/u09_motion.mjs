@@ -75,6 +75,9 @@ async function main() {
   const check = (row, ok, detail) => {
     reporter.check(row, ok, detail);
     checks.push({ row, ok, detail });
+    if (!ok && process.env.GITHUB_ACTIONS === "true") {
+      process.stdout.write(`::error title=U09 motion ${row}::${JSON.stringify(detail).slice(0, 300)}\n`);
+    }
   };
 
   try {

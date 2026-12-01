@@ -74,6 +74,13 @@ async function main() {
   const session = await bootSeededPage(env);
   const { page } = session;
   const reporter = makeReporter("u09_keyboard");
+  const rawCheck = reporter.check.bind(reporter);
+  reporter.check = (name, ok, detail) => {
+    rawCheck(name, ok, detail);
+    if (!ok && process.env.GITHUB_ACTIONS === "true") {
+      process.stdout.write(`::error title=U09 keyboard ${name}::${JSON.stringify(detail).slice(0, 300)}\n`);
+    }
+  };
   const focusPath = [];
   const record = (step, focus) => {
     focusPath.push({ step, ...focus });

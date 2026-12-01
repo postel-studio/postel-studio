@@ -113,6 +113,7 @@ function runScript(name) {
     proc.on("close", (code) => {
       clearTimeout(timer);
       const labels = [];
+      const failedLines = [];
       let failed = 0;
       let skipped = null;
       for (const line of stdout.split("\n")) {
@@ -120,13 +121,13 @@ function runScript(name) {
         const match = CHECK_LINE.exec(text);
         if (match) {
           labels.push(match[3]);
-          if (match[1] === "✗") failed += 1;
+          if (match[1] === "✗") { failed += 1; failedLines.push(text); }
           continue;
         }
         const named = CHECK_NAMED.exec(text);
         if (named && named[1] !== "✓" && named[1] !== "✗") {
           labels.push(named[1]);
-          if (named[2] === "✗") failed += 1;
+          if (named[2] === "✗") { failed += 1; failedLines.push(text); }
         }
         const skip = SKIP_LINE.exec(line.trim());
         if (skip && skipped === null) skipped = skip[1];
@@ -137,6 +138,7 @@ function runScript(name) {
         failedChecks: failed,
         checks: labels.length,
         labels,
+        failedLines,
         skipped,
         seconds: Number(((Date.now() - started) / 1000).toFixed(1)),
         tail: stdout.split("\n").slice(-6).join("\n"),
@@ -190,8 +192,10 @@ async function main() {
       failed += 1;
       // GitHub Actions 注解：日志接口要 admin，annotation 是公开的失败名。
       if (process.env.GITHUB_ACTIONS === "true") {
-        process.stdout.write(`::error title=acceptance ${script}::${record.name} exit=${record.exitCode}\n`);
+        const first = record.failedLines[0] ?? `exit=${record.exitCode}`;
+        process.stdout.write(`::error title=acceptance ${script}::${String(first).slice(0, 300)}\n`);
       }
+      for (const line of record.failedLines.slice(0, 5)) process.stdout.write(`${line}\n`);
       process.stdout.write(`${record.tail}\n`);
       if (record.stderrTail) process.stdout.write(`${record.stderrTail}\n`);
     } else if (state === "skipped") {
