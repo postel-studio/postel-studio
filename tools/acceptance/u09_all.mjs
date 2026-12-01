@@ -109,7 +109,7 @@ const MAX_FAILED_LINES = 8;
  * 不会让任何脚本不跑——`--shard` 只决定「谁在这一次跑」，`--list` 仍然列出全部。
  */
 const SHARD_WEIGHTS = {
-  "u05_submission.mjs": 64, "q03_ui.mjs": 61, "u01b_shell.mjs": 43, "u04_repo.mjs": 35,
+  "u05_submission.mjs": 95, "q03_ui.mjs": 70, "u01b_shell.mjs": 43, "u04_repo.mjs": 48,
   "u10_sweep.mjs": 33, "u02_chat.mjs": 25, "u01c_rail.mjs": 20, "u03_mentions.mjs": 19,
   "u07_settings.mjs": 12, "u01a_shell.mjs": 7, "s4_branches.mjs": 7, "u06_inbox.mjs": 6,
   "s5_diff.mjs": 6, "u08_markers.mjs": 6, "s3_bind.mjs": 5, "u03_markers.mjs": 5,

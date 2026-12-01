@@ -136,11 +136,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      # 每条注入都起一个子进程跑目标测试（copytree 是 module 级的，不是瓶颈；实测 189 条
-      # 主体 = 102s，其余 34 条 = ~25s）。按**测试函数**拆：主体一片、其余一片，
-      # 比按数量平均更省——重的那几条（A02 #1 32s、S10 组合 10s）都在主体里。
-      - name: Reverse injections ${{ matrix.part }}/2
-        run: bash scripts/check.sh test-injections-shard ${{ matrix.part }}/2
+      # 每条注入都起一个子进程跑目标测试，所以它是 CPU-bound。关键是**分布方式**：
+      # `--dist loadfile`（C07 的全局默认）会把整份文件钉在一个 worker 上，223 条测试
+      # 于是只用一个核（实测 103s）；`--dist load` 让它们真正铺开（35s，全部通过）。
+      # 这里安全的原因：`patched_source` 是 module 级 fixture，每个 worker 各自 copytree
+      # 一份并在 finally 还原，测试之间没有共享可变状态。
+      - name: Reverse injections
+        run: bash scripts/check.sh test-injections
 
   build:
     name: 打包冒烟

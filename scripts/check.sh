@@ -57,10 +57,22 @@ gate_test_shard() {
   uv run pytest --cov --cov-report= --cov-fail-under=0 -n auto --dist loadfile $files
 }
 
-# 合并各片的 .coverage.<n> 并判一次下限——与本地 `check.sh test` 同一标准（pyproject fail_under）。
+# 合并各片的 .coverage.<n> 并判一次下限——与本地 `check.sh test` 同一标准。
+# 下限**不在这里写死**：`coverage report` 自己读 pyproject 的 `[tool.coverage.report] fail_under`，
+# 否则阈值会有两份真相（一处改了一处没改，门禁就会说谎）。
 gate_coverage_floor() {
-  if [ -d covdata ]; then uv run coverage combine covdata; else uv run coverage combine; fi
-  uv run coverage report --fail-under=60
+  command -v uv >/dev/null 2>&1 || { echo "SKIP coverage-floor：没有 uv"; return 0; }
+  local dir="covdata"
+  [ -d "$dir" ] || { echo "FAIL coverage-floor：找不到 $dir/（各片的 .coverage.<n> 没下载下来）"; return 1; }
+  echo "covdata 里的数据文件："
+  ls -la "$dir" || true
+  # 空目录要让 combine 明确报错，而不是悄悄合并出 0% 再判 0% < 60%。
+  if ! ls "$dir"/.coverage* >/dev/null 2>&1; then
+    echo "FAIL coverage-floor：$dir/ 里没有 .coverage* 文件"
+    return 1
+  fi
+  uv run python -m coverage combine "$dir" || return 1
+  uv run python -m coverage report || return 1
 }
 # 文档门禁：相对链接 / 锚点 / #L 行号 / 模块行数表 / 页面 id 一致性（S4.5）
 # 为什么单列一项：这些错 ruff/mypy/pytest 都不会报，只能靠人眼——而它每一刀都在发生
