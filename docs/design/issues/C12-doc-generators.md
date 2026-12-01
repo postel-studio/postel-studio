@@ -258,7 +258,7 @@ itself is untouched. The commands are in §10.
 
 Plus the two generator classes' own idempotency, covered by `tests/test_docfix.py` and
 `tests/test_spec.py` (second run = `0 个文档更新` / `没有变化`), and the seed census on this tree:
-**200 refs → 190 symbol anchors / 9 text anchors / 1 ambiguous skip** (`docs/codemap/.refs.json`).
+**201 refs → 191 symbol anchors / 9 text anchors / 1 ambiguous skip** (`docs/codemap/.refs.json`).
 
 ## 8. Deliberately not automated
 
@@ -293,9 +293,10 @@ $ uv run python scripts/evidence.py c12
 digest sha256:69743585ca4fb007 · commands 2 · failed 0
 
 $ git log --oneline origin/main..HEAD
-f099b8a17 feat(docs): spec.py (new/render) + migrate three specs to the rendered evidence block
-6b111aeab feat(docs): docfix generator (seed/refs/tables/check) + symbol-first refs in the gate
-18e6a81aa docs(c12): spec for the doc generators — measured problem, contract, boundaries
+ab4f60b49 chore(c12): render the C12 evidence block (digest, commit range, diffstat, checklist)
+40561c6ab feat(docs): spec.py (new/render) + migrate three specs to the rendered evidence block
+bd18bfe6f feat(docs): docfix generator (seed/refs/tables/check) + symbol-first refs in the gate
+afda4f591 docs(c12): spec for the doc generators — measured problem, contract, boundaries
 
 $ git diff --stat origin/main...HEAD
 CONTRIBUTING.md                               |   42 +-
@@ -305,10 +306,8 @@ CONTRIBUTING.md                               |   42 +-
  docs/codemap/03-modules/gitops.md             |   10 +-
  docs/codemap/03-modules/integration.md        |   24 +-
  docs/codemap/03-modules/markers.md            |    2 +-
- docs/codemap/03-modules/protocol.md           |   28 +-
  docs/codemap/03-modules/repo-rpc.md           |    6 +-
  docs/codemap/03-modules/repo-service.md       |   12 +-
- docs/codemap/03-modules/runtime.md            |    8 +-
  docs/codemap/03-modules/scheduler.md          |    2 +-
  docs/codemap/03-modules/security.md           |    4 +-
  docs/codemap/03-modules/submissions.md        |   34 +-
@@ -317,8 +316,8 @@ CONTRIBUTING.md                               |   42 +-
  docs/codemap/03-modules/worktree-provider.md  |   14 +-
  docs/codemap/03-modules/worktree-service.md   |    6 +-
  docs/design/issues/C09-test-races.md          |   24 +-
- docs/design/issues/C12-doc-generators.md      |  362 ++++++
- docs/design/issues/Q03-performance.md         |   52 +-
+ docs/design/issues/C12-doc-generators.md      |  410 +++++++
+ docs/design/issues/Q03-performance.md         |   13 +-
  docs/design/issues/V08-comment-idempotency.md |   70 +-
  scripts/docfix.py                             | 1120 +++++++++++++++++
  scripts/evidence/c12.toml                     |   23 +
@@ -327,9 +326,9 @@ CONTRIBUTING.md                               |   42 +-
  tests/test_docfix.py                          |  265 ++++
  tests/test_gate_docs.py                       |   57 +
  tests/test_spec.py                            |  227 ++++
- 29 files changed, 5793 insertions(+), 141 deletions(-)
+ 27 files changed, 5783 insertions(+), 124 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
-reverse-injection: 183 entries in tests/test_reverse_checks.py
+reverse-injection: 186 entries in tests/test_reverse_checks.py
 ```
 <!-- evidence:end -->
 

@@ -164,7 +164,15 @@ the *passing* numbers are not pasted here — they are re-derivable:
 ```text
 $ uv run python scripts/evidence.py c09
 [1/2] stability-runs — PASS
+      sequential flake1 50 passed, 0 failed
+      sequential flake2 50 passed, 0 failed
+      saturated flake1 80 passed, 0 failed
+      saturated flake2 80 passed, 0 failed
 [2/2] full-gate-3x — PASS
+      ✅ full gate round 1 clean
+      ✅ full gate round 2 clean
+      ✅ full gate round 3 clean
+      full gate 3 passed, 0 failed
 digest sha256:de53fbc3d4a4d579 · commands 2 · failed 0
 
 $ git log --oneline 7907a25ae0..f32c39788
@@ -181,7 +189,7 @@ docs/codemap/06-pitfalls.md          |  40 ++++++++++++
  tests/test_rpc_caps_errors.py        |  19 ++++--
  6 files changed, 373 insertions(+), 5 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
-reverse-injection: 183 entries in tests/test_reverse_checks.py
+reverse-injection: 186 entries in tests/test_reverse_checks.py
 ```
 <!-- evidence:end -->
 

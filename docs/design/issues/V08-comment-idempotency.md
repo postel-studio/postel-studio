@@ -286,7 +286,7 @@ docs/codemap/03-modules/README.md             |  14 +-
  tests/test_reverse_checks.py                  |  96 ++++++++-
  22 files changed, 1323 insertions(+), 83 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
-reverse-injection: 183 entries in tests/test_reverse_checks.py
+reverse-injection: 186 entries in tests/test_reverse_checks.py
 ```
 <!-- evidence:end -->
 
