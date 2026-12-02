@@ -17,11 +17,11 @@ WebSocket 网关：**认证 → 接受 → 分派 → 回帧**。
 | `TicketRegistry` | 57 | 一次性 ticket 签发/消费 | `app.create_app` |
 | `ConnectionState` | 90 | 每连接的 `seq` 计数器（D4） | `handler` |
 | `Providers` | 104 | frozen dataclass，注入依赖（S3~S9 逐刀加的字段 + S10 的 `task_dispatch` / `task_status` / `task_cancel`，共 23 个注入字段（含 `health`）；S15 加 `task_latest`，S16 加 `audit_list`，S17 加 `memory_context_preview`） | `app.create_app` |
-| `EventHubLike` | 221 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
-| `active_connection_count()` | 236 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
-| `dispatch(method, params, providers)` | 242 | 方法表（**23 个分支**（不含 `system.echo` 自检；含则为 24，可用 `grep -c '    if method == '` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
-| `_topics_of(params)` | 440 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
-| `install(app, path, tickets, providers, hub=None)` | 473 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
+| `EventHubLike` | 229 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
+| `active_connection_count()` | 244 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
+| `dispatch(method, params, providers)` | 250 | 方法表（**23 个分支**（不含 `system.echo` 自检；含则为 24，可用 `grep -c '    if method == '` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
+| `_topics_of(params)` | 459 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
+| `install(app, path, tickets, providers, hub=None)` | 492 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
 | `handler` 内的 `pump()` | 256 | **S10**：每连接的事件泵 task——从队列取 evt、经 `send_lock` 发出 | `handler` |
 | `handler` 内的 `send_frame()` | 262 | **S10**：经 `send_lock` 发一帧（res 与 evt 串行化，两个协程并发写同一条 WS 不保证原子） | `handler` |
 | `_ACTIVE` / `_ACTIVE_LOCK` | 80/81 | 活动连接表（模块级） | 内部 |

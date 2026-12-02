@@ -31,122 +31,122 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `SCHEMA_VERSION` | 92 | `12`（v1 = S3 初始 … v7 = #38 删 `bots.charter_rev`、v8 = D01 会话/运行时、v9 = D02 仓库领域、v10 = D03 全局身份、v11 = D08 providers、**v12 = D09 `bots.role`**） | `migrate`、`diagnostics`、`storage/backup`、测试 |
+| `SCHEMA_VERSION` | 98 | `12`（v1 = S3 初始 … v7 = #38 删 `bots.charter_rev`、v8 = D01 会话/运行时、v9 = D02 仓库领域、v10 = D03 全局身份、v11 = D08 providers、**v12 = D09 `bots.role`**） | `migrate`、`diagnostics`、`storage/backup`、测试 |
 | `Migration`（type alias） | 69 | 迁移步骤类型：历史版本是 SQL 字符串；需要自管事务/可重入的版本（v7/v8）是函数 | 内部、测试 |
-| `_drop_bots_charter_rev(conn)` | 99 | **v7**：可重入的**表重建**删掉 `bots.charter_rev`（`CREATE bots_v7` + 显式列 `INSERT … SELECT` + `DROP TABLE` + `RENAME`；`PRAGMA foreign_keys=OFF` 在**事务外**，否则 `tasks.bot_id` 的 `ON DELETE CASCADE` 会把子行删光；COMMIT 前 `PRAGMA foreign_key_check`；列已不在 → 直接返回） | `_MIGRATIONS` |
-| `_V8_TABLES` | 171 | v8 十二张表名（**唯一清单**：可重入判断、外键校验、`foreign_key_check` 全从它派生） | `_v8_postcondition_met`、`_migrate_to_v8` |
-| `_V8_INDICES` | 186 | v8 的七个索引名（同上，只写一份） | 同上 |
-| `_V8_DDL` | 198 | 建表/建索引的 DDL 元组（**一条语句一项**：`executescript` 执行前会隐式 commit，事务内只能逐条 `execute`） | `_migrate_to_v8` |
+| `_drop_bots_charter_rev(conn)` | 105 | **v7**：可重入的**表重建**删掉 `bots.charter_rev`（`CREATE bots_v7` + 显式列 `INSERT … SELECT` + `DROP TABLE` + `RENAME`；`PRAGMA foreign_keys=OFF` 在**事务外**，否则 `tasks.bot_id` 的 `ON DELETE CASCADE` 会把子行删光；COMMIT 前 `PRAGMA foreign_key_check`；列已不在 → 直接返回） | `_MIGRATIONS` |
+| `_V8_TABLES` | 177 | v8 十二张表名（**唯一清单**：可重入判断、外键校验、`foreign_key_check` 全从它派生） | `_v8_postcondition_met`、`_migrate_to_v8` |
+| `_V8_INDICES` | 192 | v8 的七个索引名（同上，只写一份） | 同上 |
+| `_V8_DDL` | 204 | 建表/建索引的 DDL 元组（**一条语句一项**：`executescript` 执行前会隐式 commit，事务内只能逐条 `execute`） | `_migrate_to_v8` |
 | `_V8_AUDIT_ID` / `_V8_BACKUP_SUFFIX` / `_USER_DATA_TABLES` | 326/327/330 | 迁移报告行 id / 备份后缀 `.v7.bak` / 判断"有没有值得备份的用户数据"的五张 v7 表 | `_write_v8_backup`、`_migrate_to_v8` |
 | `_table_names()` / `_index_names()` / `_table_columns()` | 333/340/347 | `sqlite_master` / `PRAGMA table_info` 的三只小读口（表名只能来自本模块常量） | `_v8_*`、`_migrate_to_v8` |
-| `_v8_postcondition_met(conn)` | 379 | **可重入判据**：十二表 + 七索引 + `tasks.thread_id` 全在 → 本步直接返回（SIGKILL 落在 DDL 提交与版本写入之间时靠它） | `_migrate_to_v8` |
-| `_v8_has_user_data(conn)` | 393 | v7 里有没有用户数据（没有就不写 `.bak`：全新库留备份只是垃圾文件） | `_write_v8_backup` |
-| `_v8_backup_path(conn)` | 408 | `<state.db>.v7.bak` 的路径；内存库返回 `None` | `_write_v8_backup` |
-| `_write_v8_backup(conn)` | 418 | **D7**：SQLite 备份 API 复制 v7 库到 `.v7.bak.tmp` → `0600` → rename；**已存在不覆盖**（first run wins：崩溃重跑时覆盖会拿已迁移的库替掉唯一还原点） | `_migrate_to_v8` |
-| `_v8_foreign_keys_resolve(conn)` | 451 | **D8**：每条 FK 的父表必须存在。`PRAGMA foreign_key_check` 对空子表是**空操作**（实测父表缺失也返回零行），所以"父表忘了建"只能自己核 | `_migrate_to_v8` |
-| `_migrate_to_v8(conn)` | 469 | **v8**：函数式迁移（自管 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`）：建十二表七索引 + `tasks.thread_id`、校验外键、写 `audit_log` 迁移报告；失败整体回滚，库停在 v7 | `_MIGRATIONS` |
-| `_COLUMNS` | 1716 | 读路径的列清单（**只写一份**，四处 SELECT 共用） | `list` / `get` / `upsert` |
-| `state_db_path()` | 1719 | `state.db` 的路径（不创建） | `RepoStore.path`、测试 |
-| `_connect(path)` | 1724 | 打开连接 + `row_factory` + `foreign_keys=ON` + `journal_mode=WAL`；**D05 起先拒绝比内核新的 schema**（`SchemaTooNewError`，在 WAL PRAGMA 之前） | `open_state_db` |
-| `SchemaTooNewError` | 1741 | **D05**：`user_version > SCHEMA_VERSION` 的库拒绝打开（`code = "SCHEMA_TOO_NEW"`，继承 `sqlite3.DatabaseError`） | `_connect` / `migrate`、CLI 的 stderr、`tests/test_backup_restore.py` |
-| `migrate(conn, *, path_for_chmod)` | 1770 | 按 `PRAGMA user_version` 逐版升级，每版一个事务；SQL 步骤走 `executescript`、函数步骤直接调用；顺手收紧 `0600`；**S17 幂等兜底只对 SQL 步骤生效**：函数步骤自管事务，抛错即已回滚，吞掉它会把半套 schema 标成迁移完成（D01 起）；**D05 起先拒绝新 schema**（判据在 chmod 之前，库一个字节不动） | `open_state_db` |
-| `open_state_db(path=None)` | 1815 | 建目录 → 打开 → 迁移；失败关连接再抛 | `RepoStore` |
-| `RepoStore` | 1831 | `repos` 表的读写门面（带锁） | `api/app.py`、`api/repository.py` |
-| `RepoStore.__init__(path=None)` | 1755 | 打开库；`path=None` 表示用状态根 | `app.create_app` |
+| `_v8_postcondition_met(conn)` | 385 | **可重入判据**：十二表 + 七索引 + `tasks.thread_id` 全在 → 本步直接返回（SIGKILL 落在 DDL 提交与版本写入之间时靠它） | `_migrate_to_v8` |
+| `_v8_has_user_data(conn)` | 399 | v7 里有没有用户数据（没有就不写 `.bak`：全新库留备份只是垃圾文件） | `_write_v8_backup` |
+| `_v8_backup_path(conn)` | 414 | `<state.db>.v7.bak` 的路径；内存库返回 `None` | `_write_v8_backup` |
+| `_write_v8_backup(conn)` | 424 | **D7**：SQLite 备份 API 复制 v7 库到 `.v7.bak.tmp` → `0600` → rename；**已存在不覆盖**（first run wins：崩溃重跑时覆盖会拿已迁移的库替掉唯一还原点） | `_migrate_to_v8` |
+| `_v8_foreign_keys_resolve(conn)` | 457 | **D8**：每条 FK 的父表必须存在。`PRAGMA foreign_key_check` 对空子表是**空操作**（实测父表缺失也返回零行），所以"父表忘了建"只能自己核 | `_migrate_to_v8` |
+| `_migrate_to_v8(conn)` | 475 | **v8**：函数式迁移（自管 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`）：建十二表七索引 + `tasks.thread_id`、校验外键、写 `audit_log` 迁移报告；失败整体回滚，库停在 v7 | `_MIGRATIONS` |
+| `_COLUMNS` | 2010 | 读路径的列清单（**只写一份**，四处 SELECT 共用） | `list` / `get` / `upsert` |
+| `state_db_path()` | 2013 | `state.db` 的路径（不创建） | `RepoStore.path`、测试 |
+| `_connect(path)` | 2018 | 打开连接 + `row_factory` + `foreign_keys=ON` + `journal_mode=WAL`；**D05 起先拒绝比内核新的 schema**（`SchemaTooNewError`，在 WAL PRAGMA 之前） | `open_state_db` |
+| `SchemaTooNewError` | 2035 | **D05**：`user_version > SCHEMA_VERSION` 的库拒绝打开（`code = "SCHEMA_TOO_NEW"`，继承 `sqlite3.DatabaseError`） | `_connect` / `migrate`、CLI 的 stderr、`tests/test_backup_restore.py` |
+| `migrate(conn, *, path_for_chmod)` | 2064 | 按 `PRAGMA user_version` 逐版升级，每版一个事务；SQL 步骤走 `executescript`、函数步骤直接调用；顺手收紧 `0600`；**S17 幂等兜底只对 SQL 步骤生效**：函数步骤自管事务，抛错即已回滚，吞掉它会把半套 schema 标成迁移完成（D01 起）；**D05 起先拒绝新 schema**（判据在 chmod 之前，库一个字节不动） | `open_state_db` |
+| `open_state_db(path=None)` | 2109 | 建目录 → 打开 → 迁移；失败关连接再抛 | `RepoStore` |
+| `RepoStore` | 2125 | `repos` 表的读写门面（带锁） | `api/app.py`、`api/repository.py` |
+| `RepoStore.__init__(path=None)` | 2049 | 打开库；`path=None` 表示用状态根 | `app.create_app` |
 | `RepoStore.path`（property） | 1516 | 这份 store 打开的库文件路径（只读） | 测试 |
 | `RepoStore.close()` / `RepoStore.__enter__()` / `RepoStore.__exit__()` | 1502/1507/1510 | 关闭；`with` 支持 | 测试、server 收场 |
 | `RepoStore.list()` | 1862 | 全部仓库，`ORDER BY added_at, repo_id`（**输出确定**） | `repo.list` |
-| `RepoStore.get(repo_id)` | 1870 | 按 id 取，没有给 `None` | `repo.get`（S4 入口） |
-| `RepoStore.upsert(repo)` | 1880 | 绑定写库：同路径**不产生第二行**，且**不改写已有 `repo_id`**；返回落库后的记录 | `repo.bind` |
-| `_row_to_repo(row)` | 1952 | `sqlite3.Row` → `Repo`，类型收敛只在这一处 | 内部 |
-| `open_store(path=None)` | 1972 | `with` 版工厂（异常路径也关连接） | 暂无生产调用方（测试与将来的 CLI） |
-| `_BOT_COLUMNS` | 1985 | `bots` 的列清单（同 `_COLUMNS` 的理由：只写一份）。v7 起不含 `charter_rev`；**v10 起是全局身份形状**（`origin_repo_id` / `provider`，没有 `repo_id` / `agent_kind`） | `BotStore` |
-| `BotStore` | 2004 | `bots` 表的读写门面（带锁，v10 起是全局身份表）：M3 面 `list_for_repo` / `get` / `insert` / `set_permission` / `tombstone`，**D04a 全局面** `create` / `get_global` / `find_by_name` / `list_global` / `rename` / `restore`；`_row_to_bot` 映射回 M3 `Bot`，`_row_to_identity` 给出 v10 的 `BotIdentity`（D9 / D04a） | `api/app.py`、`api/bots.py`、D04 |
-| `BotStore.list_for_repo(repo_id, *, include_deleted=False)` | 2038 | 某仓库（按 legacy `origin_repo_id`）的 Bot，默认**排除墓碑**（doc 14 §5.4），`ORDER BY created_at, bot_id` | `bot.list` |
-| `BotStore.get(bot_id)` | 1870 | 按主键取（**包含墓碑**：渲染器/历史按 id 解析身份），没有给 `None` | `memory.charter.get`、`orchestrator._channel_for` |
+| `RepoStore.get(repo_id)` | 2164 | 按 id 取，没有给 `None` | `repo.get`（S4 入口） |
+| `RepoStore.upsert(repo)` | 2174 | 绑定写库：同路径**不产生第二行**，且**不改写已有 `repo_id`**；返回落库后的记录 | `repo.bind` |
+| `_row_to_repo(row)` | 2246 | `sqlite3.Row` → `Repo`，类型收敛只在这一处 | 内部 |
+| `open_store(path=None)` | 2266 | `with` 版工厂（异常路径也关连接） | 暂无生产调用方（测试与将来的 CLI） |
+| `_BOT_COLUMNS` | 2279 | `bots` 的列清单（同 `_COLUMNS` 的理由：只写一份）。v7 起不含 `charter_rev`；**v10 起是全局身份形状**（`origin_repo_id` / `provider`，没有 `repo_id` / `agent_kind`） | `BotStore` |
+| `BotStore` | 2298 | `bots` 表的读写门面（带锁，v10 起是全局身份表）：M3 面 `list_for_repo` / `get` / `insert` / `set_permission` / `tombstone`，**D04a 全局面** `create` / `get_global` / `find_by_name` / `list_global` / `rename` / `restore`；`_row_to_bot` 映射回 M3 `Bot`，`_row_to_identity` 给出 v10 的 `BotIdentity`（D9 / D04a） | `api/app.py`、`api/bots.py`、D04 |
+| `BotStore.list_for_repo(repo_id, *, include_deleted=False)` | 2332 | 某仓库（按 legacy `origin_repo_id`）的 Bot，默认**排除墓碑**（doc 14 §5.4），`ORDER BY created_at, bot_id` | `bot.list` |
+| `BotStore.get(bot_id)` | 2164 | 按主键取（**包含墓碑**：渲染器/历史按 id 解析身份），没有给 `None` | `memory.charter.get`、`orchestrator._channel_for` |
 | `_V12_TABLES` / `_V12_COLUMNS` / `_V12_DDL` / `_V12_AUDIT_ID` / `_V12_BACKUP_SUFFIX` | 1480-1489 | **D09**：`ALTER TABLE bots ADD COLUMN role TEXT NOT NULL DEFAULT 'worker' CHECK (role IN ('manager','worker'))`；只加一列、不重建表 | `_migrate_to_v12`、测试 |
 | `_v12_postcondition_met` / `_write_v12_backup` / `_migrate_to_v12` | 1492/1508/1538 | **v12**：函数式迁移（自管事务、可重入、写前备份 `.v11.bak`、闭集 CHECK、一条 `schema.migrate.v12` 报告） | `_MIGRATIONS` |
-| `BotStore.insert(bot, *, role=…)` | 2060 | 插入一行：`repo_id`→`origin_repo_id`、`agent_kind`→`provider`；**D09** 的 `role` 是额外参数（M3 实体不携带第二根轴），写前过 `require_bot_role`；重复主键 / 全局重名（`bots_name_nocase`）抛 `IntegrityError`（**不静默覆盖**） | `api/bots.py:create`（S8 起；S6 的播种已删） |
-| `BotStore.set_permission(bot_id, permission)` | 2086 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
-| `BotStore.tombstone(bot_id, *, at=None)` | 2111 | **D03**：软删除（只写 `deleted_at`，幂等，第一次时间戳胜出）；行与历史保留，名册排除、名字不释放 | D04 的 `bot.delete`（本刀只做 schema 语义） |
-| `_row_to_bot(row)` | 2322 | `sqlite3.Row` → `Bot`（类型收敛只在这一处）：`origin_repo_id`→`repo_id`、`provider`→`agent_kind` | 内部 |
-| `TaskStore` | 2356 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
-| `TaskStore.insert(task)` | 2060 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
-| `TaskStore.get(task_id)` | 1870 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
-| `TaskStore.active_for_bot(bot_id)` | 2409 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
-| `TaskStore.latest_for_bot(bot_id)` | 2419 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
-| `TaskStore.transition(task_id, state, error_code=None)` | 2432 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
-| `TaskStore.mark_interrupted()` | 2526 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
+| `BotStore.insert(bot, *, role=…)` | 2354 | 插入一行：`repo_id`→`origin_repo_id`、`agent_kind`→`provider`；**D09** 的 `role` 是额外参数（M3 实体不携带第二根轴），写前过 `require_bot_role`；重复主键 / 全局重名（`bots_name_nocase`）抛 `IntegrityError`（**不静默覆盖**） | `api/bots.py:create`（S8 起；S6 的播种已删） |
+| `BotStore.set_permission(bot_id, permission)` | 2380 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
+| `BotStore.tombstone(bot_id, *, at=None)` | 2405 | **D03**：软删除（只写 `deleted_at`，幂等，第一次时间戳胜出）；行与历史保留，名册排除、名字不释放 | D04 的 `bot.delete`（本刀只做 schema 语义） |
+| `_row_to_bot(row)` | 2616 | `sqlite3.Row` → `Bot`（类型收敛只在这一处）：`origin_repo_id`→`repo_id`、`provider`→`agent_kind` | 内部 |
+| `TaskStore` | 2650 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
+| `TaskStore.insert(task)` | 2354 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |
+| `TaskStore.get(task_id)` | 2164 | 按主键取，没有给 `None` | `orchestrator.status` / `cancel` / `_finish` |
+| `TaskStore.active_for_bot(bot_id)` | 2703 | 该 Bot 的活跃任务（`state IN ('queued','running')`），没有给 `None` | `orchestrator.dispatch` 的 BUSY 预检 |
+| `TaskStore.latest_for_bot(bot_id)` | 2713 | **S15 D8**：该 Bot 最近一条任务（含终态），`ORDER BY created_at DESC, task_id DESC LIMIT 1`；页面重连恢复中断态 | `orchestrator.latest` |
+| `TaskStore.transition(task_id, state, error_code=None)` | 2726 | **唯一的迁移入口**（D6）：`UPDATE … WHERE state=<from>` 原子完成，竞态输家拿 `None`；非法迁移直接 `ValueError`（状态机是表的守卫，先于 SQL） | `orchestrator` 全部状态变化 |
+| `TaskStore.mark_interrupted()` | 2820 | **S10 D7**：把库里遗留的活跃任务（queued + running）标 `interrupted`；返回行数。构造 `Orchestrator` 时调一次 | `Orchestrator.__init__`（重启记账） |
 | `LEASE_RECLAIMED_ACTION` / `LEASE_RECLAIMED_REASON` | 2012/2013 | **C03**：启动期回收的审计动作名 `lease.reclaimed` 与持久化原因（静态串，绝不带异常文案） | `LeaseStore.release_orphans`、`orchestrator` |
-| `LeaseStore` | 2543 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` / `release_orphans` | `orchestrator._run`、`Orchestrator.__init__` |
-| `LeaseStore.insert(lease)` | 2060 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._insert_lease` |
-| `LeaseStore.active_for_task(task_id)` | 2581 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
-| `LeaseStore.release(task_id)` | 2591 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
-| `LeaseStore.release_orphans()` | 2601 | **C03 D1**：启动期释放**全部**活跃租约并逐条写 `lease.reclaimed` 审计行；幂等（第二次零行零审计）。**它不知道谁是孤儿**——"我拥有内核锁"由调用方证明，判据在 `storage.paths.owns_state_root()` | `Orchestrator.__init__`（锁在手时） |
+| `LeaseStore` | 2837 | **S10**：`worktree_leases` 表的读写门面：`insert` / `active_for_task` / `release` / `release_orphans` | `orchestrator._run`、`Orchestrator.__init__` |
+| `LeaseStore.insert(lease)` | 2354 | 插入租约；撞 `leases_active_per_bot` 索引抛 `IntegrityError`（每 Bot 活跃租约唯一） | `orchestrator._insert_lease` |
+| `LeaseStore.active_for_task(task_id)` | 2875 | 只读：这个任务的租约还活跃吗（测试轮询用） | `orchestrator`、测试 |
+| `LeaseStore.release(task_id)` | 2903 | `released_at = now`（只对活跃行）；返回是否真的释放了 | `orchestrator._run` 的 `finally` |
+| `LeaseStore.release_orphans()` | 2913 | **C03 D1**：启动期释放**全部**活跃租约并逐条写 `lease.reclaimed` 审计行；幂等（第二次零行零审计）。**它不知道谁是孤儿**——"我拥有内核锁"由调用方证明，判据在 `storage.paths.owns_state_root()` | `Orchestrator.__init__`（锁在手时） |
 | `_row_to_task(row)` / `_row_to_lease(row)` | 2282/2308 | `sqlite3.Row` → `Task` / `WorktreeLease`（类型收敛只在这一处） | 内部 |
 | `_CANDIDATE_COLUMNS` / `_candidate_join_columns()` | 2325/2331 | 候选的列清单 + join 版（同 `_COLUMNS` 的理由：只写一份） | `CandidateStore` |
-| `CandidateStore` | 2725 | `candidates` 表的读写门面（S11，带锁） | `api/app.py`、`orchestrator` |
-| `CandidateStore.insert(candidate)` | 2060 | 插入候选；重复 `candidate_id` / `task_id` / `branch` 抛 `IntegrityError` | `orchestrator._run` |
-| `CandidateStore.get(candidate_id)` | 1870 | 按主键取，没有给 `None` | `candidate.get` |
-| `CandidateStore.for_task(task_id)` | 2781 | 一个任务的候选（`task_id UNIQUE`） | `candidate.get` |
-| `CandidateStore.list_for_repo(repo_id, …)` | 2038 | 某仓库的候选，`tasks → bots` join 出 `repo_id`；`ORDER BY created_at DESC` | `candidate.list` |
-| `CandidateStore.transition(candidate_id, target, …)` | 2432 | **S13 D3**：原子迁移 `review_state`（`UPDATE … WHERE review_state=<from>`），竞态输家回 `None` | `review.*` |
-| `CandidateStore.discard(candidate_id)` | 2850 | 只补偿删**本 worker 刚插入**的行（不做通用删除 API） | `orchestrator._run` |
-| `_row_to_candidate(row)` | 2862 | `sqlite3.Row` → `Candidate`（类型收敛只在这一处） | 内部 |
-| `_V9_TABLES` | 538 | v9 六张表名（**唯一清单**：可重入判断、外键校验、`foreign_key_check` 全从它派生） | `_v9_postcondition_met`、`_migrate_to_v9` |
-| `_V9_INDICES` | 547 | v9 的十个索引名（同上，只写一份；含两条部分唯一索引与候选一对一） | 同上 |
-| `_V9_REPOS_COLUMNS` | 564 | `repos` 在 v9 补的八列（doc 18 §2.1；后置条件的一部分） | `_v9_postcondition_met`、`_migrate_to_v9` |
-| `_V9_REPOS_DDL` | 575 | `ALTER TABLE repos ADD COLUMN` 八条（只加列不重建；老行吃默认值） | `_migrate_to_v9` |
-| `_V9_TABLE_DDL` | 593 | v9 六张表的 DDL（一条语句一项；含 worktree lease 耦合 CHECK 与状态闭集） | `_migrate_to_v9` |
-| `_V9_INDEX_DDL` | 680 | v9 十个索引的 `CREATE` 语句（唯一性写成**具名**唯一索引） | `_migrate_to_v9` |
+| `CandidateStore` | 3037 | `candidates` 表的读写门面（S11，带锁） | `api/app.py`、`orchestrator` |
+| `CandidateStore.insert(candidate)` | 2354 | 插入候选；重复 `candidate_id` / `task_id` / `branch` 抛 `IntegrityError` | `orchestrator._run` |
+| `CandidateStore.get(candidate_id)` | 2164 | 按主键取，没有给 `None` | `candidate.get` |
+| `CandidateStore.for_task(task_id)` | 3093 | 一个任务的候选（`task_id UNIQUE`） | `candidate.get` |
+| `CandidateStore.list_for_repo(repo_id, …)` | 2332 | 某仓库的候选，`tasks → bots` join 出 `repo_id`；`ORDER BY created_at DESC` | `candidate.list` |
+| `CandidateStore.transition(candidate_id, target, …)` | 2726 | **S13 D3**：原子迁移 `review_state`（`UPDATE … WHERE review_state=<from>`），竞态输家回 `None` | `review.*` |
+| `CandidateStore.discard(candidate_id)` | 3162 | 只补偿删**本 worker 刚插入**的行（不做通用删除 API） | `orchestrator._run` |
+| `_row_to_candidate(row)` | 3174 | `sqlite3.Row` → `Candidate`（类型收敛只在这一处） | 内部 |
+| `_V9_TABLES` | 544 | v9 六张表名（**唯一清单**：可重入判断、外键校验、`foreign_key_check` 全从它派生） | `_v9_postcondition_met`、`_migrate_to_v9` |
+| `_V9_INDICES` | 553 | v9 的十个索引名（同上，只写一份；含两条部分唯一索引与候选一对一） | 同上 |
+| `_V9_REPOS_COLUMNS` | 570 | `repos` 在 v9 补的八列（doc 18 §2.1；后置条件的一部分） | `_v9_postcondition_met`、`_migrate_to_v9` |
+| `_V9_REPOS_DDL` | 581 | `ALTER TABLE repos ADD COLUMN` 八条（只加列不重建；老行吃默认值） | `_migrate_to_v9` |
+| `_V9_TABLE_DDL` | 599 | v9 六张表的 DDL（一条语句一项；含 worktree lease 耦合 CHECK 与状态闭集） | `_migrate_to_v9` |
+| `_V9_INDEX_DDL` | 686 | v9 十个索引的 `CREATE` 语句（唯一性写成**具名**唯一索引） | `_migrate_to_v9` |
 | `_V9_AUDIT_ID` / `_V9_BACKUP_SUFFIX` | 674/675 | 迁移报告行 id `schema.migrate.v9` / 备份后缀 `.v8.bak` | `_write_v9_backup`、`_migrate_to_v9` |
-| `_V9_CANDIDATE_STATE_MAP` | 708 | doc 18 §2.3 + M3 实有 `REVIEW_STATES` 的**并集**映射（未知值 → `abandoned` 并记进报告） | `_V9_CANDIDATE_COPY_SQL`、`_v9_copy_candidates` |
-| `_V9_CANDIDATE_COPY_SQL` | 720 | 候选复制 SQL；CASE 分支由映射表生成（一份事实源） | `_v9_copy_candidates` |
-| `_v9_postcondition_met(conn)` | 736 | **可重入判据**：六表 + 十索引 + `repos` 八列全在 → 本步直接返回 | `_migrate_to_v9` |
-| `_v9_backup_path(conn)` | 750 | `<state.db>.v8.bak` 的路径；内存库返回 `None` | `_write_v9_backup` |
-| `_write_v9_backup(conn)` | 760 | v9 写前备份（复用 v8 的 D7 纪律：SQLite 备份 API、`.tmp`+rename、`0600`、已存在不覆盖、无用户数据不写） | `_migrate_to_v9` |
-| `_v9_foreign_keys_resolve(conn)` | 790 | 结构校验：v9 每条 FK 的父表必须存在（`foreign_key_check` 对空子表是空操作） | `_migrate_to_v9` |
-| `_v9_copy_candidates(conn)` | 807 | doc 18 §2.3：`candidates → submissions` 复制 + **不丢行**计数守卫 + 报告摘要（`copied`/`by_state`/`unmapped`） | `_migrate_to_v9` |
-| `_migrate_to_v9(conn)` | 827 | **v9**：函数式迁移（自管 `BEGIN IMMEDIATE`/`COMMIT`/失败 `ROLLBACK`）：`repos` 八列 + 六表 + 十索引 + 候选复制 + 外键两道校验 + `audit_log` 报告；失败整体回滚，库停在 v8 | `_MIGRATIONS` |
-| `_V10_TABLES` | 904 | v10 两张远程/身份表名（唯一清单：可重入判断、外键校验从它派生） | `_v10_postcondition_met`、`_migrate_to_v10` |
-| `_V10_INDICES` | 909 | v10 的七个索引名（bots 全局名/墓碑/legacy 读路径 + 远程账号唯一对/评论 id/会话 lookup） | `_v10_postcondition_met`、`_migrate_to_v10` |
+| `_V9_CANDIDATE_STATE_MAP` | 714 | doc 18 §2.3 + M3 实有 `REVIEW_STATES` 的**并集**映射（未知值 → `abandoned` 并记进报告） | `_V9_CANDIDATE_COPY_SQL`、`_v9_copy_candidates` |
+| `_V9_CANDIDATE_COPY_SQL` | 726 | 候选复制 SQL；CASE 分支由映射表生成（一份事实源） | `_v9_copy_candidates` |
+| `_v9_postcondition_met(conn)` | 742 | **可重入判据**：六表 + 十索引 + `repos` 八列全在 → 本步直接返回 | `_migrate_to_v9` |
+| `_v9_backup_path(conn)` | 767 | `<state.db>.v8.bak` 的路径；内存库返回 `None` | `_write_v9_backup` |
+| `_write_v9_backup(conn)` | 777 | v9 写前备份（复用 v8 的 D7 纪律：SQLite 备份 API、`.tmp`+rename、`0600`、已存在不覆盖、无用户数据不写） | `_migrate_to_v9` |
+| `_v9_foreign_keys_resolve(conn)` | 807 | 结构校验：v9 每条 FK 的父表必须存在（`foreign_key_check` 对空子表是空操作） | `_migrate_to_v9` |
+| `_v9_copy_candidates(conn)` | 824 | doc 18 §2.3：`candidates → submissions` 复制 + **不丢行**计数守卫 + 报告摘要（`copied`/`by_state`/`unmapped`） | `_migrate_to_v9` |
+| `_migrate_to_v9(conn)` | 844 | **v9**：函数式迁移（自管 `BEGIN IMMEDIATE`/`COMMIT`/失败 `ROLLBACK`）：`repos` 八列 + 六表 + 十索引 + 候选复制 + 外键两道校验 + `audit_log` 报告；失败整体回滚，库停在 v8 | `_MIGRATIONS` |
+| `_V10_TABLES` | 921 | v10 两张远程/身份表名（唯一清单：可重入判断、外键校验从它派生） | `_v10_postcondition_met`、`_migrate_to_v10` |
+| `_V10_INDICES` | 926 | v10 的七个索引名（bots 全局名/墓碑/legacy 读路径 + 远程账号唯一对/评论 id/会话 lookup） | `_v10_postcondition_met`、`_migrate_to_v10` |
 | `_V10_BOTS_COLUMNS` / `_V9_BOTS_LEGACY_COLUMNS` | 894/908 | doc 18 §2.2 的完整列集 / v9 旧列（`repo_id`、`agent_kind`）：后置条件要求"新列全在且旧列已不在" | `_v10_postcondition_met` |
-| `_V10_BOTS_DDL` | 939 | 全局身份表的重建 DDL（12 列 + `approval_mode` 闭集 CHECK） | `_v10_rebuild_bots` |
-| `_V10_REMOTE_DDL` | 961 | doc 18 §3.3 的两张表 DDL（`token_ref` 是 vault 引用，不是密钥） | `_migrate_to_v10` |
+| `_V10_BOTS_DDL` | 956 | 全局身份表的重建 DDL（12 列 + `approval_mode` 闭集 CHECK） | `_v10_rebuild_bots` |
+| `_V10_REMOTE_DDL` | 978 | doc 18 §3.3 的两张表 DDL（`token_ref` 是 vault 引用，不是密钥） | `_migrate_to_v10` |
 | `_V10_BOTS_INDEX_DDL` / `_V10_REMOTE_INDEX_DDL` | 967/972 | 七个索引的 `CREATE`（唯一性一律具名） | `_migrate_to_v10` |
-| `_V10_BOT_CHILD_TABLES` | 1010 | 十二张直接引用 `bots(bot_id)` 的子表（重建前后逐表数行 = FK 存活守卫） | `_v10_bot_child_counts` |
+| `_V10_BOT_CHILD_TABLES` | 1027 | 十二张直接引用 `bots(bot_id)` 的子表（重建前后逐表数行 = FK 存活守卫） | `_v10_bot_child_counts` |
 | `_V10_AUDIT_ID` / `_V10_BACKUP_SUFFIX` | 998/999 | 迁移报告行 id `schema.migrate.v10` / 备份后缀 `.v9.bak` | `_write_v10_backup`、`_migrate_to_v10` |
-| `_v10_postcondition_met(conn)` | 1034 | **可重入判据**：两表 + 七索引在，且 `bots` 新列全在、旧列已不在 | `_migrate_to_v10` |
-| `_v10_backup_path(conn)` | 1051 | `<state.db>.v9.bak` 的路径；内存库返回 `None` | `_write_v10_backup` |
-| `_write_v10_backup(conn)` | 1061 | v10 写前备份（复刻 v8/v9：SQLite 备份 API、`.tmp`+rename、`0600`、已存在不覆盖、无用户数据不写） | `_migrate_to_v10` |
-| `_v10_bot_child_counts(conn)` | 1092 | 每张 bots 子表的行数（表名只来自 `_V10_BOT_CHILD_TABLES`） | `_migrate_to_v10` |
-| `_v10_plan_bots(conn)` | 1100 | 读 v9 `bots`，按 `created_at, bot_id` 去重命名（`casefold`）、折叠 `agent_kind`、产出落库计划与报告清单 | `_v10_rebuild_bots` |
-| `_v10_rebuild_bots(conn)` | 1150 | **表重建**：`CREATE bots_v10` → 显式列复制 → `DROP TABLE bots` → `RENAME` → 建索引（调用方必须已在事务外关外键） | `_migrate_to_v10` |
-| `_v10_foreign_keys_resolve(conn)` | 1174 | 结构校验：`bots` 与 v10 新表每条 FK 的父表必须存在（`foreign_key_check` 对空子表是空操作） | `_migrate_to_v10` |
-| `_migrate_to_v10(conn)` | 1192 | **v10**：函数式迁移（事务外关外键 + 自管 `BEGIN IMMEDIATE`/`COMMIT`/失败 `ROLLBACK`）：重建 `bots` + 两表 + 七索引 + 子表行数守卫 + 两道外键校验 + `audit_log` 报告；失败整体回滚，库停在 v9 | `_MIGRATIONS` |
-| `_MIGRATIONS` | 1597 | 迁移步骤元组，**索引 = 版本号**，只往后 append（v8 起新版本一律追加，不改历史） | `migrate` |
+| `_v10_postcondition_met(conn)` | 1051 | **可重入判据**：两表 + 七索引在，且 `bots` 新列全在、旧列已不在 | `_migrate_to_v10` |
+| `_v10_backup_path(conn)` | 1068 | `<state.db>.v9.bak` 的路径；内存库返回 `None` | `_write_v10_backup` |
+| `_write_v10_backup(conn)` | 1078 | v10 写前备份（复刻 v8/v9：SQLite 备份 API、`.tmp`+rename、`0600`、已存在不覆盖、无用户数据不写） | `_migrate_to_v10` |
+| `_v10_bot_child_counts(conn)` | 1109 | 每张 bots 子表的行数（表名只来自 `_V10_BOT_CHILD_TABLES`） | `_migrate_to_v10` |
+| `_v10_plan_bots(conn)` | 1117 | 读 v9 `bots`，按 `created_at, bot_id` 去重命名（`casefold`）、折叠 `agent_kind`、产出落库计划与报告清单 | `_v10_rebuild_bots` |
+| `_v10_rebuild_bots(conn)` | 1167 | **表重建**：`CREATE bots_v10` → 显式列复制 → `DROP TABLE bots` → `RENAME` → 建索引（调用方必须已在事务外关外键） | `_migrate_to_v10` |
+| `_v10_foreign_keys_resolve(conn)` | 1191 | 结构校验：`bots` 与 v10 新表每条 FK 的父表必须存在（`foreign_key_check` 对空子表是空操作） | `_migrate_to_v10` |
+| `_migrate_to_v10(conn)` | 1209 | **v10**：函数式迁移（事务外关外键 + 自管 `BEGIN IMMEDIATE`/`COMMIT`/失败 `ROLLBACK`）：重建 `bots` + 两表 + 七索引 + 子表行数守卫 + 两道外键校验 + `audit_log` 报告；失败整体回滚，库停在 v9 | `_MIGRATIONS` |
+| `_MIGRATIONS` | 1887 | 迁移步骤元组，**索引 = 版本号**，只往后 append（v8 起新版本一律追加，不改历史） | `migrate` |
 | `_GLOBAL_BOT_COLUMNS` / `INTERNAL` | 1660/1666 | D04a：`BotIdentity` 的列清单（12 列）/ 07 §1.3 的 `INTERNAL`（预检查后的约束违规 = 缺陷，不是用户错误） | `BotStore` 全局面 |
-| `BotStore.get_global(bot_id)` | 2140 | 按 id 取 v10 身份，**包含墓碑** | D04、渲染器身份解析 |
-| `BotStore.find_by_name(name, *, include_deleted=True)` | 2148 | 全局大小写不敏感名字查找；默认包含墓碑（撞名预检查必须看到被删名字） | `create` / `rename` 预检查、D04 |
-| `BotStore.list_global(*, include_deleted=False)` | 2163 | 全局名册（默认排除墓碑）/ 历史全量，`ORDER BY created_at, bot_id` | D04 的 `bot.list` |
-| `BotStore.create(name, *, permission="L1", …)` | 2171 | **D04a D1/D2**：发 `bot_<ULID>` → 写锁内全局撞名预检查（`ALREADY_EXISTS`）→ 记忆目录 → INSERT；权限走 M4 create 闭集；预检查之后的 `IntegrityError` 报 `INTERNAL` | D04 的 `bot.create`（M3 handler 暂未切换） |
-| `BotStore.rename(bot_id, new_name)` | 2246 | **D04a D3**：改名保 id（历史 marker 不变）；全局撞名 `ALREADY_EXISTS`；墓碑 `INVALID_PARAMS`；同名幂等 | D04 的 `bot.update` |
-| `BotStore.restore(bot_id)` | 2280 | **D04a D3**：只清 `deleted_at`（不改名/颜色）；名字因墓碑仍占着唯一索引而不会冲突；幂等 | D04 的 `bot.restore` |
-| `_row_to_identity(row)` | 2296 | `sqlite3.Row` → `BotIdentity`（v10 12 列的类型收敛） | 内部 |
+| `BotStore.get_global(bot_id)` | 2434 | 按 id 取 v10 身份，**包含墓碑** | D04、渲染器身份解析 |
+| `BotStore.find_by_name(name, *, include_deleted=True)` | 2442 | 全局大小写不敏感名字查找；默认包含墓碑（撞名预检查必须看到被删名字） | `create` / `rename` 预检查、D04 |
+| `BotStore.list_global(*, include_deleted=False)` | 2457 | 全局名册（默认排除墓碑）/ 历史全量，`ORDER BY created_at, bot_id` | D04 的 `bot.list` |
+| `BotStore.create(name, *, permission="L1", …)` | 2465 | **D04a D1/D2**：发 `bot_<ULID>` → 写锁内全局撞名预检查（`ALREADY_EXISTS`）→ 记忆目录 → INSERT；权限走 M4 create 闭集；预检查之后的 `IntegrityError` 报 `INTERNAL` | D04 的 `bot.create`（M3 handler 暂未切换） |
+| `BotStore.rename(bot_id, new_name)` | 2540 | **D04a D3**：改名保 id（历史 marker 不变）；全局撞名 `ALREADY_EXISTS`；墓碑 `INVALID_PARAMS`；同名幂等 | D04 的 `bot.update` |
+| `BotStore.restore(bot_id)` | 2574 | **D04a D3**：只清 `deleted_at`（不改名/颜色）；名字因墓碑仍占着唯一索引而不会冲突；幂等 | D04 的 `bot.restore` |
+| `_row_to_identity(row)` | 2590 | `sqlite3.Row` → `BotIdentity`（v10 12 列的类型收敛） | 内部 |
 | `LEGACY_GITHUB_PLATFORM` / `GITHUB_ACCESS_TOKEN_REF` / `LEGACY_ACCOUNT_*` | 2436/2438/2443 | **D04a D5**：`github` / vault 条目名 `github.access_token` / 迁移结果闭集字面量 | `RemoteAccountStore`、D04/G02 后续切片 |
 | `LegacyAccountError` / `LegacyAccountMigration` | 2450/2459 | 坏文件 fail-closed（不写库、不重置）/ 一次迁移的结果（`absent`/`disconnected`/`created`/`updated`/`unchanged`） | 启动迁移调用方 |
-| `RemoteAccount` | 2933 | `remote_accounts` 一行（**不含秘密**，`token_ref` 是 vault 条目名） | D04 的 `remote.account.list` |
+| `RemoteAccount` | 3245 | `remote_accounts` 一行（**不含秘密**，`token_ref` 是 vault 条目名） | D04 的 `remote.account.list` |
 | `_legacy_account_id(platform, login)` / `_validate_legacy_account(payload)` / `_read_legacy_account_file(path)` | 2490/2501/2544 | 确定性账户 id（幂等）/ 与 G02 `from_payload` 同规则的严格解析 / 信封读取（`None` = 显式未连接） | `migrate_legacy_github_account` |
-| `RemoteAccountStore` | 3022 | `remote_accounts` 读写门面 + 启动迁移（自开连接、一把锁） | D04、G02 后续切片 |
-| `RemoteAccountStore.migrate_legacy_github_account(account_file)` | 3069 | **D04a AC8/AC9**：G02 token-free JSON → 一行镜像（幂等；token 字节不经过；文件不动；坏文件 `LegacyAccountError` 且一行不写） | D04 的启动装配（本刀不改 `api/`/`remote/`） |
-| `_row_to_remote_account(row)` | 3157 | `sqlite3.Row` → `RemoteAccount`（`scopes` JSON → tuple） | 内部 |
+| `RemoteAccountStore` | 3334 | `remote_accounts` 读写门面 + 启动迁移（自开连接、一把锁） | D04、G02 后续切片 |
+| `RemoteAccountStore.migrate_legacy_github_account(account_file)` | 3381 | **D04a AC8/AC9**：G02 token-free JSON → 一行镜像（幂等；token 字节不经过；文件不动；坏文件 `LegacyAccountError` 且一行不写） | D04 的启动装配（本刀不改 `api/`/`remote/`） |
+| `_row_to_remote_account(row)` | 3469 | `sqlite3.Row` → `RemoteAccount`（`scopes` JSON → tuple） | 内部 |
 | `DECISION_ID_PREFIX` / `_ROUND_COLUMNS` / `_REVIEW_DECISION_COLUMNS` | 2734/2736/2739 | 决策 id 前缀 `dec_` + 两张表的列清单（只写一份） | `ReviewStore` |
-| `ReviewStore` | 3241 | **D04a D6**：`review_rounds`/`review_decisions` 的最小写边界（写时校验两个闭集） | D04 的 `review.start/decide`、V04 |
+| `ReviewStore` | 3553 | **D04a D6**：`review_rounds`/`review_decisions` 的最小写边界（写时校验两个闭集） | D04 的 `review.start/decide`、V04 |
 | `ReviewStore.get_round(round_id)` / `list_rounds(submission_id)` | 2798/2805 | 读一轮 / 一条提交的全部轮次（按 `round_no`） | V04、U05 |
-| `ReviewStore.open_round(round_id, submission_id, *, round_no=1, …)` | 3279 | 开 `state='open'` 轮次：`round_no>=1`、id/`(submission, round_no)` 重复 → `ALREADY_EXISTS`、提交不存在 → `INVALID_PARAMS` | D04 的 `review.start` |
-| `ReviewStore.decide(round_id, decision, *, decided_by, …)` | 3337 | **同事务**写 `review_decisions` + 把轮次置 `decided`（带 `decision`/`finished_at`）；非法 decision / 已决策 / 非 open → `INVALID_PARAMS` | D04 的 `review.decide`、V04 |
-| `ReviewStore.abandon_round(round_id, *, at=None)` | 3392 | `open → abandoned`（提交放弃/合并而轮次未决策）；已放弃幂等，已决策 → `INVALID_PARAMS` | V04 |
-| `ReviewStore.list_decisions(round_id)` | 3417 | 一轮的决策行（0 或 1 条） | V04、U05 |
+| `ReviewStore.open_round(round_id, submission_id, *, round_no=1, …)` | 3591 | 开 `state='open'` 轮次：`round_no>=1`、id/`(submission, round_no)` 重复 → `ALREADY_EXISTS`、提交不存在 → `INVALID_PARAMS` | D04 的 `review.start` |
+| `ReviewStore.decide(round_id, decision, *, decided_by, …)` | 3649 | **同事务**写 `review_decisions` + 把轮次置 `decided`（带 `decision`/`finished_at`）；非法 decision / 已决策 / 非 open → `INVALID_PARAMS` | D04 的 `review.decide`、V04 |
+| `ReviewStore.abandon_round(round_id, *, at=None)` | 3704 | `open → abandoned`（提交放弃/合并而轮次未决策）；已放弃幂等，已决策 → `INVALID_PARAMS` | V04 |
+| `ReviewStore.list_decisions(round_id)` | 3729 | 一轮的决策行（0 或 1 条） | V04、U05 |
 | `_row_to_review_round(row)` / `_row_to_review_decision(row)` | 2964/2987 | 两张评审表的类型收敛 | 内部 |
 
 ## 关键决策与理由

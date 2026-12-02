@@ -12,19 +12,19 @@
 
 | 符号 | 行 | 职责 |
 |---|---|---|
-| `EventHub` | 90 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
-| `Orchestrator` | 150 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时两件重启记账：**C03** 先 `release_orphans()`（仅在 `owns_state_root()` 时），再 `mark_interrupted()`（D7） |
+| `EventHub` | 96 | 线程安全 pub/sub：`subscribe` / `replace` / `unsubscribe` / `publish`。工作线程经 `loop.call_soon_threadsafe` 投递（`asyncio.Queue` 本身不是线程安全的，D11） |
+| `Orchestrator` | 156 | 五个帧方法（`dispatch` / `status` / `latest` / `audit_list` / `cancel`）+ worker。S17：`CONTEXT_CONFLICT` 常量 + 冲突终态化。构造时两件重启记账：**C03** 先 `release_orphans()`（仅在 `owns_state_root()` 时），再 `mark_interrupted()`（D7） |
 | `reclaimed_leases`（property） | 206 | **C03**：这次启动回收了哪些租约（只读可观测；明细在 `audit_log` 的 `lease.reclaimed`） |
-| `dispatch` | 211 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
-| `wait_idle(timeout)` | 254 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
-| `status` | 268 | 按 id 取任务载荷 |
-| `latest` | 273 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
-| `audit_list` | 283 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
-| `cancel` | 290 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS`。**C04**：queued 分支若在 `started_at` 上看到「迁移前已被认领」，也要把取消投给 worker（`transition` 只对**写**是原子的，不是对调用方读到的那一格） |
-| `_request_session_cancel(task_id)` | 316 | **C04**：两条取消路径共用的投递点——会话存在就 `session.cancel()`，不存在就记 `_cancel_requested`（全在 `_sessions_lock` 里，与 worker 的「登记会话 + 读记号」互斥） |
-| `_run` | 331 | 一任务一线程：取工作区 → 建租约（`_insert_lease`）→ `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → **A01：`RunSpec` → 注入工厂 → `AgentSession.prompt()`** → 终态映射 → finally（回收会话、释放租约、摘除线程登记）。**C03**：`except Exception` 先 `logger.warning`（只打类型）再终态化 |
-| `_insert_lease(task, path)` | 404 | **C03 D2**：登记租约；撞 `leases_active_per_bot` → `BUSY`（07 §1.3 已登记），不把 `IntegrityError` 漏成 `INTERNAL` |
-| `_run_spec` | 426 | **A01**：任务 + `Bot` 的 M3 权限 + `BotStore.get_global` 的 v10 存储 provider/model/审批模式 → `run_spec.RunSpec`（历史值只读转交） |
+| `dispatch` | 222 | 校验（prompt ≤ 32 KiB、baseRef 形状）→ `permission_covers(bot, L1)` → 活跃检查 → 建行 → 起线程（线程登记进 `_workers`）。`insert` 撞索引是 BUSY 的数据级后备（D5） |
+| `wait_idle(timeout)` | 265 | join 全部活着的 worker（测试收场与 S15 优雅停机共用；worker 自己在 finally 末尾把自己从登记表摘除） |
+| `status` | 279 | 按 id 取任务载荷 |
+| `latest` | 284 | **S15 D8**：某 Bot 最近一条任务（含终态），`task.latest` 帧入口；没有回 `None` |
+| `audit_list` | 294 | **S16**：只读权限审计（可选 `botId`） | `audit.list` 帧 |
+| `cancel` | 301 | queued 直接迁移；running 发会话取消并把迁移交给 worker（D10）；终态 → `INVALID_PARAMS`。**C04**：queued 分支若在 `started_at` 上看到「迁移前已被认领」，也要把取消投给 worker（`transition` 只对**写**是原子的，不是对调用方读到的那一格） |
+| `_request_session_cancel(task_id)` | 327 | **C04**：两条取消路径共用的投递点——会话存在就 `session.cancel()`，不存在就记 `_cancel_requested`（全在 `_sessions_lock` 里，与 worker 的「登记会话 + 读记号」互斥） |
+| `_run` | 342 | 一任务一线程：取工作区 → 建租约（`_insert_lease`）→ `queued→running` → **S17 上下文装配（冲突 → `failed`/`CONTEXT_CONFLICT`）** → **A01：`RunSpec` → 注入工厂 → `AgentSession.prompt()`** → 终态映射 → finally（回收会话、释放租约、摘除线程登记）。**C03**：`except Exception` 先 `logger.warning`（只打类型）再终态化 |
+| `_insert_lease(task, path)` | 415 | **C03 D2**：登记租约；撞 `leases_active_per_bot` → `BUSY`（07 §1.3 已登记），不把 `IntegrityError` 漏成 `INTERNAL` |
+| `_run_spec` | 437 | **A01**：任务 + `Bot` 的 M3 权限 + `BotStore.get_global` 的 v10 存储 provider/model/审批模式 → `run_spec.RunSpec`（历史值只读转交） |
 
 ### A01：会话接缝从 ACP 换成原生 runtime
 

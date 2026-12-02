@@ -205,20 +205,49 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `worktree.acquire` | `repoId, botId, baseRef?, purpose?, runId?` | `worktree`（幂等：已有则复用，`reused: true`） |
+| `worktree.create` | `repoId, botId, baseRef?, runId?` | `worktree` + `created: bool`（**V09**：只铸造检出，**不移动**工作区） |
+| `worktree.get` | `repoId, botId, worktreeId?` | `worktreeDetail`（§4.14.3；**V09** 起可按 id 指名一个检出） |
+| `worktree.reset` | `repoId, botId, confirm, task?, worktreeId?` | `{repoId, botId, reset, discardedFiles, discardedDiffSha256, wipCommit}` |
 | `worktree.list` | `repoId` | `worktree[]`（不含 `reused`） |
-| `worktree.release` | `repoId, botId` | `{removed: bool, path, released: bool}`（**不删分支**） |
+| `worktree.release` | `repoId, botId, worktreeId?` | `{removed: bool, path, released: bool}`（**不删分支**） |
 
-`worktree` 载荷（恰好七个字段）：
+`worktree` 载荷（七个冻结字段 + **V09 的 `worktreeId`**）：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `repoId` | string | 12 位 hex |
 | `botId` | string | `{repoId}/{name}` |
-| `botName` | string | 目录末段 |
+| `botName` | string | **V09 起是 Bot 的名字**（此前回显目录末段，而末段是路径 token，不是名字） |
 | `path` | string | 绝对路径，在 `worktrees` 根之下 |
 | `branch` | string | **V07 起** `bot/<botSlug>/<workstream-ulid>`（V03 分配的那条；`main` 与 `fix` 之外没有别的分支方案） |
 | `headSha` | string | 8 位小写 hex（边界格式化，同 §4.5） |
 | `reused` | bool | 仅 `acquire` 有；`true` = 这次没有创建检出（目录本来就在） |
+| `worktreeId` | string | **V09**：`worktrees` 行的 id。一个 Bot 可以拥有多个（跨仓库）检出，七个冻结字段已不足以指名一行 |
+
+### 2.9 工作区指针（V09）
+
+> issue #127 把两个概念拆开：**worktree** = 一个 Bot 拥有的一个真实检出（N 个，可跨仓库）；
+> **workspace** = 它**此刻站在哪里**，也就是工具被关在的那个根（恰好一个，会移动）。
+> 规划与十项决策见 [V09-workspace-plan](issues/V09-workspace-plan.md)。**V09 没有模型可调的移动**
+> ——移动是人的动作（面板 / 调用方），模型侧的移动是 V10。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `workspace.get` | `botId` | `workspace`（没有指针行 = 记忆目录：`kind:"memory"`） |
+| `workspace.list` | `botId` | `workspaceEntry[]`（这个 Bot 的全部检出，跨仓库） |
+| `workspace.use` | `botId, worktreeId, runId?` | `{botId, moved, reason, from, to, checkpoint, effectivePermission, grant}` |
+| `workspace.grant` | `botId, repoId, maxPermission` | `{botId, repoId, maxPermission, grantedAt, grantedBy}`（**人的**动作；不是模型工具） |
+
+`workspace` 载荷：`{botId, worktreeId|null, repoId, path, branch, kind:"memory"|"worktree", grant:{repoId, level, effective}|null}`。
+`workspaceEntry`：`{worktreeId, repoId, branch, path, state, dirty, leased, current, grant}`。
+
+- **权限**：能站在某个仓库里的级别是 `min(bot.permission, bot_repo_grants.max_permission)`；没有授权行
+  = **到不了**（`PERMISSION_DENIED`，什么都不写）。`workspace.grant` 与 `bot.create {repoId}` 是仅有的
+  两个授权入口。完整理由见 V09 §2 D5。
+- **移动的前置条件**（顺序即契约）：id 必须是这个 Bot 的检出（`INVALID_PARAMS`）→ 目标不能被别的 run
+  租着（`WORKTREE_BUSY`）→ 不能有活跃的 M3 任务租约占着这个 Bot 的工作区（`WORKTREE_BUSY`）→ 目标仓库
+  必须有授权（`PERMISSION_DENIED`）→ 原地不动是 no-op（`moved:false`）→ 源检出尽力 checkpoint
+  （`wip(workspace-move): checkpoint`，失败也照移）→ 指针 + `workspace_moves` 行一个事务。
 
 ---
 
@@ -861,7 +890,12 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 | `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件（updated 在**重试**时发一次：C11；方法表的解析器把本表第 2 列当方法名，所以这一格不加反引号） | `{threadId, runId, callId, name, state, input/output/result?}` |
 | `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
 | `approval.resolved` | 一个 parked ask 被决策 | `{threadId, runId, approvalId, decision, scope}` |
-| `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch}` |
+| `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch, worktreeId, repoId}`（后两个字段 **V09**；`worktreeId:null` = 记忆目录） |
+| `workspace.acquired` | 一次取得/铸造/重选检出（V02 起就有的事件，**V09** 才有 sink） | `{worktreeId, repoId, botId, branch, state, runId, reused, created, dirty}` |
+| `workspace.released` | 租约交还（run 终态、`worktree.release`、启动期回收） | `{worktreeId, repoId, botId, branch, state, dirty, reclaimed?}` |
+| `workspace.reset` | 显式 reset（先 checkpoint 后硬重置） | `{worktreeId, repoId, botId, branch, headSha, discardedFiles, discardedDiffSha256, wipCommit}` |
+| `workspace.dirty` | 取得时检出是脏的 | `{worktreeId, repoId, botId}` |
+| `workspace.moved` | 工作区指针变了（**V09**） | `{botId, moveId, fromWorktreeId, toWorktreeId, reason, actor, checkpoint?}` |
 | `remote.account.updated` | 连接/断开 | `{platform, login, connected}` |
 | `remote.pr.created` / `remote.comment.created` | 远程写成功 | `{repoId, number}` / `{repoId, number, commentId}` |
 

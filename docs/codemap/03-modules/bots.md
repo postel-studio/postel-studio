@@ -20,29 +20,29 @@ S8 把 M1 的一处临时形态清掉了：**`bot.list` 不再惰性播种**（�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `INVALID_PARAMS` / `INTERNAL` / `NOT_SUPPORTED` / `REPO_NOT_BOUND` | 44-51 | 07 §1.3 的既有码 | 错误映射 |
-| `ALREADY_EXISTS` | 54 | **S8 新增码**：创建撞名（为什么不是 `INVALID_PARAMS` 见下） | `create`、页面 |
+| `ALREADY_EXISTS` | 55 | **S8 新增码**：创建撞名（为什么不是 `INVALID_PARAMS` 见下） | `create`、页面 |
 | `MSG_*` 十四个文案 | 53-69 | 可读中文，**不含任何用户输入**（05 §4.2） | 错误映射 |
-| `DEFAULT_SUMMARY` | 77 | `"尚未填写职责"`（D5 第 5 条：空正文不是空串） | `charter_summary` |
-| `SUMMARY_MAX_CHARS` | 78 | `80`（D5 第 4 条：按字符数截断 + `…`） | `charter_summary` |
+| `DEFAULT_SUMMARY` | 78 | `"尚未填写职责"`（D5 第 5 条：空正文不是空串） | `charter_summary` |
+| `SUMMARY_MAX_CHARS` | 79 | `80`（D5 第 4 条：按字符数截断 + `…`） | `charter_summary` |
 | `type BotPayloads` | 77 | `list[dict]` 的类型别名（`list` 方法名会遮蔽泛型，同 `repository.py`） | 注解 |
 | `_COMMENT` / `_EMPHASIS` | 93-94 | 摘要规则的正则：整段 HTML 注释 / 行内强调标记 | `charter_summary` |
-| `_fail(code, message)` | 102 | 抛 `frames.FrameError`（网关翻成 `ok:false` 帧） | 本模块 |
-| `charter_rev(content)` | 107 | D5：`int(sha256(content)[:8], 16)`，随内容变、无状态 | `_split`、`charter_get` |
-| `charter_summary(content)` | 112 | D5 的摘要五条（跳过标题/空行/注释 → 首段 → 去强调 → 截断 → 默认文案） | `_split` |
-| `BotService` | 134 | 五个帧方法的实现（构造时注入两个 store + 可选的分组 store） | `app.create_app` → `gateway.Providers` |
-| `BotService.list(params)` | 150 | `repoId` → Bot 数组；**纯读**，空仓库回 `[]`（S8 D7） | `bot.list` |
-| `BotService.create(params)` | 155 | 七步：repoId → 名字 → 权限 → agentKind → folderId → 重名 → 记忆空间 → 落行（D6）；U10 的 folderId 是 additive 入参 | `bot.create` |
-| `BotService.set_permission(params)` | 200 | `botId` + 权限 → 改库并回载荷（同值幂等） | `bot.set_permission` |
-| `BotService.charter_get(params)` | 221 | `botId` → `{content, rev}`（读文件，缺目录自愈） | `memory.charter.get` |
-| `BotService.context_preview(params)` | 232 | **S17**：`botId` → 只读来源清单（仓库实时读取 + `conflict` 标记，不抛错） | `memory.context.preview` |
+| `_fail(code, message)` | 109 | 抛 `frames.FrameError`（网关翻成 `ok:false` 帧） | 本模块 |
+| `charter_rev(content)` | 114 | D5：`int(sha256(content)[:8], 16)`，随内容变、无状态 | `_split`、`charter_get` |
+| `charter_summary(content)` | 119 | D5 的摘要五条（跳过标题/空行/注释 → 首段 → 去强调 → 截断 → 默认文案） | `_split` |
+| `BotService` | 141 | 五个帧方法的实现（构造时注入两个 store + 可选的分组 store） | `app.create_app` → `gateway.Providers` |
+| `BotService.list(params)` | 167 | `repoId` → Bot 数组；**纯读**，空仓库回 `[]`（S8 D7） | `bot.list` |
+| `BotService.create(params)` | 172 | 七步：repoId → 名字 → 权限 → agentKind → folderId → 重名 → 记忆空间 → 落行（D6）；U10 的 folderId 是 additive 入参 | `bot.create` |
+| `BotService.set_permission(params)` | 223 | `botId` + 权限 → 改库并回载荷（同值幂等） | `bot.set_permission` |
+| `BotService.charter_get(params)` | 244 | `botId` → `{content, rev}`（读文件，缺目录自愈） | `memory.charter.get` |
+| `BotService.context_preview(params)` | 255 | **S17**：`botId` → 只读来源清单（仓库实时读取 + `conflict` 标记，不抛错） | `memory.context.preview` |
 | `_require_repo` / `_require_bot` | 227/237 | 参数形状 + 存在性 → D6 的错误码 | 四个公开方法 |
-| `_require_name(params)` | 289 | 新名字的白名单（06 §2.2）；非 `str` 走同一句错误 | `create` |
-| `_permission(params, *, default)` | 296 | 入站权限 → `Permission`；缺省 / `L3` / 其它 三种拒绝各有各的码 | `create`、`set_permission` |
-| `_refuse_agent_kind(params)` | 317 | 只收缺省/`null`：给名字 → `NOT_SUPPORTED`，给别的类型 → `INVALID_PARAMS` | `create` |
-| `_folder_id(params)` | 330 | **U10**：`folderId` 缺省/`null` → 不分组；形状错 / 查不到 → `INVALID_PARAMS`（判完再写） | `create` |
-| `_place_in_folder(bot_id, folder_id)` | 347 | **U10**：把刚建的 Bot 放进分组，走 D04a 的 `update_bot_profile` 唯一写入口 | `create` |
-| `_split(bot)` | 360 | 实体 → **恰好 8 字段**的 camelCase 载荷（D1；folderId 不在 repo 载荷里） | 四个方法 |
-| `_charter(bot)` | 374 | 读 charter；目录被用户删掉时按空正文处理（不在读路径上重建） | `_split` |
+| `_require_name(params)` | 312 | 新名字的白名单（06 §2.2）；非 `str` 走同一句错误 | `create` |
+| `_permission(params, *, default)` | 319 | 入站权限 → `Permission`；缺省 / `L3` / 其它 三种拒绝各有各的码 | `create`、`set_permission` |
+| `_refuse_agent_kind(params)` | 340 | 只收缺省/`null`：给名字 → `NOT_SUPPORTED`，给别的类型 → `INVALID_PARAMS` | `create` |
+| `_folder_id(params)` | 353 | **U10**：`folderId` 缺省/`null` → 不分组；形状错 / 查不到 → `INVALID_PARAMS`（判完再写） | `create` |
+| `_place_in_folder(bot_id, folder_id)` | 370 | **U10**：把刚建的 Bot 放进分组，走 D04a 的 `update_bot_profile` 唯一写入口 | `create` |
+| `_split(bot)` | 383 | 实体 → **恰好 8 字段**的 camelCase 载荷（D1；folderId 不在 repo 载荷里） | 四个方法 |
+| `_charter(bot)` | 397 | 读 charter；目录被用户删掉时按空正文处理（不在读路径上重建） | `_split` |
 
 ## 关键决策与理由
 
@@ -133,7 +133,7 @@ S6 的惰性播种是 M1 的权宜（没有创建入口，又得让人看见一�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `MSG_BOT_ROLE_INVALID` | 66 | 未知 role 的 `INVALID_PARAMS` 文案 | `_role` / `_preset_permission` |
-| `BotService._role(params)` | 272 | 入站 `role` → 两个角色之一，缺省 `worker` | `create` |
-| `BotService._preset_permission(role)` | 282 | `role` → 预设的 `Permission`（唯一展开点） | `create` |
-| `BotService.set_permission(params, *, actor=None)` | 200 | 改权限前先过 `require_manager`（05 §2.3：Bot 不能改自己的级别），`ProtocolError` 就地翻帧错 | `bot.set_permission` |
+| `MSG_BOT_ROLE_INVALID` | 67 | 未知 role 的 `INVALID_PARAMS` 文案 | `_role` / `_preset_permission` |
+| `BotService._role(params)` | 295 | 入站 `role` → 两个角色之一，缺省 `worker` | `create` |
+| `BotService._preset_permission(role)` | 305 | `role` → 预设的 `Permission`（唯一展开点） | `create` |
+| `BotService.set_permission(params, *, actor=None)` | 223 | 改权限前先过 `require_manager`（05 §2.3：Bot 不能改自己的级别），`ProtocolError` 就地翻帧错 | `bot.set_permission` |
