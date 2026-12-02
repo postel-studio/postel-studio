@@ -460,7 +460,7 @@ group thread (`P:896–901`).
 | U02-S26 | view | Group meta chip `#gp-meta` reads `群聊 · n 个成员` and, when unbound, `群聊 · n 个成员 · 未关联仓库`; groups have **no repo binding** (D19). | `dom:u02_chat.mjs#U02-S26` | done | |
 | U02-S27 | view | Group info panel `#grp-info`: name and members list (`·`-joined), replaces the Bot right-panel while a group is open (`P:2487–2504` hides `.rkb-panel`). | `dom:u02_chat.mjs#U02-S27` | done | |
 | U02-S28 | interaction | Composer placeholder is `给 <名字> 发消息` and switches with the selected conversation (`P:2405`, `P:2503`). | `dom:u02_chat.mjs#U02-S28` | done | |
-| U02-S29 | state | Sending to a group addresses the group; the composer must expose *who* will receive it when the group has a dispatcher (doc 15 U06 `派活给 Bot`), and must not silently DM a single Bot. | `dom:u02_chat.mjs#U02-S29` | done | spec-derived |
+| U02-S29 | state | Sending to a group addresses the **group**, and the composer must say who will answer — never silently DM a single Bot. **Amended by U18**: the label has two honest forms, `发给 <Bot>` when a mention narrows it and `全员 N 个` (with the names in the title) when it does not, because a group message without an @ is a broadcast to every member (Rakazo's semantics; the user's rule). | `dom:u02_chat.mjs#U02-S29` | done | spec-derived（U18 修订） |
 
 ### 7.3 Repo Bots tab
 

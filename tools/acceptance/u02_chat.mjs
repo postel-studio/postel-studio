@@ -1076,8 +1076,11 @@ async function main() {
       group.info.name === "postel 维护组" && group.panelHidden === "none", group.info);
     check("U02-S28 输入框 placeholder = `给 <名字> 发消息`（跟着选中切换）",
       group.placeholder === "给 postel 维护组 发消息", group.placeholder);
-    check("U02-S29 发送到群聊：输入条明示会交给哪个 Bot（不静默私聊）",
-      group.route.includes("发给") && group.route.includes("builder"), group.route);
+    // U18 改了这条规则：不 @ 就是广播（全员 N 个），@ 了谁才是「发给 X」。两种都必须**明示**，
+    // 不允许静默私聊——这一条断言的是"输入条说清楚了会交给谁/哪些人"，不是某个固定文案。
+    check("U02-S29 发送到群聊：输入条明示会交给谁（不静默私聊）",
+      (group.route.includes("发给") || group.route.includes("全员"))
+        && (group.route.includes("builder") || /全员 \d+ 个/.test(group.route)), group.route);
     await snap("11-group-chat", shots);
 
     // =====================================================================
