@@ -1156,7 +1156,8 @@ def test_the_routing_scan_sees_the_whole_table() -> None:
     routed = routed_methods()
     assert len(routed) >= 80, len(routed)
     assert routed[0] == "system.echo", routed[0]
-    assert routed[-1] == "submission.integrate", routed[-1]
+    # V09 (issue #127) appended the workspace group at the end of the routing table.
+    assert routed[-1] == "workspace.grant", routed[-1]
     assert len(set(routed)) == len(routed), "the routing table repeats a method"
 
 
@@ -1305,7 +1306,39 @@ TOPIC_FIELDS: Final[dict[str, tuple[str, ...]]] = {
     ),
     "approval.requested": ("threadId", "runId", "approvalId", "callId", "question", "tool", "risk"),
     "approval.resolved": ("threadId", "runId", "approvalId", "decision", "scope"),
-    "workspace.updated": ("threadId", "runId", "path", "branch"),
+    "workspace.updated": ("threadId", "runId", "path", "branch", "worktreeId", "repoId"),
+    # V09: the provider's lifecycle events, now that they have a registered sink.
+    "workspace.acquired": (
+        "worktreeId",
+        "repoId",
+        "botId",
+        "branch",
+        "state",
+        "runId",
+        "reused",
+        "created",
+        "dirty",
+    ),
+    "workspace.released": ("worktreeId", "repoId", "botId", "branch", "state", "dirty"),
+    "workspace.reset": (
+        "worktreeId",
+        "repoId",
+        "botId",
+        "branch",
+        "headSha",
+        "discardedFiles",
+        "discardedDiffSha256",
+        "wipCommit",
+    ),
+    "workspace.dirty": ("worktreeId", "repoId", "botId"),
+    "workspace.moved": (
+        "botId",
+        "moveId",
+        "fromWorktreeId",
+        "toWorktreeId",
+        "reason",
+        "actor",
+    ),
     "remote.account.updated": ("platform", "login", "connected"),
     "remote.pr.created": ("repoId", "number"),
     "remote.comment.created": ("repoId", "number", "commentId"),
