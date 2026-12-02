@@ -9402,14 +9402,32 @@ INDEX_HTML: Final = """<!doctype html>
    * 把孤儿卡片标成「已失效」，有活回合认领的卡仍由 `onRunUpdated` 负责。
    */
   function expireOrphanApprovals(surface) {
-    var liveRun = surface.running && surface.runId ? String(surface.runId) : "";
-    var stale = surface.thread.querySelectorAll(".rkb-approval:not(.settled)");
-    for (var k = 0; k < stale.length; k++) {
-      var runId = String(stale[k].dataset.run || "");
-      if (runId !== liveRun) {
-        expireApprovalsForRun(surface, runId, "这个回合已经结束，这条审批不再有效");
-      }
-    }
+    // U19：**问内核**，不要用页面自己的临时状态猜。
+    // 之前这里拿 `surface.running` 判断"谁还活着"，可是刚刷新时页面还没有任何 run 事件，
+    // 于是一个**真的在等审批**的回合会被当成历史残影、当场标成「已失效」——刷新一次就再也
+    // 批准不了它（实测过）。现在按 run 的**状态**决定：活跃 → 认领它（输入条保持"停止"、
+    // 状态显示等待评审）；终态 → 失效；问不到 → 什么都不做（宁可留一张能点的卡）。
+    var open = Array.from(surface.thread.querySelectorAll(".rkb-approval:not(.settled)"));
+    open.forEach(function (card) {
+      var runId = String(card.dataset.run || "");
+      if (!runId) { return; }
+      request("run.status", { runId: runId }, function (err, data) {
+        if (err || !data) { return; }
+        var state = String(data.state || "");
+        if (!state) { return; }
+        if (RUN_ACTIVE_STATES[state]) {
+          trackRun(surface, runId, state);
+          setChatStatus(surface, state === "waiting_approval" ? "waiting_approval"
+            : (runningCount(surface) > 1 ? "running_many" : "running"),
+          runOrdinalFor(surface), runningCount(surface));
+          syncChatComposer(surface);
+          return;
+        }
+        expireApprovalsForRun(surface, runId,
+          state === "interrupted" ? "内核重启过，这个回合已被中断，这条审批不再有效"
+            : "这个回合已经结束，这条审批不再有效");
+      });
+    });
   }
 
   function replayEntry(surface, entry) {

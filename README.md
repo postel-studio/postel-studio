@@ -1,52 +1,91 @@
-# Postel Studio
+<div align="center">
 
-**A repository-first Agent workbench.**
+<img src="docs/media/01-bot-chat.png" alt="Postel Studio: a Bot conversation, Markdown rendering, and the detail panel" width="880">
 
-Postel Studio is the control plane for repo-resident bots. Humans dispatch work, review diffs and
-sign off; bots live inside the repository, claim work from the repository event stream, and produce
-branches, checks and pull requests — not chat replies.
+<h1>Postel Studio</h1>
 
-- **Repository is the first view**, not a sidebar of an editor.
-- **Bots are first-class citizens** of a repo: identity, memory, isolated git worktree, work log.
-- **Pluggable agents**: the product is an agent adapter layer, not another agent kernel.
-- **Local execution first**, optional remote sandbox. Git platform agnostic.
+<p><b>The repository is the surface. The bots are your colleagues.</b><br>
+A local kernel plus one web workbench. You hand work to a bot; it works in <b>its own git<br>
+checkout</b> and hands back a candidate diff. Protected actions — <code>git push</code> above all —<br>
+are stopped <i>before</i> they run.</p>
 
-> Status: **M4 shipped** (`v0.4.2` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7 with
-> `.vN.bak` snapshots; see [the upgrade guide](docs/upgrade-guide.md)). A local kernel
-> serves a web workbench where you can bind a repository, dispatch work to a Bot, review its
-> candidate diffs, and approve a candidate — with crash recovery, a permission gate that blocks
-> `git push` before it runs, visible context injection, readable empty/error states, and a
-> read-only `doctor`.
-> One-command acceptance, **offline and credential-free**: `uv run python scripts/accept_m1.py`
-> (M1), `scripts/accept_m2.py` (M2), `scripts/accept_m3.py` (M3). Each drives the real kernel over
-> real WebSocket frames with an injected fake model provider, so none of them needs a network, a
-> credential or an external program. A real-model round is opt-in — `POSTEL_ACCEPT_REAL_MODEL=1` —
-> and prints `SKIP 真模型: …` when it is not requested, never a silent pass.
-> Dispatch runs on the in-process native runtime (`runner.py` → `runtime/loop.py`); there is no
-> subprocess agent.
+[![CI](https://github.com/postel-studio/postel-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/postel-studio/postel-studio/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/postel-studio?color=blue)](https://pypi.org/project/postel-studio/)
+[![Python](https://img.shields.io/badge/python-3.12-blue)](pyproject.toml)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## Install
+</div>
 
-No clone needed: `uvx` installs the published package into an ephemeral environment and runs it.
+> Status: **M4 shipped** (`v0.4.2` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7
+> with `.vN.bak` snapshots; see [the upgrade guide](docs/upgrade-guide.md)).
 
-```bash
-uvx postel-studio serve
+---
+
+## What it is
+
+Not "an agent in a chat box" — a workbench where the **repository** is the first view:
+
+| | |
+|---|---|
+| **A repository = a group chat + a code view** | Bots live in the repo, not in a sidebar of your editor |
+| **Every Bot has its own checkout** | One Bot may own several (across repos); `workspace` is a pointer that decides the tool root for a run |
+| **Actions pass a gate before they run** | The L0–L2+ ladder decides whether it may edit files or push; out-of-scope commands never execute |
+| **The human decides** | Candidate diffs, per-round review and integration into `main` are human acts — a Bot only submits a candidate |
+
+It is **not** an IDE plugin, a remote sandbox, or a chat-bot framework. The model is pluggable —
+any OpenAI-compatible endpoint.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  U[Human<br/>browser] -->|WebSocket frames| K[Local kernel<br/>FastAPI + state root]
+  K -->|build a run| R[Bot runtime<br/>tool loop + approval gate]
+  R -->|scoped tools| W[git checkout<br/>one per Bot]
+  W -->|candidate diff| H[Review / integrate<br/>human decides]
+  R -->|one HTTP call| M[(Model provider<br/>OpenAI-compatible)]
+  K --- DB[(SQLite<br/>schema v13)]
 ```
 
-Prefer a persistent install? Let `uv` put the same command on your `PATH` once:
+The full path of one request, and which layer may import which, live in the
+**[code map](docs/codemap/)** — and CI enforces it.
+
+## What it does today
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/03-group-broadcast.png" alt="Group chat broadcast: no mention means everyone answers"></td>
+<td width="50%"><img src="docs/media/02-approval.png" alt="Approval card: allow / don't ask again this run / deny"></td>
+</tr>
+<tr>
+<td><b>A group message is a broadcast</b><br>No mention → every Bot in the group answers. Mention someone → only they do. The composer says which: 「全员 3 个」.</td>
+<td><b>Actions stop at the gate</b><br>A high-risk tool call parks: allow / don't ask again this run / deny. The card names the tool and the risk.</td>
+</tr>
+<tr>
+<td><img src="docs/media/04-repo-code.png" alt="Repository view: real file tree, commits, language breakdown"></td>
+<td><img src="docs/media/05-models.png" alt="Settings → model: provider list and default model"></td>
+</tr>
+<tr>
+<td><b>The repository view is real</b><br>File tree, commits, contributors and language shares come from local git and the kernel — nothing is painted on.</td>
+<td><b>Models are configured here</b><br>A provider plus each model's capabilities; keys go into the vault and are never echoed back.</td>
+</tr>
+</table>
+
+<img src="docs/media/06-bot-panel.png" alt="Bot detail panel: workspace, role, permission, model" width="880">
+
+The Bot's right-hand panel is its record: workspace (which checkout it stands in), role
+(manager / worker), permission (L2), model and reasoning level, approval mode. Every row is
+clickable and every click is persisted.
+
+## Quick start
 
 ```bash
-uv tool install postel-studio
-postel-studio serve
+uvx postel-studio serve      # run it from an ephemeral environment
+# or install it as a command
+uv tool install postel-studio && postel-studio serve
 ```
 
-No `uv` on the machine? `pip install postel-studio`, then `postel-studio serve` is the fallback.
-(A repository checkout plus `uv sync` is the Development path below — that is for contributing,
-not for installing.)
-
-The kernel listens on `127.0.0.1` only and picks a free port by default (`--port 0`; pass
-`--port 7777` to pin one). `postel-studio --version` prints the release you installed. On
-`v0.4.2` it prints:
+The kernel listens on `127.0.0.1` only and picks a free port by default:
 
 ```text
 Postel Studio 内核 v0.4.2 已启动
@@ -56,120 +95,79 @@ Postel Studio 内核 v0.4.2 已启动
 Ctrl+C 停止
 ```
 
-Open the `地址` (address) line in a browser — that is the workbench: bind a repository in the left
-column, then dispatch work to a Bot. `Ctrl+C` stops the kernel; state lives in `$POSTEL_HOME`
-(default `~/.postel`).
+Open that `地址` line, then three steps:
 
-Something looks broken? `postel-studio doctor` prints one line per check (state root, kernel, port,
-DB, bound repos, git, agent, logs, `.env`) with a one-line fix, and exits non-zero only when
-something is actually broken. It is read-only: it never creates the state root.
+1. **Settings → 模型**: an OpenAI-compatible endpoint (URL + key) and at least one model — or hit
+   「获取可用模型」 to probe it for real.
+2. **Add a repository** in the left column: click 「浏览…」, pick a directory; it detects the repo
+   root, the default branch and the upstream itself.
+3. **Create a Bot inside that repository** (it is bound to the repo automatically) and give it work.
+   It edits in its own checkout and submits a candidate diff.
 
-Before upgrading, take a verifiable backup — and get it back with one command:
+No `uv`? `pip install postel-studio` and `postel-studio serve` is the same thing.
 
-```bash
-postel-studio backup                              # verified snapshot + checksummed manifest
-postel-studio restore --check ~/.postel.backups/20261130T060000Z
-postel-studio restore ~/.postel.backups/20261130T060000Z   # or state.db.v9.bak to roll back
-```
+## Security model
 
-The backup holds the database, the message transcripts and the token-free account file; the vault
-(where GitHub tokens live) is deliberately **not** copied. A failed migration rolls back to the
-previous schema, and a database written by a newer kernel is refused instead of being written to.
-Full procedure with real command output: [docs/upgrade-guide.md](docs/upgrade-guide.md).
+| Level | May do | Typical use |
+|---|---|---|
+| `L0` | read only | explore, advise |
+| `L1` | edit files, cannot push | the default worker |
+| `L2` | edit + push a branch (`git push origin <branch>`) | submit candidates itself |
+| `L2+` | plus controlled destructive operations | needs an explicit approval |
+
+Two **orthogonal** axes sit beside it:
+
+- **role** `manager` / `worker` — what a Bot may do to the workbench itself (bots, groups, repos,
+  members), never to files;
+- **per-repository grants** — effective level = `min(the Bot's ladder, the grant for that repo)`, so
+  an L2 Bot granted L1 elsewhere cannot push there.
+
+Protected paths (`.github/`, `LICENSE`, `release/` …) always require a human click.
+
+## Quality
+
+The rule in this repository: **a check that cannot fail is not a check.**
+
+| | |
+|---|---|
+| `bash scripts/check.sh all` | 3071 tests + mypy strict + ruff + secrets + layer gate + docs + code map |
+| Reverse injections | every hard constraint has a "break it and the test must go red" case; if it stays green the test is dead |
+| Browser acceptance | 30 scripts, real Chrome + real kernel + real WebSocket; screenshot diff threshold 0.5% |
+| Coverage | 89.8% (floor 60%, enforced in CI) |
+| Schema | v13, migrations leave `.vN.bak` snapshots and a documented rollback |
+
+`postel-studio doctor` checks the state root, kernel, port, database, repos, git, credentials and
+logs — read-only, it creates nothing. `postel-studio backup` writes a verifiable snapshot before an
+upgrade, and `restore --check` verifies one before touching your state.
 
 ## Layout
 
 ```text
 src/postel_studio/
-├── __init__.py        # CLI entry point (serve / doctor / version)
-├── api/               # kernel: HTTP routes, WebSocket gateway, frame codec, services
+├── api/               # kernel: HTTP, WebSocket gateway, frames, services
 ├── domain/            # entities and pure functions (Repo, Bot, ids, origin normalisation)
-├── gitops/            # the only place that spawns git (read-only probes)
-├── storage/           # state root, SQLite schema/migrations, file IO
+├── gitops/            # the only place that spawns git
+├── runtime/           # tool loop, approval gate, tool registry (one root per run)
+├── storage/           # state root, SQLite schema and migrations
 └── web/               # the single-page workbench (no frontend build chain)
-tests/                 # pytest: real git, real SQLite, real WebSocket frames
-tools/acceptance/      # real-browser acceptance (Chrome + puppeteer-core, not in CI)
-scripts/               # quality gates + M1/M2/M3 end-to-end acceptance
-docs/                  # design notes, slice specs, code map
+tests/                 # real git, real SQLite, real WebSocket frames
+tools/acceptance/      # real-browser acceptance (Chrome + puppeteer-core)
+scripts/               # quality gates and end-to-end acceptance
+docs/                  # design, slice specs, code map
 ```
 
-## Code map
+## Docs
 
-To change this code, start at [`docs/codemap/`](docs/codemap/). It is indexed top-down:
+- **[Code map](docs/codemap/)** — start here to change code: who may import whom, why each module
+  is shaped the way it is, and what looks editable but breaks.
+- **[Design docs](docs/design/)** — what the product *should* be. When they disagree with the code
+  map, source docstrings win and the map gets fixed.
+- **[Upgrade guide](docs/upgrade-guide.md)** — backup, upgrade, rollback, with real command output.
+- **[Acceptance baseline](docs/design/22-ui-parity-checklist.md)** — 310 executable UI rows.
 
-| Doc | Answers |
-|---|---|
-| [README](docs/codemap/README.md) | How to read this map; where to jump for a given goal |
-| [01-overview](docs/codemap/01-overview.md) | What exists today, and the path of one request, end to end |
-| [02-layers](docs/codemap/02-layers.md) | Who may import whom (with an executable check) |
-| [03-modules/](docs/codemap/03-modules/README.md) | One page per module: responsibility, decisions, rejected designs |
-| [04-capabilities](docs/codemap/04-capabilities.md) | Find code by what the user can do |
-| [05-change-impact](docs/codemap/05-change-impact.md) | Change X, then also check Y |
-| [06-pitfalls](docs/codemap/06-pitfalls.md) | Everything that looks editable but breaks |
+## Status
 
-`docs/design/` says what the product *should* be; `docs/codemap/` says what the code *is*
-and why it differs from the plan. When they disagree, source docstrings win — and the
-code map gets fixed.
-
-**Updating the code map is a gate, not a suggestion.** Any change under `src/` or `tests/`
-without a change under `docs/codemap/` fails `bash scripts/check.sh` and CI
-([`scripts/gate-codemap.sh`](scripts/gate-codemap.sh)). The repo's code is written mostly by
-agents and reviewed by humans; without the map, the next reader has to read all the source
-before judging a diff, however small it is.
-
-## Development
-
-```bash
-uv sync                 # create .venv, install (editable)
-uv run postel-studio    # run the CLI entry point
-uv build                # build sdist + wheel into dist/
-```
-
-Naming convention: distribution `postel-studio` (hyphen), importable package `postel_studio`
-(underscore) — this mirrors the upstream repo layout.
-
-## Quality gates
-
-```bash
-bash scripts/check.sh                 # lint + format + types + tests/coverage + secret scan
-uv run python scripts/accept_m1.py    # M1 验收：流式对话 + 工具卡 + 停止（离线，exit 0 + M1 OK）
-uv run python scripts/accept_m2.py    # M2 验收：派活→候选→批准（离线，exit 0 + M2 OK）
-uv run python scripts/accept_m3.py    # M3 验收：重启恢复/越权拦截/上下文/空态/doctor（离线，exit 0 + M3 OK）
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Design
-
-The product is designed before it is built. Everything below lives in [`docs/design/`](docs/design/):
-
-| Doc | Contents |
-|---|---|
-| [01-requirements](docs/design/01-requirements.md) | Positioning, 15 settled decisions, permission model, memory layers, integration facts |
-| [02-architecture](docs/design/02-architecture.md) | Process model, Cordis-style modules, unified Bot runtime interface |
-| [02b-protocol](docs/design/02b-protocol.md) | Frontend↔kernel and kernel↔PI frame contracts |
-| [03-ui-spec](docs/design/03-ui-spec.md) | GitHub-faithful repository UI spec |
-| [04-task-breakdown](docs/design/04-task-breakdown.md) | Milestones M1–M3, 21 vertical slices |
-| [issues/](docs/design/issues/) | One file per slice: background, acceptance, files, tests, prohibitions |
-| [prototype/](docs/design/prototype/) | Clickable HTML prototypes (open in a browser) |
-| [upgrade-guide](docs/upgrade-guide.md) | User-facing backup → upgrade → restore → rollback, with real command output |
-
-For the code side of the same picture, see the [code map](docs/codemap/).
-
-## Links
-
-- Source: https://github.com/postel-studio/postel-studio (private)
-- 中文说明: see [README.zh.md](README.zh.md)
-- Language policy (English artifacts, migration plan): [docs/LANGUAGE.md](docs/LANGUAGE.md)
-
-## Acknowledgements
-
-The product design language and agent-core architecture draw on [Rakazo](https://github.com/elie222/rakazo)
-(Apache-2.0, Copyright 2026 Inbox Zero Inc.). Ideas were reimplemented in this project's Python
-stack; no Rakazo source code is bundled. See [NOTICE](NOTICE) and
-[docs/design/12-rakazo-borrowing.md](docs/design/12-rakazo-borrowing.md) for what was borrowed and
-what stays original.
-
-## License
-
-[MIT](LICENSE) © 2026 MaoZhiqin
+M4 is shipped: real providers, group broadcast, multi-checkout workspaces, per-repo grants,
+Markdown, approval throttling. M5 is next (import/export, density and language, more remote
+adapters). Known gaps are the `todo` / `n/a` rows of the
+[checklist](docs/design/22-ui-parity-checklist.md) — not hidden anywhere else.
