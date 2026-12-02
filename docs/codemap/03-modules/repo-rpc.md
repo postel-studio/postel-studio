@@ -52,11 +52,11 @@ threads/settings/models 的**兼容铰链**（带 `repoId` 走 M3、不带走 v1
 | `PURPOSES` | 87 | `acquire` 的 `purpose` 闭集（`main`/`fix`） | `WorktreeRpc.acquire` |
 | `WorktreeRpc` | 109 | `worktree.get/reset` + `purpose:"fix"` 的 acquire；`list/release` 委托 S7 | `api/app.py` 的 `Providers` |
 | `WorktreeRpc.get` | 140 | 行 + `checkouts()` + git 的 dirty 判定；无行 = `state:"absent"` | `worktree.get` |
-| `WorktreeRpc.acquire` | 103 | `purpose` 缺省/main 走 S7（字节一致），`fix` 走 `_acquire_fix` | `worktree.acquire` |
+| `WorktreeRpc.acquire` | 176 | `purpose` 缺省/main 走 S7（字节一致），`fix` 走 `_acquire_fix` | `worktree.acquire` |
 | `WorktreeRpc._acquire_fix` | 273 | 计数 fix 检出 → `WORKTREE_LIMIT`，否则 V02 `acquire_fix_checkout` | 上一行 |
 | `WorktreeRpc.reset` | 351 | 先分类（无行/leased/dirty/clean）再调 V02 的唯一 `reset --hard` | `worktree.reset` |
 | `WorkstreamRpc` | 477 | `workstream.list/get/allocate/abandon`，载荷 = 行 + freshness | `api/app.py` |
-| `WorkstreamRpc.list` | 101 | 恰好一个 `repoId` 或 `botId`（两个/零个都 `INVALID_PARAMS`） | `workstream.list` |
+| `WorkstreamRpc.list` | 484 | 恰好一个 `repoId` 或 `botId`（两个/零个都 `INVALID_PARAMS`） | `workstream.list` |
 | `WorkstreamRpc.allocate` | 507 | V03 的幂等分配 + `created` / `branchExisted` | `workstream.allocate` |
 | `WorkstreamRpc.abandon` | 523 | V03 的 abandon（保分支）+ `changed` | `workstream.abandon` |
 | `_is_dirty` | 572 | `git status --porcelain` 的唯一实现（`gitops.worktrees.is_dirty`），目录不在 = 不脏 | `get` / `reset` |

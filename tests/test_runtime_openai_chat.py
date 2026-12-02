@@ -139,7 +139,8 @@ def test_request_path_headers_and_body() -> None:
         }
         assert body["messages"][1] == {"role": "user", "content": "hello"}
         assert body["tools"][0]["type"] == "function"
-        assert body["tools"][0]["function"]["name"] == "fs.read"
+        # U14: the wire name is provider-safe (`^[a-zA-Z0-9_-]+$`); the internal name stays dotted.
+        assert body["tools"][0]["function"]["name"] == "fs_read"
         assert body["tools"][0]["function"]["parameters"] == {
             "type": "object",
             "properties": {"path": {"type": "string"}},
@@ -209,7 +210,7 @@ def test_assistant_tool_calls_are_mapped_to_the_wire() -> None:
                 {
                     "id": "call_1",
                     "type": "function",
-                    "function": {"name": "fs.read", "arguments": '{"path": "README.md"}'},
+                    "function": {"name": "fs_read", "arguments": '{"path": "README.md"}'},
                 }
             ],
         }

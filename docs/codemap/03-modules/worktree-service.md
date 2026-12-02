@@ -47,6 +47,8 @@ D06 §6 **F2** 之前内核有两条并行的"取得工作区"：S7 的 `Worktre
 | `_head_of()` | 488 | 检出当前 HEAD（问 git 的 `checkouts()`，不信任行） | `acquire` |
 | `snapshot()` | 501 | 行（给"先分类再动作"的调用方，如 `reset`） | 帧层 |
 | `_translated()` | 507 | V02 的粗码 → 07 的冻结名（`BUSY` → `WORKTREE_BUSY`） | 全模块 |
+| `TaskWorkspaceAcquirer` | 828 | 编排器的 `WorktreeAcquirer` 接缝（同一路径，`FrameError` 码透传） | `api/app.py` |
+| `_placeholders()` | 845 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
 | `create()`（V09） | 283 | `worktree.create` 的那一半：在当前工作流分支上铸造/复用一个检出，**不移动指针**；同仓第二个检出拿 `<token>-wt-<n>` | `api/worktree_rpc.py` |
 | `_select_for_branch()`（V09） | 198 | `acquire` 的选择器：分支已有行 → 复用它；主检出在**活**分支上 → 另铸一个（不偷别的工作流的检出）；否则走 V02 的 `acquire` | `acquire` |
 | `_ensure_checkout()`（V09） | 343 | 行在、目录不在时按记录的叶子重建（B12/B18 的自愈），主检出仍归 V02 的 `acquire` 管 | `acquire` / `create` |
@@ -55,8 +57,6 @@ D06 §6 **F2** 之前内核有两条并行的"取得工作区"：S7 的 `Worktre
 | `WorkspaceLifecycle.resolve_for_run()`（V09） | 731 | run 开始读指针：无授权 `PERMISSION_DENIED`、任务租约/别的 run `WORKTREE_BUSY`，然后为这次 run 取得租约 | `api/runs.py` |
 | `MovedWorkspace`（V09） | 629 | 一次移动的可核对结果：`moved` / `reason` / `from` / `to` / `checkpoint` / `checkpoint_error` / `level` / `grant` | 帧层 |
 | `TaskLeaseSource`（V09） | 659 | 另一个租约命名空间的只读接缝（`LeaseStore.active_for_bot` 结构化满足） | `WorkspaceLifecycle` |
-| `TaskWorkspaceAcquirer` | 828 | 编排器的 `WorktreeAcquirer` 接缝（同一路径，`FrameError` 码透传） | `api/app.py` |
-| `_placeholders()` | 845 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
 | `WORKTREE_CONFLICT` / `BAD_BASE_REF` / `INVALID_PARAMS` … | 74-81 | 只暴露 07 §1.3 已登记的码 | 帧层 |
 | `_LEGACY_SEGMENT_RE` / `_RUN_ID_MAX_LENGTH` | 85-87 | 占位分支段形状 / run id 上限 | `_placeholders` / `_checked_run_id` |
 

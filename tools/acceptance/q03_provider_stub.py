@@ -156,9 +156,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 chunks = _stream_tool_calls(
                     [
-                        ("fs.read", "call_q03_read", {"path": READ_PATH}),
+                        ("fs_read", "call_q03_read", {"path": READ_PATH}),
                         (
-                            "fs.write",
+                            "fs_write",
                             "call_q03_write",
                             {"path": WRITE_PATH, "content": WRITE_CONTENT},
                         ),
