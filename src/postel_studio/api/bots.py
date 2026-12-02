@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import sqlite3
@@ -82,6 +83,12 @@ SUMMARY_MAX_CHARS: Final = 80
 type BotPayloads = list[dict[str, object]]
 
 
+class GrantRepo(Protocol):
+    """V09 D5's one-way seam: `(botId, repoId, maxPermission)` → a durable grant row."""
+
+    def __call__(self, bot_id: str, repo_id: str, max_permission: str) -> object: ...
+
+
 class FolderLookup(Protocol):
     """`bot.create {folderId}` 需要的两个分组能力（`api/protocol_store.ProtocolStore` 实现）。
 
@@ -139,13 +146,23 @@ class BotService:
     """
 
     def __init__(
-        self, store: BotStore, repos: RepoStore, folders: FolderLookup | None = None
+        self,
+        store: BotStore,
+        repos: RepoStore,
+        folders: FolderLookup | None = None,
+        *,
+        grant_repo: GrantRepo | None = None,
     ) -> None:
         self._store = store
         self._repos = repos
         # U10：可选的第三件依赖。不传时 `folderId` 一律 `INVALID_PARAMS`——"这个内核没有分组
         # 存储"不能被静默忽略成一个建在根上的 Bot（那会让调用方以为它进了分组）。
         self._folders = folders
+        # V09（issue #127 D5）：把 Bot 建在某个仓库里，就是把它**授权**在那份仓库里。没有这条
+        # 授权，v13 之后新建的 Bot 每次 `worktree.acquire`/派活都会 `PERMISSION_DENIED`——授权
+        # 表是 fail-closed 的，回填只覆盖迁移那一刻已经存在的配对。这是一次**人的**动作
+        # （`bot.create {repoId}`），与 `workspace.grant` 同一个写入口；模型永远拿不到它。
+        self._grant_repo = grant_repo
 
     def list(self, params: dict[str, object]) -> BotPayloads:
         """`bot.list`：列出仓库下的 Bot。**纯读**——一个都没有就回 `[]`（S8 D7）。"""
@@ -190,6 +207,12 @@ class BotService:
             # 仓库行刚被 `_require_repo` 证明存在，而 `repo.unbind` 还没实现——所以这里不会是
             # 外键错。S22 做 unbind 时必须回来重看这一行（S8 D6）。
             raise _fail(ALREADY_EXISTS, MSG_ALREADY_EXISTS) from exc
+        if self._grant_repo is not None:
+            # V09 D5: 建在这个仓库里 = 授权在这个仓库里（按 Bot 当前的阶梯）。
+            # 授权写失败**不让创建失败**：Bot 行是真的，而缺授权是可修的（`workspace.grant`），
+            # 静默把一次成功的创建翻成失败会让调用方重试并撞 `ALREADY_EXISTS`。
+            with contextlib.suppress(Exception):
+                self._grant_repo(bot.bot_id, repo.repo_id, str(permission))
         if folder_id is not None:
             # 第七步之后的一个**附加**写：先把 Bot 建出来，再把它放进分组。第二写失败时
             # 返回 INTERNAL 而不是"创建成功但没进分组"——调用方按码决定要不要重试；

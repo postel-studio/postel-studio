@@ -50,6 +50,11 @@ class RunSpec:
     stored_model: str | None
     permission: str
     approval_mode: str
+    #: V09 (issue #127): the Bot's memory directory for this run — per `(bot, repo)` when the task
+    #: stands in a checkout, the bot-level directory otherwise (Q1). Empty = "not resolved here".
+    memory_path: str = ""
+    #: The checkout the pointer named (`None` = today's memory root / no pointer).
+    workspace_worktree_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

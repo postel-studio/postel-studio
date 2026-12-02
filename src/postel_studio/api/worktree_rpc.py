@@ -44,6 +44,7 @@ from postel_studio.gitops.worktree_provider import (
     ResetResult,
     WorktreeProvider,
     WorktreeProviderError,
+    WorktreeRecord,
 )
 from postel_studio.storage.db import BotStore, RepoStore
 from postel_studio.workstream_service import (
@@ -54,6 +55,7 @@ from postel_studio.workstream_service import (
 )
 from postel_studio.worktree_service import (
     AcquiredWorkspace,
+    WorkspaceLifecycle,
     WorktreeLifecycle,
     WorktreeLifecycleError,
 )
@@ -79,6 +81,7 @@ MSG_BUSY: Final = "这个 Bot 的工作区正被一个运行占用"
 MSG_DIRTY: Final = "工作区里有未提交的改动，丢弃前需要明确确认"
 MSG_STALE: Final = "工作区记录与 id 派生的目录不一致，拒绝操作"
 MSG_MISSING_WORKSTREAM: Final = "找不到这个工作流"
+MSG_WORKTREE_ID_INVALID: Final = "worktreeId 不存在，或者不是这个 Bot 在这个仓库里的检出"
 
 #: `worktree.acquire`'s additive parameter (D04b D6). Anything else is `INVALID_PARAMS`.
 PURPOSES: Final[frozenset[str]] = frozenset({"main", "fix"})
@@ -113,6 +116,7 @@ class WorktreeRpc:
         repos: RepoStore,
         bots: BotStore,
         workstreams: WorkstreamService,
+        workspaces: WorkspaceLifecycle | None = None,
     ) -> None:
         self._provider = provider
         self._legacy = legacy
@@ -123,6 +127,10 @@ class WorktreeRpc:
         # built from the same three collaborators this handler already holds, so there is one
         # acquisition path and no second composition root to keep in sync.
         self._lifecycle = WorktreeLifecycle(provider, workstreams, repos)
+        # V09 (D8): `acquire` = `create` + `use`. The move service is injected because it also owns
+        # the grants and the move log; without it `acquire` keeps its pre-V09 meaning exactly (the
+        # composition root always passes it; tests that do not care about the pointer may omit it).
+        self._workspaces = workspaces
 
     # -- reads ---------------------------------------------------------------
     def list(self, params: dict[str, object]) -> list[dict[str, object]]:
@@ -140,7 +148,7 @@ class WorktreeRpc:
         repo = self._require_repo(params)
         bot_id = self._require_bot_id(params)
         try:
-            record = self._provider.get(repo.repo_id, bot_id)
+            record = self._record_for(params, repo.repo_id, bot_id)
             checkouts = self._provider.checkouts(
                 repo_id=repo.repo_id,
                 bot_token=bot_path_token(bot_id),
@@ -182,11 +190,52 @@ class WorktreeRpc:
         return self._acquire_fix(params)
 
     def _acquire_main(self, params: dict[str, object]) -> dict[str, object]:
-        """The M4 acquisition: workstream branch + `worktrees` row + optional lease (V07 D1–D3)."""
+        """The M4 acquisition: workstream branch + `worktrees` row + optional lease (V07 D1–D3).
+
+        **V09 (D8):** the gesture is now `worktree.create` **+** `workspace.use` in that order. The
+        checkout comes first (it may be a second one — the Bot's primary may stand on another live
+        workstream), then the pointer moves to it. A move into a repo the Bot has no grant for is
+        `PERMISSION_DENIED`, which is also what makes a dispatch to an ungranted repo fail — before
+        any tool call, not on the first write (plan §2 D5, D10 #10).
+        """
+        repo = self._require_repo(params)
+        bot = self._require_bot(params)
+        run_id = params.get("runId")
+        try:
+            acquired = self._lifecycle.acquire(
+                repo,
+                bot.bot_id,
+                bot_name=bot.name,
+                base_ref=params.get("baseRef"),
+                run_id=run_id,
+            )
+        except WorktreeLifecycleError as exc:
+            raise _fail(exc.code, exc.message) from None
+        if self._workspaces is not None:
+            try:
+                self._workspaces.move(
+                    bot.bot_id,
+                    acquired.record.worktree_id,
+                    reason="dispatch" if isinstance(run_id, str) and run_id else "human",
+                    run_id=run_id if isinstance(run_id, str) and run_id else None,
+                )
+            except WorktreeLifecycleError as exc:
+                raise _fail(exc.code, exc.message) from None
+        return self._acquired_payload(repo.repo_id, bot.bot_id, bot.name, acquired)
+
+    # -- create: one more checkout (V09 D8) ----------------------------------
+    def create(self, params: dict[str, object]) -> dict[str, object]:
+        """`worktree.create {repoId, botId, baseRef?, runId?}`: mint **one** checkout (V09 D8).
+
+        It does not move the workspace pointer — `workspace.use` does that, and `worktree.acquire`
+        is the two composed. This is the "add a checkout" gesture: a Bot may own several (across
+        repos), so the second and later checkouts get the `<token>-wt-<n>` leaf (D7.3). The payload
+        is `worktree.acquire`'s, plus `worktreeId` and `created`.
+        """
         repo = self._require_repo(params)
         bot = self._require_bot(params)
         try:
-            acquired = self._lifecycle.acquire(
+            created = self._lifecycle.create(
                 repo,
                 bot.bot_id,
                 bot_name=bot.name,
@@ -195,21 +244,28 @@ class WorktreeRpc:
             )
         except WorktreeLifecycleError as exc:
             raise _fail(exc.code, exc.message) from None
-        return self._acquired_payload(repo.repo_id, bot.bot_id, acquired)
+        payload = self._acquired_payload(repo.repo_id, bot.bot_id, bot.name, created)
+        payload["created"] = created.created
+        return payload
 
     @staticmethod
     def _acquired_payload(
-        repo_id: str, bot_id: str, acquired: AcquiredWorkspace
+        repo_id: str, bot_id: str, bot_name: str, acquired: AcquiredWorkspace
     ) -> dict[str, object]:
-        """S7's frozen seven fields (07 §2.8), fed from the row and git instead of from S7."""
+        """S7's frozen seven fields (07 §2.8) + V09's additive `worktreeId`.
+
+        ``botName`` used to be the checkout's directory name; with N checkouts that name is the
+        **leaf** (`<token>-wt-2`), not a Bot name, so it now comes from the Bot's own row.
+        """
         return {
             "repoId": repo_id,
             "botId": bot_id,
-            "botName": Path(acquired.record.path).name,
+            "botName": bot_name,
             "path": acquired.record.path,
             "branch": acquired.record.branch,
-            "headSha": acquired.head_sha[:8],  # 07 §2.8: 8 lowercase hex at the boundary
+            "headSha": acquired.head_sha[:8],
             "reused": acquired.reused,
+            "worktreeId": acquired.record.worktree_id,
         }
 
     def _acquire_fix(self, params: dict[str, object]) -> dict[str, object]:
@@ -235,6 +291,7 @@ class WorktreeRpc:
         try:
             result = self._provider.acquire_fix_checkout(
                 repo_id=repo.repo_id,
+                bot_id=bot_id,
                 bot_token=bot_path_token(bot_id),
                 repo_root=Path(repo.path),
                 workstream_branch=active.branch,
@@ -250,6 +307,7 @@ class WorktreeRpc:
             "branch": result.branch,
             "baseSha": result.base_sha,
             "index": result.index,
+            "worktreeId": result.worktree_id,  # V09: the row the fix checkout now has
         }
 
     # -- reset ---------------------------------------------------------------
@@ -267,9 +325,9 @@ class WorktreeRpc:
         `released` is an additive payload field (07 §5); the two documented fields keep their
         meaning. Refusing a leased release would deadlock the only way out of the lease.
         """
-        record = self._provider.get(
-            self._require_repo(params).repo_id, self._require_bot_id(params)
-        )
+        repo = self._require_repo(params)
+        bot_id = self._require_bot_id(params)
+        record = self._record_for(params, repo.repo_id, bot_id)
         if record is not None and record.state == "leased":
             try:
                 released = self._provider.release(record.repo_id, record.bot_id)
@@ -295,7 +353,7 @@ class WorktreeRpc:
         confirm = protocol.optional_bool(params, "confirm")
         task = protocol.optional_text(params, "task", max_chars=64) or "reset"
         try:
-            record = self._provider.get(repo.repo_id, bot_id)
+            record = self._record_for(params, repo.repo_id, bot_id)
             if record is None:
                 return {
                     "repoId": repo.repo_id,
@@ -325,6 +383,42 @@ class WorktreeRpc:
             "discardedDiffSha256": result.discarded_diff_sha256,
             "wipCommit": result.wip_commit,
         }
+
+    # -- which checkout (D8's documented precedence) --------------------------
+    def _record_for(
+        self, params: dict[str, object], repo_id: str, bot_id: str
+    ) -> WorktreeRecord | None:
+        """The checkout a pair-addressed frame means when N checkouts exist (V09 D8).
+
+        Precedence, exactly as documented in the plan: an explicit ``worktreeId`` (which must be
+        this Bot's and this repo's), else the row of the Bot's **active workstream** in that repo,
+        else the row the **workspace pointer** names if it is in that repo, else the Bot's primary
+        row, else ``None``. Without the parameter this is the pre-V09 answer for every existing
+        caller (one row — the primary — in practice).
+        """
+        explicit = params.get("worktreeId")
+        if explicit is not None:
+            if not isinstance(explicit, str) or not explicit:
+                raise _fail(INVALID_PARAMS, MSG_WORKTREE_ID_INVALID)
+            record = self._provider.get_by_id(explicit)
+            if record is None or record.bot_id != bot_id or record.repo_id != repo_id:
+                raise _fail(INVALID_PARAMS, MSG_WORKTREE_ID_INVALID)
+            return record
+        active = self._active_workstream(repo_id, bot_id)
+        if active is not None:
+            for row in self._provider.rows(repo_id, bot_id):
+                if row.branch == active.branch:
+                    return row
+        pointer = self._pointer_row(bot_id)
+        if pointer is not None and pointer.repo_id == repo_id:
+            return pointer
+        return self._provider.get(repo_id, bot_id)
+
+    def _pointer_row(self, bot_id: str) -> WorktreeRecord | None:
+        pointer = self._workspaces.current(bot_id) if self._workspaces is not None else None
+        if pointer is None:
+            return None
+        return self._provider.get_by_id(pointer.worktree_id)
 
     # -- validation helpers ---------------------------------------------------
     def _require_repo(self, params: dict[str, object]) -> Repo:
@@ -477,6 +571,9 @@ def _checkout_payload(entry: CheckoutEntry) -> dict[str, object]:
         "headSha": entry.head_sha,
         "tracked": entry.tracked,
         "name": entry.name,
+        # V09 (additive): the row id when one exists. A fix checkout had no row before V09
+        # (V02 Q1); the provider now reports the row it writes for it.
+        "worktreeId": entry.worktree_id,
     }
 
 

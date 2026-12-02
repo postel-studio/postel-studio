@@ -3,12 +3,17 @@
 This module is the **only** place that implements the doc-19 lifecycle on top of a real checkout.
 It owns three things and nothing else:
 
-1. **The layout.** ``<worktrees_root>/<repo-id>/<bot-token>/``, derived from ids only
-   (``storage.paths.bot_path_token`` shape). The root and the derived path are validated before a
-   single byte is written: an absolute root, a root that is not a symlink, and a resolved target
-   that is exactly ``<resolved root>/<repo-id>/<bot-token>``. Anything else is
-   ``PATH_OUTSIDE_ROOT``.
-2. **The git state machine.** ``acquire`` (create / adopt / reuse, lease to a run), ``release``
+1. **The layout.** ``<worktrees_root>/<repo-id>/<leaf>``, derived from ids only
+   (``storage.paths.bot_path_token`` shape). V09 (issue #127) grew the leaf: a Bot may own **N
+   checkouts per repo**, so ``leaf`` is the Bot's primary token (``<bot-token>``, unchanged for
+   every existing install — no checkout moves) or one of the additional families
+   ``<bot-token>-wt-<n>`` (V09) / ``<bot-token>-fix-<n>`` (V02). The root and the derived path
+   validated before a single byte is written: an absolute root, a root that is not a symlink, and a
+   resolved target that is exactly ``<resolved root>/<repo-id>/<leaf>`` with a leaf of that shape.
+   Anything else is ``PATH_OUTSIDE_ROOT``.
+2. **The git state machine.** ``acquire`` (create / adopt / reuse **the primary** checkout, lease to
+   a run), ``create_checkout`` (mint one *additional* checkout — V09's second, third, …),
+   ``release``
    (clear the lease, keep every uncommitted byte), ``checkpoint`` (local-only ``wip(...)`` commit),
    ``reset`` (explicit, confirmation-gated: checkpoint then hard reset), and the fix-checkout cap.
 3. **The DB row contract.** The ``worktrees`` row is written through an injected
@@ -127,6 +132,13 @@ MSG_GIT_TIMEOUT: Final = "the git command timed out"
 _REPO_ID_RE: Final = re.compile(r"^[0-9a-f]{12}$")
 #: The directory token D04a derives from a Bot id (``bot_path_token``): lowercase, no separator.
 _BOT_TOKEN_RE: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+#: A checkout leaf (V09 D7.3): the Bot's primary token, or one of the numbered families. The leaf
+#: shape is checked without knowing which Bot it belongs to — the row's ``bot_id`` is the owner and
+#: ``UNIQUE(path)`` is what makes "one checkout, one path" true. ``gitops`` may not import
+#: ``domain`` (its layer entry forbids it), and re-deriving ``bot_path_token`` here would be a
+#: second source of that fact, so the shape is the strongest rule this layer can honestly enforce.
+_LEAF_RE: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}(?:-(?:wt|fix)-\d{1,3})?$")
 #: A full object id (SHA-1 or SHA-256). Shorter revisions are not accepted: the caller must have
 #: resolved the base first, so V02 never feeds an unvalidated ref into git (S5 D2's one-entry rule).
 _OBJECT_ID_RE: Final = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -260,13 +272,19 @@ class ResetResult:
 
 @dataclass(frozen=True, slots=True)
 class CheckoutEntry:
-    """One linked worktree of the bound repo that belongs under this Bot's layout."""
+    """One linked worktree of the bound repo that belongs under this Bot's layout.
+
+    ``tracked`` means "this is the Bot's **primary** checkout" (the pre-V09 layout path); it is not
+    "has a row" — V09 writes rows for fix checkouts too (D7.3), so ``worktree_id`` is the row when
+    one exists and ``None`` for a checkout git knows about that no row has adopted yet.
+    """
 
     path: str
     branch: str | None
     head_sha: str | None
     tracked: bool
     name: str
+    worktree_id: str | None = None
 
 
 #: Alias for the ``checkouts`` annotation (defined before the ``list`` method shadows ``list``).
@@ -279,6 +297,10 @@ class FixCheckoutResult:
     branch: str
     base_sha: str
     index: int
+    #: V09 (issue #127 D7.3): the row V09 writes for the fix checkout. V02 left fix checkouts in
+    #: the git registry only ("not a permanent shape", V02 D8); N checkouts is the slice that
+    #: retires that, so a fix checkout is now a row like every other checkout.
+    worktree_id: str | None = None
 
 
 class WorktreeStateStore(Protocol):
@@ -291,7 +313,15 @@ class WorktreeStateStore(Protocol):
 
     def get(self, repo_id: str, bot_id: str) -> WorktreeRecord | None: ...
 
+    def get_by_id(self, worktree_id: str) -> WorktreeRecord | None: ...
+
     def list_for_repo(self, repo_id: str) -> list[WorktreeRecord]: ...
+
+    def list_for_bot_repo(self, repo_id: str, bot_id: str) -> list[WorktreeRecord]: ...
+
+    def list_for_bot(self, bot_id: str) -> list[WorktreeRecord]: ...
+
+    def list_stale_leases(self) -> list[WorktreeRecord]: ...
 
     def leased_for_bot(self, bot_id: str) -> WorktreeRecord | None: ...
 
@@ -310,14 +340,30 @@ class WorktreeStateStore(Protocol):
 
     def claim(self, repo_id: str, bot_id: str, *, run_id: str, now: float) -> WorktreeRecord: ...
 
+    def claim_by_id(self, worktree_id: str, *, run_id: str, now: float) -> WorktreeRecord: ...
+
     def release(self, repo_id: str, bot_id: str, *, state: str, now: float) -> WorktreeRecord: ...
 
+    def release_by_id(self, worktree_id: str, *, state: str, now: float) -> WorktreeRecord: ...
+
     def set_state(self, repo_id: str, bot_id: str, *, state: str, now: float) -> WorktreeRecord: ...
+
+    def set_state_by_id(self, worktree_id: str, *, state: str, now: float) -> WorktreeRecord: ...
 
     def retarget(
         self,
         repo_id: str,
         bot_id: str,
+        *,
+        branch: str,
+        base_sha: str,
+        state: str,
+        now: float,
+    ) -> WorktreeRecord: ...
+
+    def retarget_by_id(
+        self,
+        worktree_id: str,
         *,
         branch: str,
         base_sha: str,
@@ -403,6 +449,17 @@ class WorktreeProvider:
         root = self._canonical_root()
         return self._layout_under(root, repo_id, bot_token)
 
+    def layout_path_for(self, repo_id: object, bot_token: object, leaf: object) -> Path:
+        """``<root>/<repo_id>/<leaf>`` for a **named** checkout (V09 D7.3).
+
+        ``layout_path`` keeps meaning "the primary checkout", so every pre-V09 caller and the
+        cross-check test that pins it to ``storage.paths.worktree_dir_for_bot`` stay exact. This is
+        the sibling the additional checkouts (``<token>-wt-<n>``) and the fix checkout
+        (``<token>-fix-<n>``) go through.
+        """
+        root = self._canonical_root()
+        return self._layout_leaf(root, repo_id, bot_token, leaf)
+
     def _canonical_root(self) -> Path:
         """Validate the configured root and return its canonical (resolved) form."""
         root = self._worktrees_root
@@ -413,13 +470,31 @@ class WorktreeProvider:
         return root.resolve()
 
     def _layout_under(self, root: Path, repo_id: object, bot_token: object) -> Path:
+        """The **primary** checkout path (leaf == token)."""
         if not isinstance(repo_id, str) or not _REPO_ID_RE.fullmatch(repo_id):
             raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_REPO_ID)
         if not isinstance(bot_token, str) or not _BOT_TOKEN_RE.fullmatch(bot_token):
             raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_BOT_TOKEN)
-        target = root / repo_id / bot_token
+        return self._layout_leaf(root, repo_id, bot_token, bot_token)
+
+    def _layout_leaf(self, root: Path, repo_id: object, bot_token: object, leaf: object) -> Path:
+        """``<root>/<repo_id>/<leaf>`` with both segments validated.
+
+        ``leaf`` must be the token itself or start with ``<token>-`` **and** match the numbered
+        family: a leaf belonging to another Bot's token is not this call's to address, and a
+        ``../`` segment never survives ``_LEAF_RE``.
+        """
+        if not isinstance(repo_id, str) or not _REPO_ID_RE.fullmatch(repo_id):
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_REPO_ID)
+        if not isinstance(bot_token, str) or not _BOT_TOKEN_RE.fullmatch(bot_token):
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_BOT_TOKEN)
+        if not isinstance(leaf, str) or not _LEAF_RE.fullmatch(leaf):
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_BOT_TOKEN)
+        if leaf != bot_token and not leaf.startswith(f"{bot_token}-"):
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_BOT_TOKEN)
+        target = root / repo_id / leaf
         resolved = target.resolve()
-        if resolved != root / repo_id / bot_token or not resolved.is_relative_to(root):
+        if resolved != root / repo_id / leaf or not resolved.is_relative_to(root):
             raise WorktreeProviderError(PATH_OUTSIDE_ROOT, MSG_PATH_OUTSIDE)
         return target
 
@@ -450,15 +525,33 @@ class WorktreeProvider:
             self._drop_empty_dir(path)
 
     def _recorded_path(self, record: WorktreeRecord) -> Path:
-        """The layout path for a stored row, refusing a row whose path has drifted."""
+        """The layout path for a stored row, refusing a row whose path has drifted (D7.3).
+
+        The row **owns its leaf**: V09 may not re-derive it from ``(repo, bot)`` (that is how the
+        pre-V09 code worked, and it would erase the second checkout). What is checked is
+        containment: the path is ``<root>/<repo-id>/<leaf>`` with a leaf of the layout's shape.
+        ``UNIQUE(path)`` in the v13 index closes the duplicate case that this rule no longer covers.
+        """
         recorded = Path(record.path)
         try:
-            expected = self.layout_path(record.repo_id, recorded.name)
+            expected = self._layout_shape(record.repo_id, recorded.name)
         except WorktreeProviderError as exc:
             raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD) from exc
         if expected.resolve() != recorded.resolve():
             raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD)
         return expected
+
+    def _layout_shape(self, repo_id: object, leaf: object) -> Path:
+        """``<root>/<repo_id>/<leaf>`` validated by **shape only** (the row owns the leaf)."""
+        root = self._canonical_root()
+        if not isinstance(repo_id, str) or not _REPO_ID_RE.fullmatch(repo_id):
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD)
+        if not isinstance(leaf, str) or not _LEAF_RE.fullmatch(leaf):
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD)
+        target = root / repo_id / leaf
+        if target.resolve() != target or not target.resolve().is_relative_to(root):
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD)
+        return target
 
     # -- git shell ---------------------------------------------------------
     @contextmanager
@@ -610,31 +703,36 @@ class WorktreeProvider:
     def checkouts(
         self, *, repo_id: object, bot_token: object, repo_root: object
     ) -> CheckoutEntries:
-        """The main checkout plus any fix checkouts of this Bot's layout, read from git.
+        """**Every** checkout of this Bot's layout in one repo, read from git (V09 D7.3).
 
-        A fix checkout has no ``worktrees`` row (v9's ``UNIQUE(repo_id, bot_id)`` cannot represent
-        it, V02 spec D8/Q1); it is still a real linked worktree of the repo and the Workspace panel
-        must show it. Paths we do not own are not listed.
+        Three leaf families are listed: the primary ``<token>``, additional checkouts
+        ``<token>-wt-<n>`` (V09) and fix checkouts ``<token>-fix-<n>`` (V02). V09 also writes rows
+        for fix checkouts, so ``worktree_id`` comes from the row when one exists — V02 D8's
+        "git-registry-only" representation was explicitly not a permanent shape. Paths we do not own
+        are not listed.
         """
         checked_repo, checked_token = self._validate_token(repo_id, bot_token)
         if not isinstance(repo_root, Path):
             raise WorktreeProviderError(REPO_NOT_BOUND, MSG_REPO_NOT_USABLE)
         repo = self._require_usable_repo(repo_root)
         root = self._canonical_root()
+        rows = {
+            str(Path(record.path).name): record
+            for record in self._store.list_for_repo(checked_repo)
+        }
         with self._translated_git_errors():
             entries = self._entries(repo)
         repo_dir = root / checked_repo
         main = self._layout_under(root, checked_repo, checked_token)
-        prefix = f"{checked_token}-fix-"
         found: list[CheckoutEntry] = []
         for entry in entries:
             path = Path(entry.path)
             if not path.resolve().is_relative_to(repo_dir.resolve()):
                 continue
             name = path.name
-            is_fix = name.startswith(prefix) and name[len(prefix) :].isdigit()
-            if name != checked_token and not is_fix:
+            if not self._is_own_leaf(checked_token, name):
                 continue
+            record = rows.get(name)
             found.append(
                 CheckoutEntry(
                     path=entry.path,
@@ -642,10 +740,307 @@ class WorktreeProvider:
                     head_sha=entry.head_sha,
                     tracked=path.resolve() == main.resolve(),
                     name=name,
+                    worktree_id=None if record is None else record.worktree_id,
                 )
             )
         found.sort(key=lambda item: (not item.tracked, item.name))
         return found
+
+    @staticmethod
+    def _is_own_leaf(token: str, name: str) -> bool:
+        """Is ``name`` one of this Bot's three leaf families?"""
+        if name == token:
+            return True
+        for prefix in (f"{token}-wt-", f"{token}-fix-"):
+            if name.startswith(prefix) and name[len(prefix) :].isdigit():
+                return True
+        return False
+
+    # -- V09: one more checkout (N per Bot, across repos) ------------------
+    def rows(self, repo_id: object, bot_id: object) -> WorktreeRecords:
+        """Every stored checkout of one ``(repo, bot)`` pair, oldest first (no git call)."""
+        checked_repo, checked_bot = self._validate_identity(repo_id, bot_id)
+        return self._store.list_for_bot_repo(checked_repo, checked_bot)
+
+    def rows_for_bot(self, bot_id: object) -> WorktreeRecords:
+        """Every stored checkout of one Bot, **across repos**, oldest first (D1's list)."""
+        if not isinstance(bot_id, str) or not bot_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_INVALID_BOT_ID)
+        return self._store.list_for_bot(bot_id)
+
+    def get_by_id(self, worktree_id: object) -> WorktreeRecord | None:
+        """One row by id, or ``None``. No git call, no write."""
+        if not isinstance(worktree_id, str) or not worktree_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_NO_ROW)
+        return self._store.get_by_id(worktree_id)
+
+    def head_of(self, record: WorktreeRecord) -> str:
+        """The checkout's HEAD from git (never from the row)."""
+        path = self._recorded_path(record)
+        if not path.is_dir():
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_CHECKOUT)
+        with self._translated_git_errors():
+            return self._head(path)
+
+    def create_checkout(
+        self,
+        *,
+        repo_id: object,
+        bot_id: object,
+        bot_token: object,
+        repo_root: object,
+        branch: object,
+        base_sha: object,
+        run_id: object = None,
+    ) -> AcquireResult:
+        """Mint **one additional** checkout of this Bot in this repo (V09 D8's `worktree.create`).
+
+        The primary checkout keeps its pre-V09 path; this allocates the next free
+        ``<token>-wt-<n>`` (D7.3) and writes a row for it. Nothing is reset, forced or deleted: a
+        directory or a git registration that already occupies the candidate leaf makes the allocator
+        move to the next ``n`` rather than delete somebody's work. A branch another worktree already
+        has checked out is ``WORKTREE_CONFLICT`` — git's own rule, not a second one.
+        """
+        checked_repo, checked_bot = self._validate_identity(repo_id, bot_id)
+        _, token = self._validate_token(checked_repo, bot_token)
+        checked_branch = self._validate_branch(branch)
+        checked_run = self._validate_run_id(run_id) if run_id is not None else None
+        repo = self._require_usable_repo(repo_root)
+        base = self._verify_base_sha(repo, base_sha)
+        if checked_run is not None:
+            other = self._store.leased_for_bot(checked_bot)
+            if other is not None:
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
+        with self._translated_git_errors():
+            entries = self._entries(repo)
+            leaf = self._next_leaf(checked_repo, checked_bot, token)
+            path = self.layout_path_for(checked_repo, token, leaf)
+            self._ensure_layout(checked_repo)
+            if path.exists() and not _is_empty_dir(path):
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_TARGET_OCCUPIED)
+            self._add_checkout(repo, entries, path, checked_branch, base)
+            entry = _entry_for(self._entries(repo), path)
+            dirty = bool(self._status_lines(path))
+            now = self._clock()
+            state = "leased" if checked_run is not None else ("dirty" if dirty else "ready")
+            try:
+                record = self._store.insert(
+                    repo_id=checked_repo,
+                    bot_id=checked_bot,
+                    path=str(path),
+                    branch=checked_branch,
+                    base_sha=entry.head_sha if entry is not None and entry.head_sha else base,
+                    state=state,
+                    lease_run_id=checked_run,
+                    now=now,
+                )
+            except WorktreeStateError as exc:
+                self._rollback_created_checkout(repo, path)
+                raise WorktreeProviderError(exc.code, exc.message) from exc
+        self._emit_acquired(record, reused=False, created=True, dirty=dirty, run_id=checked_run)
+        return AcquireResult(record=record, reused=False, created=True, dirty=dirty)
+
+    def _next_leaf(self, repo_id: str, bot_id: str, token: str) -> str:
+        """First free leaf of this Bot: the primary, then ``<token>-wt-1``, ``-wt-2``, … (D7.3)."""
+        rows = {Path(record.path).name for record in self._store.list_for_bot_repo(repo_id, bot_id)}
+        repo_dir = self._canonical_root() / repo_id
+        on_disk: set[str] = set()
+        if repo_dir.is_dir():
+            on_disk = {child.name for child in repo_dir.iterdir() if child.is_dir()}
+        taken = rows | on_disk
+        if token not in taken:
+            return token
+        index = 1
+        while f"{token}-wt-{index}" in taken:
+            index += 1
+        return f"{token}-wt-{index}"
+
+    def reselect(self, worktree_id: object, *, run_id: object = None) -> AcquireResult:
+        """Re-select one **existing** checkout: truthful state, optional lease, one event (V09).
+
+        `acquire` is pair-addressed (it means the primary checkout) and refuses a row whose path is
+        not the primary layout path; with N checkouts the selection gesture must be able to reuse
+        *any* of them. Same rules as `acquire`'s row-exists half — a live lease that is not this
+        run is `BUSY`, a vanished directory is `WORKTREE_CONFLICT`, nothing is reset — and the same
+        `workspace.acquired` / `workspace.dirty` events, so an observer cannot tell which entry
+        point selected the checkout.
+        """
+        if not isinstance(worktree_id, str) or not worktree_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_NO_ROW)
+        checked_run = self._validate_run_id(run_id) if run_id is not None else None
+        with self._translated_git_errors():
+            record = self._store.get_by_id(worktree_id)
+            if record is None:
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_ROW)
+            path = self._recorded_path(record)
+            if not path.is_dir():
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_CHECKOUT)
+            if record.state == "leased":
+                if checked_run is None or record.lease_run_id != checked_run:
+                    raise WorktreeProviderError(BUSY, MSG_BUSY)
+            elif checked_run is not None:
+                other = self._store.leased_for_bot(record.bot_id)
+                if other is not None and other.worktree_id != record.worktree_id:
+                    raise WorktreeProviderError(BUSY, MSG_BUSY)
+            dirty = bool(self._status_lines(path))
+            now = self._clock()
+            try:
+                if checked_run is not None and record.state != "leased":
+                    record = self._store.claim_by_id(worktree_id, run_id=checked_run, now=now)
+                elif checked_run is None and record.state != "leased":
+                    record = self._store.set_state_by_id(
+                        worktree_id, state=("dirty" if dirty else "ready"), now=now
+                    )
+            except WorktreeStateError as exc:
+                raise WorktreeProviderError(exc.code, exc.message) from exc
+        self._emit_acquired(record, reused=True, created=False, dirty=dirty, run_id=checked_run)
+        return AcquireResult(record=record, reused=True, created=False, dirty=dirty)
+
+    def claim_worktree(self, worktree_id: object, *, run_id: object) -> WorktreeRecord:
+        """Lease one addressed checkout to a run (idempotent for the same run).
+
+        ``worktrees_active_lease_per_bot`` still means "this Bot already leases *some* checkout", so
+        leasing a second one while another is held is ``BUSY`` — exactly the pre-V09 answer, now
+        said about a named row. The move path never calls this: a move happens **before** the run
+        exists (V09 §2 D6), so there is no lease to transfer.
+        """
+        if not isinstance(worktree_id, str) or not worktree_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_NO_ROW)
+        checked_run = self._validate_run_id(run_id)
+        with self._translated_git_errors():
+            record = self._store.get_by_id(worktree_id)
+            if record is None:
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_ROW)
+            if record.state != "leased":
+                other = self._store.leased_for_bot(record.bot_id)
+                if other is not None and other.worktree_id != record.worktree_id:
+                    raise WorktreeProviderError(BUSY, MSG_BUSY)
+            try:
+                record = self._store.claim_by_id(worktree_id, run_id=checked_run, now=self._clock())
+            except WorktreeStateError as exc:
+                raise WorktreeProviderError(exc.code, exc.message) from exc
+            path = self._recorded_path(record)
+            dirty = path.is_dir() and bool(self._status_lines(path))
+        self._emit_acquired(record, reused=True, created=False, dirty=dirty, run_id=checked_run)
+        return record
+
+    def release_worktree(self, worktree_id: object) -> ReleaseResult:
+        """Clear one addressed checkout's lease, leaving every byte in place (V09 run terminal)."""
+        if not isinstance(worktree_id, str) or not worktree_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_NO_ROW)
+        with self._translated_git_errors():
+            record = self._store.get_by_id(worktree_id)
+            if record is None:
+                return ReleaseResult(record=None, released=False, dirty=False)
+            path = self._recorded_path(record)
+            if path.is_dir():
+                state = self._checkout_state(path)
+                dirty = state == "dirty"
+            else:
+                dirty = False
+                state = "absent"
+            try:
+                updated = self._store.release_by_id(worktree_id, state=state, now=self._clock())
+            except WorktreeStateError as exc:
+                raise WorktreeProviderError(exc.code, exc.message) from exc
+        self._emit(
+            "workspace.released",
+            {
+                "worktreeId": updated.worktree_id,
+                "repoId": updated.repo_id,
+                "botId": updated.bot_id,
+                "branch": updated.branch,
+                "state": updated.state,
+                "dirty": dirty,
+            },
+        )
+        return ReleaseResult(record=updated, released=True, dirty=dirty)
+
+    def recreate_checkout(self, record: WorktreeRecord, *, repo_root: object) -> WorktreeRecord:
+        """Put a vanished checkout back at its **recorded** leaf (B12/B18's heal).
+
+        Only used for rows whose checkout is gone (pruned, deleted, never created). The recorded
+        branch and base are reused, so the row keeps its identity and the tree comes back where
+        every reader expects it. Nothing else is touched: a directory that has something in it is
+        ``WORKTREE_CONFLICT`` and is never deleted.
+        """
+        if not isinstance(repo_root, Path):
+            raise WorktreeProviderError(REPO_NOT_BOUND, MSG_REPO_NOT_USABLE)
+        path = self._recorded_path(record)
+        if path.is_dir():
+            return record
+        if record.branch is None:
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_STALE_RECORD)
+        repo = self._require_usable_repo(repo_root)
+        base = record.base_sha or self._verified_head(repo)
+        with self._translated_git_errors():
+            self._ensure_layout(record.repo_id)
+            prune_worktrees(repo)
+            entries = self._entries(repo)
+            if path.exists() and not _is_empty_dir(path):
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_TARGET_OCCUPIED)
+            try:
+                self._add_checkout(repo, entries, path, record.branch, base)
+            except WorktreeProviderError:
+                self._drop_empty_dir(path)
+                raise
+            dirty = bool(self._status_lines(path))
+            try:
+                updated = self._store.set_state_by_id(
+                    record.worktree_id,
+                    state="dirty" if dirty else "ready",
+                    now=self._clock(),
+                )
+            except WorktreeStateError as exc:
+                raise WorktreeProviderError(exc.code, exc.message) from exc
+        self._emit_acquired(updated, reused=True, created=True, dirty=dirty, run_id=None)
+        return updated
+
+    def _verified_head(self, repo: Path) -> str:
+        """The repository's current HEAD sha (used when a row lost its recorded base)."""
+        head = self._run(["rev-parse", "HEAD"], root=repo).strip()
+        if not _OBJECT_ID_RE.fullmatch(head):
+            raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_BAD_BASE_SHA)
+        return head
+
+    def reclaim_stale_leases(self) -> WorktreeRecords:
+        """Clear leases whose run is no longer live (D6 / B20).
+
+        A crashed chat run would otherwise make its checkout permanently ``WORKTREE_BUSY`` — the
+        failure ``worktree.release`` exists for, but nobody calls it when the process dies. The
+        truthful state comes from git, not from the row: ``dirty`` is written when the tree has
+        uncommitted files.
+        """
+        reclaimed: list[WorktreeRecord] = []
+        with self._translated_git_errors():
+            for record in self._store.list_stale_leases():
+                path = self._recorded_path(record)
+                if path.is_dir():
+                    state = self._checkout_state(path)
+                    dirty = state == "dirty"
+                else:
+                    state = "absent"
+                    dirty = False
+                try:
+                    updated = self._store.release_by_id(
+                        record.worktree_id, state=state, now=self._clock()
+                    )
+                except WorktreeStateError:
+                    continue  # somebody else took it between the read and the write
+                reclaimed.append(updated)
+                self._emit(
+                    "workspace.released",
+                    {
+                        "worktreeId": updated.worktree_id,
+                        "repoId": updated.repo_id,
+                        "botId": updated.bot_id,
+                        "branch": updated.branch,
+                        "state": updated.state,
+                        "dirty": dirty,
+                        "reclaimed": True,
+                    },
+                )
+        return reclaimed
 
     # -- acquire -----------------------------------------------------------
     def acquire(self, request: AcquireRequest) -> AcquireResult:
@@ -921,6 +1316,44 @@ class WorktreeProvider:
             record=record, created=True, commit=commit, files=len(lines), diff_sha256=diff_sha
         )
 
+    def checkpoint_worktree(
+        self, worktree_id: object, *, task: object, run_id: object = None
+    ) -> CheckpointResult:
+        """Checkpoint **one addressed checkout** (V09's move uses this on the source).
+
+        Same rules as :meth:`checkpoint` — local-only ``wip(<task>): checkpoint``, staged with
+        ``add -A``, never pushed, never an empty commit — but the row is named, because with N
+        checkouts per Bot ``(repo, bot)`` no longer identifies which tree is being left.
+        """
+        if not isinstance(worktree_id, str) or not worktree_id:
+            raise WorktreeProviderError(INVALID_PARAMS, MSG_NO_ROW)
+        label = self._validate_task(task)
+        now = self._clock()
+        with self._translated_git_errors():
+            record = self._store.get_by_id(worktree_id)
+            if record is None:
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_ROW)
+            if record.state == "leased" and run_id != record.lease_run_id:
+                raise WorktreeProviderError(BUSY, MSG_BUSY)
+            path = self._recorded_path(record)
+            if not path.is_dir():
+                raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_NO_CHECKOUT)
+            lines = self._status_lines(path)
+            if not lines:
+                return CheckpointResult(
+                    record=record, created=False, commit=None, files=0, diff_sha256=None
+                )
+            diff_sha = self._stage_and_hash(path)
+            commit = self._commit_checkpoint(path, f"wip({label}): checkpoint")
+            if record.state != "leased":
+                try:
+                    record = self._store.set_state_by_id(worktree_id, state="ready", now=now)
+                except WorktreeStateError as exc:
+                    raise WorktreeProviderError(exc.code, exc.message) from exc
+        return CheckpointResult(
+            record=record, created=True, commit=commit, files=len(lines), diff_sha256=diff_sha
+        )
+
     # -- reset -------------------------------------------------------------
     def reset(
         self,
@@ -1071,6 +1504,7 @@ class WorktreeProvider:
         self,
         *,
         repo_id: object,
+        bot_id: object = None,
         bot_token: object,
         repo_root: object,
         workstream_branch: object,
@@ -1079,8 +1513,11 @@ class WorktreeProvider:
         """Create the workstream's one fix checkout; a second one is ``WORKTREE_CONFLICT``.
 
         Doc 19 §1 allows at most two checkouts per workstream (the main worktree + one fix
-        checkout). v9 cannot store the second one (``UNIQUE(repo_id, bot_id)``), so the count is
-        derived from the git registry (V02 spec D8). The main checkout must already exist.
+        checkout); the count is still derived from the git registry, which is where git itself
+        enforces "one branch, one checkout". **V09** adds the ``worktrees`` row for the fix checkout
+        (D7.3): V02's git-registry-only representation was explicitly not a permanent shape, and N
+        checkouts is the slice that retires it. ``bot_id`` is optional so a caller that only knows
+        the token (V02's original call sites) keeps working without a row.
         """
         checked_repo, checked_token = self._validate_token(repo_id, bot_token)
         branch = self._validate_branch(workstream_branch)
@@ -1107,7 +1544,33 @@ class WorktreeProvider:
             if fix_path.exists():
                 raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_TARGET_OCCUPIED)
             self._add_checkout(repo, entries, fix_path, fix_branch, base)
-        return FixCheckoutResult(path=str(fix_path), branch=fix_branch, base_sha=base, index=index)
+            worktree_id: str | None = None
+            if bot_id is not None:
+                checked_bot_id = self._validate_identity(repo_id, bot_id)[1]
+                dirty = bool(self._status_lines(fix_path))
+                try:
+                    record = self._store.insert(
+                        repo_id=checked_repo,
+                        bot_id=checked_bot_id,
+                        path=str(fix_path),
+                        branch=fix_branch,
+                        base_sha=base,
+                        state="dirty" if dirty else "ready",
+                        lease_run_id=None,
+                        now=self._clock(),
+                    )
+                    worktree_id = record.worktree_id
+                except WorktreeStateError as exc:
+                    # The checkout is real and usable; a refused row (a duplicate path/branch that
+                    # the git probe already ruled out) must not delete it.
+                    raise WorktreeProviderError(exc.code, exc.message) from exc
+        return FixCheckoutResult(
+            path=str(fix_path),
+            branch=fix_branch,
+            base_sha=base,
+            index=index,
+            worktree_id=worktree_id,
+        )
 
 
 __all__ = [

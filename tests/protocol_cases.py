@@ -295,12 +295,68 @@ MODEL = Payload(
 AGENT_ITEM = Payload(("agentKind", "available"))
 AGENT_CAPABILITIES = Payload(("flags", "unsupported"))
 # 07 §2.8: the S7 `worktree` payload is exactly seven fields (six for list entries, no `reused`).
+# V09 (issue #127): the payload gained the additive `worktreeId` (07 §5) — with N checkouts per
+# Bot the seven frozen fields no longer identify which row was acquired.
 WORKTREE_ACQUIRED = Payload(
-    ("repoId", "botId", "botName", "path", "branch", "headSha", "reused"), exact=True
+    ("repoId", "botId", "botName", "path", "branch", "headSha", "reused", "worktreeId"),
+    exact=True,
+)
+#: V09 §4: `worktree.create` = `worktree.acquire`'s payload + `created` (no pointer move).
+WORKTREE_CREATED = Payload(
+    (
+        "repoId",
+        "botId",
+        "botName",
+        "path",
+        "branch",
+        "headSha",
+        "reused",
+        "worktreeId",
+        "created",
+    ),
+    exact=True,
+)
+#: V09 §4: the pointer read. `kind:"memory"` is the pre-V09 root (no row = memory).
+WORKSPACE_CURRENT = Payload(
+    ("botId", "worktreeId", "repoId", "path", "branch", "kind", "grant"), exact=True
+)
+#: V09 §4: every checkout the Bot owns, across repos.
+WORKSPACE_ENTRY = Payload(
+    (
+        "worktreeId",
+        "repoId",
+        "branch",
+        "path",
+        "state",
+        "dirty",
+        "leased",
+        "current",
+        "grant",
+    ),
+    exact=True,
+)
+#: V09 §4: what a move did, including the three-way checkpoint answer.
+WORKSPACE_MOVED = Payload(
+    (
+        "botId",
+        "moved",
+        "reason",
+        "from",
+        "to",
+        "checkpoint",
+        "effectivePermission",
+        "grant",
+    ),
+    exact=True,
+)
+#: V09 §4: the per-`(bot, repo)` ceiling (human surface only).
+WORKSPACE_GRANTED = Payload(
+    ("botId", "repoId", "maxPermission", "grantedAt", "grantedBy"),
+    exact=True,
 )
 WORKTREE_ITEM = Payload(("repoId", "botId", "botName", "path", "branch", "headSha"), exact=True)
 # 07 §4.14.3: `worktreeDetail` and its `checkouts` entries.
-CHECKOUT = Payload(("path", "branch", "headSha", "tracked", "name"), exact=True)
+CHECKOUT = Payload(("path", "branch", "headSha", "tracked", "name", "worktreeId"), exact=True)
 WORKTREE_DETAIL = Payload(
     (
         "repoId",
@@ -323,8 +379,10 @@ WORKTREE_RESET = Payload(
     ("repoId", "botId", "reset", "discardedFiles", "discardedDiffSha256", "wipCommit"),
     exact=True,
 )
+# V09: the fix checkout now has a `worktrees` row too (D7.3), so the payload names it.
 WORKTREE_FIX = Payload(
-    ("repoId", "botId", "purpose", "path", "branch", "baseSha", "index"), exact=True
+    ("repoId", "botId", "purpose", "path", "branch", "baseSha", "index", "worktreeId"),
+    exact=True,
 )
 FRESHNESS = Payload(
     ("defaultBranch", "headSha", "mainMoved", "mainAdvanced", "checked"), exact=True
@@ -877,7 +935,33 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         {"repoId": "$repoId", "botId": "$workerBotId"},
         "§4.9 / §2.8 / §4.14.3",
         WORKTREE_ACQUIRED,
-        save=(Capture("checkoutPath", "path"),),
+        save=(Capture("checkoutPath", "path"), Capture("worktreeId", "worktreeId")),
+    ),
+    # ---- V09 (issue #127): one more checkout, one moving workspace. ----
+    # `worktree.create` reuses the branch's checkout (the workstream is already on that branch), so
+    # it answers `created:false` here; the second-checkout path is exercised in
+    # `tests/test_v09_workspace.py` with two live workstreams. This row only pins the payload.
+    Case(
+        "worktree.create",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "§4.16 / §2.8",
+        WORKTREE_CREATED,
+    ),
+    Case("workspace.get", {"botId": "$workerBotId"}, "§4.16", WORKSPACE_CURRENT),
+    Case("workspace.list", {"botId": "$workerBotId"}, "§4.16", Array(WORKSPACE_ENTRY)),
+    # The acquire above already moved the pointer here (D8: acquire = create + use), so this is the
+    # idempotent case (B3): `moved:false`, no checkpoint, no move row, no event.
+    Case(
+        "workspace.use",
+        {"botId": "$workerBotId", "worktreeId": "$worktreeId"},
+        "§4.16",
+        WORKSPACE_MOVED,
+    ),
+    Case(
+        "workspace.grant",
+        {"botId": "$workerBotId", "repoId": "$repoId", "maxPermission": "L2"},
+        "§4.16 / §2.3",
+        WORKSPACE_GRANTED,
     ),
     # The M4 row exists now and is `ready` on the workstream's branch (V07); `checkouts` reports
     # the same directory from git, which is the two-question split D04b's D4 exists for.
@@ -894,6 +978,14 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     # The three doc-19 codes, each from a real flow: a dirty reset without `confirm` is
     # WORKTREE_DIRTY (bytes kept), and the same call with `confirm` checkpoints then resets.
     Effect("write-an-uncommitted-file", _write_uncommitted_file),
+    # V09: a dirty acquisition is what emits `workspace.dirty` (the provider's V02 event, finally
+    # with a sink). Re-acquiring here reuses the checkout and reports the truth about it.
+    Case(
+        "worktree.acquire",
+        {"repoId": "$repoId", "botId": "$workerBotId"},
+        "§4.9 / §4.14.3",
+        WORKTREE_ACQUIRED,
+    ),
     Refusal(
         "worktree.reset",
         {"repoId": "$repoId", "botId": "$workerBotId"},
