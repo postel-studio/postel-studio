@@ -2,14 +2,14 @@
 
 > 上游：[README.md](README.md) · 相关：[02-layers](02-layers.md) · [03/server](03-modules/server.md) · [03/protocol](03-modules/protocol.md)
 >
-> 本页按 **M4 / `0.4.1`**（schema v13）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
+> 本页按 **M4 / `0.4.2`**（schema v13）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
 > runtime 的接线、真实审批、topic 与调度都列成了「还没有」。
 
 ---
 
 ## 1. 现在系统里有什么
 
-`0.4.1` 的 Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里已经有：
+`0.4.2` 的 Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里已经有：
 
 - `src/postel_studio/` 下 **121 个源模块**（`find src/postel_studio -name '*.py' | wc -l`）；
 - `state.db`（**schema v11**：repos/bots/providers/provider_models/threads/runs/events/tool_calls/approvals/sessions/
@@ -252,7 +252,7 @@ v1 = S3 只有 `repos`，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 =
   "port": 43813,          // 内核自行分配，每次启动可能不同
   "pid": 12345,
   "apiVersion": "1",      // 破坏性协议变更时递增
-  "version": "0.4.1",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
+  "version": "0.4.2",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
   "stateRoot": "/home/u/.postel",
   "wsPath": "/gateway/aeddb9231080161f",   // 状态根 sha256 前 16 位，重启不变
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体
