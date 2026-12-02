@@ -317,10 +317,10 @@ group-with-threads) still runs. The two axes compose; neither substitutes for th
 | AC8 | presets are the single source: ids/expansion/label/hint/default | `tests/test_bot_roles.py::test_presets_expand_to_the_documented_pairs` |
 | AC9 | `bot.create` accepts `role`, defaults worker, explicit permission wins | `tests/test_bot_roles.py::test_create_expands_role_and_defaults_to_worker` |
 | AC10 | `bot.update {role}` changes only role; bad role → `INVALID_PARAMS` | `tests/test_bot_roles.py::test_update_role_is_orthogonal_to_permission` |
-| AC11 | global payload carries `role` (13th field); M3 payload stays 8 | `tests/test_bot_roles.py::test_payload_carries_role_m3_stays_frozen` + `tests/test_domain_protocol.py` |
-| AC12 | `bot.presets` returns exactly the server table | `tests/test_bot_roles.py::test_presets_frame_is_the_server_table` + conformance |
+| AC11 | global payload carries `role` (13th field); M3 payload stays 8 | `tests/test_bot_roles.py::test_payload_carries_role_and_presets_frame_is_the_server_table` + `::test_legacy_repo_scoped_create_also_carries_role` + `tests/test_domain_protocol.py` |
+| AC12 | `bot.presets` returns exactly the server table | `tests/test_bot_roles.py::test_payload_carries_role_and_presets_frame_is_the_server_table` + conformance `tests/protocol_cases.py` |
 | AC13 | worker actor refused on bot delete; manager/human allowed | `tests/test_bot_roles.py::test_require_manager_gate_on_bot_delete` |
-| AC14 | worker actor refused on repo bind/unbind before the service is touched | `tests/test_bot_roles.py::test_worker_cannot_bind_a_repo` |
+| AC14 | worker actor refused on repo bind/unbind before the service is touched | `tests/test_bot_roles.py::test_worker_cannot_bind_a_repo` / `::test_worker_cannot_unbind_a_repo` |
 | AC15 | folder/group admin ops refused for a worker actor | `tests/test_bot_roles.py::test_folder_and_group_admin_ops_are_gated` |
 | AC16 | the page renders the two presets from the frame; no hardcoded pair; badge present | `tests/test_bot_roles.py::test_page_renders_presets_from_the_frame` + parity `u01b_shell.mjs` |
 | AC17 | 05-security explains the two axes; 07 lists the fields; 18 records v12 | doc gates (`tests/test_gate_docs.py` / review) |

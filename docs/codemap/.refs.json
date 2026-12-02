@@ -435,7 +435,7 @@
       "anchor": "// 页面里内嵌的 ticket 是一次性的：连过一次就作废。重连必须重新拿一个页面（`/` 不需要",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15005
+      "last_line": 15013
     },
     {
       "doc": "docs/codemap/03-modules/paths.md",
@@ -600,7 +600,7 @@
       "anchor": "function setState(state, text, hint) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12387
+      "last_line": 12395
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -615,7 +615,7 @@
       "anchor": "function startHeartbeat() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14996
+      "last_line": 15004
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -675,7 +675,7 @@
       "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15006
+      "last_line": 15014
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -690,7 +690,7 @@
       "anchor": "// 浏览器没有途径自动发现新端口（那是服务发现的活，S2 不做），所以如实报断。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15017
+      "last_line": 15025
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -840,7 +840,7 @@
       "anchor": "function submitBind() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14876
+      "last_line": 14884
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -915,7 +915,7 @@
       "anchor": "repoCreate.addEventListener(\"click\", function () {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11704
+      "last_line": 11706
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -960,7 +960,7 @@
       "anchor": "setRepoState(state, text);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12399
+      "last_line": 12407
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1350,7 +1350,7 @@
       "anchor": "function loadRail() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11864
+      "last_line": 11866
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1470,7 +1470,7 @@
       "anchor": "// `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15192
+      "last_line": 15200
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2595,7 +2595,7 @@
       "anchor": "var groupsAdd = document.getElementById(\"rail-groups-add\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12341
+      "last_line": 12349
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",

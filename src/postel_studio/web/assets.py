@@ -11316,9 +11316,11 @@ INDEX_HTML: Final = """<!doctype html>
       if (preset.default) { chosen = option.value; }
       nbPerm.appendChild(option);
     }
+    // Re-appending options auto-selects the first one; `else if` is what makes the server's
+    // `default: true` win over that browser behaviour (D09 D4: worker is the preselected role).
     if (previous && presetByRole(previous)) { nbPerm.value = previous; }
-    if (!nbPerm.value && chosen) { nbPerm.value = chosen; }
-    if (!nbPerm.value && nbPerm.options.length) { nbPerm.selectedIndex = 0; }
+    else if (chosen) { nbPerm.value = chosen; }
+    else if (nbPerm.options.length) { nbPerm.selectedIndex = 0; }
     renderNewBotHint();
     syncNewBotForm();
   }
@@ -11963,8 +11965,14 @@ INDEX_HTML: Final = """<!doctype html>
       if (snip && bot) {
         var folder = bot.folderId ? folderNameOf(String(bot.folderId)) : "";
         // 状态是文字，不只是颜色（U01a-S07）：snippet 第一段就是它。
-        snip.textContent = status.text + " · 权限 " + String(bot.permission || "—")
-          + (folder ? " · " + folder : "");
+        // D09：角色徽标也要在这里重建——`textContent = …` 会把 makeRailBotRow 放进去的
+        // badge 节点一起抹掉（U01c 的元数据回填晚于名册渲染）。顺序保持 U01c 的契约：
+        // **状态文字是第一段**，角色徽标其后，再是权限与分组。
+        snip.textContent = "";
+        snip.appendChild(document.createTextNode(status.text + " · "));
+        snip.appendChild(roleBadge(bot.role));
+        snip.appendChild(document.createTextNode(
+          " 权限 " + String(bot.permission || "—") + (folder ? " · " + folder : "")));
       }
       var time = row.querySelector(".t");
       var thread = railThreads.bot[botId];

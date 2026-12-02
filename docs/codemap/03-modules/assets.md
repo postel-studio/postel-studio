@@ -172,7 +172,7 @@ U05 起主区还有**提交页**（规格 `docs/design/issues/U05-submission-pag
 | `REQUIRED_PARAMS` | 53 | 全部占位符元组（10 个；S18 加 `%%UNKNOWN_CODE_TEXT%%`） |
 | `ERROR_TEXT_FALLBACK` | 69 | **绑定表单专用**的兜底（「绑定失败」）；全局码表已搬到 `api/errors.py`（S18 D1） |
 | `INDEX_HTML` | 71 | 页面本体（CSS 变量 + 八个面板 + 内联 JS） |
-| `error_text_json(error_text)` | 17570 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
+| `error_text_json(error_text)` | 17578 | 把注入的码表序列化成 JS 对象字面量（顺带把 `</` 转义，防 `</script>`） |
 | `render_index(...)` | 34 | 填占位符（**新增必填参数** `error_text` / `unknown_code_text`，由 `api/app.py` 注入） |
 
 页面内的 DOM / JS（S3 左栏仓库区）：
@@ -312,7 +312,7 @@ function fail() {            // 唯一的「向下」出口：三态里只有已
 `setState()` 里统一 `content.classList.toggle("stale", state !== "connected")` ——
 **一个出口，不会只加不删**。
 
-### 重连流程（`assets.py:15005`）
+### 重连流程（`assets.py:15013`）
 
 ```
 点按钮 → setState("reconnecting","重连中") → 等 RECONNECT_DELAY_MS
@@ -700,12 +700,12 @@ node tools/acceptance/s4_branches.mjs
 | `openDialog(dlg, field)` | 11174 | 打开：记 invoker、30ms 后聚焦第一个字段 |
 | `closeDialog(dlg, restoreFocus)` | 11186 | 关闭：`.closing` 跑 ~140ms 退出动画后 `hidden` + 还焦点 |
 | `renderNewBot()` | 11291 | 预览头像：形状类名 + `--av` + mini 形状同色（原型 `P:2245–2253`） |
-| `buildMemberPicker(host)` | 11413 | 群聊/仓库弹窗共用的成员选择器（按分组 + 整组三态） |
-| `applyGroupVisibility()` | 11521 | 群聊弹窗的筛选 + 「显示已选」叠加过滤 |
-| `syncGroupForm()` | 11543 | `(n)` 计数 + `#grp-create` 的 2–10 校验 |
-| `SIDE_STORAGE_KEY` | 11739 | `postel.side.hidden`（按界面记的视图偏好） |
-| `loadSideState()` | 11742 | 读偏好 + `?side=hidden` 演示钩子 |
-| `syncSideToggles()` | 11771 | `.on` / `title` / `aria-expanded` 三处同步（原型 `syncSideToggles`） |
+| `buildMemberPicker(host)` | 11415 | 群聊/仓库弹窗共用的成员选择器（按分组 + 整组三态） |
+| `applyGroupVisibility()` | 11523 | 群聊弹窗的筛选 + 「显示已选」叠加过滤 |
+| `syncGroupForm()` | 11545 | `(n)` 计数 + `#grp-create` 的 2–10 校验 |
+| `SIDE_STORAGE_KEY` | 11741 | `postel.side.hidden`（按界面记的视图偏好） |
+| `loadSideState()` | 11744 | 读偏好 + `?side=hidden` 演示钩子 |
+| `syncSideToggles()` | 11773 | `.on` / `title` / `aria-expanded` 三处同步（原型 `syncSideToggles`） |
 | `applySideState()` | 10622 | 只改 `body.side-hidden` 一个类，显隐交给 CSS |
 ## U01c · 左栏完整化（顶行 / 状态点 / 计数 / 页脚 / 类型 token）
 
@@ -935,6 +935,6 @@ delete`、`provider.model.create/update/delete`、`provider.models.probe`；选�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `botPresets` / `botPresetsError` | 4633 | `bot.presets` 的本地副本与失败原因（失败=不能创建） | `renderNewBotPresets`、`syncNewBotForm` |
-| `loadBotPresets()` | 11803 | 连上时取一次预设表（与名册/分组/仓库一起） | `loadRail` |
+| `loadBotPresets()` | 11805 | 连上时取一次预设表（与名册/分组/仓库一起） | `loadRail` |
 | `renderNewBotPresets()` | 11306 | 用帧数据填 `#nb-perm`、恢复已选角色、设预选与 hint | `loadBotPresets`、`openNewBotDialog` |
 | `roleBadge(role)` | 4763 | 角色徽标（`manager` / `worker`，用户的原话） | 左栏行 |
