@@ -180,6 +180,9 @@ class Providers:
     provider_model_update: Callable[[dict[str, object]], object] = _unregistered_provider
     provider_model_delete: Callable[[dict[str, object]], object] = _unregistered_provider
     provider_models_probe: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- U15: the folder chooser and the read-only path probe (additive reads for the dialog)
+    repo_inspect: Callable[[dict[str, object]], object] = _unregistered_provider
+    repo_pick: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_get: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_tree: Callable[[dict[str, object]], object] = _unregistered_provider
     # ---- D07: the read frames the repo views lacked. Same refusal default as the D04 block:
@@ -379,6 +382,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.provider_model_delete(params)
     if method == "provider.models.probe":
         return providers.provider_models_probe(params)
+    if method == "repo.inspect":  # U15 D2：`repo.inspect {path}` —— 只读探测，永不 NOT_A_REPO
+        return providers.repo_inspect(params)
+    if method == "repo.pick":  # U15 D1：调系统文件夹选择器（页面拿不到绝对路径）
+        return providers.repo_pick(params)
     if method == "repo.get":
         return providers.repo_get(params)
     if method == "repo.tree":

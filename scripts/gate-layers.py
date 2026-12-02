@@ -905,6 +905,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.orchestrator",
         "postel_studio.candidates",
     ),
+    # U15：系统文件夹选择器。它是**唯一**允许起 GUI 子进程的地方，所以禁项比 logging 更宽：
+    # 不认状态根、不认业务实体、不认协议——它只回答"用户选了哪个目录"，由调用方当作不可信输入。
+    "native_dialog.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.storage",
+        "postel_studio.gitops",
+        "postel_studio.domain",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.orchestrator",
+        "postel_studio.diagnostics",
+        "postel_studio.repo_service",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
     # ---- L1：纯数据变换，不许 IO / 框架 ----
     # S18：错误码 → 文案的**唯一**来源 + `message` 脱敏。纯数据 + 正则，不许碰任何上层
     # （页面通过 render_index 注入拿表；web 直接 import api 会被门禁拦下）。

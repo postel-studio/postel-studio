@@ -1123,6 +1123,8 @@ def observation(fixture: Fixture) -> Observation:
         "provider_factory": fixture.plans,
         "provider_registry": registry,
         "github_factory": github_factory,
+        # U15：真对话框会挂在没有桌面的 CI 里，所以进程内验收注入一个固定答案的选择器。
+        "directory_picker": _FixedPicker(),
     }
     with in_process_kernel("/gateway/d06", app_kwargs=app_kwargs) as kernel:
         ticket, ws_path = kernel.fetch_page()
@@ -1249,6 +1251,15 @@ def test_connection_level_methods_are_not_in_the_routing_table() -> None:
 # ---------------------------------------------------------------------------
 # 2 · Behaviour over the real envelope (one kernel, one connection)
 # ---------------------------------------------------------------------------
+
+
+class _FixedPicker:
+    """A chooser that answers immediately — the real one needs a human and a desktop."""
+
+    def pick(self) -> object:
+        from postel_studio.native_dialog import PickResult
+
+        return PickResult(path="/tmp/u15-picked")
 
 
 def test_method_cases_return_the_documented_payload(observation: Observation) -> None:

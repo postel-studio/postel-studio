@@ -380,7 +380,7 @@ node tools/acceptance/u00_coverage.mjs --selftest # 反向验证：种 8 个违�
 
 ```bash
 bash scripts/check.sh parity         # 全量：28 个验收脚本 + artefact 反推 + 截图 parity + motion + 键盘
-bash scripts/check.sh parity-assert  # CI 那道：28 个脚本 + motion + 键盘 + 静态门禁（不跑像素）
+bash scripts/check.sh parity-assert  # CI 那道：29 个脚本 + motion + 键盘 + 静态门禁（不跑像素）
 node tools/acceptance/u09_gate.mjs --static   # 无浏览器：S03/S04/S09/S10/S12（CI 可跑）
 node tools/acceptance/u09_gate.mjs --selftest # 种 3 个缺陷，逐个必须变红
 ```

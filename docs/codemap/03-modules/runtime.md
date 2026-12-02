@@ -118,17 +118,17 @@ conformance（R09）仍然不在本包。
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `ProviderErrorCode` | 35 | doc 16 §4 的五种归一错误码（`Literal`；与 `PROVIDER_ERROR_CODES` 逐项相等） | `ProviderError`、R03 的错误映射 |
+| `ProviderErrorCode` | 485 | doc 16 §4 的五种归一错误码（`Literal`；与 `PROVIDER_ERROR_CODES` 逐项相等） | `ProviderError`、R03 的错误映射 |
 | `ProviderCapabilities` | 45 | 六个能力位，frozen（R01 冻结，R02 由注册表/适配器如实转述） | 注册表、适配器、R03 的工具注入判定 |
 | `ProviderRequest` | 61 | 一次 provider 调用的全部输入（model / system prompt / messages / tools） | `ModelProvider.stream`、R03 |
 | `TextChunk` | 76 | 一个 assistant 文本增量（`delta`） | R03 转 `text.delta` |
 | `ThinkingChunk` | 83 | 一个 reasoning 增量（`delta`，provider-gated） | R03 转 `thinking.delta` |
-| `ToolCallChunk` | 90 | 一个 tool-call 片段（`index` / 可选 `id`/`name` / `arguments_delta`） | `assemble_tool_calls`、R04 |
+| `ToolCallChunk` | 429 | 一个 tool-call 片段（`index` / 可选 `id`/`name` / `arguments_delta`） | `assemble_tool_calls`、R04 |
 | `UsageChunk` | 105 | provider 报的 token 账（可以出现在 finish 之后，D3） | R03 的 `usage`/`turn.done` |
 | `FinishChunk` | 112 | 流结束标记，归一到 R01 的 `FinishReason`（D3） | R03 的 round 边界 |
 | `ProviderChunk` | 118 | 5 种归一 chunk 的封闭联合（D2） | 所有适配器/消费者 |
 | `AssembledToolCall` | 122 | 由片段拼出来的完整工具调用（`index`/`id`/`name`/`arguments`） | R04 的 `tool.started` |
-| `ProviderError` | 131 | **唯一** provider 失败异常：`code` + 安全 `message` + 可选 `status_code` | 适配器抛、R03 映射、测试 |
+| `ProviderError` | 474 | **唯一** provider 失败异常：`code` + 安全 `message` + 可选 `status_code` | 适配器抛、R03 映射、测试 |
 | `normalise_finish_reason` | 163 | wire finish reason → `FinishReason`；未知值回 `error`，绝不伪造 `stop` | 适配器、测试 |
 | `assemble_tool_calls` | 182 | 按 `index` 拼装片段：参数拼接、id/name 首次非空胜出、按 index 排序（D4） | R03/R04、测试 |
 | `ModelProvider` | 231 | Protocol：`capabilities`（只读属性）+ `stream(request) -> AsyncIterator[ProviderChunk]`（D1） | fake、wire adapter、R03 |
@@ -139,14 +139,14 @@ conformance（R09）仍然不在本包。
 |---|---|---|---|
 | `ModelCost` | 31 | 每百万 token 的输入/输出/缓存命中价格（R07 记账用） | `ModelDescriptor.cost` |
 | `ModelDescriptor` | 40 | 一个配置声明的 provider/model 配对（context、能力位、cost） | 注册表、组合根 |
-| `ModelDescriptor.capabilities` | 59 | 把描述符翻译成 `ProviderCapabilities`（能力诚实 D6 的唯一出处） | 注册表、适配器配置 |
+| `ModelDescriptor.capabilities` | 139 | 把描述符翻译成 `ProviderCapabilities`（能力诚实 D6 的唯一出处） | 注册表、适配器配置 |
 | `ModelDescriptor.from_mapping` | 71 | 从一行配置构造描述符（校验类型；未知键忽略 → 凭据不会进注册表） | `ProviderRegistry.from_mappings` |
 | `UnknownModelError` | 94 | 未配置的配对：`LookupError`，带 provider/model 属性 | `ProviderRegistry.resolve` |
 | `ProviderRegistry` | 103 | 配置声明的模型表；构造不碰网络/数据库（D9） | 组合根、R03 |
 | `ProviderRegistry.from_mappings` | 118 | 从配置行列表构造 | 配置装载器 |
 | `ProviderRegistry.descriptors` | 123 | 全部描述符（配置顺序） | 诊断、测试 |
 | `ProviderRegistry.resolve` | 127 | `ModelRef` → 描述符；未配置抛 `UnknownModelError` | R03 |
-| `ProviderRegistry.capabilities` | 134 | `ModelRef` → `ProviderCapabilities` | R03、能力展示 |
+| `ProviderRegistry.capabilities` | 139 | `ModelRef` → `ProviderCapabilities` | R03、能力展示 |
 
 ### `fake.py`（175 行）
 
@@ -157,8 +157,8 @@ conformance（R09）仍然不在本包。
 | `DEFAULT_CAPABILITIES` | 41 | 全开能力（tools/parallel/reasoning，context 128k） | 默认 `FakeProvider` |
 | `FakeStep` | 51 | 脚本一步：chunk 或要抛的 `ProviderError` | `FakeProvider.script` |
 | `FakeProvider` | 55 | 确定性 provider：脚本是数据，无时钟/随机/IO（D7） | R03/R09 的一致性测试 |
-| `FakeProvider.__post_init__` | 61 | 能力诚实校验：脚本不得与声明的能力位矛盾（D6） | 构造时 |
-| `FakeProvider.stream` | 64 | 依次 yield 脚本 chunk；遇到 `ProviderError` 就地抛出 | `ModelProvider` 消费者 |
+| `FakeProvider.__post_init__` | 142 | 能力诚实校验：脚本不得与声明的能力位矛盾（D6） | 构造时 |
+| `FakeProvider.stream` | 174 | 依次 yield 脚本 chunk；遇到 `ProviderError` 就地抛出 | `ModelProvider` 消费者 |
 | `canonical_script` | 76 | text + thinking + usage + finish（doc 16 §10 的 R02 验收流） | 测试、R09 |
 | `empty_stream_script` | 87 | 只有 finish 的空补全（仍是良构流，D3） | 测试 |
 | `error_script` | 92 | 首块前失败，指定归一错误码 | 错误注入测试、R09 |
@@ -173,10 +173,10 @@ conformance（R09）仍然不在本包。
 | `OPENAI_CHAT_PATH` | 53 | `"/chat/completions"`：这个适配器唯一允许的端点 | `endpoint_for`、测试 |
 | `DEFAULT_TIMEOUT_SECONDS` | 54 | 默认 HTTP 超时 30s | `OpenAIChatConfig` |
 | `USER_AGENT` | 55 | 请求 UA（不含密钥） | `_open` |
+| `_SAFE_TOKEN` | 59 | 允许进入错误消息的 provider token 白名单正则（D5） | `_safe_token` |
 | `_WIRE_TOOL_NAME` | 65 | provider 对 `function.name` 的命名规则（`^[a-zA-Z0-9_-]{1,64}$`）；我们内部名带点，**不能**原样上线 | `tool_name_map` |
 | `wire_tool_name` | 68 | 内部工具名 → 线上名（`.` → `_`）；U14 | `_wire_tools`、`_wire_tool_calls`、`tool_name_map` |
 | `tool_name_map` | 77 | 一次请求的 `线上名 → 内部名` 表；校验合法性与单射，不合法**发请求前**就报错 | `_stream`、`_read_chunks` |
-| `_SAFE_TOKEN` | 59 | 允许进入错误消息的 provider token 白名单正则（D5） | `_safe_token` |
 | `_STATUS_MESSAGES` | 102 | 每种归一码的静态安全文案（从不用响应体拼消息） | `_http_error`、`_error_from_object` |
 | `_ERROR_HINTS` | 111 | provider 错误 token → 归一码的映射表 | `_error_code_from_detail` |
 | `OpenAIChatConfig` | 129 | base_url + api_key（`repr=False`）+ model id + 能力位 + 超时（D9） | 组合根、测试 |
@@ -204,7 +204,7 @@ conformance（R09）仍然不在本包。
 | `_safe_token` | 538 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
 | `_json_object_or_none` | 545 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
 | `_read_http_error` | 555 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
-| `_Done` / `_SSE_DONE` | 234 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
+| `_Done` / `_SSE_DONE` | 274 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
 ### `loop.py`（1015 行）
@@ -272,7 +272,7 @@ conformance（R09）仍然不在本包。
 | `JITTER_FRACTION` | 50 | 正 jitter 比例 0.25（只会推迟、不会提前） | `RetryPolicy` |
 | `RETRYABLE_PROVIDER_CODES` | 55 | doc 16 §3 的可重试集合：`provider_rate_limit` / `provider_network` | `RetryPolicy`、测试 |
 | `RetryPolicy` | 61 | **冻结的重试策略**：预算 + 退避；构造期拒绝不可实现的策略 | `LoopRuntime(retry=…)`、测试 |
-| `RetryPolicy.__post_init__` | 74 | 构造期校验（attempt ≥ 1、delay > 0、max ≥ base、jitter ∈ [0,1]） | 构造时 |
+| `RetryPolicy.__post_init__` | 142 | 构造期校验（attempt ≥ 1、delay > 0、max ≥ base、jitter ∈ [0,1]） | 构造时 |
 | `RetryPolicy.should_retry_provider` | 86 | 码在可重试集合内且预算未耗尽 | `LoopRuntime._should_retry_provider` |
 | `RetryPolicy.should_retry_tool` | 96 | 工具预算未耗尽（调用方还要查 `idempotent`） | `LoopRuntime._should_retry_tool` |
 | `RetryPolicy.delay` | 106 | `min(max, base·2^(n-1))` + 正 jitter 再封顶 | `_stream_round`、`_execute` |
@@ -411,7 +411,7 @@ conformance（R09）仍然不在本包。
 | `GIT_STATUS_ARGV` | 22 | 只读 status 的字面 argv（`--porcelain=v1 --branch`） | `status` |
 | `GIT_DIFF_ARGV` | 25 | `-c core.quotePath=false diff`（config 必须在子命令前） | `diff` |
 | `GIT_DIFF_FLAGS` | 27 | 钉死颜色/外置 diff/textconv/rename/context 的 flag 组 | `diff` |
-| `status` | 36 | `git.status` handler | `NATIVE_TOOLS` |
+| `status` | 474 | `git.status` handler | `NATIVE_TOOLS` |
 | `diff` | 48 | `git.diff` handler（`--cached`、`-- <path>`） | `NATIVE_TOOLS` |
 
 ### `tools/registry.py`（423 行）

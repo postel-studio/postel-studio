@@ -133,6 +133,8 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
+| `repo.inspect` | `path` | `{exists, isRepo, root, name, originUrl, defaultBranch, alreadyBound, reason}`（U15 D2：只读探测；**"不是仓库"是 ok 数据**，不是错误帧） |
+| `repo.pick` | — | `{path, cancelled}`（U15 D1：内核调系统文件夹选择器；取消是 `ok`+`cancelled:true`，无图形界面是 `NOT_SUPPORTED`） |
 | `repo.bind` | `path` | `repo` |
 | `repo.unbind` | `repoId` | `{removed:bool}`（C11：未绑定的 id → `REPO_NOT_BOUND`，§1.2 的未知 id 规则） |
 | `repo.list` | — | `repo[]` |

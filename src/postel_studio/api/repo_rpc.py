@@ -26,16 +26,20 @@ from postel_studio.domain import protocol
 from postel_studio.domain.repos import (
     BindOutcome,
     BoundRepo,
+    InspectOutcome,
     RemoteKind,
     ReviewPolicy,
     UnbindOutcome,
 )
+from postel_studio.native_dialog import PickResult
 from postel_studio.remote import Commit, Page, Readme, TreeEntry
 from postel_studio.remote.github.adapter import GITHUB_PLATFORM_CAPABILITIES
 from postel_studio.remote.types import READ_ONLY_CAPABILITIES, Capabilities
 from postel_studio.repo_service import RepoFileView, RepoServiceError, RepoStats
+from postel_studio.security.redact import redact_url
 
 INVALID_PARAMS: Final = frames.INVALID_PARAMS
+NOT_SUPPORTED: Final = protocol.NOT_SUPPORTED
 INTERNAL: Final = frames.INTERNAL
 REPO_NOT_BOUND: Final = "REPO_NOT_BOUND"
 BAD_REF: Final = "BAD_REF"
@@ -74,6 +78,12 @@ def declared_capabilities(bound: BoundRepo) -> tuple[str, ...]:
     return tuple(sorted(capability.value for capability in capabilities))
 
 
+class DirectoryPickerLike(Protocol):
+    """`native_dialog.DirectoryPicker`'s one method (structural, so tests pass a fake)."""
+
+    def pick(self) -> PickResult: ...
+
+
 class LegacyRepoApi(Protocol):
     """The shipped M3 `RepositoryService.bind` D04 delegates the local path to (spec D15)."""
 
@@ -90,9 +100,13 @@ class RepoRpc:
         legacy: LegacyRepoApi,
         *,
         bots: BotRoleLookup | None = None,
+        picker: DirectoryPickerLike | None = None,
     ) -> None:
         self._service = service
         self._legacy = legacy
+        # U15 D1: the folder chooser is injected so tests never spawn a dialog, and so a build
+        # without one answers `NOT_SUPPORTED` instead of pretending the feature exists.
+        self._picker = picker
         # D09: repo binding is an administrative act. The lookup is optional so existing tests
         # keep their construction; a Bot actor is still refused when it is absent (fail closed).
         self._bots = bots
@@ -100,6 +114,41 @@ class RepoRpc:
     def get(self, params: dict[str, object]) -> dict[str, object]:
         bound = self._require(params)
         return protocol.repo_payload(bound, declared_capabilities(bound))
+
+    def inspect(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.inspect {path}` (U15 D2): what is at this path — read-only, never `NOT_A_REPO`.
+
+        A dialog's path field is being typed into, so "not a repo yet" is data, not a failure. The
+        answer carries the corrected root (a pasted subdirectory reports the repository root), the
+        detected origin (redacted: it can carry credentials, C05) and the default branch.
+        """
+        raw = protocol.require_text(params, "path", max_chars=4096, allow_empty=True)
+        outcome = self._service.inspect(raw)
+        return {
+            "exists": outcome.exists,
+            "isRepo": outcome.is_repo,
+            "root": outcome.root,
+            "name": outcome.name,
+            "originUrl": redact_url(outcome.origin_url) if outcome.origin_url else None,
+            "defaultBranch": outcome.default_branch,
+            "alreadyBound": outcome.already_bound,
+            "reason": outcome.reason,
+        }
+
+    def pick(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.pick`: ask the OS for a folder (U15 D1) — the page cannot get an absolute path.
+
+        Three answers, and the difference matters: a path, a **cancel** (an `ok` frame with no
+        path — the user changed their mind, that is not an error), or a reason there is no dialog
+        here (`NOT_SUPPORTED` on a headless machine or with no chooser installed).
+        """
+        del params  # no parameters: one dialog, no title override, nothing to inject
+        if self._picker is None:
+            raise _fail(NOT_SUPPORTED, "这个内核没有配置文件夹选择器")
+        result = self._picker.pick()
+        if result.error is not None:
+            raise _fail(result.error, result.detail)
+        return {"path": result.path, "cancelled": result.cancelled}
 
     def bind(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
         require_manager(actor, bots=self._bots)
@@ -275,6 +324,8 @@ class RepoServiceLike(Protocol):
         remote_kind: RemoteKind | str = RemoteKind.LOCAL,
         review_policy: ReviewPolicy | str | None = None,
     ) -> BindOutcome: ...
+
+    def inspect(self, raw_path: str) -> InspectOutcome: ...
 
     def tree(self, repo_id: str, ref: str | None = None) -> tuple[TreeEntry, ...]: ...
 
