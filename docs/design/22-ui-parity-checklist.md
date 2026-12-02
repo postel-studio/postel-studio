@@ -111,8 +111,8 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U09 | browser acceptance harness + gate mechanics | 12 | 0 | 12 | — | 12 |
 | U11 | model panel: providers, per-model capabilities, real probe (issue #124) | 20 | 0 | 20 | 0 | 20 |
 | U12 | model picker in the composer and the Bot panel (issue #124 follow-up) | 12 | 0 | 12 | 0 | 12 |
-| U15 | add-repo dialog: system folder picker, path probe, block width | 19 | 0 | 19 | 0 | 19 |
-| **Total** | | **311** | **2** | **307** | **177** | **124** |
+| U15 | add-repo dialog: system folder picker, path probe, block width | 18 | 0 | 18 | 0 | 18 |
+| **Total** | | **310** | **2** | **306** | **177** | **124** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -1029,8 +1029,7 @@ something true". Spec: [U15](issues/U15-repo-picker.md). Screenshots in `docs/de
 
 | ID | Surface | What must be true | Proof | Status | Flag |
 |---|---|---|---|---|---|
-| U15-S01 | view | The Bot multiselect block is **as wide as the field rows** (±1px, measured): the dialog body centres its labels on purpose, so block children carry `align-self: stretch` while `.grp-l` stays centred. | `dom:u15_repo_picker.mjs#U15-S01` | done | spec-derived |
-| U15-S01b | view | The path row is one control: input + 「浏览…」 button, and the row's total width equals the other field rows (the button may not squeeze the dialog). | `dom:u15_repo_picker.mjs#U15-S01b` | done | spec-derived |
+| U15-S01 | view | The Bot multiselect block is **as wide as the field rows** (±1px, measured), and the path row (input + 「浏览…」 button) totals that same width: the dialog body centres its labels on purpose, so block children carry `align-self: stretch` while `.grp-l` stays centred, and the button may not squeeze the dialog. | `dom:u15_repo_picker.mjs#U15-S01`；`dom:u15_repo_picker.mjs#U15-S01b` | done | spec-derived |
 | U15-S02 | view | The block and the inputs share a left edge (±1px) — the width fix must not shift the column. | `dom:u15_repo_picker.mjs#U15-S02` | done | spec-derived |
 | U15-S03 | interaction | `浏览…` calls `repo.pick`, which asks the **operating system** for a directory: a browser cannot obtain an absolute path (`showDirectoryPicker` returns a handle, `webkitdirectory` returns relative paths) and `repo.bind` needs a real path. The chosen path lands in the field and detection starts immediately. | `dom:u15_repo_picker.mjs#U15-S03` | done | spec-derived |
 | U15-S04 | state | Detection (`repo.inspect`) reports the repository root, its name and default branch in one muted line under the field; a pasted **subdirectory** reports the root, not the subdirectory. | `dom:u15_repo_picker.mjs#U15-S04`；`test:tests/test_repo_inspect.py#test_inspect_corrects_a_subdirectory_to_the_repository_root` | done | spec-derived |
@@ -1044,7 +1043,7 @@ something true". Spec: [U15](issues/U15-repo-picker.md). Screenshots in `docs/de
 | U15-S12 | state | With no chooser binary installed the answer names what to install (`zenity` / `kdialog` on Linux) instead of "failed". | `test:tests/test_native_dialog.py#test_missing_chooser_binaries_name_what_to_install` | done | spec-derived |
 | U15-S13 | state | A chooser that never returns is `ADAPTER_TIMEOUT` (180 s), and a chooser that errors quotes **one** sanitised stderr line — never a stack. | `test:tests/test_native_dialog.py#test_timeout_is_adapter_timeout`；`test:tests/test_native_dialog.py#test_a_broken_chooser_gives_one_safe_line_not_a_traceback` | done | spec-derived |
 | U15-S14 | state | `repo.inspect` distinguishes five answers: a repo, a non-repo directory, a missing path, a relative path, and an empty field — each with its own sentence. | `test:tests/test_repo_inspect.py#test_inspect_distinguishes_missing_relative_and_empty` | done | spec-derived |
-| U15-S15 | security | The detected origin is redacted at the egress: an `https://user:secret@host` remote never reaches the page verbatim (C05's rule, same as every other origin surface). | `test:tests/test_repo_inspect.py#test_inspect_redacts_credentials_in_the_origin` | done | spec-derived |
+| U15-S15 | state | The detected origin is redacted at the egress: an `https://user:secret@host` remote never reaches the page verbatim (C05's rule, same as every other origin surface). | `test:tests/test_repo_inspect.py#test_inspect_redacts_credentials_in_the_origin` | done | spec-derived |
 | U15-S16 | state | An already-bound repository is reported as such (`alreadyBound`), so adding it reads as "reuse", not as a silent duplicate. | `test:tests/test_repo_inspect.py#test_inspect_reports_an_already_bound_repository` | done | spec-derived |
-| U15-S17 | security | The chooser subprocess gets a literal argv, `shell=False` and a timeout, and its environment carries the session variables a window needs but **no** credential-looking variable — it is under the same static guard as every other subprocess surface. | `test:tests/test_bind.py#test_git_subprocess_shell_is_disabled`；`test:tests/test_native_dialog.py#test_the_chooser_is_never_given_secrets_in_its_environment` | done | spec-derived |
+| U15-S17 | interaction | The chooser subprocess gets a literal argv, `shell=False` and a timeout, and its environment carries the session variables a window needs but **no** credential-looking variable — it is under the same static guard as every other subprocess surface. | `test:tests/test_bind.py#test_git_subprocess_shell_is_disabled`；`test:tests/test_native_dialog.py#test_the_chooser_is_never_given_secrets_in_its_environment` | done | spec-derived |
 | U15-S18 | interaction | Paths survive the round trip: spaces, blank lines and a `~` prefix are handled (a chooser prints one line, and a path with a space is normal). | `test:tests/test_native_dialog.py#test_a_path_with_spaces_comes_back_whole`；`test:tests/test_native_dialog.py#test_a_tilde_is_expanded` | done | spec-derived |
