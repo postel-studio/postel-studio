@@ -706,7 +706,7 @@ $ uv run python scripts/evidence.py v09
 digest sha256:ea890fc1d9b72c0e · commands 4 · failed 0
 
 $ git log --oneline origin/main..HEAD
-77a45292d test(v09): the plan's named tests — charter survives the move, dead checkouts are reused
+e9278a8f3 test(v09): the plan's named tests; the checkout gesture also writes the pair's grant
 9d01607bf docs(v09): render the evidence block from the real commits; refresh C03's stale line ref
 dce2935e9 test(v09): two checkouts, pointer-confined tools, grants, moves, memory per (bot, repo)
 39aa80eb0 feat(api): N checkouts, the moving workspace pointer, per-repo grants and run-start resolution
@@ -729,36 +729,36 @@ docs/codemap/02-layers.md                     |   7 +
  docs/codemap/03-modules/run-spec.md           |  14 +-
  docs/codemap/03-modules/scheduler.md          |   6 +-
  docs/codemap/03-modules/sessions.md           |  10 +-
- docs/codemap/03-modules/storage-db.md         | 190 +++++------
+ docs/codemap/03-modules/storage-db.md         | 190 +++++-----
  docs/codemap/03-modules/workspace-store.md    |  68 ++++
- docs/codemap/03-modules/workspaces.md         |  58 ++++
+ docs/codemap/03-modules/workspaces.md         |  58 +++
  docs/codemap/03-modules/worktree-provider.md  |  63 ++--
- docs/codemap/03-modules/worktree-service.md   |  38 ++-
+ docs/codemap/03-modules/worktree-service.md   |  38 +-
  docs/codemap/04-capabilities.md               |  16 +-
- docs/design/07-api-contract.md                |  42 ++-
+ docs/design/07-api-contract.md                |  43 ++-
  docs/design/18-schema-v8.md                   |  70 ++++
  docs/design/19-repo-domain.md                 |  28 +-
  docs/design/issues/C03-lease-reclaim.md       |   2 +-
- docs/design/issues/V09-workspace-plan.md      | 334 +++++++++++++++++-
+ docs/design/issues/V09-workspace-plan.md      | 344 +++++++++++++++++-
  scripts/evidence/v09.toml                     |  28 ++
  scripts/gate-layers.py                        |  53 +++
- src/postel_studio/api/app.py                  |  98 +++++-
+ src/postel_studio/api/app.py                  |  98 ++++-
  src/postel_studio/api/bots.py                 |  25 +-
  src/postel_studio/api/frames.py               |   8 +
- src/postel_studio/api/gateway.py              |  19 ++
+ src/postel_studio/api/gateway.py              |  19 +
  src/postel_studio/api/protocol_store.py       |  14 +
  src/postel_studio/api/runs.py                 | 150 ++++++--
  src/postel_studio/api/workspace_rpc.py        | 238 +++++++++++++
- src/postel_studio/api/worktree_rpc.py         | 119 ++++++-
- src/postel_studio/domain/workspaces.py        | 116 +++++++
- src/postel_studio/gitops/worktree_provider.py | 505 +++++++++++++++++++++++++--
+ src/postel_studio/api/worktree_rpc.py         | 140 +++++++-
+ src/postel_studio/domain/workspaces.py        | 116 ++++++
+ src/postel_studio/gitops/worktree_provider.py | 505 ++++++++++++++++++++++++--
  src/postel_studio/orchestrator.py             |  32 +-
  src/postel_studio/run_spec.py                 |   5 +
  src/postel_studio/storage/db.py               | 318 ++++++++++++++++-
  src/postel_studio/storage/paths.py            |  50 ++-
- src/postel_studio/storage/workspace_store.py  | 323 ++++++++++++++++++
- src/postel_studio/storage/worktree_store.py   | 259 ++++++++++----
- src/postel_studio/worktree_service.py         | 530 +++++++++++++++++++++++++++-
+ src/postel_studio/storage/workspace_store.py  | 323 +++++++++++++++++
+ src/postel_studio/storage/worktree_store.py   | 259 +++++++++++---
+ src/postel_studio/worktree_service.py         | 530 ++++++++++++++++++++++++++-
  tests/d04_util.py                             |   5 +
  tests/protocol_cases.py                       | 100 +++++-
  tests/test_d04b_rpc_groups.py                 |   8 +-
@@ -766,10 +766,10 @@ docs/codemap/02-layers.md                     |   7 +
  tests/test_reverse_checks.py                  |   5 +-
  tests/test_schema_v10.py                      |  11 +-
  tests/test_schema_v12.py                      |  14 +-
- tests/test_schema_v13.py                      | 475 ++++++++++++++++++++++++++
- tests/test_schema_v9.py                       |  58 +++-
- tests/test_v09_workspace.py                   | 853 ++++++++++++++++++++++++++++++++++++++++++++++
- 55 files changed, 5282 insertions(+), 580 deletions(-)
+ tests/test_schema_v13.py                      | 475 ++++++++++++++++++++++++
+ tests/test_schema_v9.py                       |  58 ++-
+ tests/test_v09_workspace.py                   | 891 ++++++++++++++++++++++++++++++++++++++++++++++
+ 55 files changed, 5352 insertions(+), 580 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
 reverse-injection: 189 entries in tests/test_reverse_checks.py
 ```
