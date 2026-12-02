@@ -822,6 +822,20 @@ class ProtocolStore:
         assert updated is not None
         return _row_run(updated)
 
+    def set_run_workspace(self, run_id: str, worktree_id: str | None) -> None:
+        """Record which checkout a run used (V09, `runs.workspace_worktree_id`).
+
+        Written once, when the run resolves its pointer, before the first tool call — the column is
+        the **fact** ("this run stood here"), while the sequence of places a future V10 run visits
+        lives in ``workspace_moves``. Unknown run ids are a no-op: a cancelled run has nothing to
+        record, and failing here would turn bookkeeping into a run failure.
+        """
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE runs SET workspace_worktree_id = ? WHERE run_id = ?",
+                (worktree_id, run_id),
+            )
+
     def add_usage(
         self, run_id: str, *, prompt_tokens: int, completion_tokens: int, cached_tokens: int
     ) -> None:

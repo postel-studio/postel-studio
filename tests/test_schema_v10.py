@@ -98,6 +98,7 @@ V9_AUDIT_ID = "schema.migrate.v9"
 V10_AUDIT_ID = "schema.migrate.v10"
 V11_AUDIT_ID = "schema.migrate.v11"
 V12_AUDIT_ID = "schema.migrate.v12"
+V13_AUDIT_ID = "schema.migrate.v13"  # V09 (issue #127): appended on the same open
 
 REPO_ID = "deadbeefcafe"
 BOT_ID = f"{REPO_ID}/builder"
@@ -547,7 +548,14 @@ def test_v9_database_upgrades_to_v10_and_keeps_every_row(tmp_path: Path) -> None
         reports = [
             str(row[0]) for row in conn.execute("SELECT audit_id FROM audit_log ORDER BY audit_id")
         ]
-        assert reports == [V10_AUDIT_ID, V11_AUDIT_ID, V12_AUDIT_ID, V8_AUDIT_ID, V9_AUDIT_ID]
+        assert reports == [
+            V10_AUDIT_ID,
+            V11_AUDIT_ID,
+            V12_AUDIT_ID,
+            V13_AUDIT_ID,
+            V8_AUDIT_ID,
+            V9_AUDIT_ID,
+        ]
     finally:
         conn.close()
     # On disk, not in memory: the migration committed.
@@ -653,6 +661,7 @@ def test_reopening_a_v10_database_is_a_no_op(tmp_path: Path) -> None:
         V10_AUDIT_ID,
         V11_AUDIT_ID,
         V12_AUDIT_ID,
+        V13_AUDIT_ID,
         V8_AUDIT_ID,
         V9_AUDIT_ID,
     ]

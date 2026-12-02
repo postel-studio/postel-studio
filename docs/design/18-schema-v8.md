@@ -355,6 +355,76 @@ ALTER TABLE bots ADD COLUMN role TEXT NOT NULL DEFAULT 'worker'
   (`schema.migrate.v12`, subject `v11->v12`). Contract:
   [D09-bot-roles](issues/D09-bot-roles.md).
 
+#### Amendment (V09, 2026-12-02): v13 — the workspace/worktree split (issue #127)
+
+Three tables, three indices, one dropped index and one column. The DDL is reproduced verbatim from
+the plan (`docs/design/issues/V09-workspace-plan.md` §2 D7.1 is the authority; §11 records what the
+implementation changed):
+
+```sql
+-- the pointer: one row per Bot, NO ROW = the Bot's memory directory
+CREATE TABLE workspaces (
+    bot_id      TEXT PRIMARY KEY REFERENCES bots(bot_id) ON DELETE CASCADE,
+    worktree_id TEXT NOT NULL UNIQUE REFERENCES worktrees(worktree_id) ON DELETE CASCADE,
+    updated_at  REAL NOT NULL
+);
+-- append-only history: the pointer says "now", this says "then"
+CREATE TABLE workspace_moves (
+    move_id          TEXT PRIMARY KEY,
+    bot_id           TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+    run_id           TEXT REFERENCES runs(run_id) ON DELETE SET NULL,
+    from_worktree_id TEXT REFERENCES worktrees(worktree_id) ON DELETE SET NULL,
+    to_worktree_id   TEXT NOT NULL REFERENCES worktrees(worktree_id) ON DELETE CASCADE,
+    reason           TEXT NOT NULL CHECK (reason IN
+                        ('run_start','tool','dispatch','human','recovery')),
+    actor            TEXT NOT NULL,
+    at               REAL NOT NULL
+);
+CREATE INDEX workspace_moves_bot_at ON workspace_moves (bot_id, at DESC);
+CREATE INDEX workspace_moves_run    ON workspace_moves (run_id);
+-- the per-(bot, repo) ceiling: a missing row means NO REACH
+CREATE TABLE bot_repo_grants (
+    bot_id         TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+    repo_id        TEXT NOT NULL REFERENCES repos(repo_id) ON DELETE CASCADE,
+    max_permission TEXT NOT NULL CHECK (max_permission IN ('L0','L1','L2','L2+')),
+    granted_at     REAL NOT NULL,
+    granted_by     TEXT NOT NULL,
+    PRIMARY KEY (bot_id, repo_id)
+);
+-- one Bot, N checkouts: replace "one row per (repo, bot)" with the two facts git enforces
+DROP INDEX worktrees_repo_bot;
+CREATE UNIQUE INDEX worktrees_repo_branch ON worktrees (repo_id, branch)
+    WHERE branch IS NOT NULL;
+CREATE UNIQUE INDEX worktrees_path ON worktrees (path);
+-- the run records the checkout it used
+ALTER TABLE runs ADD COLUMN workspace_worktree_id TEXT
+    REFERENCES worktrees(worktree_id) ON DELETE SET NULL;
+```
+
+- **`DROP INDEX worktrees_repo_bot` is the one-way door.** Everything else is reversible by
+  dropping the new objects; once a Bot owns a second checkout, recreating that index fails. The
+  rollback is the shipped `postel-studio restore` from `.v12.bak`, and
+  `tests/test_schema_v13.py::test_v12_snapshot_is_written_and_opens_at_v12` proves the snapshot is a
+  real v12 database.
+- **The step is re-entrant at the *object* level** (`_v13_apply_object_level`): it contains
+  `CREATE`, `DROP INDEX` and `ALTER TABLE` statements, so a SIGKILL can land between any two of
+  them. Each statement is skipped when its object is already in the postcondition's shape, which is
+  why a half-applied step is repaired rather than mistaken for "done".
+- **The grant backfill is part of the step, not optional**
+  (`INSERT OR IGNORE … FROM (worktrees ∪ workstreams ∪ bots.origin_repo_id)`), at
+  `min(bots.permission, 'L2+')`, `granted_by='migration:v13'`. Without it the fail-closed grant
+  table would lock every pre-existing checkout out of its own runs. A historical permission value
+  outside the ladder is backfilled as `L0`.
+- **v13 also made one v9 postcondition tolerant.** `_v9_postcondition_met` now accepts
+  `worktrees_repo_branch` in place of the dropped `worktrees_repo_bot`; the v9 DDL itself is
+  untouched. Without that, rewinding `user_version` to a pre-v9 value and reopening would re-run
+  v9's `ALTER TABLE`s and die on `duplicate column name`.
+- Discipline copied from v11/v12: `.v12.bak` first (first-run-wins, atomic, `0600`), own
+  `BEGIN IMMEDIATE`, `PRAGMA foreign_key_check` plus an explicit FK-parent scan, one report
+  (`schema.migrate.v13`, subject `v12->v13`).
+- Evidence: `tests/test_schema_v13.py` (13 tests, a **real v12 root** built by replaying
+  `_MIGRATIONS[:12]`). Contract: [V09-workspace-plan](issues/V09-workspace-plan.md).
+
 ### 6.2 Amendment (D05, 2026-11-30): backed up first, restorable through a command, and kept
 
 D01/D02/D03 each wrote a previous-version snapshot before their first DDL and each proved that

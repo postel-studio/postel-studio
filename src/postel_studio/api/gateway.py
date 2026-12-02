@@ -216,6 +216,14 @@ class Providers:
     review_comment: Callable[[dict[str, object]], object] = _unregistered_provider
     review_decide: Callable[[dict[str, object]], object] = _unregistered_provider
     submission_integrate: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- V09 (issue #127): the workspace pointer. `worktree.create` mints one checkout;
+    # `workspace.*` reads the pointer and moves it. Same `dict → dict` contract, same refusal
+    # default; no model-facing surface in V09 (the model-facing move is V10). ----
+    worktree_create: Callable[[dict[str, object]], object] = _unregistered_provider
+    workspace_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    workspace_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    workspace_use: Callable[[dict[str, object]], object] = _unregistered_provider
+    workspace_grant: Callable[[dict[str, object]], object] = _unregistered_provider
 
 
 class EventHubLike(Protocol):
@@ -434,6 +442,17 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.review_decide(params)
     if method == "submission.integrate":
         return providers.submission_integrate(params)
+    # ---- V09 (issue #127): N checkouts, one moving workspace. Every method is additive. ----
+    if method == "worktree.create":
+        return providers.worktree_create(params)
+    if method == "workspace.get":
+        return providers.workspace_get(params)
+    if method == "workspace.list":
+        return providers.workspace_list(params)
+    if method == "workspace.use":
+        return providers.workspace_use(params)
+    if method == "workspace.grant":
+        return providers.workspace_grant(params)
     raise frames.FrameError(frames.UNKNOWN_METHOD, f"未知方法：{method}")
 
 

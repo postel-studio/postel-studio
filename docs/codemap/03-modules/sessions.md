@@ -26,11 +26,11 @@
 
 | 文件 | 行数 | 内容 |
 |---|---|---|
-| `runtime/store.py` | 672 | seam：冻结值对象（`StoredEvent` / `StoredMessage` / `Checkpoint` / `CompactionRecord` / `ThreadSnapshot` / `TranscriptReload` / `RecoveryReport` …）+ `RunStore` Protocol + 类型化失败 + 消息 JSON 编解码/键派生 |
-| `runtime/transcript.py` | 364 | JSONL 行格式（`encode_record`）+ 容错读（`decode_bytes`：撕裂尾行/坏行隔离、前缀、异常 token）+ 与索引比对（`compare_with_index`）+ 事件→消息投影（`MessageProjector`） |
-| `runtime/compaction.py` | 422 | 确定性压缩规划：先截工具输出、再把旧轮次换成一条有界摘要、最后才报 `fits=False`；`HeuristicTokenEstimator` / `ExtractiveSummarizer` 是默认注入实现 |
-| `runtime/session.py` | 449 | 会话生命周期（create/close/activate）+ 记录 tee（`RecordedRun`，先落库再 yield）+ checkpoint 策略 + `resume()`（恢复孤儿 run → 锚点前缀 → 压缩后的 prompt） |
-| `storage/run_store.py` | 1016 | **唯一的 IO 实现**：`state.db` 索引（`seq` 事务内分配、确定 id 幂等）+ JSONL 追加（先写原文、再写索引、撕裂尾行修复）+ `recover()` 对账 |
+| `runtime/store.py` | 6 | seam：冻结值对象（`StoredEvent` / `StoredMessage` / `Checkpoint` / `CompactionRecord` / `ThreadSnapshot` / `TranscriptReload` / `RecoveryReport` …）+ `RunStore` Protocol + 类型化失败 + 消息 JSON 编解码/键派生 |
+| `runtime/transcript.py` | 6 | JSONL 行格式（`encode_record`）+ 容错读（`decode_bytes`：撕裂尾行/坏行隔离、前缀、异常 token）+ 与索引比对（`compare_with_index`）+ 事件→消息投影（`MessageProjector`） |
+| `runtime/compaction.py` | 6 | 确定性压缩规划：先截工具输出、再把旧轮次换成一条有界摘要、最后才报 `fits=False`；`HeuristicTokenEstimator` / `ExtractiveSummarizer` 是默认注入实现 |
+| `runtime/session.py` | 6 | 会话生命周期（create/close/activate）+ 记录 tee（`RecordedRun`，先落库再 yield）+ checkpoint 策略 + `resume()`（恢复孤儿 run → 锚点前缀 → 压缩后的 prompt） |
+| `storage/run_store.py` | 6 | **唯一的 IO 实现**：`state.db` 索引（`seq` 事务内分配、确定 id 幂等）+ JSONL 追加（先写原文、再写索引、撕裂尾行修复）+ `recover()` 对账 |
 
 ## 符号表（`runtime/store.py`）
 

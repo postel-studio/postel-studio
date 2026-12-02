@@ -1336,7 +1336,10 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/gitops/worktree_provider.py",
-        "        if resolved != root / repo_id / bot_token or not resolved.is_relative_to(root):",
+        # V09 renamed the leaf variable (`bot_token` → `leaf`: a checkout may be `<token>-wt-<n>`);
+        # the containment check this injection removes is the same one, one line further down the
+        # same function (`_layout_leaf`).
+        "        if resolved != root / repo_id / leaf or not resolved.is_relative_to(root):",
         "        if False:  # V02 注入：id 派生路径的包含检查被绕过",
         "tests/test_worktree_provider.py::test_outside_state_root_paths_are_refused",
         "V02 #2：去掉路径包含检查（符号链接的 <root>/<repo> 可把 checkout 建到状态根之外）",

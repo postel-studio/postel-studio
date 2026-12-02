@@ -51,23 +51,23 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `Repo.name`（property） | 49 | 根目录名 = 左栏显示名（`proj/src` 绑成 `proj` 后显示 `proj`） | `api/repository.py:_split` |
 | `Permission.rank`（property） | 162 | 0..3，只对那四个成员有意义 | `permission_covers` |
 
-| `REF_NAME_MAX_LENGTH` | 244 | `200`：入站 ref 名的长度上限（S5 D3.1）——**S7 从 `api/repository.py` 搬来** | `ref_name_ok` |
-| `ref_name_ok(value)` | 249 | 入站 ref 名的六条形状（S5 D3.1，**纯判定不抛**）——**S7 搬来** | `api/repository._require_ref`、`api/worktrees._base_ref`、`orchestrator.dispatch`（S10 校验 `baseRef`） |
-| `PROMPT_MAX_BYTES` | 283 | **S10**：`32 * 1024`——prompt 的字节上限（02b §5） | `prompt_ok` |
-| `TASK_TRANSITIONS` | 287 | **S10**：状态机表（06 §3.1 的唯一事实源）：`queued→running/cancelled`、`running→succeeded/failed/cancelled/interrupted` 等 | `task_transition_ok`、`TaskStore.transition` |
-| `TASK_TERMINAL` | 293 | 终态集合（`succeeded` / `failed` / `cancelled` / `interrupted`）：**终态封死**，没有出边 | 同上 |
-| `TASK_ACTIVE` | 298 | `{"queued","running"}`：活跃态（BUSY 检查、重启记账都用它） | `orchestrator._is_terminal`、`db.TaskStore.active_for_bot` |
-| `TASK_TRIGGERS` | 301 | `{"manual","dialogue","local_event"}`：触发源白名单（S10 只用 `manual`） | `Task` |
-| `ulid(now_ms=None, randomness=None)` | 306 | **S10**：手写 ULID（48-bit 时间戳 + 80-bit 随机、Crockford base32、26 字符）——**纯函数**，可注入时间与随机（测试确定性） | `orchestrator.dispatch`、租约 id |
-| `prompt_ok(value)` | 331 | **S10**：非空字符串且 ≤ 32 KiB（**按 UTF-8 字节**，同帧上限的口径） | `orchestrator.dispatch` |
-| `Task` | 346 | **S10** frozen dataclass（06 §2.3 十二字段）：`task_id` / `bot_id` / `trigger` / `trigger_key` / `prompt` / `base_ref` / `state` / `candidate_id` / `error_code` / `created_at` / `started_at` / `ended_at` | `storage/db.py`、`orchestrator.py` |
-| `task_transition_ok(current, target)` | 367 | **S10**：查 `TASK_TRANSITIONS` 的纯判定（非法对 → `False`）；`TaskStore.transition` 在 SQL 之前先问它 | `storage/db.py` |
-| `WorktreeLease` | 383 | **S10** frozen dataclass（06 §2.5）：`lease_id` / `bot_id` / `task_id` / `path` / `created_at` / `released_at` | `storage/db.py`、`orchestrator.py` |
-| `REVIEW_TRANSITIONS` | 393 | **S13**：审核状态机表（`reviewed→approved/rejected`、`approved→reviewed`、`rejected→reviewed`；`merged` 永不可达） | `review_transition_ok`、`db.CandidateStore.transition` |
-| `REASON_MAX_BYTES` | 400 | **S13**：`2000`——拒绝理由的 UTF-8 字节上限 | `candidates.CandidateService.reject` |
-| `review_transition_ok(current, target)` | 403 | **S13**：审核状态机纯判定（非法对 → `False`）；store 在 SQL 之前先问它 | `storage/db.py` |
-| `candidate_branch(bot_name, task_id)` | 421 | **S11**：候选分支名；ULID **随机尾部 8 位**（前缀同毫秒会撞） | `candidates.py` |
-| `Candidate` | 440 | **S11** frozen dataclass：`candidate_id` / `repo_id` / `task_id` / `bot_name` / `branch` / `base_sha` / `head_sha` / `review_state` / `reject_reason` / `created_at` | `storage/db.py`、`candidates.py`、`orchestrator.py` |
+| `REF_NAME_MAX_LENGTH` | 333 | `200`：入站 ref 名的长度上限（S5 D3.1）——**S7 从 `api/repository.py` 搬来** | `ref_name_ok` |
+| `ref_name_ok(value)` | 336 | 入站 ref 名的六条形状（S5 D3.1，**纯判定不抛**）——**S7 搬来** | `api/repository._require_ref`、`api/worktrees._base_ref`、`orchestrator.dispatch`（S10 校验 `baseRef`） |
+| `PROMPT_MAX_BYTES` | 370 | **S10**：`32 * 1024`——prompt 的字节上限（02b §5） | `prompt_ok` |
+| `TASK_TRANSITIONS` | 374 | **S10**：状态机表（06 §3.1 的唯一事实源）：`queued→running/cancelled`、`running→succeeded/failed/cancelled/interrupted` 等 | `task_transition_ok`、`TaskStore.transition` |
+| `TASK_TERMINAL` | 383 | 终态集合（`succeeded` / `failed` / `cancelled` / `interrupted`）：**终态封死**，没有出边 | 同上 |
+| `TASK_ACTIVE` | 388 | `{"queued","running"}`：活跃态（BUSY 检查、重启记账都用它） | `orchestrator._is_terminal`、`db.TaskStore.active_for_bot` |
+| `TASK_TRIGGERS` | 391 | `{"manual","dialogue","local_event"}`：触发源白名单（S10 只用 `manual`） | `Task` |
+| `ulid(now_ms=None, randomness=None)` | 396 | **S10**：手写 ULID（48-bit 时间戳 + 80-bit 随机、Crockford base32、26 字符）——**纯函数**，可注入时间与随机（测试确定性） | `orchestrator.dispatch`、租约 id |
+| `prompt_ok(value)` | 421 | **S10**：非空字符串且 ≤ 32 KiB（**按 UTF-8 字节**，同帧上限的口径） | `orchestrator.dispatch` |
+| `Task` | 436 | **S10** frozen dataclass（06 §2.3 十二字段）：`task_id` / `bot_id` / `trigger` / `trigger_key` / `prompt` / `base_ref` / `state` / `candidate_id` / `error_code` / `created_at` / `started_at` / `ended_at` | `storage/db.py`、`orchestrator.py` |
+| `task_transition_ok(current, target)` | 457 | **S10**：查 `TASK_TRANSITIONS` 的纯判定（非法对 → `False`）；`TaskStore.transition` 在 SQL 之前先问它 | `storage/db.py` |
+| `WorktreeLease` | 555 | **S10** frozen dataclass（06 §2.5）：`lease_id` / `bot_id` / `task_id` / `path` / `created_at` / `released_at` | `storage/db.py`、`orchestrator.py` |
+| `REVIEW_TRANSITIONS` | 483 | **S13**：审核状态机表（`reviewed→approved/rejected`、`approved→reviewed`、`rejected→reviewed`；`merged` 永不可达） | `review_transition_ok`、`db.CandidateStore.transition` |
+| `REASON_MAX_BYTES` | 490 | **S13**：`2000`——拒绝理由的 UTF-8 字节上限 | `candidates.CandidateService.reject` |
+| `review_transition_ok(current, target)` | 493 | **S13**：审核状态机纯判定（非法对 → `False`）；store 在 SQL 之前先问它 | `storage/db.py` |
+| `candidate_branch(bot_name, task_id)` | 511 | **S11**：候选分支名；ULID **随机尾部 8 位**（前缀同毫秒会撞） | `candidates.py` |
+| `Candidate` | 530 | **S11** frozen dataclass：`candidate_id` / `repo_id` / `task_id` / `bot_name` / `branch` / `base_sha` / `head_sha` / `review_state` / `reject_reason` / `created_at` | `storage/db.py`、`candidates.py`、`orchestrator.py` |
 
 ### S16 · `permission.py`（纯翻译层 —— **A01 之后退役**）
 

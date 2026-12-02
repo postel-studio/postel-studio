@@ -47,6 +47,7 @@ from postel_studio.api.protocol_store import (
 from postel_studio.domain import protocol
 from postel_studio.domain.protocol import RUN_ACTIVE
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
+from postel_studio.domain.workspaces import WorkspaceSelection
 from postel_studio.markers import view as markers_view
 from postel_studio.runner import ProviderConfig
 from postel_studio.runtime.approvals import (
@@ -80,7 +81,11 @@ from postel_studio.runtime.events import (
     event_to_dict,
 )
 from postel_studio.storage.db import BotStore
-from postel_studio.storage.paths import bot_memory_dir_for_id, ensure_memory_space_for_id
+from postel_studio.storage.paths import (
+    bot_memory_dir_for_id,
+    ensure_memory_space_for_id,
+)
+from postel_studio.worktree_service import WorktreeLifecycleError
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +158,14 @@ class RunSpec:
     workspace_path: str
     workspace_branch: str
     park: InMemoryApprovalPark | None = None
+    #: V09 (issue #127, §0.2(a)): the Bot's **memory** directory for this run. It never follows
+    #: the workspace pointer — the charter is read from the bot-level home — and since the Q1 ruling
+    #: on #127 it is per `(bot, repo)` when the run stands in a checkout, bot-level otherwise.
+    memory_path: str = ""
+    #: The checkout the run resolved from the pointer, if any (`runs.workspace_worktree_id`).
+    workspace_worktree_id: str | None = None
+    #: The repo the workspace belongs to (`None` for the memory root).
+    workspace_repo_id: str | None = None
 
 
 class RunFactory(Protocol):
@@ -161,6 +174,16 @@ class RunFactory(Protocol):
     def build(self, spec: RunSpec) -> tuple[AgentRuntime, RunRequest]:
         """Construct the runtime and its request for one run (may raise; the run then fails)."""
         ...
+
+
+class WorkspaceResolver(Protocol):
+    """V09 §2 D2: the pointer read at run construction (never a run parameter).
+
+    The caller's ladder is passed in because the effective level is ``min(ladder, grant)`` over the
+    repo the pointer names — the composition root owns the grant table, this module owns nothing.
+    """
+
+    def __call__(self, bot_id: str, ladder: str, run_id: str) -> WorkspaceSelection | None: ...
 
 
 class _RunFailureError(Exception):
@@ -190,6 +213,8 @@ class RunsService:
         factory: RunFactory | None = None,
         spawn: Callable[[Callable[[], None]], None] | None = None,
         park: InMemoryApprovalPark | None = None,
+        workspace_resolver: WorkspaceResolver | None = None,
+        workspace_release: Callable[[str], object] | None = None,
     ) -> None:
         self._store = store
         self._bots = bots
@@ -200,6 +225,14 @@ class RunsService:
         # R05's one-shot parking channel: the SAME instance is passed to the loop through
         # `RunSpec.park` and is what `run.approve` decides on (one channel, two directions).
         self._park = park
+        # V09 (issue #127, §2 D2): the pointer read + the run's lease. Both are injected because the
+        # grant table and the worktrees store are the composition root's, not this handler's; `None`
+        # keeps the pre-V09 behaviour exactly (a run rooted in the Bot's memory directory).
+        self._workspace_resolver = workspace_resolver
+        self._workspace_release = workspace_release
+        # run_id -> the checkout it leased, so the terminal path can give it back (B19). The pointer
+        # does NOT move back: the Bot keeps standing where it was moved to.
+        self._run_workspaces: dict[str, str] = {}
         self._active: dict[str, tuple[asyncio.AbstractEventLoop, AgentRuntime]] = {}
         # approval_id -> (run_id, thread_id): the frame layer's view of the park's pending asks.
         self._asks: dict[str, tuple[str, str]] = {}
@@ -474,17 +507,28 @@ class RunsService:
             return
         self._store.ensure_session(run.thread_id, run.bot_id)
         self._store.set_session_state(run.thread_id, run.bot_id, "active")
-        self._publish(
-            "workspace.updated",
-            {
-                "threadId": run.thread_id,
-                "runId": run.run_id,
-                "path": self._workspace_path(run.bot_id),
-                "branch": "memory",
-            },
-        )
         try:
+            # V09 (§2 D2): the pointer is read **here**, at run construction. A refusal
+            # (PERMISSION_DENIED / WORKTREE_BUSY) fails the run before any tool call.
             spec = self._spec_for(running)
+            self._publish(
+                "workspace.updated",
+                {
+                    "threadId": run.thread_id,
+                    "runId": run.run_id,
+                    "path": spec.workspace_path,
+                    "branch": spec.workspace_branch,
+                    # V09 additive: which checkout (None = the Bot's memory directory).
+                    "worktreeId": spec.workspace_worktree_id,
+                    "repoId": spec.workspace_repo_id,
+                },
+            )
+            if spec.workspace_worktree_id is not None:
+                # D10 #3: the run row records the workspace it actually used. One column cannot
+                # express "two checkouts in one run"; the sequence lives in `workspace_moves`.
+                self._store.set_run_workspace(run.run_id, spec.workspace_worktree_id)
+                with self._lock:
+                    self._run_workspaces[run.run_id] = spec.workspace_worktree_id
             if self._factory is None:
                 raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)
             runtime, request = self._factory.build(spec)
@@ -708,6 +752,7 @@ class RunsService:
             # The loop also closes the run in its finally; this is the idempotent backstop so a
             # late `run.approve` can never answer a run that already ended (spec A7).
             self._park.close_run(run.run_id)
+        self._release_workspace(run.run_id)
         if saw_text:
             text = "".join(accumulated)
             assistant = self._store.insert_message(
@@ -819,22 +864,73 @@ class RunsService:
             raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER) from None
         if not model:
             raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_MODEL)
-        workspace = ensure_memory_space_for_id(bot.bot_id, bot.name)
+        # V09 (issue #127) · Q1: memory is per `(bot, repo)`. The bot-level home is always built
+        # (it holds the charter); when the run stands in a checkout, the run's memory directory is
+        # the repo-scoped one. A run with no pointer keeps **today's** directory, byte for byte.
+        home = ensure_memory_space_for_id(bot.bot_id, bot.name)
+        selection = self._resolve_workspace(bot, run)
+        if selection is not None and selection.repo_id is not None:
+            memory = ensure_memory_space_for_id(bot.bot_id, bot.name, repo_id=selection.repo_id)
+            workspace_path = selection.path
+            workspace_branch = selection.branch
+            permission = selection.level
+        else:
+            memory = home
+            workspace_path = str(home)
+            workspace_branch = "memory"
+            permission = bot.permission
         history = self._history(run.thread_id)
         return RunSpec(
             run_id=run.run_id,
             thread_id=run.thread_id,
             bot_id=bot.bot_id,
             bot_name=bot.name,
-            permission=bot.permission,
+            permission=permission,
             approval_mode=bot.approval_mode,
             provider=provider,
             model=model,
-            system_prompt=self._system_prompt(bot, workspace),
+            # The charter is **identity**, not repo context: it is read from the bot-level home so
+            # that moving the workspace can never blank it (plan §0.2(a), D10 #7).
+            system_prompt=self._system_prompt(bot, home),
             history=history,
-            workspace_path=str(workspace),
-            workspace_branch="memory",
+            workspace_path=workspace_path,
+            workspace_branch=workspace_branch,
             park=self._park,
+            memory_path=str(memory),
+            workspace_worktree_id=None if selection is None else selection.worktree_id,
+            workspace_repo_id=None if selection is None else selection.repo_id,
+        )
+
+    def _resolve_workspace(self, bot: BotIdentity, run: RunRow) -> WorkspaceSelection | None:
+        """V09 §2 D2: read the pointer *now* — the run takes no `worktreeId` parameter.
+
+        A refusal is a **pre-flight failure** with the service's own code: `PERMISSION_DENIED` when
+        the grant vanished, `WORKTREE_BUSY` when another run or a dispatched task holds the
+        checkout. The run then fails honestly instead of silently falling back to the memory root —
+        a silent fallback is exactly the confusion the pointer split exists to remove (§2 D2).
+        """
+        if self._workspace_resolver is None:
+            return None
+        try:
+            return self._workspace_resolver(bot.bot_id, bot.permission, run.run_id)
+        except WorktreeLifecycleError as exc:
+            raise _RunFailureError(exc.code, exc.message) from None
+
+    @staticmethod
+    def _system_prompt(bot: BotIdentity, home: Path) -> str:
+        """The Bot's charter plus a static frame. Full context injection is R06/A01; this is real
+        (the file's text), never an invented persona.
+
+        ``home`` is the **bot-level** memory directory even when the run's own memory is
+        repo-scoped: the charter is who the Bot is, and a workspace move must not change that.
+        """
+        charter = ""
+        try:
+            charter = (home / "charter.md").read_text(encoding="utf-8")
+        except (FileNotFoundError, OSError):
+            charter = ""
+        return (
+            f"You are {bot.name}, a Postel Studio Bot. Answer in the user's language.\n\n{charter}"
         )
 
     def _history(self, thread_id: str) -> tuple[Message, ...]:
@@ -847,18 +943,20 @@ class RunsService:
             messages.append(Message(role=role, content=row.body))
         return tuple(messages)
 
-    @staticmethod
-    def _system_prompt(bot: BotIdentity, workspace: Path) -> str:
-        """The Bot's charter plus a static frame. Full context injection is R06/A01; this is real
-        (the file's text), never an invented persona."""
-        charter = ""
+    def _release_workspace(self, run_id: str) -> None:
+        """Give the run's checkout back (B19). Failures are logged, never fatal.
+
+        The pointer does **not** move back: the Bot keeps standing where it was moved to. Releasing
+        is what makes the checkout usable by the next run (or by a dispatch).
+        """
+        with self._lock:
+            worktree_id = self._run_workspaces.pop(run_id, None)
+        if worktree_id is None or self._workspace_release is None:
+            return
         try:
-            charter = (workspace / "charter.md").read_text(encoding="utf-8")
-        except (FileNotFoundError, OSError):
-            charter = ""
-        return (
-            f"You are {bot.name}, a Postel Studio Bot. Answer in the user's language.\n\n{charter}"
-        )
+            self._workspace_release(worktree_id)
+        except Exception:
+            logger.exception("run %s: releasing its workspace failed", run_id)
 
     @staticmethod
     def _workspace_path(bot_id: str) -> str:

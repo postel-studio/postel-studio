@@ -34,21 +34,29 @@ D06 §6 **F2** 之前内核有两条并行的"取得工作区"：S7 的 `Worktre
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `WORKTREE_BUSY` | 75 | doc 19 §1 的租约码；provider 报粗粒度的 `BUSY`，这里是唯一映射点 | `acquire` / 测 |
-| `WorktreeLifecycleError` | 93 | `code`（契约）+ `message`（日志/测试），不带路径/用户串 | 帧层 |
-| `AcquiredWorkspace` | 106 | 行 + 工作流 + git 的 HEAD（`headSha` 从 git 读，不从行读） | `worktree.acquire` |
-| `WorktreeLifecycle` | 117 | 门面；注入 provider / workstreams / repos | `api/worktree_rpc.py` |
-| `acquire()` | 137 | 顺序即契约：base 形状→commit、runId 形状、工作流、行对齐、迁移、V02 | 帧层 |
-| `_resolved_base()` | 177 | `baseRef` → commit（S5 的唯一入口），失败 `BAD_BASE_REF` | `acquire` |
-| `_checked_run_id()` | 196 | 租约的 run id（存在性由 store 的 FK 兜底） | `acquire` |
-| `_workstream_for()` | 204 | active 工作流或按需分配；记录的 base 优先 | `acquire` |
-| `_align_row_with_workstream()` | 223 | D6：行指向的是本 Bot 的旧工作流分支时才交给新工作流 | `acquire` |
-| `_adopt_legacy_checkout()` | 260 | D4：S7 占位分支的旧检出换到工作流分支（脏则冲突，字节不动） | `acquire` |
-| `_head_of()` | 303 | 检出当前 HEAD（问 git 的 `checkouts()`，不信任行） | `acquire` |
-| `snapshot()` | 316 | 行（给"先分类再动作"的调用方，如 `reset`） | 帧层 |
-| `_translated()` | 322 | V02 的粗码 → 07 的冻结名（`BUSY` → `WORKTREE_BUSY`） | 全模块 |
-| `TaskWorkspaceAcquirer` | 328 | 编排器的 `WorktreeAcquirer` 接缝（同一路径，`FrameError` 码透传） | `api/app.py` |
-| `_placeholders()` | 345 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
+| `WORKTREE_BUSY` | 93 | doc 19 §1 的租约码；provider 报粗粒度的 `BUSY`，这里是唯一映射点 | `acquire` / 测 |
+| `WorktreeLifecycleError` | 120 | `code`（契约）+ `message`（日志/测试），不带路径/用户串 | 帧层 |
+| `AcquiredWorkspace` | 133 | 行 + 工作流 + git 的 HEAD（`headSha` 从 git 读，不从行读） | `worktree.acquire` |
+| `WorktreeLifecycle` | 149 | 门面；注入 provider / workstreams / repos | `api/worktree_rpc.py` |
+| `acquire()` | 169 | 顺序即契约：base 形状→commit、runId 形状、工作流、行对齐、迁移、V02 | 帧层 |
+| `_resolved_base()` | 356 | `baseRef` → commit（S5 的唯一入口），失败 `BAD_BASE_REF` | `acquire` |
+| `_checked_run_id()` | 375 | 租约的 run id（存在性由 store 的 FK 兜底） | `acquire` |
+| `_workstream_for()` | 383 | active 工作流或按需分配；记录的 base 优先 | `acquire` |
+| `_align_row_with_workstream()` | 402 | D6：行指向的是本 Bot 的旧工作流分支时才交给新工作流 | `acquire` |
+| `_adopt_legacy_checkout()` | 445 | D4：S7 占位分支的旧检出换到工作流分支（脏则冲突，字节不动） | `acquire` |
+| `_head_of()` | 488 | 检出当前 HEAD（问 git 的 `checkouts()`，不信任行） | `acquire` |
+| `snapshot()` | 501 | 行（给"先分类再动作"的调用方，如 `reset`） | 帧层 |
+| `_translated()` | 507 | V02 的粗码 → 07 的冻结名（`BUSY` → `WORKTREE_BUSY`） | 全模块 |
+| `create()`（V09） | 283 | `worktree.create` 的那一半：在当前工作流分支上铸造/复用一个检出，**不移动指针**；同仓第二个检出拿 `<token>-wt-<n>` | `api/worktree_rpc.py` |
+| `_select_for_branch()`（V09） | 198 | `acquire` 的选择器：分支已有行 → 复用它；主检出在**活**分支上 → 另铸一个（不偷别的工作流的检出）；否则走 V02 的 `acquire` | `acquire` |
+| `_ensure_checkout()`（V09） | 343 | 行在、目录不在时按记录的叶子重建（B12/B18 的自愈），主检出仍归 V02 的 `acquire` 管 | `acquire` / `create` |
+| `WorkspaceLifecycle`（V09） | 691 | 指针门面：`selection` / `list_entries` / `move` / `resolve_for_run` / `release_for_run` / `grant`；注入 provider + `WorkspaceStore` + 可选任务租约读面 | `api/workspace_rpc.py`、`api/runs.py`、`orchestrator.py`、`api/app.py` |
+| `WorkspaceLifecycle.move()`（V09） | 648 | 顺序即契约：本 Bot 的检出 → 目标未被别的 run 租 → 无 M3 任务租约 → 有授权 → 原地不动是 no-op → 源检出尽力 checkpoint → 指针 + 移动史一个事务 | 帧层 |
+| `WorkspaceLifecycle.resolve_for_run()`（V09） | 731 | run 开始读指针：无授权 `PERMISSION_DENIED`、任务租约/别的 run `WORKTREE_BUSY`，然后为这次 run 取得租约 | `api/runs.py` |
+| `MovedWorkspace`（V09） | 629 | 一次移动的可核对结果：`moved` / `reason` / `from` / `to` / `checkpoint` / `checkpoint_error` / `level` / `grant` | 帧层 |
+| `TaskLeaseSource`（V09） | 659 | 另一个租约命名空间的只读接缝（`LeaseStore.active_for_bot` 结构化满足） | `WorkspaceLifecycle` |
+| `TaskWorkspaceAcquirer` | 828 | 编排器的 `WorktreeAcquirer` 接缝（同一路径，`FrameError` 码透传） | `api/app.py` |
+| `_placeholders()` | 845 | `bot/<token>/workspace` / `bot/<name>/workspace` 两个候选 | `_adopt_legacy_checkout` |
 | `WORKTREE_CONFLICT` / `BAD_BASE_REF` / `INVALID_PARAMS` … | 74-81 | 只暴露 07 §1.3 已登记的码 | 帧层 |
 | `_LEGACY_SEGMENT_RE` / `_RUN_ID_MAX_LENGTH` | 85-87 | 占位分支段形状 / run id 上限 | `_placeholders` / `_checked_run_id` |
 

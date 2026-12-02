@@ -140,6 +140,8 @@ def new_env(
     settings: Settings | None = None,
     store: ProtocolStore | None = None,
     park: InMemoryApprovalPark | None = None,
+    workspace_resolver: object | None = None,
+    workspace_release: object | None = None,
 ) -> D04Env:
     """Construct the D04 services over the current `POSTEL_HOME` (real state.db)."""
     protocol_store = store or ProtocolStore()
@@ -160,6 +162,9 @@ def new_env(
         factory=run_factory,
         spawn=(lambda target: target()) if sync_spawn else None,
         park=park,
+        # V09 (issue #127): the pointer read at run construction + the terminal lease release.
+        workspace_resolver=workspace_resolver,  # type: ignore[arg-type]
+        workspace_release=workspace_release,  # type: ignore[arg-type]
     )
     threads = ThreadsService(protocol_store, bots, repos)
     legacy = BotService(bots, repos)

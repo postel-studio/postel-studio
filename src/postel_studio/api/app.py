@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Final
 
 from fastapi import FastAPI
@@ -42,9 +42,11 @@ from postel_studio.api.submission_rpc import (
     SubmissionRpc,
 )
 from postel_studio.api.task_rpc import TaskListService
+from postel_studio.api.workspace_rpc import WorkspaceRpc
 from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
+from postel_studio.domain.workspaces import WorkspaceSelection
 from postel_studio.gitops.worktree_provider import WorktreeProvider
 from postel_studio.integration_service import IntegrationService
 from postel_studio.orchestrator import EventHub, Orchestrator
@@ -71,12 +73,16 @@ from postel_studio.storage.integration_store import IntegrationStore
 from postel_studio.storage.paths import state_root, vault_dir, worktrees_root
 from postel_studio.storage.repo_bindings import RepoBindingStore
 from postel_studio.storage.submission_store import SubmissionStore
+from postel_studio.storage.workspace_store import WorkspaceStore
 from postel_studio.storage.workstream_store import WorkstreamStore
 from postel_studio.storage.worktree_store import WorktreeStore
 from postel_studio.submission_service import SubmissionService
 from postel_studio.web.assets import render_index
 from postel_studio.workstream_service import WorkstreamService
-from postel_studio.worktree_service import TaskWorkspaceAcquirer
+from postel_studio.worktree_service import (
+    TaskWorkspaceAcquirer,
+    WorkspaceLifecycle,
+)
 
 API_VERSION: Final = "1"
 
@@ -124,7 +130,17 @@ def create_app(
     # 要用它判分组是否存在、并走 D04a 的那个 profile 写入口。只是把同一个构造语句上移，
     # 不做第二次连接（ProtocolStore 自己一条连接、一把锁）。
     protocol_store = ProtocolStore()
-    bots = BotService(bot_store, store, protocol_store)
+    # V09（issue #127）：workspace 指针 / 移动史 / 每仓库授权的 v13 表。提前构造是因为
+    # `bot.create {repoId}` 要在**同一次人的动作**里把这份仓库授权写下去（D5）。
+    workspace_store = WorkspaceStore()
+    bots = BotService(
+        bot_store,
+        store,
+        protocol_store,
+        grant_repo=lambda bot_id, repo_id, level: workspace_store.set_grant(
+            bot_id, repo_id, level, granted_by="human"
+        ),
+    )
     # S7：工作区（git worktree）的分配与回收。它**不落库**（D4）：事实源是 git 与文件系统。
     worktrees = WorktreeService(store, bot_store)
     # D08（issue #124）：模型提供商注册表。它要 settings 文件（默认 provider/model/推理档位）
@@ -192,6 +208,21 @@ def create_app(
         park=approval_park,
         resolver=provider_service,
     )
+    # V09（issue #127）：run 开始时读指针、终态时交还租约。两件事都要工作区服务，而它要等
+    # `worktree_provider` 装配完才存在——所以这里用**晚绑定**的闭包，`workspace_runtime`
+    # 在同一个 `create_app()` 里稍后被赋值（调用发生在 run 真正开始时，绝不在构造期）。
+    workspace_runtime: WorkspaceLifecycle | None = None
+
+    def resolve_workspace(bot_id: str, ladder: str, run_id: str) -> WorkspaceSelection | None:
+        if workspace_runtime is None:
+            return None
+        return workspace_runtime.resolve_for_run(bot_id, ladder, run_id=run_id)
+
+    def release_workspace(worktree_id: str) -> object:
+        if workspace_runtime is None:
+            return None
+        return workspace_runtime.release_for_run(worktree_id)
+
     runs = RunsService(
         protocol_store,
         bot_store,
@@ -200,6 +231,8 @@ def create_app(
         factory=factory,
         spawn=spawn,
         park=approval_park,
+        workspace_resolver=resolve_workspace,
+        workspace_release=release_workspace,
     )
 
     def cancel_bot_work(bot_id: str) -> list[str]:
@@ -240,7 +273,45 @@ def create_app(
     workstream_store = WorkstreamStore()
     submission_store = SubmissionStore()
     integration_store = IntegrationStore()
-    worktree_provider = WorktreeProvider(worktree_store, worktrees_root=worktrees_root())
+
+    def workspace_event(topic: str, payload: Mapping[str, object]) -> None:
+        """The sink the provider's `workspace.*` lifecycle events never had (plan §0.2(c)).
+
+        V09 registers the four lifecycle topics (`workspace.acquired` / `released` / `reset` /
+        `dirty`) and the new bot-scoped `workspace.moved`, so each event travels under its own name
+        with the payload the provider already builds — no re-shaping at the sink. They are **not**
+        folded into `workspace.updated`: that topic's documented payload is a *thread* event
+        (`{threadId, runId, path, branch, worktreeId}`), and the provider events deliberately never
+        carry a path (05 §4.2). Two shapes, two topics.
+        """
+        # One literal per topic on purpose: the protocol-conformance scan reads `publish("…")`
+        # call sites and proves every name is registered. A forwarded variable would be an
+        # unverifiable site (and would need a tolerance entry in the test contract).
+        with contextlib.suppress(Exception):
+            if topic == "workspace.acquired":
+                hub.publish("workspace.acquired", dict(payload))
+            elif topic == "workspace.released":
+                hub.publish("workspace.released", dict(payload))
+            elif topic == "workspace.reset":
+                hub.publish("workspace.reset", dict(payload))
+            elif topic == "workspace.dirty":
+                hub.publish("workspace.dirty", dict(payload))
+            elif topic == "workspace.moved":
+                hub.publish("workspace.moved", dict(payload))
+
+    worktree_provider = WorktreeProvider(
+        worktree_store, worktrees_root=worktrees_root(), emit=workspace_event
+    )
+    workspace_runtime = WorkspaceLifecycle(
+        worktree_provider,
+        workspace_store,
+        repos=store,
+        task_leases=leases,
+        emit=workspace_event,
+    )
+    # V09 (D6/B20): a crashed chat run must not strand its checkout as WORKTREE_BUSY forever.
+    with contextlib.suppress(Exception):
+        worktree_provider.reclaim_stale_leases()
     workstream_service = WorkstreamService(workstream_store, store, worktrees=worktree_store)
     submission_service = SubmissionService(
         submission_store,
@@ -258,7 +329,15 @@ def create_app(
         bindings=binding_store,
         worktrees=worktree_provider,
     )
-    worktree_rpc = WorktreeRpc(worktree_provider, worktrees, store, bot_store, workstream_service)
+    worktree_rpc = WorktreeRpc(
+        worktree_provider,
+        worktrees,
+        store,
+        bot_store,
+        workstream_service,
+        workspaces=workspace_runtime,
+    )
+    workspace_rpc = WorkspaceRpc(workspace_runtime, bot_store, protocol_store)
     workstream_rpc = WorkstreamRpc(workstream_service, store)
     submission_rpc = SubmissionRpc(submission_service, integration_service)
     integration_rpc = IntegrationRpc(integration_service)
@@ -273,6 +352,7 @@ def create_app(
         candidates,
         hub,
         session_factory=runtime,
+        workspaces=workspace_runtime.selection,
     )
     remote_accounts = RemoteAccountsService(
         remote_accounts_store, protocol_store, account_service, hub
@@ -301,6 +381,7 @@ def create_app(
             remote_accounts_store,
             provider_store,
             worktree_store,
+            workspace_store,
             workstream_store,
             submission_store,
             integration_store,
@@ -356,7 +437,12 @@ def create_app(
             bot_set_permission=bots.set_permission,  # S8
             memory_charter_get=bots.charter_get,  # S6
             memory_context_preview=bots.context_preview,  # S17
-            worktree_acquire=worktree_rpc.acquire,  # V07: the one acquisition path
+            worktree_acquire=worktree_rpc.acquire,  # V07/V09: create + select, one path
+            worktree_create=worktree_rpc.create,  # V09 D8: mint one checkout
+            workspace_get=workspace_rpc.get,  # V09: where this Bot stands
+            workspace_list=workspace_rpc.list,  # V09: every checkout it owns
+            workspace_use=workspace_rpc.use,  # V09: move the pointer (human/caller)
+            workspace_grant=workspace_rpc.grant,  # V09 D5: per-repo ceiling (human only)
             worktree_list=worktrees.list,  # S7 (frozen 07 §2.8 payload)
             worktree_release=worktree_rpc.release,  # V07: lease first, then S7's removal
             agent_list=agents.list,  # S9

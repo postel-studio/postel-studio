@@ -24,13 +24,13 @@ A01 删掉了 ACP 会话工厂：内核不再「起一个子进程、和它说�
 | `END_TURN` / `CANCELLED` / `ERROR` | 27-29 | 会话结果的闭集；`RunOutcome` 构造时拒绝其它值 |
 | `STOP_REASONS` | 30 | 上面三个的元组（orchestrator 只映射这三种） |
 | `RunSpec` | 34 | 冻结的 run 描述（`stored_provider`/`stored_model` 是**存储值**，由组合根解析） |
-| `RunOutcome` | 56 | 冻结的结果 + `__post_init__` 的闭集校验（error 必须带码） |
-| `AgentSession` | 77 | `prompt` / `cancel` / `close` 的 Protocol |
-| `SessionFactory` | 98 | `__call__(spec) -> AgentSession` 的 Protocol |
-| `RunStartError` | 104 | 带 `code` + `message` 的预检异常（07 §1.3 既有码） |
-| `_UnconfiguredSession` | 117 | 默认工厂的实现：`prompt()` 抛 `ADAPTER_UNAVAILABLE` |
-| `unconfigured_session` | 137 | 默认 `SessionFactory`（测试里直接建 `Orchestrator` 时不联网） |
-| `events_of` | 142 | `RunOutcome` → 事件流的只读助手 |
+| `RunOutcome` | 61 | 冻结的结果 + `__post_init__` 的闭集校验（error 必须带码） |
+| `AgentSession` | 82 | `prompt` / `cancel` / `close` 的 Protocol |
+| `SessionFactory` | 103 | `__call__(spec) -> AgentSession` 的 Protocol |
+| `RunStartError` | 109 | 带 `code` + `message` 的预检异常（07 §1.3 既有码） |
+| `_UnconfiguredSession` | 122 | 默认工厂的实现：`prompt()` 抛 `ADAPTER_UNAVAILABLE` |
+| `unconfigured_session` | 142 | 默认 `SessionFactory`（测试里直接建 `Orchestrator` 时不联网） |
+| `events_of` | 147 | `RunOutcome` → 事件流的只读助手 |
 
 ## 3. 关键决策与理由
 

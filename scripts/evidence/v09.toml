@@ -1,0 +1,28 @@
+slice = "V09"
+title = "the workspace/worktree split — schema v13, N checkouts, per-repo grants (issue #127)"
+spec = "docs/design/issues/V09-workspace-plan.md"
+
+# 正向 1：V09 的全部验收断言（真 git + 真 SQLite + 真服务 + 真审批门）：两个检出可寻址、
+# run 开始读指针且工具被关在那个根里、min(阶梯, 授权)、L1 下 `git push origin` 被真实门禁拒绝、
+# 脏源检出尽力 checkpoint、租约目标拒绝移动、两个租约命名空间互斥、启动期回收、记忆按
+# (bot, repo)、chat 运行记录自己的检出、撤销授权 → 运行 PERMISSION_DENIED。
+[[command]]
+id = "v09-workspace-tests"
+argv = ["uv", "run", "pytest", "tests/test_v09_workspace.py", "--no-cov"]
+
+# 正向 2：v13 迁移从**真的 v12 库**证明（行不丢、备份能在 v12 打开、回填恰好一次、两条唯一索引、
+# 两个闭集、指针/移动史/运行列的文件与外键语义）。
+[[command]]
+id = "schema-v13"
+argv = ["uv", "run", "pytest", "tests/test_schema_v13.py", "--no-cov"]
+
+# 契约：五个新帧在路由表里、在 07 §2 的表里、有一致性用例；五个新 topic 都被真实流程发出并按
+# 文档字段收到（新增方法/主题的反腐条款）。
+[[command]]
+id = "protocol-conformance"
+argv = ["uv", "run", "pytest", "tests/test_protocol_conformance.py", "--no-cov"]
+
+# 旧行为不回退：V02/V07 的生命周期与帧层全链路在 N 检出之后仍然成立。
+[[command]]
+id = "worktree-lifecycle-still-green"
+argv = ["uv", "run", "pytest", "tests/test_worktree_provider.py", "tests/test_v07_worktree_wiring.py", "--no-cov"]

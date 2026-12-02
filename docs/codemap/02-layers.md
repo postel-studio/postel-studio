@@ -379,6 +379,10 @@ graph TD
 | `storage/workstream_store → domain/workstreams`（V03） | 下行边（不是 peer）：store 实现的是 L0 纯 Protocol，返回 `WorkstreamRecord`。V02 那条 `storage → gitops` 例外因此**没有**在 V03 重演 | 否 |
 | `workstream_service ⇒ WorkstreamStateStore / RepoFactsSource / WorktreeLeaseSource`（V03，注入） | store、repo 读面与 V02 的租约查询全部由构造注入：service 既不 import `storage/worktree_store.py`，也不复制 V02 的租约规则 | — |
 | `worktree_service → domain + V02 值类型 + V03 服务 + gitops/{repo,worktrees}`（V07） | L3 只向下：分支/base 由 V03 装配（`acquire_request`）、行与租约由 V02 写、git 读写只经 `gitops`（写只有 `checkout_branch` 这一条，用于两次就地搬家）；**不 import api/web**，也不自己起子进程（`subprocess` 在 `LAYERS` 里对它禁止）。`worktree_service → workstream_service` 是**同层服务**的组合（不是 handler），方向单一、无环 | 否 |
+| `worktree_service → storage/workspace_store + storage/paths`（V09） | 指针/移动史/授权的写入口与记忆目录的路径派生。两者都是 **L0 下行边**（不是 peer 例外）：`WorkspaceStore` 是注入的构造参数，service 不 import provider 实现；`bot_repo_memory_dir_for_id` 只是路径事实源 | 否 |
+| `storage/workspace_store → domain/workspaces + db`（V09） | 下行边：store 用 `domain/workspaces.effective_permission` 与移动闭集，不自己排第二份阶梯；DDL 在 `db.py`，这里只做三张表的读写 | 否 |
+| `api/workspace_rpc → worktree_service + storage/db + domain`（V09） | L3 handler 的常规下行边：服务的错误码与值类型、Bot 行的阶梯、帧参数校验；**不 import 同层 handler / gitops / 框架** | 否 |
+| `runs/orchestrator ⇒ workspace resolver`（V09，注入） | chat 与任务两个组合根都**不** import 移动服务：它们拿到的是 `(botId, ladder[, runId]) → WorkspaceSelection` 的可调用注入（app 装配），所以 L3 之间没有新边 | — |
 | `worktree_provider ⇒ WorktreeStateStore`（V02，注入） | provider 不 import storage：store 由构造注入（与 R01/R03 的 provider/executor 注入同款） | — |
 | `submission_service → domain/submissions + storage 层 + gitops`（V04） | L3 只向下：状态机/上限/受保护路径/策略求值在纯 domain，行经注入的 `SubmissionStateStore`，git 读经 `gitops/repo.py`、**写只经 `gitops/worktrees.squash_branch`**；**不 import api/web**（D04b 才接帧） | 否 |
 | `storage/submission_store → domain/submissions + domain/state`（V04） | 下行边：store 实现 L0 纯 Protocol 并复用 D04a 的两个评审闭集判定（不自造第二份词汇） | 否 |
@@ -552,6 +556,9 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `domain/integration.py`（V05，L0） | `api` / `web` / `storage` / `remote` + `subprocess` / `sqlite3`（纯 gate 求值；`gitops` 只允许值模块，因为它要 import V04 的匹配器而非 git） |
 | `storage/integration_store.py`（V05，L0） | `api` / `web` / `gitops` / `remote` + `subprocess` / `socket`（SQLite + 纯 domain） |
 | `integration_service.py`（V05，L3） | `api` / `web` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + 框架 / `subprocess` / `sqlite3` / `socket`（与 `submission_service.py` 同一款） |
+| `storage/workspace_store.py`（V09，L0） | `api` / `web` / `gitops` / `remote` / `agent` / `runtime` / `orchestrator` / `candidates` / `diagnostics` + `subprocess` / `socket`——SQLite + 纯 domain（移动的 git 检查在 L3 的服务里） |
+| `domain/workspaces.py`（V09，L0） | `api` / `web` / `gitops` / `storage` / `agent` / `remote`——与 `state.py` 同款纯词汇 |
+| `api/workspace_rpc.py`（V09，L3） | `api`（同层 handler）/ `web` / `gitops` / `runtime` / `orchestrator` / `candidates` + 框架——只向下（domain/storage/service 值类型） |
 | `storage/worktree_store.py`（V02，L0） | `api` / `web` / `gitops.repo` / `gitops.worktrees` / `remote` / `agent` / `runtime` / `orchestrator` + `subprocess` / `socket`——只允许 provider 的**值类型/Protocol**（见上） |
 | `storage/run_store.py`（R06，L0，唯一 IO 实现） | `api` / `web` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` / `remote` / `memory` / `security` + 框架 + `subprocess` + **整条网络栈**；**允许** `sqlite3`/`pathlib`/`os` 与纯 `runtime` 类型 |
 | `runtime/{store,transcript,compaction,session}.py`（R06，L0 纯） | `api` / `web` / `storage` / `gitops` / `agent` / `orchestrator` / `candidates` / `diagnostics` + 框架 + `subprocess`/`sqlite3` + 网络栈 + `openai_chat`（与 R01–R03 共用 `_RUNTIME_PURE_FORBIDDEN`） |

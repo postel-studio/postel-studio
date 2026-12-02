@@ -88,8 +88,14 @@ from postel_studio.storage.paths import (
 # v12 = D09（issue #128）：`bots` 加 `role` 列（`manager` / `worker`），与 `permission` **正交**
 # （D1）。只加一列，不重建表：`ALTER TABLE … ADD COLUMN … CHECK` 在这里足够，重建会让十二张
 # 子表的外键一起停摆却没有数据要搬。v11 库先备份成 `state.db.v11.bak`。
-# D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，D08 = v11）。
-SCHEMA_VERSION: Final = 12
+# v13 = V09（issue #127）：workspace/worktree 拆开——`workspaces`（指针）、`workspace_moves`
+# （只追加的移动史）、`bot_repo_grants`（每 `(bot, repo)` 的权限上限）；丢掉
+# `worktrees_repo_bot`，换成 git 真正强制的两条事实（`(repo_id, branch)` 与 `path` 唯一）；
+# `runs` 加 `workspace_worktree_id`（这次运行实际站在哪个检出里）。v12 库先备份成
+# `state.db.v12.bak`；三条新表 + 一次 `ALTER` + 三个索引，没有表重建。
+# D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，D08 = v11，D09 = v12，
+# V09 = v13）。
+SCHEMA_VERSION: Final = 13
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -739,10 +745,21 @@ def _v9_postcondition_met(conn: sqlite3.Connection) -> bool:
     可重入判据（同 v8）：SIGKILL 落在 DDL 提交与 `user_version` 推进之间时，对象全在、
     版本号还是 8，下一任连接会重跑本步——只认后置条件才能区分"这一步真的做完了"与
     "库里有个残留对象"（后者应让 DDL 报错并整体回滚）。
+
+    **v13 让一个 v9 对象合法地消失**（issue #127 D6）：`worktrees_repo_bot` 被
+    `worktrees_repo_branch` + `worktrees_path` 取代（一个 Bot 可以拥有 N 个检出）。这不是
+    v9 的 DDL 变化——v9 的建表语句一个字符都没动——而是**同一个状态在新版本里的形状**。所以
+    判据接受"旧索引在 **或** 它的 v13 后继在"：否则把一个 v13 库的 `user_version` 拨回 v8
+    （SIGKILL 回放的代理）重开时，这一步会重跑 v9 的 `ALTER TABLE` 并撞
+    `duplicate column name`，把一个合法的旧版本标记误判成损坏。
     """
     if not set(_V9_TABLES) <= _table_names(conn):
         return False
-    if not set(_V9_INDICES) <= _index_names(conn):
+    indices = _index_names(conn)
+    required = set(_V9_INDICES) - {"worktrees_repo_bot"}
+    if not required <= indices:
+        return False
+    if "worktrees_repo_bot" not in indices and "worktrees_repo_branch" not in indices:
         return False
     return set(_V9_REPOS_COLUMNS) <= _table_columns(conn, "repos")
 
@@ -1589,6 +1606,279 @@ def _migrate_to_v12(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# v13（V09, issue #127）：workspace / worktree 拆开
+# ---------------------------------------------------------------------------
+#
+# 契约在 docs/design/issues/V09-workspace-plan.md（§2 D7 是权威 DDL），实现记录在同文档
+# §11 "Implementation"。机制逐步复刻 v11/v12（函数步骤、自管事务、对象级可重入、写前备份、
+# 外键校验、`audit_log` 报告）。两处与 v11 不同的地方，都写清楚了理由：
+#
+# 1. **对象级可重入**（不是"整步一次性"）。这一步既有 `CREATE`、又有 `DROP INDEX`、还有
+#    `ALTER TABLE`，SIGKILL 可能落在任意一句之后。所以每一句都先看对象在不在再执行：
+#    半套 schema 的残片会被**补齐**，而不是撞 "already exists" 让内核起不来。
+# 2. **回填不是可选的**。`bot_repo_grants` 是"没有行 = 没有权限"的表（fail-closed）：不回填，
+#    升级后每一个既有检出都会在 run 开始时被 `PERMISSION_DENIED` 挡住。回填的行
+#    `granted_by='migration:v13'`，且只覆盖历史已经证明过的 `(bot, repo)` 对。
+
+_V13_TABLES: Final = ("workspaces", "workspace_moves", "bot_repo_grants")
+_V13_INDICES: Final = (
+    "workspace_moves_bot_at",
+    "workspace_moves_run",
+    "worktrees_repo_branch",
+    "worktrees_path",
+)
+#: 本步骤**删掉**的索引（唯一的单向门：一旦有 Bot 拥有第二个检出，重建它会失败）。
+_V13_DROPPED_INDEX: Final = "worktrees_repo_bot"
+_V13_RUNS_COLUMN: Final = "workspace_worktree_id"
+
+_V13_DDL: Final[tuple[str, ...]] = (
+    # 1. 指针：一个 Bot 一行；**没有行 = 记忆目录**（今天的行为，一字未改）。
+    """
+    CREATE TABLE workspaces (
+        bot_id      TEXT PRIMARY KEY REFERENCES bots(bot_id) ON DELETE CASCADE,
+        worktree_id TEXT NOT NULL UNIQUE REFERENCES worktrees(worktree_id) ON DELETE CASCADE,
+        updated_at  REAL NOT NULL
+    )
+    """,
+    # 2. 只追加的移动史：指针答"现在在哪"，这张表答"那时在哪、谁挪的、为什么"。
+    """
+    CREATE TABLE workspace_moves (
+        move_id          TEXT PRIMARY KEY,
+        bot_id           TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+        run_id           TEXT REFERENCES runs(run_id) ON DELETE SET NULL,
+        from_worktree_id TEXT REFERENCES worktrees(worktree_id) ON DELETE SET NULL,
+        to_worktree_id   TEXT NOT NULL REFERENCES worktrees(worktree_id) ON DELETE CASCADE,
+        reason           TEXT NOT NULL CHECK (reason IN (
+                             'run_start', 'tool', 'dispatch', 'human', 'recovery')),
+        actor            TEXT NOT NULL,
+        at               REAL NOT NULL
+    )
+    """,
+    "CREATE INDEX workspace_moves_bot_at ON workspace_moves (bot_id, at DESC)",
+    "CREATE INDEX workspace_moves_run ON workspace_moves (run_id)",
+    # 3. 每 `(bot, repo)` 的权限上限（D5）：没有行 = 到不了这个仓库，与阶梯无关。
+    """
+    CREATE TABLE bot_repo_grants (
+        bot_id         TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
+        repo_id        TEXT NOT NULL REFERENCES repos(repo_id) ON DELETE CASCADE,
+        max_permission TEXT NOT NULL CHECK (max_permission IN ('L0', 'L1', 'L2', 'L2+')),
+        granted_at     REAL NOT NULL,
+        granted_by     TEXT NOT NULL,
+        PRIMARY KEY (bot_id, repo_id)
+    )
+    """,
+    # 4. `worktrees_repo_bot` 换成 git 已经强制的两条事实（D6）。
+    "DROP INDEX worktrees_repo_bot",
+    "CREATE UNIQUE INDEX worktrees_repo_branch ON worktrees (repo_id, branch)"
+    " WHERE branch IS NOT NULL",
+    "CREATE UNIQUE INDEX worktrees_path ON worktrees (path)",
+    # 5. 运行记录它实际用的工作区（D10 #3）。
+    "ALTER TABLE runs ADD COLUMN workspace_worktree_id TEXT"
+    " REFERENCES worktrees(worktree_id) ON DELETE SET NULL",
+)
+
+#: 回填的迁移报告里用的授权来源；可读性 > 长度（DDL 没有 CHECK，值由本人写死）。
+_V13_GRANTOR: Final = "migration:v13"
+
+#: 回填 SQL：历史已经证明过的 `(repo, *bot*)` 对。`UNION` 天然去重；`INSERT OR IGNORE` 让
+#: 重跑幂等。`max_permission` 取 `min(bots.permission, 'L2+')`——阶梯之外的存值（残缺/历史）
+#: 一律回填成 `L0`（fail closed），而不是被 CHECK 拒绝让迁移失败。
+_V13_GRANT_BACKFILL: Final = """
+    INSERT OR IGNORE INTO bot_repo_grants
+        (bot_id, repo_id, max_permission, granted_at, granted_by)
+    SELECT b.bot_id,
+           pairs.repo_id,
+           CASE WHEN b.permission IN ('L0', 'L1', 'L2', 'L2+')
+                THEN b.permission ELSE 'L0' END,
+           ?,
+           ?
+    FROM (
+        SELECT repo_id, bot_id FROM worktrees
+        UNION
+        SELECT repo_id, bot_id FROM workstreams
+        UNION
+        SELECT origin_repo_id AS repo_id, bot_id FROM bots WHERE origin_repo_id IS NOT NULL
+    ) AS pairs
+    JOIN bots AS b ON b.bot_id = pairs.bot_id
+    JOIN repos AS r ON r.repo_id = pairs.repo_id
+"""
+
+_V13_AUDIT_ID: Final = "schema.migrate.v13"
+_V13_BACKUP_SUFFIX: Final = ".v12.bak"
+
+
+def _v13_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v13 步骤的**后置条件**：三张表 + 四个索引 + `runs` 的新列都在，旧索引已不在。
+
+    只查表名会把半套 schema 当成完成；索引与列一起查，残片会让这一步失败并回滚，而不是被
+    推进版本号。
+    """
+    if not set(_V13_TABLES) <= _table_names(conn):
+        return False
+    indices = _index_names(conn)
+    if not set(_V13_INDICES) <= indices:
+        return False
+    if _V13_DROPPED_INDEX in indices:
+        return False
+    if _V13_RUNS_COLUMN not in _table_columns(conn, "runs"):
+        return False
+    # 列在还不够：`ALTER TABLE` 的 REFERENCES 声明也要在（`ON DELETE SET NULL` 是契约的
+    # 一半：删掉一个检出不该把运行史一起删掉）。
+    return any(
+        str(row[3]) == _V13_RUNS_COLUMN and str(row[2]) == "worktrees"
+        for row in conn.execute("PRAGMA foreign_key_list(runs)")
+    )
+
+
+def _v13_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v13 备份文件路径（`<state.db>.v12.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V13_BACKUP_SUFFIX)
+
+
+def _write_v13_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v13 DDL 之前把库复制成 `<state.db>.v12.bak`，返回写进迁移报告的元数据。
+
+    **first run wins**、**原子**（`.tmp` + 同目录 rename）、**0600**、**没有用户数据就不写**、
+    走 SQLite 备份 API——与 v10/v11/v12 逐条相同。
+    """
+    target = _v13_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v13_apply_object_level(conn: sqlite3.Connection) -> None:
+    """按**对象**执行 DDL：每一个对象先看存在性再动，所以半套 schema 的残片会被补齐。
+
+    这不是"重试就能过"的乐观写法：每个分支关心的都是**一个具名对象**，而 postcondition 检查的
+    正是同一组名字，两条判据不会漂移。
+    """
+    tables = _table_names(conn)
+    indices = _index_names(conn)
+    columns = _table_columns(conn, "runs")
+    for index, statement in enumerate(_V13_DDL):
+        if index == 0 and "workspaces" in tables:
+            continue
+        if index == 1 and "workspace_moves" in tables:
+            continue
+        if index == 2 and "workspace_moves_bot_at" in indices:
+            continue
+        if index == 3 and "workspace_moves_run" in indices:
+            continue
+        if index == 4 and "bot_repo_grants" in tables:
+            continue
+        if index == 5 and _V13_DROPPED_INDEX not in indices:
+            continue
+        if index == 6 and "worktrees_repo_branch" in indices:
+            continue
+        if index == 7 and "worktrees_path" in indices:
+            continue
+        if index == 8 and _V13_RUNS_COLUMN in columns:
+            continue
+        conn.execute(statement)
+
+
+def _v13_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """v13 新表 / 新列的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    `PRAGMA foreign_key_check` 对**空**子表什么都查不出来，所以父表存在性单独核。
+    """
+    tables = _table_names(conn)
+    missing: list[str] = []
+    for table in (*_V13_TABLES, "runs"):
+        for row in conn.execute(f"PRAGMA foreign_key_list({table})"):
+            parent = str(row[2])
+            if parent not in tables:
+                missing.append(f"{table} -> {parent}")
+    if missing:
+        raise sqlite3.IntegrityError(f"v13 迁移引用了不存在的表：{sorted(set(missing))}")
+
+
+def _migrate_to_v13(conn: sqlite3.Connection) -> None:
+    """v13（V09, issue #127）：workspace 指针 / 移动史 / 每仓库授权 / N 检出 / 运行的工作区。
+
+    **可重入**：先看后置条件，已完成就直接返回；没完成时按对象补齐（见 `_v13_apply_object_level`）。
+    v1–v12 步骤是历史、一个字符都不改。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。失败时库停在 v12（旧索引还在、
+    新对象不在），`.v12.bak` 还原点已经先写好；错误原样抛出。
+
+    **回填**（D7.2 step 3）：历史证明过的 `(bot, repo)` 对按 Bot 的阶梯回填授权，`granted_by`
+    是 `migration:v13`。这一步与建表同一个事务：一个没有授权的 v13 库等于把所有既有检出锁死。
+
+    **迁移报告**：成功后写一条 `audit_log`（版本、表、索引、丢掉的索引、回填数、备份
+    sha256/size）；重开不再写第二条。
+    """
+    if _v13_postcondition_met(conn):
+        return
+    backup = _write_v13_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _v13_apply_object_level(conn)
+        _v13_foreign_keys_resolve(conn)
+        now = time.time()
+        before = int(conn.execute("SELECT COUNT(*) FROM bot_repo_grants").fetchone()[0])
+        conn.execute(_V13_GRANT_BACKFILL, (now, _V13_GRANTOR))
+        after = int(conn.execute("SELECT COUNT(*) FROM bot_repo_grants").fetchone()[0])
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v13 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        counts = {
+            table: int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+            for table in _V13_TABLES
+        }
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V13_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v12->v13",
+                json.dumps(
+                    {
+                        "from_version": 12,
+                        "to_version": 13,
+                        "tables": list(_V13_TABLES),
+                        "indices": list(_V13_INDICES),
+                        "dropped_indices": [_V13_DROPPED_INDEX],
+                        "runs_column": _V13_RUNS_COLUMN,
+                        "rows": counts,
+                        "grants_backfilled": after - before,
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                now,
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
 
@@ -1708,6 +1998,10 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # v12（D09）：`bots.role`（manager / worker）。函数式迁移：自管事务、可重入、写前备份
     # v11 库、闭集 CHECK、写迁移报告（理由见 `_migrate_to_v12`）；只加一列，不重建表。
     _migrate_to_v12,
+    # v13（V09, issue #127）：workspace 指针 / 移动史 / 每仓库授权 / N 检出 / 运行的工作区。
+    # 函数式迁移：对象级可重入、自管事务、写前备份 v12 库、回填授权、外键两道校验、
+    # 写迁移报告（理由见 `_migrate_to_v13`）。这是第一个**删掉**一个索引的步骤。
+    _migrate_to_v13,
 )
 
 
@@ -2585,6 +2879,24 @@ class LeaseStore:
                 f"SELECT {_LEASE_COLUMNS} FROM worktree_leases"
                 " WHERE task_id = ? AND released_at IS NULL",
                 (task_id,),
+            ).fetchone()
+        return None if row is None else _row_to_lease(row)
+
+    def active_for_bot(self, bot_id: str) -> WorktreeLease | None:
+        """这个 Bot 的**活跃**任务租约；没有就是 `None`（只读）。
+
+        V09（issue #127）：`worktrees.lease_run_id` 与这张表是**两个**租约命名空间，而
+        `runs_active_per_bot` 与 `tasks_active_per_bot` 是两条独立的索引——同一个 Bot 完全可以
+        同时有一个活跃会话 run 和一个活跃任务。这两个租约都不能同时占住同一个检出，所以
+        工作区移动与 run 开始都要能问一句"这个 Bot 有活跃任务租约吗"。活跃租约每 Bot 至多一条
+        （`leases_active_per_bot`），因此这里最多返回一行。
+        """
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {_LEASE_COLUMNS} FROM worktree_leases"
+                " WHERE bot_id = ? AND released_at IS NULL"
+                " ORDER BY created_at DESC LIMIT 1",
+                (bot_id,),
             ).fetchone()
         return None if row is None else _row_to_lease(row)
 

@@ -435,11 +435,45 @@ def bot_memory_dir_for_id(bot_id: str) -> Path:
     return path
 
 
-def ensure_memory_space_for_id(bot_id: str, name: str) -> Path:
-    """`ensure_memory_space` 的 id 派生版本：缺什么建什么，已有 charter **只读不写**。
+# V09 (issue #127) · memory is per `(bot, repo)`.
+#
+# 05 §6 says a Bot's memory must not cross repos; a cross-repo Bot makes one bot-level directory
+# ambiguous. The ruling on issue #127 (Q1) splits it: a Bot that works in a repo gets
+# `<bots>/<bot-token>/repos/<repo-id>/`, and a Bot with **no repo keeps today's directory
+# unchanged** (that is what every existing install and every chat-only Bot has). The charter stays
+# at the bot level in both cases: it is identity, not repo context, and moving the workspace must
+# never blank it (V09 plan §0.2(a)).
+REPOS_SUBDIR: Final = "repos"
 
-    目录权限与 T38 的显式 `chmod` 纪律与 `ensure_memory_space` 完全一致；`name` 只用于
-    charter 模板正文（标题行），**不进路径**——路径只认 `bot_id`。
+
+def bot_repo_memory_dir_for_id(bot_id: str, repo_id: str | None = None) -> Path:
+    """The Bot's memory directory for one repo (Q1), or the bot-level home when ``repo_id`` is None.
+
+    | `repo_id` | directory |
+    |---|---|
+    | `None` | `<状态根>/bots/…` — **today's directory, unchanged** |
+    | `<12-hex>` | `<状态根>/bots/…/repos/<12-hex>/` |
+
+    **不创建**。``repo_id`` 只接受 12 位小写十六进制（与 `worktrees/` 同一形状），解析后必须仍在
+    bot 记忆目录之下——两条都是纵深防御，真正的白名单在 `bot_memory_dir_for_id`。
+    """
+    home = bot_memory_dir_for_id(bot_id)
+    if repo_id is None:
+        return home
+    if not isinstance(repo_id, str) or not _REPO_ID_RE.fullmatch(repo_id):
+        raise ValueError("repo_id 必须是 12 位小写十六进制")
+    path = home / REPOS_SUBDIR / repo_id
+    if not path.resolve().is_relative_to(home):
+        raise ValueError(f"repo 记忆路径越出 bot 记忆目录：{path}")
+    return path
+
+
+def ensure_memory_space_for_id(bot_id: str, name: str, *, repo_id: str | None = None) -> Path:
+    """`ensure_memory_space` 的 id 派生版本；`repo_id` 给出时返回**该仓库**的记忆目录。
+
+    Bot 级目录（charter + `memory/` + `sessions/`）无论有没有 repo 都会建：它是身份，也是
+    `repo_id=None` 的返回值。给了 `repo_id` 时再建 `<home>/repos/<repo-id>/`（同样 0700），
+    并把**它**作为这次的记忆目录返回——这就是 Q1 的"记忆不跨仓库"。
     """
     target = bot_memory_dir_for_id(bot_id)
     for path in (
@@ -456,7 +490,13 @@ def ensure_memory_space_for_id(bot_id: str, name: str) -> Path:
     if not charter.exists():
         safe_name = name if bot_name_ok(name) else "bot"
         atomic_write(charter, CHARTER_TEMPLATE.format(name=safe_name).encode("utf-8"))
-    return target
+    if repo_id is None:
+        return target
+    scoped = bot_repo_memory_dir_for_id(bot_id, repo_id)
+    for path in (scoped.parent, scoped):
+        path.mkdir(parents=True, exist_ok=True)
+        _chmod(path, DIR_MODE)
+    return scoped
 
 
 def remove_memory_space_for_id(bot_id: str) -> None:

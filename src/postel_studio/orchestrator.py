@@ -18,6 +18,7 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from typing import Final, Protocol, cast
 
 from postel_studio import run_spec
@@ -34,6 +35,7 @@ from postel_studio.domain.models import (
     ref_name_ok,
     ulid,
 )
+from postel_studio.domain.workspaces import WorkspaceSelection
 from postel_studio.memory import inject as context_inject
 from postel_studio.storage import paths as state_paths
 from postel_studio.storage.db import (
@@ -67,6 +69,10 @@ MSG_UNEXPECTED: Final = "任务执行失败"
 
 # 派活需要的最低权限（D4）：任务写工作区 = L1 的授权范围。
 DISPATCH_MIN_PERMISSION: Final = Permission.L1
+
+
+type WorkspacePointerReader = Callable[[str, str], "WorkspaceSelection | None"]
+"""V09: `(botId, ladder)` → where the Bot stands (the pointer read, §2 D2)."""
 
 
 class WorktreeAcquirer(Protocol):
@@ -169,6 +175,7 @@ class Orchestrator:
         hub: EventHub,
         *,
         session_factory: run_spec.SessionFactory | None = None,
+        workspaces: WorkspacePointerReader | None = None,
     ) -> None:
         self._bots = bots
         self._tasks = tasks
@@ -176,6 +183,10 @@ class Orchestrator:
         self._worktrees = worktrees
         self._candidates = candidates
         self._hub = hub
+        # V09 (issue #127, §2 D2): the pointer read for the **task** composition root. Injected as a
+        # `(botId, ladder) -> selection | None` callable because the grant table belongs to the
+        # composition root and this module must not import `api/*` (S10 D13).
+        self._workspaces = workspaces
         # A01：会话工厂由组合根（`runner.NativeSessionFactory`）注入；没有注入的内核
         # 用 fail-closed 的默认值（不联网、不起进程，任务落 failed+ADAPTER_UNAVAILABLE）。
         self._factory = cast(
@@ -431,16 +442,33 @@ class Orchestrator:
         `ask` (the DDL default), never to a silent `auto`.
         """
         identity = self._bots.get_global(bot.bot_id)
+        ladder = str(bot.permission)
+        workspace = path
+        permission = ladder
+        memory_path = ""
+        worktree_id: str | None = None
+        if self._workspaces is not None:
+            # V09 (§2 D2): the dispatch already acquired and **moved** the pointer (D8's composition
+            # of `worktree.create` + `workspace.use`), so this read returns that checkout — and the
+            # effective level `min(ladder, grant)` is what the run is built with.
+            selection = self._workspaces(bot.bot_id, ladder)
+            if selection is not None:
+                workspace = selection.path
+                permission = selection.level
+                memory_path = selection.memory_path
+                worktree_id = selection.worktree_id
         return run_spec.RunSpec(
             run_id=task.task_id,
             thread_id=bot.bot_id,
             bot_id=bot.bot_id,
-            workspace=path,
+            workspace=workspace,
             prompt=prompt,
             stored_provider=identity.provider if identity is not None else None,
             stored_model=identity.model if identity is not None else None,
-            permission=str(bot.permission),
+            permission=permission,
             approval_mode=identity.approval_mode if identity is not None else "ask",
+            memory_path=memory_path,
+            workspace_worktree_id=worktree_id,
         )
 
     # -- 内部 ----------------------------------------------------------------

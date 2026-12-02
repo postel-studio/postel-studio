@@ -42,9 +42,9 @@
 
 | 文件 | 行数 | 内容 |
 |---|---|---|
-| `scheduler/__init__.py` | 71 | 包公开面（只 re-export `scheduler.runs`；不自己算任何东西） |
-| `scheduler/runs.py` | 639 | **策略层**：状态词汇/边表、`RunScheduler`（submit/claim/dispatch/park/finish/cancel/recover/resume/checkpoint）、`RunRecord`/`RecoveryReport`、注入接缝 `Dispatch`/`Abort` |
-| `storage/run_queue.py` | 532 | **唯一 SQL 写入口**：`runs` 队列（claim/transition/checkpoint/恢复）、`audit_log` 原因行、`bots.deleted_at` 可派发判定；`RunQueueStore`/`RunRow`/类型化存储错误 |
+| `scheduler/__init__.py` | 11 | 包公开面（只 re-export `scheduler.runs`；不自己算任何东西） |
+| `scheduler/runs.py` | 11 | **策略层**：状态词汇/边表、`RunScheduler`（submit/claim/dispatch/park/finish/cancel/recover/resume/checkpoint）、`RunRecord`/`RecoveryReport`、注入接缝 `Dispatch`/`Abort` |
+| `storage/run_queue.py` | 11 | **唯一 SQL 写入口**：`runs` 队列（claim/transition/checkpoint/恢复）、`audit_log` 原因行、`bots.deleted_at` 可派发判定；`RunQueueStore`/`RunRow`/类型化存储错误 |
 
 ## 符号表
 

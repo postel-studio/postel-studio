@@ -55,6 +55,14 @@ KNOWN_TOPICS: Final = (
     "approval.requested",
     "approval.resolved",
     "workspace.updated",
+    # V09 (issue #127 D10 #4): the lifecycle events the provider has emitted since V02 finally have
+    # a sink, so they are registered topics. They are **bot-scoped** (a checkout has an owner, not a
+    # thread), which is why they are listed here and not in `protocol_rpc.THREAD_TOPICS`.
+    "workspace.acquired",
+    "workspace.released",
+    "workspace.reset",
+    "workspace.dirty",
+    "workspace.moved",
     "remote.account.updated",
     "remote.pr.created",
     "remote.comment.created",

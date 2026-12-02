@@ -6,14 +6,23 @@ Slices V01–V06 in [15](15-build-plan-70.md).
 
 ## 1. Worktree lifecycle
 
-> **Pre-V09 rule, still shipped.** A Bot's workspace is a real git worktree, **one per `(repo,
-> bot)`**, and the checkout *is* the workspace. Issue #127 splits the two: a Bot may own N
-> checkouts (across repos) and **moves its workspace** to whichever one it is working in. That
-> design — pointer table, per-repo grants, mid-run move, schema v13 — is decided in
-> [V09-workspace-plan](issues/V09-workspace-plan.md); this section keeps describing the code that
-> exists until V09 lands, and V09 amends it when it does.
+> **Amended by V09 (issue #127).** Until v13 a Bot's workspace was a real git worktree **one per
+> `(repo, bot)`**, and the checkout *was* the workspace. V09 splits the two: a Bot may own **N
+> checkouts** (across repos, each a `worktrees` row addressed by `worktreeId`) and **moves its
+> workspace** — the pointer in `workspaces` — to whichever one it is working in. `worktrees_repo_bot`
+> is gone, replaced by `UNIQUE(repo_id, branch) WHERE branch IS NOT NULL` and `UNIQUE(path)` (the
+> two facts git actually enforces); the on-disk leaf gained `<bot-token>-wt-<n>` next to the
+> primary `<bot-token>` and the fix `<bot-token>-fix-<n>`. A move needs a per-`(bot, repo)` grant
+> (`bot_repo_grants`, `min(ladder, grant)`), checkpoints a dirty source best-effort, and is recorded
+> in `workspace_moves`. The bullets below still describe the checkout lifecycle, with the V09
+> differences marked; the authority is
+> [V09-workspace-plan](issues/V09-workspace-plan.md) and its §11 implementation record.
 
-A Bot's workspace is a real git worktree, one per `(repo, bot)`:
+**Pre-v13 rule (kept for history):** a Bot's workspace was a real git worktree, one per `(repo,
+bot)`.
+
+A Bot's workspace is a real git worktree (one checkout per live workstream; **V09** lifts the
+one-per-`(repo, bot)` restriction):
 
 ```
 absent ──acquire──▶ ready(clean|dirty) ──lease──▶ leased ──release──▶ ready
@@ -32,6 +41,9 @@ absent ──acquire──▶ ready(clean|dirty) ──lease──▶ leased ─
   branch at the same HEAD (uncommitted files ride along). See
   [V07](issues/V07-worktree-wiring.md) §2 D2/D4/D6.
 - `lease`: one active lease per Bot; a run holds it; a second acquire returns `WORKTREE_BUSY`.
+  **V09:** the lease is still per *Bot* (`worktrees_active_lease_per_bot` is unchanged) and still
+  attached to a *checkout* — but it is now one of **two** namespaces (`worktree_leases` is the M3
+  task lease). A move and a run start ask both, and refuse while the other is held.
   **V07:** the lease is taken over the RPC (`worktree.acquire {runId}`, a real `runs` row)
   and handed back by `worktree.release`. The M3 task flow does not lease:
   `worktrees.lease_run_id` references `runs(run_id)` and a task is a `tasks` row (V07 Q1).

@@ -45,9 +45,9 @@ Bot 的记忆空间（`bots/<repo_id>/<name>/`）与 charter 模板。
 | `ensure_worktree_parent(repo_id, name)` | 382 | 只建**父级**（0700）并返回目标路径；叶子交给 `git worktree add` | `api/worktrees.py` |
 | `_PATH_TOKEN_RE` | 408 | D04a：目录 token 的允许形状 `^[a-z0-9][a-z0-9_-]{0,63}$`（纵深防御） | `bot_memory_dir_for_id`、`worktree_dir_for_bot` |
 | `bot_memory_dir_for_id(bot_id)` | 411 | D04a：**只由 `bot_id` 派生**记忆目录——global→`bots/<bot_<ulid>>`、legacy→`bots/<repo>/<name>`（M3 布局原样）、坏形状→`bots/legacy-<sha256[:24]>`；resolve 越界断言 | `BotStore.create`、D04 |
-| `ensure_memory_space_for_id(bot_id, name)` | 438 | D04a：id 版本的 `ensure_memory_space`（0700、幂等、已有 charter 不覆盖）；`name` 只进模板标题，**不进路径** | `BotStore.create` |
-| `remove_memory_space_for_id(bot_id)` | 462 | D04a：只删**空**目录树（回滚用；有用户内容就留下孤儿也不吞数据） | `BotStore.create` 的失败路径 |
-| `worktree_dir_for_bot(repo_id, bot_id)` | 482 | D04a：`<状态根>/worktrees/<repo_id>/<bot token>`；legacy id 的 token 是 name，所以与 S7 的 `worktree_dir` 得到同一路径（不搬家） | V02、D04 |
+| `ensure_memory_space_for_id(bot_id, name)` | 471 | D04a：id 版本的 `ensure_memory_space`（0700、幂等、已有 charter 不覆盖）；`name` 只进模板标题，**不进路径** | `BotStore.create` |
+| `remove_memory_space_for_id(bot_id)` | 502 | D04a：只删**空**目录树（回滚用；有用户内容就留下孤儿也不吞数据） | `BotStore.create` 的失败路径 |
+| `worktree_dir_for_bot(repo_id, bot_id)` | 522 | D04a：`<状态根>/worktrees/<repo_id>/<bot token>`；legacy id 的 token 是 name，所以与 S7 的 `worktree_dir` 得到同一路径（不搬家） | V02、D04 |
 
 ## 关键决策与理由
 

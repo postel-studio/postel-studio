@@ -349,11 +349,17 @@ def test_worktree_acquire_main_goes_through_the_provider(env: Env) -> None:
         "branch",
         "headSha",
         "reused",
+        # V09 (issue #127, 07 §5 additive): which checkout the gesture selected. With N checkouts
+        # per Bot the seven frozen fields cannot identify the row; the added id can.
+        "worktreeId",
     }
     assert direct["repoId"] == env.repo_id and direct["botId"] == fresh.bot_id
     assert direct["reused"] is False
     path = Path(str(direct["path"]))
-    assert path.is_dir() and direct["botName"] == path.name
+    # V09: `botName` is the Bot's **name**. It used to echo the directory leaf, which was the
+    # id-derived path token, not a Bot name; with `<token>-wt-<n>` checkouts the leaf cannot stand
+    # in for the name any more.
+    assert path.is_dir() and direct["botName"] == "fresh"
     head = str(direct["headSha"])
     assert len(head) == 8 and head == head.lower()
     # The checkout is on the **workstream's** branch (V07 D2) and the row records it: that pair is
