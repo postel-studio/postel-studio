@@ -125,3 +125,24 @@ def test_replay_ends_by_sweeping_orphan_cards() -> None:
     start = page.index("function replayThreadEvents(surface) {")
     block = page[start : start + 1400]
     assert block.index("expireOrphanApprovals(surface);") > block.index("replayEntry(surface")
+
+
+# ---------------------------------------------------------------------------
+# 5 · A parked run stays approvable across a reload (U19)
+# ---------------------------------------------------------------------------
+
+
+def test_replay_asks_the_kernel_which_runs_are_still_alive() -> None:
+    """The orphan sweep must not decide from the page's transient state.
+
+    It used to compare against `surface.running`, which is empty on a fresh page — so a run that
+    really was parked on an approval got marked 「已失效」 on every reload, and the user could no
+    longer approve it. The authority is the run's **state**, so the sweep asks for it.
+    """
+    page = _page()
+    start = page.index("function expireOrphanApprovals(surface) {")
+    block = page[start : start + 1800]
+    assert 'request("run.status", { runId: runId }' in block
+    assert "RUN_ACTIVE_STATES[state]" in block, "an active run is adopted, not expired"
+    # and it refuses to guess when the answer is missing
+    assert "if (err || !data) { return; }" in block

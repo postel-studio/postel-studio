@@ -8,12 +8,12 @@ you see, that is a documentation bug and the state root is still yours to inspec
 The kernel keeps its state in one directory, the **state root** (`$POSTEL_HOME`, default
 `~/.postel`). Everything below is about that directory.
 
-**This release is `0.4.2` and speaks schema v13.** It upgrades a state root written by `0.2.0`
+**This release is `0.4.3` and speaks schema v13.** It upgrades a state root written by `0.2.0`
 (M3, schema **v7**) or by `0.3.0` (schema **v10**) in place on first boot, leaving one snapshot per
 step (`.v7.bak` … `.v12.bak`). Check what you have before and after with:
 
 ```bash
-postel-studio --version     # the package you installed (0.4.2)
+postel-studio --version     # the package you installed (0.4.3)
 postel-studio doctor        # the schema the state root is at (v13 after the first boot)
 ```
 
