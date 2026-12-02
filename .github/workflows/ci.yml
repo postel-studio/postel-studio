@@ -2,8 +2,13 @@ name: ci
 
 on:
   push:
-    branches: ["*"]
+    # `**` 而不是 `*`：GitHub 的分支过滤里 `*` **不匹配** `/`，所以 `*` 只匹配不带斜杠的分支名，
+    # 而本仓库的分支全是 `feat/…`、`fix/…`；此前那些分支的 CI 是被 `pull_request` 事件触发的，
+    # 但凡出现"分支推上去了但 CI 没跑"（U14 就遇到一次），根因就在这一行。
+    branches: ["**"]
   pull_request:
+  # 手动重跑（U14）：没有这个入口时，把 CI 重新跑一遍只能推一个空提交，日志里就多一条噪音。
+  workflow_dispatch:
 
 permissions:
   contents: read
