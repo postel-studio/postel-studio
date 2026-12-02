@@ -45,6 +45,10 @@ PAGE_SIZE_DEFAULT: Final = 50
 MESSAGE_MAX_CHARS: Final = 200_000
 
 #: Mentions per message (doc 18 §5). Over the cap is `INVALID_PARAMS`.
+#: 一条消息最多派给几个 Bot（U18 的群聊广播上限）。10 与提及上限同源：一个群聊的成员
+#: 数量级就在这里，超出的广播会让一条消息变成一串互相打断的并发 run。
+GROUP_FANOUT_MAX: Final = 10
+
 MENTIONS_MAX: Final = 10
 
 #: Tool output per call, in UTF-8 bytes. R04 already bounds the executor output; the event payload
@@ -774,6 +778,7 @@ __all__ = [
     "FILE_MAX_BYTES",
     "FILE_PATH_MAX_CHARS",
     "FILE_TEXT_ESCAPED_MAX_BYTES",
+    "GROUP_FANOUT_MAX",
     "ID_MAX_CHARS",
     "INVALID_PARAMS",
     "ISSUES_LABELS_MAX",

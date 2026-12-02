@@ -832,7 +832,7 @@ A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 
 | | `thread.get` / `thread.create` | `threadId` / `kind` + 目标 + `title?` | `thread` |
 | | `thread.messages` | `threadId, beforeSeq?, limit?` | `{messages, hasMore, nextBefore}` |
 | | `thread.read` | `threadId, afterSeq?, limit?` | `{messages, hasMore, nextAfter}` |
-| | `thread.send` | `threadId, body, mentions?` | `{message, run}`（run 是 `queued` 载荷） |
+| | `thread.send` | `threadId, body, mentions?, botId, botIds?`（U18：`botIds` 是一条消息派给谁；`bot` 线程忽略它） | `{message, run, runs}`（`run` = 第一个，兼容老客户端；`runs` = 这一条派出去的每个回合） |
 | | `thread.interrupt` | `threadId` | `{threadId, runId, interrupted}` |
 | | `thread.subscribe` | **连接级**（不进方法表）：`threadId` | `{threadId, topics}` |
 | runtime | `run.status` / `run.cancel` / `run.retry` | `runId` | `run` / `run` / `{run}` |

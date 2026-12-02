@@ -8379,6 +8379,8 @@ INDEX_HTML: Final = """<!doctype html>
   // 运行/会话状态 → 胶囊文案（规格 D7）。表外的值按「运行中」显示，绝不猜成空闲。
   var STATUS_TEXT = {
     running: "运行中", queued: "排队中", waiting_approval: "等待评审",
+    // U18：群聊广播时同时有好几个回合，状态要说出"几个"而不是假装只有一个。
+    running_many: "运行中",
     cancelled: "已停止", failed: "运行失败", idle: "空闲", interrupted: "已中断"
   };
   // run 的 `errorCode` 是 doc 16 §4 的 provider_* 命名空间，**不在** 07 §1.3 的帧错误码表里，
@@ -8614,11 +8616,25 @@ INDEX_HTML: Final = """<!doctype html>
   // 输入条上写明「发给谁」，不让它看起来像私聊。
   function updateRouteLabel(surface) {
     if (!surface.route) { return; }
-    var bot = addressedBot(surface);
-    surface.route.textContent = bot ? "发给 " + String(bot.name || "") : "";
-    surface.route.title = bot
-      ? "这条消息会交给 " + String(bot.name || "")
-      : "这个会话还没有能接活的 Bot";
+    var targets = addressedBots(surface, surface.mentions || []);
+    if (!targets.length) {
+      surface.route.textContent = "";
+      surface.route.title = surface.kind === "group"
+        ? "这个群聊还没有成员" : "这个会话还没有能接活的 Bot";
+      return;
+    }
+    var names = [];
+    for (var i = 0; i < targets.length; i++) { names.push(String(targets[i].name || "")); }
+    if (targets.length === 1) {
+      surface.route.textContent = "发给 " + names[0];
+      surface.route.title = "这条消息会交给 " + names[0];
+      return;
+    }
+    // 群聊里 @ 了谁就只答谁；没 @ 就是全员（Rakazo 语义）——两种都要看得出来。
+    var viaMentions = (surface.mentions || []).length > 0;
+    surface.route.textContent = (viaMentions ? "@ " : "全员 ") + targets.length + " 个";
+    surface.route.title = (viaMentions ? "这条消息只发给：" : "群里的每个人都答一条：")
+      + names.join("、");
   }
 
   // =========================================================================
@@ -8863,6 +8879,7 @@ INDEX_HTML: Final = """<!doctype html>
     surface.lastValue = surface.input.value;
     surface.draft = surface.input.value;
     renderMentionChips(surface);
+    updateRouteLabel(surface);          // U18：第一个 @ 就改变"谁答"，标签必须跟着变
     closeMentionPicker(surface);
     autosizeInput(surface);
     syncChatComposer(surface);
@@ -9187,8 +9204,19 @@ INDEX_HTML: Final = """<!doctype html>
         return;
       }
       if (at >= 0) { surface.queued.splice(at, 1); }
+      if (data && Array.isArray(data.runs)) {
+        for (var r = 0; r < data.runs.length; r++) {
+          var runRow = data.runs[r] || {};
+          if (runRow.runId) {
+            trackRun(surface, String(runRow.runId), String(runRow.state || "queued"));
+          }
+        }
+      } else if (data && data.run && data.run.runId) {
+        trackRun(surface, String(data.run.runId), String(data.run.state || "queued"));
+      }
       if (data && data.run && data.run.runId) { surface.runId = String(data.run.runId); }
-      if (data && data.run && data.run.state && !RUN_ACTIVE_STATES[data.run.state]) {
+      if (data && data.run && data.run.state && !RUN_ACTIVE_STATES[data.run.state]
+          && runningCount(surface) === 0) {
         surface.running = false;
         setChatStatus(surface, "idle", null);
       }
@@ -9640,10 +9668,12 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   // ---- 状态文案（规格 D7；Q22：绝不来自名字） ----
-  function setChatStatus(surface, state, runOrdinal) {
+  function setChatStatus(surface, state, runOrdinal, count) {
     if (!surface.status) { return; }
     var text = STATUS_TEXT[state] || STATUS_TEXT.running;
-    if (state === "running" && runOrdinal) { text = "运行中 · t" + runOrdinal; }
+    if (state === "running_many") {
+      text = "运行中 · " + (Number(count) || 0) + " 个 Bot";
+    } else if (state === "running" && runOrdinal) { text = "运行中 · t" + runOrdinal; }
     if (state === "queued") { text = "排队中"; }
     surface.status.textContent = text;
     surface.status.dataset.state = state;
@@ -9744,13 +9774,20 @@ INDEX_HTML: Final = """<!doctype html>
     var params = { threadId: surface.threadId, body: body };
     var ids = uniqueMentionIds(mentions);
     if (ids.length) { params.mentions = ids; }        // 07 §4.14.1：id 列表，正文带 marker 字节
+    var targets = addressedBots(surface, mentions);
+    if (!targets.length) {
+      toast(surface.kind === "group"
+        ? "这个群聊还没有成员，先把 Bot 加进来"
+        : "这个会话还没有能接活的 Bot");
+      return;
+    }
     if (surface.kind !== "bot") {
-      var addr = addressedBot(surface);
-      if (!addr) {
-        toast("这个会话还没有能接活的 Bot");
-        return;
-      }
-      params.botId = addr.botId;   // 群聊/仓库线程必须点名一个 Bot（规格 §8 第 4 条）
+      // U18：`botIds` 是"这一条派给谁"的完整答案。一个成员时它就是老的那个 `botId`
+      // （内核仍然接受），多个时就是群聊的广播。
+      var targetIds = [];
+      for (var t = 0; t < targets.length; t++) { targetIds.push(String(targets[t].botId)); }
+      params.botIds = targetIds;
+      params.botId = targetIds[0];
     }
     // 验收接缝（只读）：浏览器脚本用它把「页面产出的字节」与内核落库的字节逐字节对照。
     window.__u03LastSend = {
@@ -9790,18 +9827,47 @@ INDEX_HTML: Final = """<!doctype html>
     // 用户消息先由 `thread.message.created` 事件落地；不等它，气泡在事件到达时出现（同一帧内）。
   }
 
-  function addressedBot(surface) {
-    if (surface.kind === "bot") { return botById(surface.targetId); }
-    if (surface.kind === "group") {
-      var group = null;
-      for (var i = 0; i < railGroups.length; i++) {
-        if (String(railGroups[i].groupId) === surface.targetId) { group = railGroups[i]; break; }
+  function groupMembers(groupId) {
+    for (var i = 0; i < railGroups.length; i++) {
+      if (String(railGroups[i].groupId) === String(groupId)) {
+        var ids = railGroups[i].memberIds ? railGroups[i].memberIds : [];
+        var out = [];
+        for (var m = 0; m < ids.length; m++) {
+          var member = botById(String(ids[m]));
+          if (member && !member.deletedAt) { out.push(member); }
+        }
+        return out;
       }
-      var ids = group && group.memberIds ? group.memberIds : [];
-      return ids.length ? botById(String(ids[0])) : null;
     }
-    var bots = repoBots(surface.targetId);
-    return bots.length ? bots[0] : null;
+    return [];
+  }
+
+  /** U18：这条消息该由谁回答。
+   *
+   * **@ 了谁 → 只有他们答；一个都没 @ → 群里所有人都答**（Rakazo 的群聊语义）。
+   * 之前不管有没有 @ 都只交给第一个成员：一条「你们好」换来一个回答，看起来像私聊。
+   * 仓库会话保持"点名一个"——那里的每个 Bot 都有自己的检出，一次四条会同时开四个工作区。
+   */
+  function addressedBots(surface, mentions) {
+    if (surface.kind === "bot") {
+      var own = botById(surface.targetId);
+      return own ? [own] : [];
+    }
+    var mentioned = [];
+    var ids = mentions ? uniqueMentionIds(mentions) : [];
+    for (var i = 0; i < ids.length; i++) {
+      var bot = botById(String(ids[i]));
+      if (bot && !bot.deletedAt) { mentioned.push(bot); }
+    }
+    if (mentioned.length) { return mentioned; }
+    if (surface.kind === "group") { return groupMembers(surface.targetId); }
+    return repoBots(surface.targetId);
+  }
+
+  // 仍保留单数形式给「发给谁」之外的只读调用点（例如状态提示）。
+  function addressedBot(surface) {
+    var list = addressedBots(surface, null);
+    return list.length ? list[0] : null;
   }
   function repoBots(repoId) {
     var out = [];
@@ -9814,9 +9880,37 @@ INDEX_HTML: Final = """<!doctype html>
     return 1;
   }
 
+  /** U18：一个群聊可以同时有**多条**回答（广播），所以"在跑"不再是一个布尔量。
+   *
+   * `surface.activeRuns` 是 runId → state 的表；`surface.running` 由它派生（见 `syncRunning`）。
+   * 否则第一个人答完就会把输入条解锁、把停止按钮变回发送，而另外三个人还在路上。
+   */
+  function trackRun(surface, runId, state) {
+    if (!surface || !runId) { return; }
+    if (!surface.activeRuns) { surface.activeRuns = {}; }
+    if (RUN_ACTIVE_STATES[state]) { surface.activeRuns[String(runId)] = String(state); }
+    else { delete surface.activeRuns[String(runId)]; }
+    surface.running = Object.keys(surface.activeRuns).length > 0;
+  }
+
+  function activeRunIds(surface) {
+    if (!surface || !surface.activeRuns) { return []; }
+    return Object.keys(surface.activeRuns);
+  }
+
+  function runningCount(surface) { return activeRunIds(surface).length; }
+
   function stopChatRun(surface) {
     if (!surface || !surface.running || !surface.threadId) { return; }
     surface.stopping = true;
+    // U18：广播时有几条在跑就停几条。`thread.interrupt` 只认"最新那一个"，所以先让它停掉最新
+    // 的，再把**其余的**逐个 `run.cancel`（终态一律由 `run.updated` 收口，UI 不自己宣布"停了"）。
+    var extraRunIds = activeRunIds(surface).slice();
+    for (var e = 0; e < extraRunIds.length; e++) {
+      (function (runId) {
+        request("run.cancel", { runId: runId }, function () { /* 终态由 run.updated 收口 */ });
+      }(extraRunIds[e]));
+    }
     syncChatComposer(surface);
     request("thread.interrupt", { threadId: surface.threadId }, function (err, data) {
       if (err) {
@@ -9882,9 +9976,10 @@ INDEX_HTML: Final = """<!doctype html>
       return true;
     }
     if (frame.topic === "run.started") {
-      surface.running = true;
+      trackRun(surface, String(data.runId || ""), "running");
       surface.runId = String(data.runId || "");
-      setChatStatus(surface, "running", runOrdinalFor(surface));
+      setChatStatus(surface, runningCount(surface) > 1 ? "running_many" : "running",
+        runOrdinalFor(surface), runningCount(surface));
       syncChatComposer(surface);
       return true;
     }
@@ -10308,15 +10403,24 @@ INDEX_HTML: Final = """<!doctype html>
   function onRunUpdated(surface, data) {
     var state = String(data.state || "");
     if (RUN_ACTIVE_STATES[state]) {
-      surface.running = true;
+      trackRun(surface, String(data.runId || ""), state);
       if (data.runId) { surface.runId = String(data.runId); }
-      setChatStatus(surface, state === "waiting_approval" ? "waiting_approval" : "running",
-        runOrdinalFor(surface));
+      var many = runningCount(surface) > 1;
+      setChatStatus(surface,
+        state === "waiting_approval" ? "waiting_approval" : (many ? "running_many" : "running"),
+        runOrdinalFor(surface), runningCount(surface));
       syncChatComposer(surface);
       return;
     }
-    // 终态：running 归零**只在这里**（规格 D6：UI 的「停了」必须由内核说了算）
+    // 终态：这个 run 离开活跃集合；**全部**结束才算"停了"（规格 D6：由内核说了算）
+    trackRun(surface, String(data.runId || ""), state);
     var wasStopping = surface.stopping;
+    if (runningCount(surface) > 0) {
+      // 广播里还有别的 Bot 在答：状态跟着剩下的人走，输入条保持"停止"而不是"发送"。
+      setChatStatus(surface, "running_many", runOrdinalFor(surface), runningCount(surface));
+      syncChatComposer(surface);
+      return;
+    }
     surface.running = false;
     surface.stopping = false;
     if (state === "failed") {

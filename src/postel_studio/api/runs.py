@@ -29,6 +29,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Final, Protocol, cast
 
@@ -437,12 +438,18 @@ class RunsService:
         thread = self._store.get_thread(thread_id)
         if thread is None:
             raise _fail(INVALID_PARAMS, "找不到这个会话")
-        bot_id = self._responding_bot(params, thread)
-        bot = self._bots.get_global(bot_id)
-        if bot is None or bot.deleted:
-            raise _fail(INVALID_PARAMS, "找不到这个 Bot")
-        if self._store.active_run_for_bot(bot_id) is not None:
-            raise _fail(RUN_BUSY, MSG_RUN_BUSY)
+        # U18：群聊里**不 @ 任何人**就是 broadcast —— 一个回答不够，成员各自答一条；
+        # @ 了谁就只答那一个。`botIds` 是这条规则的载体（`bot` 线程忽略它：那是私聊）。
+        targets = self._fanout_targets(params, thread)
+        bots = []
+        for target in targets:
+            bot = self._bots.get_global(target)
+            if bot is None or bot.deleted:
+                raise _fail(INVALID_PARAMS, "找不到这个 Bot")
+            # 全部先查完再写：一个已经被占用的 Bot 不该让半条消息落库（要么都派，要么都不派）。
+            if self._store.active_run_for_bot(target) is not None:
+                raise _fail(RUN_BUSY, MSG_RUN_BUSY)
+            bots.append(bot)
         message = self._store.insert_message(
             thread_id,
             role="user",
@@ -455,19 +462,53 @@ class RunsService:
             "thread.message.created",
             {"threadId": thread_id, "message": self._message_payload(message)},
         )
-        try:
-            run = self._store.insert_run(
-                thread_id, bot_id, origin="user", provider=bot.provider, model=bot.model
+        runs: list[RunRow] = []
+        for bot in bots:
+            try:
+                run = self._store.insert_run(
+                    thread_id, bot.bot_id, origin="user", provider=bot.provider, model=bot.model
+                )
+            except StoreStateError:
+                raise
+            except Exception as exc:  # sqlite3.IntegrityError from runs_active_per_bot
+                raise _fail(RUN_BUSY, MSG_RUN_BUSY) from exc
+            runs.append(run)
+            self._publish(
+                "run.updated", {"runId": run.run_id, "threadId": thread_id, "state": run.state}
             )
-        except StoreStateError:
-            raise
-        except Exception as exc:  # sqlite3.IntegrityError from runs_active_per_bot
-            raise _fail(RUN_BUSY, MSG_RUN_BUSY) from exc
-        self._publish(
-            "run.updated", {"runId": run.run_id, "threadId": thread_id, "state": run.state}
-        )
-        self._spawn(lambda: self.execute(run.run_id))
-        return {"message": self._message_payload(message), "run": run_payload(run, None)}
+            # 绑定到这一次迭代的值：循环变量本身会在下一轮被改写（ruff B023 的理由）。
+            # `functools.partial` 而不是带默认参数的 lambda —— mypy 推不出后者的类型。
+            self._spawn(partial(self.execute, run.run_id))
+        first = runs[0]
+        return {
+            "message": self._message_payload(message),
+            "run": run_payload(first, None),
+            # 追加字段（老客户端只读 `run`，行为不变）：一条消息派出去的每一个回合。
+            "runs": [run_payload(run, None) for run in runs],
+        }
+
+    def _fanout_targets(self, params: Mapping[str, object], thread: object) -> list[str]:
+        """Who answers this message (U18).
+
+        - a `bot` thread: its own Bot, always one (a private chat has one participant);
+        - a `group`/`repo` thread: the explicit `botIds` when the page sent one, else the single
+          `botId` it always sent. The *rule* (how many, and which) is the page's — it knows the
+          member list and the mention chips — while this method only validates the count/shape so
+          the kernel cannot be asked to fan out to a thousand Bots.
+        """
+        kind = getattr(thread, "kind", "")
+        if kind == "bot":
+            return [self._responding_bot(params, thread)]
+        if params.get("botIds") is not None:
+            raw = protocol.require_list_of_ids(
+                params, "botIds", max_items=protocol.GROUP_FANOUT_MAX
+            )
+            # 去重但保持顺序：同一个人答两次没有意义。
+            seen: dict[str, None] = {}
+            for item in raw:
+                seen.setdefault(item, None)
+            return list(seen)
+        return [self._responding_bot(params, thread)]
 
     def interrupt_thread(self, params: dict[str, object]) -> dict[str, object]:
         """`thread.interrupt {threadId}`: cancel the thread's active run (idempotent)."""
@@ -572,6 +613,10 @@ class RunsService:
                             "threadId": run.thread_id,
                             "runId": run.run_id,
                             "messageId": assistant_id,
+                            # U18：群聊广播之后同一个会话里会**同时**有好几条回答，所以
+                            # "这句话是谁说的" 必须在增量帧里就有——页面拿它在第一帧画气泡，
+                            # 等 `message.created` 才画会让四个人共用一个名字（实测过）。
+                            "botId": run.bot_id,
                             "delta": event.delta,
                         },
                     )

@@ -301,12 +301,19 @@ def test_page_composer_keeps_drafts_and_disables_when_disconnected() -> None:
 
 
 def test_page_repo_and_group_address_a_real_bot() -> None:
-    """**U02-S29/S31/S32**：群聊/仓库线程点名第一个真实成员，输入条上写明「发给谁」。"""
+    """**U02-S29/S31/S32**：群聊/仓库线程交给**真实的**成员，输入条上写明「发给谁」。
+
+    U18 改了这条规则本身：不 @ 任何人时群里**每个**成员各答一条（Rakazo 语义），@ 了谁就只答
+    谁。断言因此从"取第一个成员"变成"取哪一组"，而"不写死一个人"这一点没变。
+    """
     js = _js(_page())
-    assert "function addressedBot(surface) {" in js
-    assert "params.botId = addr.botId;" in js
+    assert "function addressedBots(surface, mentions) {" in js
+    assert "params.botIds = targetIds;" in js
     assert "function updateRouteLabel(surface) {" in js
-    assert 'surface.route.textContent = bot ? "发给 " + String(bot.name || "") : "";' in js
+    assert 'surface.route.textContent = "发给 " + names[0];' in js
+    # 多人的两种情况：@ 过 → 「@ N 个」；没 @ → 「全员 N 个」。两种都必须看得出来。
+    fanout_label = 'surface.route.textContent = (viaMentions ? "@ " : "全员 ")'
+    assert fanout_label in js
     assert "function repoBots(repoId) {" in js
 
 

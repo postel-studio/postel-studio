@@ -1697,14 +1697,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # ---- U02：会话的两条硬约束（停止必须等终态 / 重连补齐必须幂等；09 §2.1）----
     (
         "postel_studio/web/assets.py",
-        "    surface.stopping = true;\n    syncChatComposer(surface);\n"
-        '    request("thread.interrupt", { threadId: surface.threadId }, function (err, data) {\n',
+        # U18 wrapped the interrupt in a fan-out cancel (several Bots may be answering), so the
+        # anchor is the *first* thing the stop path does: enter "stopping", then tell the kernel.
+        "    surface.stopping = true;\n",
         # 注入：点停止就地写「已停止」+ 系统提示，不等 `run.updated` 的终态
         "    surface.stopping = true;\n"
         '    setChatStatus(surface, "cancelled", null);\n'
         '    appendSystemChip(surface, "已停止当前回合 · 工作流与排队消息保留", false);\n'
-        "    surface.running = false;\n    syncChatComposer(surface);\n"
-        '    request("thread.interrupt", { threadId: surface.threadId }, function (err, data) {\n',
+        "    surface.running = false;\n",
         _target_test("test_page_stop_waits_for_the_terminal_run_state", file="test_u02_chat"),
         "U02 #1：停止不等终态就写「已停止」（UI 自己的状态与 run.updated 打架，D6 被拆）",
     ),
