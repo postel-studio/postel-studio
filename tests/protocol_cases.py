@@ -592,7 +592,11 @@ REMOVED = Payload(("removed",), optional=("repoId", "botId", "folderId", "groupI
 DELETED_BOT = Payload(("removed", "botId", "deletedAt", "cancelledTaskIds"), exact=True)
 SUBSCRIBE_RESULT = Payload(("topics",), exact=True)
 THREAD_SUBSCRIBE_RESULT = Payload(("threadId", "topics"), exact=True)
-SEND_RESULT = Payload(("message", "run"), exact=True, nested={"message": MESSAGE, "run": RUN})
+# U18: `runs` is the additive field (one entry per Bot the message went to). `run` stays for
+# older clients; `exact=True` means this list is the whole documented shape.
+SEND_RESULT = Payload(
+    ("message", "run", "runs"), exact=True, nested={"message": MESSAGE, "run": RUN}
+)
 RETRY_RESULT = Payload(("run",), exact=True, nested={"run": RUN})
 INTERRUPT_RESULT = Payload(("threadId", "runId", "interrupted"), exact=True)
 APPROVAL_DECISION = Payload(
