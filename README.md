@@ -11,7 +11,7 @@ branches, checks and pull requests — not chat replies.
 - **Pluggable agents**: the product is an agent adapter layer, not another agent kernel.
 - **Local execution first**, optional remote sandbox. Git platform agnostic.
 
-> Status: **M4 shipped** (`v0.3.0` — schema v10, upgrading in place from `v0.2.0`/v7 with
+> Status: **M4 shipped** (`v0.4.0` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7 with
 > `.vN.bak` snapshots; see [the upgrade guide](docs/upgrade-guide.md)). A local kernel
 > serves a web workbench where you can bind a repository, dispatch work to a Bot, review its
 > candidate diffs, and approve a candidate — with crash recovery, a permission gate that blocks
@@ -46,10 +46,10 @@ not for installing.)
 
 The kernel listens on `127.0.0.1` only and picks a free port by default (`--port 0`; pass
 `--port 7777` to pin one). `postel-studio --version` prints the release you installed. On
-`v0.3.0` it prints:
+`v0.4.0` it prints:
 
 ```text
-Postel Studio 内核 v0.3.0 已启动
+Postel Studio 内核 v0.4.0 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel

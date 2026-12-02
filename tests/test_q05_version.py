@@ -66,8 +66,8 @@ HISTORICAL_GLOBS = (
 HISTORICAL_PHRASES = (
     "截至 S20（`v0.2.0`）",
     "`v0.2.0` on PyPI",
-    "upgrading in place from `v0.2.0`/v7",
-    "从 `v0.2.0`/v7 原地升级",
+    "upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7",
+    "从 `v0.3.0`/v10 与 `v0.2.0`/v7 原地升级",
 )
 
 #: Files that must **state the current version** (Q05 §1 "where the number lives"). Path → the

@@ -55,6 +55,22 @@ SOURCE_ROOT = REPO_ROOT / "src"
 RUN_TIMEOUT_SECONDS = 120
 
 
+def _current_runtime_version() -> str:
+    """The version this tree claims — read, never written down.
+
+    Q05 #2 injects a disagreement between the runtime number and the wheel's. Pinning the anchor
+    to a literal (`0.3.0`) made the injection silently vanish on the next release: the anchor
+    matched nothing and the harness reported "0 hits". Reading the value keeps the injection alive
+    across bumps, which is what it is for.
+    """
+    import postel_studio
+
+    return postel_studio.__version__
+
+
+_RUNTIME_VERSION_LITERAL = f'__version__ = "{_current_runtime_version()}"'
+
+
 def _target_test(name: str, *, file: str = "test_bind") -> str:
     """被测测试的节点 id。
 
@@ -2041,7 +2057,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "postel_studio/__init__.py",
-        '__version__ = "0.3.0"',
+        _RUNTIME_VERSION_LITERAL,
         '__version__ = "9.9.9"',
         _target_test("test_pyproject_and_runtime_agree", file="test_q05_version"),
         "Q05 #2：只改运行时版本号（bump 半落地：wheel 名与 `--version` 分家）",

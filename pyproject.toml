@@ -1,6 +1,6 @@
 [project]
 name = "postel-studio"
-version = "0.3.0"
+version = "0.4.0"
 description = "以仓库为第一视图的 Agent 工作台"
 readme = "README.md"
 license = "MIT"
