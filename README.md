@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/01-bot-chat.png" alt="Postel Studio: a Bot conversation, Markdown rendering, and the detail panel" width="880">
+<img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/01-bot-chat.png" alt="Postel Studio: a Bot conversation, Markdown rendering, and the detail panel" width="880">
 
 <h1>Postel Studio</h1>
 
@@ -16,7 +16,7 @@ are stopped <i>before</i> they run.</p>
 
 </div>
 
-> Status: **M4 shipped** (`v0.4.2` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7
+> Status: **M4 shipped** (`v0.4.3` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7
 > with `.vN.bak` snapshots; see [the upgrade guide](docs/upgrade-guide.md)).
 
 ---
@@ -54,16 +54,16 @@ The full path of one request, and which layer may import which, live in the
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/03-group-broadcast.png" alt="Group chat broadcast: no mention means everyone answers"></td>
-<td width="50%"><img src="docs/media/02-approval.png" alt="Approval card: allow / don't ask again this run / deny"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/03-group-broadcast.png" alt="Group chat broadcast: no mention means everyone answers"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/02-approval.png" alt="Approval card: allow / don't ask again this run / deny"></td>
 </tr>
 <tr>
 <td><b>A group message is a broadcast</b><br>No mention → every Bot in the group answers. Mention someone → only they do. The composer says which: 「全员 3 个」.</td>
 <td><b>Actions stop at the gate</b><br>A high-risk tool call parks: allow / don't ask again this run / deny. The card names the tool and the risk.</td>
 </tr>
 <tr>
-<td><img src="docs/media/04-repo-code.png" alt="Repository view: real file tree, commits, language breakdown"></td>
-<td><img src="docs/media/05-models.png" alt="Settings → model: provider list and default model"></td>
+<td><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/04-repo-code.png" alt="Repository view: real file tree, commits, language breakdown"></td>
+<td><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/05-models.png" alt="Settings → model: provider list and default model"></td>
 </tr>
 <tr>
 <td><b>The repository view is real</b><br>File tree, commits, contributors and language shares come from local git and the kernel — nothing is painted on.</td>
@@ -71,7 +71,7 @@ The full path of one request, and which layer may import which, live in the
 </tr>
 </table>
 
-<img src="docs/media/06-bot-panel.png" alt="Bot detail panel: workspace, role, permission, model" width="880">
+<img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/06-bot-panel.png" alt="Bot detail panel: workspace, role, permission, model" width="880">
 
 The Bot's right-hand panel is its record: workspace (which checkout it stands in), role
 (manager / worker), permission (L2), model and reasoning level, approval mode. Every row is
@@ -88,7 +88,7 @@ uv tool install postel-studio && postel-studio serve
 The kernel listens on `127.0.0.1` only and picks a free port by default:
 
 ```text
-Postel Studio 内核 v0.4.2 已启动
+Postel Studio 内核 v0.4.3 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel

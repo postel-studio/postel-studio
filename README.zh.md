@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/01-bot-chat.png" alt="Postel Studio：Boot 对话、Markdown 渲染、右侧详情栏" width="880">
+<img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/01-bot-chat.png" alt="Postel Studio：Boot 对话、Markdown 渲染、右侧详情栏" width="880">
 
 <h1>Postel Studio</h1>
 
@@ -15,7 +15,7 @@
 
 </div>
 
-> 状态：**M4 已交付**（`v0.4.2` — schema v13，从 `v0.3.0`/v10 与 `v0.2.0`/v7 原地升级并留下
+> 状态：**M4 已交付**（`v0.4.3` — schema v13，从 `v0.3.0`/v10 与 `v0.2.0`/v7 原地升级并留下
 > `.vN.bak` 快照，口径见[升级指南](docs/upgrade-guide.md)）。
 
 ---
@@ -51,16 +51,16 @@ flowchart LR
 
 <table>
 <tr>
-<td width="50%"><img src="docs/media/03-group-broadcast.png" alt="群聊广播：不 @ 就是全员各答一条"></td>
-<td width="50%"><img src="docs/media/02-approval.png" alt="审批卡：允许 / 本回合不再问 / 拒绝"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/03-group-broadcast.png" alt="群聊广播：不 @ 就是全员各答一条"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/02-approval.png" alt="审批卡：允许 / 本回合不再问 / 拒绝"></td>
 </tr>
 <tr>
 <td><b>群聊是广播，不是私聊</b><br>不 @ 任何人 → 群里每个 Bot 各答一条；@ 了谁 → 只有他答。输入条明示「全员 3 个」。</td>
 <td><b>动作在执行前过闸</b><br>高风险工具调用停下来等人：允许 / 本回合不再问（同类不再弹）/ 拒绝。</td>
 </tr>
 <tr>
-<td><img src="docs/media/04-repo-code.png" alt="仓库视图：真实文件树、提交、语言占比"></td>
-<td><img src="docs/media/05-models.png" alt="设置 → 模型：提供商列表与默认模型"></td>
+<td><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/04-repo-code.png" alt="仓库视图：真实文件树、提交、语言占比"></td>
+<td><img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/05-models.png" alt="设置 → 模型：提供商列表与默认模型"></td>
 </tr>
 <tr>
 <td><b>仓库视图是真的</b><br>文件树、提交、贡献者、语言占比都来自本地 git 与内核，不是画的。</td>
@@ -68,7 +68,7 @@ flowchart LR
 </tr>
 </table>
 
-<img src="docs/media/06-bot-panel.png" alt="Bot 右侧详情：工作区、角色、权限、模型" width="880">
+<img src="https://raw.githubusercontent.com/postel-studio/postel-studio/main/docs/media/06-bot-panel.png" alt="Bot 右侧详情：工作区、角色、权限、模型" width="880">
 
 Bot 的右侧详情就是它的档案：工作区（它现在站在哪个检出）、角色（manager / worker）、权限（L2）、
 模型与推理档位、审批模式 —— 全部可点、全部落库。
@@ -84,7 +84,7 @@ uv tool install postel-studio && postel-studio serve
 内核只监听 `127.0.0.1`，默认挑一个空闲端口：
 
 ```text
-Postel Studio 内核 v0.4.2 已启动
+Postel Studio 内核 v0.4.3 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel
