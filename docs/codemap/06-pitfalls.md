@@ -2736,3 +2736,31 @@ keydown 会**插到** `Runtime.evaluate` 前面。`.closing` 加完 140 ms 后�
 **通用判据**：`exit=1 checks=0 failed=0` 这种"什么都没跑就红了"的形状，第一个怀疑对象是**环境**
 （盘/端口/权限/二进制缺失），不是产品逻辑。门禁必须把"环境不可用"和"断言失败"分开展示——
 把前者报成后者，下一个人就会去修一个不存在的竞态。
+
+### T123 ❌ 内部名字能上线，不代表线上名字合法：带点的工具名让**每一跑**都被 provider 拒（U14 已修）
+
+**现象**：用户在真实 provider 上发第一句话就得到「模型提供方拒绝了这次请求」。`run.error` 的
+`code` 是 `provider_invalid`，`message` 只写了 `(invalid_request_error)`，看不出是哪一项。
+
+**根因**：我们把内部工具名 `fs.read` / `fs.write` / `fs.patch` / `exec.run` / `git.status` /
+`git.diff` **原样**写进 `tools[].function.name`，而 OpenAI Chat Completions 这一族的合法名是
+`^[a-zA-Z0-9_-]+$` —— 点不合法。请求里只要带工具（也就是**每一跑**），provider 在模型看到请求
+之前就回 400：
+
+```
+Invalid 'tools[0].function.name': string does not match pattern.
+Expected a string that matches the pattern '^[a-zA-Z0-9_-]+$'.
+```
+
+**为什么 3000 个测试没抓到**：所有 provider 测试都用本地 stub，它们把 body 当 JSON 收下、
+**从不校验** `function.name` 的形状。缺的不是一个断言，而是一条守卫：**"我们发出去的东西符合
+provider 的规则吗"**。真实 provider 会校验，stub 不会。
+
+**正解（U14）**：适配器这一层做双向映射 —— `wire_tool_name()` 把 `.` 换成 `_`（内部名字一个都
+不改，注册表/审批/审计/事件里仍是点），`tool_name_map()` 从**这次请求自己的** `request.tools`
+建 `线上名 → 内部名` 表并在入站时还原，历史回放（`_wire_tool_calls`）同样用线上名。
+不能编码或两个名字撞车的，在**发请求之前**报 `provider_invalid`，而不是发出去等一个无法诊断的 400。
+未知的线上名原样透传，交给 loop 的"没有这个工具"路径。
+
+**别再踩**：给任何"我们发给外部系统的标识符"加一条**形状守卫**测试（名字/键/路径/头），
+并问一句「我们的 stub 会不会接受任何东西」。会，就说明这类缺陷躲得过去。

@@ -146,7 +146,7 @@ def test_openai_adapter_streams_one_prompt_through_the_loop() -> None:
         body = captured.json_body()
         assert body["stream"] is True
         assert body["messages"][1] == {"role": "user", "content": "hello"}
-        assert body["tools"][0]["function"]["name"] == "fs.read"
+        assert body["tools"][0]["function"]["name"] == "fs_read"  # U14: wire spelling
 
 
 def test_openai_adapter_tool_round_trip_uses_second_request_history() -> None:
@@ -193,7 +193,7 @@ def test_openai_adapter_tool_round_trip_uses_second_request_history() -> None:
                 {
                     "id": "call_1",
                     "type": "function",
-                    "function": {"name": "fs.read", "arguments": '{"path": "README.md"}'},
+                    "function": {"name": "fs_read", "arguments": '{"path": "README.md"}'},
                 }
             ],
         }

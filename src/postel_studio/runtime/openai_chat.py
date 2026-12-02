@@ -58,6 +58,46 @@ USER_AGENT: Final = "postel-studio-runtime"
 # mixed-case or punctuated is dropped, so an error body can never smuggle text into the message.
 _SAFE_TOKEN = re.compile(r"[a-z0-9_.-]{1,64}")
 
+# The providers' own rule for a function name (OpenAI/DeepSeek: `Invalid 'tools[0].function.name':
+# string does not match pattern '^[a-zA-Z0-9_-]+$'`). Our internal names are dotted
+# (`fs.read`, `git.diff`), so they **cannot** go on the wire as-is — every run with a real provider
+# was rejected with HTTP 400 until this mapping existed (U14).
+_WIRE_TOOL_NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+
+
+def wire_tool_name(name: str) -> str:
+    """The provider-safe function name for an internal tool name (`.` → `_`).
+
+    Injective over the internal namespace because tool names never contain `_` (they are
+    `namespace.verb`); :func:`tool_name_map` asserts that instead of trusting it.
+    """
+    return name.replace(".", "_")
+
+
+def tool_name_map(tools: tuple[ToolDescriptor, ...]) -> dict[str, str]:
+    """`wire name → internal name` for one request, validated.
+
+    Raises :class:`ProviderError` when a tool name cannot be expressed on the wire (rather than
+    sending a request the provider will reject): the mapping is what makes a call round-trip, so a
+    collision or an unencodable name is a **local** bug and must fail before the network.
+    """
+    mapping: dict[str, str] = {}
+    for tool in tools:
+        wire = wire_tool_name(tool.name)
+        if not _WIRE_TOOL_NAME.fullmatch(wire):
+            raise ProviderError(
+                "provider_invalid",
+                f"tool {tool.name!r} cannot be expressed as a provider function name",
+            )
+        if wire in mapping:
+            raise ProviderError(
+                "provider_invalid",
+                f"tools {mapping[wire]!r} and {tool.name!r} both map to {wire!r}",
+            )
+        mapping[wire] = tool.name
+    return mapping
+
+
 # Static, safe phrases per normalised kind. The message is never built from response text.
 _STATUS_MESSAGES: dict[ProviderErrorCode, str] = {
     "provider_auth": "provider rejected the credentials",
@@ -162,7 +202,7 @@ class OpenAIChatProvider:
                 "provider_invalid", "provider sent a malformed HTTP response"
             ) from None
         try:
-            async for chunk in self._read_chunks(response):
+            async for chunk in self._read_chunks(response, tool_name_map(request.tools)):
                 yield chunk
         finally:
             await asyncio.to_thread(response.close)
@@ -180,7 +220,7 @@ class OpenAIChatProvider:
         return cast(http.client.HTTPResponse, response)
 
     async def _read_chunks(
-        self, response: http.client.HTTPResponse
+        self, response: http.client.HTTPResponse, names: Mapping[str, str]
     ) -> AsyncIterator[ProviderChunk]:
         finished = False
         saw_line = False
@@ -205,7 +245,7 @@ class OpenAIChatProvider:
                 continue
             if isinstance(parsed, _Done):
                 break
-            for chunk in _chunks_from_payload(parsed):
+            for chunk in _chunks_from_payload(parsed, names):
                 if isinstance(chunk, FinishChunk):
                     if finished:
                         raise ProviderError(
@@ -274,12 +314,16 @@ def _wire_messages(request: ProviderRequest) -> list[dict[str, Any]]:
 
 
 def _wire_tools(tools: tuple[ToolDescriptor, ...]) -> list[dict[str, Any]]:
-    """Map tool descriptors onto OpenAI function schemas."""
+    """Map tool descriptors onto OpenAI function schemas.
+
+    `function.name` is the **wire** name (`fs.read` → `fs_read`): the providers' own pattern is
+    `^[a-zA-Z0-9_-]+$`, so a dotted name is rejected with HTTP 400 before the model ever sees it.
+    """
     return [
         {
             "type": "function",
             "function": {
-                "name": tool.name,
+                "name": wire_tool_name(tool.name),
                 "description": tool.description,
                 "parameters": dict(tool.input_schema),
             },
@@ -299,7 +343,7 @@ def _wire_tool_calls(tool_calls: tuple[ToolCallRef, ...]) -> list[dict[str, Any]
         {
             "id": call.id,
             "type": "function",
-            "function": {"name": call.name, "arguments": call.arguments},
+            "function": {"name": wire_tool_name(call.name), "arguments": call.arguments},
         }
         for call in tool_calls
     ]
@@ -324,8 +368,14 @@ def _parse_sse_line(line: str) -> Mapping[str, Any] | _Done | None:
     return cast(Mapping[str, Any], payload)
 
 
-def _chunks_from_payload(payload: Mapping[str, Any]) -> Iterator[ProviderChunk]:
-    """Translate one SSE JSON payload into normalised chunks (D2/D3)."""
+def _chunks_from_payload(
+    payload: Mapping[str, Any], names: Mapping[str, str] | None = None
+) -> Iterator[ProviderChunk]:
+    """Translate one SSE JSON payload into normalised chunks (D2/D3).
+
+    ``names`` maps a wire function name back to the internal tool name (`fs_read` → `fs.read`), so
+    nothing above this module ever sees the wire spelling.
+    """
     error = payload.get("error")
     if error is not None:
         raise _error_from_object(error)
@@ -341,7 +391,7 @@ def _chunks_from_payload(payload: Mapping[str, Any]) -> Iterator[ProviderChunk]:
         choice_payload = _as_object(choice, "choices entry")
         delta = choice_payload.get("delta")
         if delta is not None:
-            yield from _chunks_from_delta(_as_object(delta, "choice delta"))
+            yield from _chunks_from_delta(_as_object(delta, "choice delta"), names)
         finish_reason = choice_payload.get("finish_reason")
         if finish_reason is not None:
             if not isinstance(finish_reason, str):
@@ -352,7 +402,9 @@ def _chunks_from_payload(payload: Mapping[str, Any]) -> Iterator[ProviderChunk]:
         yield UsageChunk(usage=usage)
 
 
-def _chunks_from_delta(delta: Mapping[str, Any]) -> Iterator[ProviderChunk]:
+def _chunks_from_delta(
+    delta: Mapping[str, Any], names: Mapping[str, str] | None = None
+) -> Iterator[ProviderChunk]:
     """Translate one choice's ``delta`` object (content / reasoning / tool call fragments)."""
     content = delta.get("content")
     if content is not None:
@@ -371,10 +423,10 @@ def _chunks_from_delta(delta: Mapping[str, Any]) -> Iterator[ProviderChunk]:
     tool_calls = delta.get("tool_calls")
     if tool_calls is not None:
         for entry in _as_list(tool_calls, "tool_calls"):
-            yield _tool_call_chunk(entry)
+            yield _tool_call_chunk(entry, names)
 
 
-def _tool_call_chunk(entry: object) -> ToolCallChunk:
+def _tool_call_chunk(entry: object, names: Mapping[str, str] | None = None) -> ToolCallChunk:
     """Translate one wire ``tool_calls`` entry into a :class:`ToolCallChunk` fragment."""
     payload = _as_object(entry, "tool_calls entry")
     raw_index = payload.get("index", 0)
@@ -387,6 +439,10 @@ def _tool_call_chunk(entry: object) -> ToolCallChunk:
         function_payload = _as_object(function, "tool_calls.function")
         name = _text_or_none(function_payload.get("name"))
         arguments = _arguments_delta(function_payload.get("arguments"))
+    if name is not None and names:
+        # `fs_read` on the wire is `fs.read` inside the kernel; an unknown wire name is passed
+        # through unchanged so the loop's own "no such tool" path can answer it honestly.
+        name = names.get(name, name)
     return ToolCallChunk(
         index=raw_index,
         id=_text_or_none(payload.get("id")),

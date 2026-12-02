@@ -173,34 +173,37 @@ conformance（R09）仍然不在本包。
 | `OPENAI_CHAT_PATH` | 53 | `"/chat/completions"`：这个适配器唯一允许的端点 | `endpoint_for`、测试 |
 | `DEFAULT_TIMEOUT_SECONDS` | 54 | 默认 HTTP 超时 30s | `OpenAIChatConfig` |
 | `USER_AGENT` | 55 | 请求 UA（不含密钥） | `_open` |
+| `_WIRE_TOOL_NAME` | 65 | provider 对 `function.name` 的命名规则（`^[a-zA-Z0-9_-]{1,64}$`）；我们内部名带点，**不能**原样上线 | `tool_name_map` |
+| `wire_tool_name` | 68 | 内部工具名 → 线上名（`.` → `_`）；U14 | `_wire_tools`、`_wire_tool_calls`、`tool_name_map` |
+| `tool_name_map` | 77 | 一次请求的 `线上名 → 内部名` 表；校验合法性与单射，不合法**发请求前**就报错 | `_stream`、`_read_chunks` |
 | `_SAFE_TOKEN` | 59 | 允许进入错误消息的 provider token 白名单正则（D5） | `_safe_token` |
-| `_STATUS_MESSAGES` | 62 | 每种归一码的静态安全文案（从不用响应体拼消息） | `_http_error`、`_error_from_object` |
-| `_ERROR_HINTS` | 71 | provider 错误 token → 归一码的映射表 | `_error_code_from_detail` |
-| `OpenAIChatConfig` | 89 | base_url + api_key（`repr=False`）+ model id + 能力位 + 超时（D9） | 组合根、测试 |
-| `OpenAIChatConfig.__post_init__` | 102 | 构造期校验 URL/scheme/key/model/timeout，不碰网络 | 构造时 |
-| `endpoint_for` | 113 | base_url → `/chat/completions`（去重尾斜杠） | `OpenAIChatProvider.__init__`、测试 |
-| `OpenAIChatProvider` | 118 | Chat Completions 的 `ModelProvider` 实现（`provider="openai_chat"`） | R03 loop、组合根 |
-| `OpenAIChatProvider.stream` | 134 | **同步**校验 model 绑定后返回 async iterator（D1/D6） | R03 loop |
-| `OpenAIChatProvider._stream` | 145 | POST + 状态/传输错误归一 + SSE 读取；`finally` 关响应 | 自身 |
-| `OpenAIChatProvider._open` | 170 | blocking `urlopen`（在 worker 线程里跑），带 Bearer 头与超时 | `_stream` |
-| `OpenAIChatProvider._read_chunks` | 182 | SSE 行循环：D3 的 finish/usage 不变量、无 finish/空 body 报错 | `_stream` |
-| `_wire_body` | 241 | 归一请求 → Chat Completions body（`stream: true`，有工具才带 tools） | `_stream`、测试 |
-| `_wire_messages` | 259 | system prompt 置顶 + provider-neutral 消息映射（含 `tool_call_id`/`name`/`tool_calls`） | `_wire_body` |
-| `_wire_tools` | 276 | `ToolDescriptor` → OpenAI function schema | `_wire_body` |
-| `_wire_tool_calls` | 291 | **R03**：assistant 历史里的 `ToolCallRef` → wire `tool_calls`（arguments 原文回放） | `_wire_messages` |
-| `_parse_sse_line` | 308 | 一行 SSE → payload / `[DONE]` / 忽略；坏 JSON 抛 `provider_invalid` | `_read_chunks` |
-| `_chunks_from_payload` | 327 | 一个 SSE payload → 归一 chunk（choices/delta/usage/流内 error） | `_read_chunks` |
-| `_chunks_from_delta` | 355 | delta → text / thinking / tool-call 片段 | `_chunks_from_payload` |
-| `_tool_call_chunk` | 377 | wire tool_calls 条目 → `ToolCallChunk` | `_chunks_from_delta` |
-| `_usage_from_payload` | 398 | wire usage → R01 `Usage`（含 `cached_tokens`） | `_chunks_from_payload` |
-| `_http_error` | 418 | HTTP status + body → 安全的归一 `ProviderError`（D5） | `_stream`、测试 |
-| `_normalise_status` | 429 | 状态码 + provider token → 归一码（D5 表） | `_http_error` |
-| `_error_from_object` | 447 | 流内 `{"error": …}` → 归一错误 | `_chunks_from_payload` |
-| `_error_code_from_detail` | 457 | 安全 token → 归一码（context/rate/auth/network 提示） | 状态/流内错误映射 |
-| `_error_detail` | 466 | 只从 `error.code` / `error.type` 提取**整个**安全 token（绝不取 `error.message`） | 错误映射 |
-| `_safe_token` | 482 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
-| `_json_object_or_none` | 489 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
-| `_read_http_error` | 499 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
+| `_STATUS_MESSAGES` | 102 | 每种归一码的静态安全文案（从不用响应体拼消息） | `_http_error`、`_error_from_object` |
+| `_ERROR_HINTS` | 111 | provider 错误 token → 归一码的映射表 | `_error_code_from_detail` |
+| `OpenAIChatConfig` | 129 | base_url + api_key（`repr=False`）+ model id + 能力位 + 超时（D9） | 组合根、测试 |
+| `OpenAIChatConfig.__post_init__` | 142 | 构造期校验 URL/scheme/key/model/timeout，不碰网络 | 构造时 |
+| `endpoint_for` | 153 | base_url → `/chat/completions`（去重尾斜杠） | `OpenAIChatProvider.__init__`、测试 |
+| `OpenAIChatProvider` | 158 | Chat Completions 的 `ModelProvider` 实现（`provider="openai_chat"`） | R03 loop、组合根 |
+| `OpenAIChatProvider.stream` | 174 | **同步**校验 model 绑定后返回 async iterator（D1/D6） | R03 loop |
+| `OpenAIChatProvider._stream` | 185 | POST + 状态/传输错误归一 + SSE 读取；`finally` 关响应 | 自身 |
+| `OpenAIChatProvider._open` | 210 | blocking `urlopen`（在 worker 线程里跑），带 Bearer 头与超时 | `_stream` |
+| `OpenAIChatProvider._read_chunks` | 222 | SSE 行循环：D3 的 finish/usage 不变量、无 finish/空 body 报错 | `_stream` |
+| `_wire_body` | 281 | 归一请求 → Chat Completions body（`stream: true`，有工具才带 tools） | `_stream`、测试 |
+| `_wire_messages` | 299 | system prompt 置顶 + provider-neutral 消息映射（含 `tool_call_id`/`name`/`tool_calls`） | `_wire_body` |
+| `_wire_tools` | 316 | `ToolDescriptor` → OpenAI function schema | `_wire_body` |
+| `_wire_tool_calls` | 335 | **R03**：assistant 历史里的 `ToolCallRef` → wire `tool_calls`（arguments 原文回放） | `_wire_messages` |
+| `_parse_sse_line` | 352 | 一行 SSE → payload / `[DONE]` / 忽略；坏 JSON 抛 `provider_invalid` | `_read_chunks` |
+| `_chunks_from_payload` | 371 | 一个 SSE payload → 归一 chunk（choices/delta/usage/流内 error） | `_read_chunks` |
+| `_chunks_from_delta` | 405 | delta → text / thinking / tool-call 片段 | `_chunks_from_payload` |
+| `_tool_call_chunk` | 429 | wire tool_calls 条目 → `ToolCallChunk` | `_chunks_from_delta` |
+| `_usage_from_payload` | 454 | wire usage → R01 `Usage`（含 `cached_tokens`） | `_chunks_from_payload` |
+| `_http_error` | 474 | HTTP status + body → 安全的归一 `ProviderError`（D5） | `_stream`、测试 |
+| `_normalise_status` | 485 | 状态码 + provider token → 归一码（D5 表） | `_http_error` |
+| `_error_from_object` | 503 | 流内 `{"error": …}` → 归一错误 | `_chunks_from_payload` |
+| `_error_code_from_detail` | 513 | 安全 token → 归一码（context/rate/auth/network 提示） | 状态/流内错误映射 |
+| `_error_detail` | 522 | 只从 `error.code` / `error.type` 提取**整个**安全 token（绝不取 `error.message`） | 错误映射 |
+| `_safe_token` | 538 | 白名单校验：只放行 `[a-z0-9_.-]{1,64}` | `_error_detail` |
+| `_json_object_or_none` | 545 | 错误响应体 → JSON object（失败则 `None`，不影响状态映射） | `_http_error` |
+| `_read_http_error` | 555 | 读 `HTTPError` 的 body 用于状态/细节映射；读失败退化为空 | `_stream` |
 | `_Done` / `_SSE_DONE` | 234 | `[DONE]` 哨兵（identity 比较） | `_parse_sse_line` |
 | `_as_object` / `_as_list` / `_text_or_none` / `_arguments_delta` / `_int_field` | 502–530 | 容错解析器：形状不对一律 `provider_invalid`（不猜） | `_chunks_from_payload` 等 |
 
