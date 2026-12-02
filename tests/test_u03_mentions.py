@@ -424,7 +424,9 @@ def test_page_renders_the_server_marker_model_and_has_no_grammar_of_its_own() ->
     # `bot_<ULID>` 的 id 形状仍然在页面里 —— 那是**写**路径（`mentionUlidOf`），不是 marker 文法
     assert "!/^bot_[0-9A-HJKMNP-TV-Z]{26}$/.test(value)" in js
     # 2) 代码不透明改由服务端保证：页面只按 `parts` 建节点，没有围栏扫描器
-    assert "function renderBodyModel(host, model, raw) {" in js
+    # U17 added an options argument (markdown for assistant text only); the contract is that the
+    # page renders the server's parts model and invents no grammar of its own.
+    assert "function renderBodyModel(host, model, raw, options) {" in js
     for gone in (
         "function matchFenceAt(",
         "function inlineCodeEnd(",

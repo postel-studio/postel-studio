@@ -1137,6 +1137,27 @@ INDEX_HTML: Final = """<!doctype html>
     white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
   .rkb-text code, .rkb-bubble code { font-family: var(--rk-mono); font-size: 12.5px;
     background: var(--rk-secondary); padding: 1px 5px; border-radius: 5px; }
+  /* U17：Bot 的话按 Markdown 渲染时，块级元素要落在这套聊天排版里（README 那套是 16px 正文，
+     直接套过来会让气泡里的字比用户的气泡大一圈）。`.rkb-text[data-md]` 只由
+     `renderChatMarkdown` 写，所以用户的消息永远不会走这些规则。 */
+  .rkb-text[data-md] { white-space: normal; }
+  .rkb-text[data-md] > *:first-child { margin-top: 0; }
+  .rkb-text[data-md] > *:last-child { margin-bottom: 0; }
+  .rkb-text[data-md] p { margin: 0 0 8px; }
+  .rkb-text[data-md] h1, .rkb-text[data-md] h2, .rkb-text[data-md] h3,
+  .rkb-text[data-md] h4 { margin: 12px 0 6px; font-size: 14.5px; line-height: 21px;
+    font-weight: 600; letter-spacing: -0.01em; }
+  .rkb-text[data-md] ul, .rkb-text[data-md] ol { margin: 0 0 8px; padding-left: 20px; }
+  .rkb-text[data-md] li { margin: 2px 0; }
+  .rkb-text[data-md] li > p { margin: 0; }
+  .rkb-text[data-md] strong { font-weight: 600; }
+  .rkb-text[data-md] blockquote { margin: 0 0 8px; padding: 0 0 0 10px;
+    border-left: 2px solid var(--rk-border); color: var(--rk-muted-fg); }
+  .rkb-text[data-md] pre { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px;
+    background: var(--rk-secondary); overflow-x: auto; }
+  .rkb-text[data-md] pre code { background: none; padding: 0; }
+  .rkb-text[data-md] a { color: var(--link); text-decoration: none; }
+  .rkb-text[data-md] hr { border: 0; border-top: 1px solid var(--rk-border); margin: 10px 0; }
   .rkb-sys { font-size: 11px; line-height: 16px; color: var(--rk-faint);
     background: var(--rk-secondary); border-radius: 999px; padding: 3px 10px;
     margin: 0 auto 18px; display: block; width: max-content; max-width: 82%;
@@ -5585,6 +5606,15 @@ INDEX_HTML: Final = """<!doctype html>
 
   // 极小的 Markdown 子集渲染器（标题/段落/列表/围栏代码/引用/粗体/行内代码）。
   // **只建节点 + textContent**：没有任何「拼字符串再解析成 DOM」的路径（规格 §2 D3）。
+  // U17：Bot 说的话按 Markdown 渲染（用户要的）。**共用** README 那一套规则（标题/列表/引用/
+  // 代码块/行内 code / 粗体 / 链接），只做一件额外的事：给每个块加 `rkb-md` 作用域的类名，
+  // 让聊天区的排版由 `.rkb-text` 决定，而不是被 README 的 16px 正文规则带跑。
+  function renderChatMarkdown(host, text) {
+    u04RenderMarkdown(host, text);
+    host.dataset.md = "1";
+    return host;
+  }
+
   function u04RenderMarkdown(host, text) {
     host.textContent = "";
     var lines = String(text || "").split("\\n");
@@ -8993,10 +9023,13 @@ INDEX_HTML: Final = """<!doctype html>
   //
   // 模型缺失时退回**纯文本**，而且仍然过 `dropMarkerText`：宁可少一个 chip，也不许把 marker
   // 原样显示出来，更不许在这里"补一个解析器"（U08 D1 第 2 条：fail-closed）。
-  function renderBodyModel(host, model, raw) {
+  function renderBodyModel(host, model, raw, options) {
     if (!host) { return; }
+    var markdown = Boolean(options && options.markdown);
     if (!model || !Array.isArray(model.parts)) {
-      host.appendChild(document.createTextNode(dropMarkerText(raw)));
+      var fallback = dropMarkerText(raw);
+      if (markdown) { renderChatMarkdown(host, fallback); return; }
+      host.appendChild(document.createTextNode(fallback));
       return;
     }
     for (var i = 0; i < model.parts.length; i++) {
@@ -9017,7 +9050,11 @@ INDEX_HTML: Final = """<!doctype html>
         continue;
       }
       // 其余一律当文本：服务端已经分好段，页面不再二次解释反引号或任何语法。
-      host.appendChild(document.createTextNode(String(part.text === undefined ? "" : part.text)));
+      // U17：Bot 的纯文本段按 Markdown 渲染（段落/列表/标题/粗体）；用户的输入永远原样显示
+      // —— 用户的字不是文档，替他把 `*` 解释成强调是替他改字。
+      var chunk = String(part.text === undefined ? "" : part.text);
+      if (markdown) { renderChatMarkdown(host, chunk); }
+      else { host.appendChild(document.createTextNode(chunk)); }
     }
   }
 
@@ -9321,10 +9358,30 @@ INDEX_HTML: Final = """<!doctype html>
             && Number(data.nextAfter) > afterSeq) {
           afterSeq = Number(data.nextAfter);
           next();
+          return;
         }
+        // U17：最后一面重放落地之后才判定——重放到一半就扫会把还没重放出来的活卡片误杀。
+        expireOrphanApprovals(surface);
       });
     }
     next();
+  }
+
+  /** U17：重放结束后，没人认领的待批卡片是历史残影。
+   *
+   * 内核重启会把 `waiting_approval` 清扫成 `interrupted`，但卡片是从事件历史重画的 —— 于是
+   * 屏幕上留着一张**按钮活着、点了没反应**的审批卡（U16 实测就是这个形态）。重放一结束就
+   * 把孤儿卡片标成「已失效」，有活回合认领的卡仍由 `onRunUpdated` 负责。
+   */
+  function expireOrphanApprovals(surface) {
+    var liveRun = surface.running && surface.runId ? String(surface.runId) : "";
+    var stale = surface.thread.querySelectorAll(".rkb-approval:not(.settled)");
+    for (var k = 0; k < stale.length; k++) {
+      var runId = String(stale[k].dataset.run || "");
+      if (runId !== liveRun) {
+        expireApprovalsForRun(surface, runId, "这个回合已经结束，这条审批不再有效");
+      }
+    }
   }
 
   function replayEntry(surface, entry) {
@@ -9504,7 +9561,9 @@ INDEX_HTML: Final = """<!doctype html>
       }
       var text = document.createElement("div");
       text.className = "rkb-text";
-      renderBodyModel(text, model, rawBody);
+      // U17：只有 Bot 的话按 Markdown 渲染。`row.role` 是服务端给的，不靠名字猜。
+      renderBodyModel(text, model, rawBody,
+        { markdown: String(row.role || "") === "assistant" });
       wrap.appendChild(who);
       wrap.appendChild(text);
     }
@@ -9952,7 +10011,7 @@ INDEX_HTML: Final = """<!doctype html>
     var body = node.querySelector(".rkb-text");
     if (body) {
       body.textContent = "";
-      renderBodyModel(body, msg.bodyModel, String(msg.body || ""));
+      renderBodyModel(body, msg.bodyModel, String(msg.body || ""), { markdown: true });
     }
     for (var i = 0; i < surface.messages.length; i++) {
       if (surface.messages[i].messageId === id) {
@@ -10133,6 +10192,7 @@ INDEX_HTML: Final = """<!doctype html>
     var wrap = document.createElement("div");
     wrap.className = "rkb-approval";
     wrap.dataset.approval = id;
+    wrap.dataset.run = String(data.runId || "");
     var top = document.createElement("div");
     top.className = "top";
     var tag = document.createElement("span");
@@ -10166,21 +10226,35 @@ INDEX_HTML: Final = """<!doctype html>
     deny.type = "button";
     deny.className = "rkb-pillbtn";
     deny.textContent = "拒绝";
-    var decide = function (decision) {
+    // U17：内核**早就**支持 `scope:"run"`（`run_allows`：本回合后续同类调用不再问），
+    // 但卡片从来没送过这个字段，于是每一次 exec.run 都要点一遍「允许」。这是"审批太繁琐"的
+    // 真正来源——不是规则太严，是界面只给了最啰嗦的那个答案。
+    var always = document.createElement("button");
+    always.type = "button";
+    always.className = "rkb-pillbtn";
+    always.textContent = "本回合不再问";
+    always.title = data.tool ? ("这个回合里后续的 " + String(data.tool) + " 调用不再询问")
+      : "这个回合里后续同类调用不再询问";
+    var decide = function (decision, scope) {
       allow.disabled = true;
       deny.disabled = true;
-      request("run.approve", { runId: String(data.runId || ""), approvalId: id,
-        decision: decision }, function (err) {
+      always.disabled = true;
+      var params = { runId: String(data.runId || ""), approvalId: id, decision: decision };
+      if (scope) { params.scope = scope; }
+      request("run.approve", params, function (err) {
         if (err) {
           allow.disabled = false;
           deny.disabled = false;
+          always.disabled = false;
           appendSystemChip(surface, "审批没有送出去：" + errorText(err), true);
         }
       });
     };
     allow.addEventListener("click", function () { decide("allow"); });
+    always.addEventListener("click", function () { decide("allow", "run"); });
     deny.addEventListener("click", function () { decide("deny"); });
     acts.appendChild(allow);
+    acts.appendChild(always);
     acts.appendChild(spacer);
     acts.appendChild(deny);
     wrap.appendChild(top);
@@ -10210,6 +10284,27 @@ INDEX_HTML: Final = """<!doctype html>
     }
   }
 
+  /** U17：一个回合结束时，它名下的审批卡就不能再显示「待批」。
+   *
+   * 内核重启后那条 `waiting_approval` 会被启动清扫标成 `interrupted`，但卡片是从事件历史重画的
+   * —— 于是屏幕上留着一张**按钮活着、点了没反应**的审批卡（U16 实测到的正是这一幕）。
+   * 回合的终态是权威：卡片的按钮必须跟着它失效。 */
+  function expireApprovalsForRun(surface, runId, reason) {
+    if (!surface || !runId) { return; }
+    var cards = surface.thread.querySelectorAll('.rkb-approval[data-run="' + runId + '"]');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (card.classList.contains("settled")) { continue; }
+      card.classList.add("settled");
+      var tag = card.querySelector(".rkb-tag");
+      if (tag) { tag.className = "rkb-tag mut"; tag.textContent = "已失效"; }
+      var acts = card.querySelector(".acts");
+      if (acts) { acts.textContent = ""; }
+      var meta = card.querySelector(".meta");
+      if (meta) { meta.textContent = reason || "这个回合已经结束，这条审批不再有效"; }
+    }
+  }
+
   function onRunUpdated(surface, data) {
     var state = String(data.state || "");
     if (RUN_ACTIVE_STATES[state]) {
@@ -10226,6 +10321,7 @@ INDEX_HTML: Final = """<!doctype html>
     surface.stopping = false;
     if (state === "failed") {
       setChatStatus(surface, "failed", null);
+      expireApprovalsForRun(surface, String(data.runId || ""), "这个回合失败了，这条审批不再有效");
       var code = data.errorCode ? String(data.errorCode) : "";
       surface.failedRunId = data.runId ? String(data.runId) : null;   // D9：重试控件要它
       renderRunFailure(surface, code, surface.failedRunId);
@@ -10235,6 +10331,8 @@ INDEX_HTML: Final = """<!doctype html>
     } else if (state === "interrupted") {
       setChatStatus(surface, "interrupted", null);
       appendSystemChip(surface, "上次运行被中断（内核重启过）", true);
+      expireApprovalsForRun(surface, String(data.runId || ""),
+        "内核重启过，这个回合已被中断，这条审批不再有效");
     } else {
       setChatStatus(surface, "idle", null);
     }
@@ -10588,6 +10686,47 @@ INDEX_HTML: Final = """<!doctype html>
     );
   }
 
+  var BOT_APPROVAL_TEXT = { never: "从不询问", auto: "自动", ask: "询问" };
+
+  /** U17：Bot 详情里的「审批模式」行——点开就是那三个值，写 `bot.update`。 */
+  function botApprovalRow(host, bot) {
+    var row = document.createElement("div");
+    row.className = "kv rkb-rowbtn";
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.dataset.botApproval = String(bot.botId || "");
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = "审批模式";
+    var v = document.createElement("span");
+    v.className = "v";
+    var current = String(bot.approvalMode || "ask");
+    v.textContent = (BOT_APPROVAL_TEXT[current] || current) + " ›";
+    row.appendChild(k);
+    row.appendChild(v);
+    var open = function () {
+      var next = current === "ask" ? "auto" : (current === "auto" ? "never" : "ask");
+      // 三态循环而不是弹菜单：一个 3 值枚举用点击轮换比再开一层弹层更快，也不新增焦点陷阱。
+      row.setAttribute("aria-label", "审批模式：" + (BOT_APPROVAL_TEXT[current] || current)
+        + "，点一下切到 " + BOT_APPROVAL_TEXT[next]);
+      request("bot.update", { botId: String(bot.botId || ""), approvalMode: next },
+        function (err) {
+          if (err) { toast("改审批模式失败：" + errorText(err)); return; }
+          bot.approvalMode = next;
+          current = next;
+          v.textContent = (BOT_APPROVAL_TEXT[next] || next) + " ›";
+          row.setAttribute("aria-label", "审批模式：" + (BOT_APPROVAL_TEXT[next] || next));
+        });
+    };
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    });
+    row.setAttribute("aria-label", "审批模式：" + (BOT_APPROVAL_TEXT[current] || current));
+    row.title = "点一下切换：从不询问 / 自动 / 询问";
+    host.appendChild(row);
+  }
+
   function renderSettingsPane(surface, bot, pane) {
     pane.textContent = "";
     // U12（规格 D2）：右栏的两行 `模型 <current> ›` / `推理等级 <current> ›`。
@@ -10612,7 +10751,10 @@ INDEX_HTML: Final = """<!doctype html>
     var body = panelCard(pane, "权限与评审");
     if (bot) {
       kvRow(body, "权限", bot.permission || "");
-      kvRow(body, "审批模式", bot.approvalMode || "");
+      // U17：这一行以前是**只读**的 kvRow —— 于是每个 Bot 都被永久钉在创建时的那个模式上，
+      // 全局「审批模式 = 自动」也只播种新 Bot。用户抱怨"审批太繁琐"的根因之一就在这里：
+      // 想要少问，界面上根本没有开关。`bot.update {approvalMode}` 早就支持。
+      botApprovalRow(body, bot);
     }
     var repoId = bot && bot.originRepoId ? String(bot.originRepoId) : "";
     var policy = kvRow(body, "本仓库评审策略", repoId ? "读取中…" : "（没有关联仓库）");

@@ -101,7 +101,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U00 | the checklist itself (meta) | 9 | 0 | 9 | — | — |
 | U01a | rail sections, folders, collapse, selection, keyboard, rail tokens | 39 | 0 | 38 | 32 | 7 |
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
-| U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 0 | 40 | 30 | 10 |
+| U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 0 | 40 | 29 | 11 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 1 | 46 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 1 | 19 | 15 | 5 |
@@ -112,7 +112,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U11 | model panel: providers, per-model capabilities, real probe (issue #124) | 20 | 0 | 20 | 0 | 20 |
 | U12 | model picker in the composer and the Bot panel (issue #124 follow-up) | 12 | 0 | 12 | 0 | 12 |
 | U15 | add-repo dialog: system folder picker, path probe, block width | 18 | 0 | 18 | 0 | 18 |
-| **Total** | | **310** | **2** | **306** | **177** | **124** |
+| **Total** | | **310** | **2** | **306** | **176** | **125** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -435,7 +435,7 @@ group thread (`P:896–901`).
 | U02-S06 | view | Inline `code` inside messages: `--rk-mono`, `12.5px`, background `--rk-secondary`, radius `5px`, padding `1px 5px` (`P:548`). | `dom:u02_chat.mjs#U02-S06` | done | |
 | U02-S07 | view | Tool activity card (`.rkb-act`): header with count (`3 个`), one row per call with icon, description, and result; result colour `--rk-success`, running result `--rk-working` (`.res.run`); card max-width 620px, radius 12px, `--rk-card` background (`P:551–560`). | `dom:u02_chat.mjs#U02-S07` | done | |
 | U02-S08 | view | Diff card (`.rkb-diff`): file name + `+4 −0` stat in the header, monospace body 12px/19px, hunk lines `--rk-link`, additions `rgba(0,186,105,.14)` (`P:561–568`). Drawn from the real patch in `agent.tool.done.output`; on reload the card is rebuilt from `thread.events` (D04b) in event-time order; no patch text → no card. | `dom:u02_chat.mjs#U02-S08` | done |  |
-| U02-S09 | view | Submission/approval card (`.rkb-approval`): stage tag (`待审`/`已通过`), submission id + round, title 15px/600, meta line, two actions with a spacer — `查看提交` (quiet) and `集成到 main` (primary) (`P:569–576`). The primary action's effect depends on policy (U05). | `dom:u02_chat.mjs#U02-S09` | done | |
+| U02-S09 | view | Submission/approval card (`.rkb-approval`): stage tag (`待审`/`已通过`), submission id + round, title 15px/600, meta line, actions with a spacer (`P:569–576`). The primary action's effect depends on policy (U05). **Amended by U17**: the tool-approval variant carries **three** actions — `允许` (this once), `本回合不再问` (sends `run.approve {scope:"run"}`, so later calls of the same tool in that run do not ask again) and `拒绝` — because the prototype's two-action card is the *submission* variant and the tool ask needed the answer that stops the asking. All three share one decision site. | `dom:u02_chat.mjs#U02-S09` | done | spec-derived（U17 修订） |
 | U02-S10 | view | System chip (`.rkb-sys`): 11px, `--rk-faint`, `--rk-secondary` background, radius 999px, centred, `max-width:82%` — used for policy notes (`本仓库策略 assisted …`) (`P:549`; instance at `P:1134`). | `dom:u02_chat.mjs#U02-S10` | done | |
 | U02-S11 | state | Streaming: assistant text appends token-by-token without re-rendering the whole thread (no scroll jump, no duplicated nodes); tool cards appear when their event arrives and update in place (`started → finished`). | `dom:u02_chat.mjs#U02-S11` | done | spec-derived |
 | U02-S12 | animation | Streaming text must not re-trigger entry animations; new messages do not animate in (the prototype defines none for `.rkb-msg`). | `css:u02_chat.mjs#U02-S12` | done | |

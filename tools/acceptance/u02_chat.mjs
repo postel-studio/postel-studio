@@ -675,8 +675,12 @@ async function main() {
         icon: document.getElementById("rkc-send").dataset.icon,
       };
     });
-    check("U02-S09 审批卡：阶段标签 + 标题 15px/600 + meta + 两个动作（中间有 spacer）",
-      approval.buttons.length === 2 && approval.hasSpacer
+    // U17：卡片多了第三个动作「本回合不再问」（送 `scope:"run"`）。行文与清单同步改：
+    // 三个动作仍然共用一个 decide()，spacer 仍把「拒绝」推到右边。
+    check("U02-S09 审批卡：阶段标签 + 标题 15px/600 + meta + 三个动作（中间有 spacer）",
+      approval.buttons.length === 3 && approval.hasSpacer
+        && approval.buttons[0] === "允许" && approval.buttons[1] === "本回合不再问"
+        && approval.buttons[2] === "拒绝"
         && approval.titleSize === "15px" && approval.titleWeight === "600"
         && approval.top.includes("待批"), approval);
     check("U02-S18 等待审批时状态文案 = 等待评审（来自 run 状态，Q22）",
