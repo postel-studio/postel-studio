@@ -961,6 +961,14 @@ INDEX_HTML: Final = """<!doctype html>
   .nb-perm { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 12px;
     color: var(--muted); margin-top: 10px; }
   .nb-perm span { flex: none; }
+  /* D09：两个预设的一行「展开成什么」。文字来自 bot.presets 的 hint，页面不写死。 */
+  .nb-perm-hint { margin: 6px 0 0; font-size: 11.5px; line-height: 16px;
+    color: var(--muted); text-align: center; }
+  .nb-perm-hint[data-error="true"] { color: var(--danger-text); }
+  /* D09：角色徽标（左栏行与 Bot 详情）。文字是 role id，用户的原话就是 manager/worker。 */
+  .role-badge { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 999px;
+    font-size: 10.5px; line-height: 15px; background: var(--field); color: var(--muted);
+    border: 1px solid var(--line); vertical-align: 1px; }
   .nb-select { flex: 1; height: 30px; border-radius: 9px; border: 1px solid var(--input);
     background: var(--bg); color: var(--text); font: inherit; font-size: 12px; padding: 0 8px; }
   .nb-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 16px;
@@ -3793,13 +3801,12 @@ INDEX_HTML: Final = """<!doctype html>
         <button class="nb-color" type="button" data-color="#8E8E93" style="background:#8E8E93"
           aria-label="#8E8E93"></button>
       </div>
-      <div class="nb-perm"><span>权限</span>
-        <select class="nb-select" id="nb-perm" aria-label="权限">
-          <option value="L1">L1 · 改工作区</option>
-          <option value="L2" selected>L2 · 推分支</option>
-          <option value="L2+">L2+ · 开本仓库 PR</option>
-        </select>
+      <div class="nb-perm"><span>角色</span>
+        <!-- D09（issue #128）：两个角色预设，选项**只**来自 `bot.presets` 帧——页面不写死
+             role→permission 的展开（与 D08 的 protocols 下拉同一条纪律）。 -->
+        <select class="nb-select" id="nb-perm" aria-label="角色"></select>
       </div>
+      <p class="nb-perm-hint" id="nb-perm-hint"></p>
       <p class="modal-error" id="newbot-error" role="alert" hidden></p>
     </div>
     <div class="nb-foot">
@@ -4629,6 +4636,9 @@ INDEX_HTML: Final = """<!doctype html>
   var railGroups = [];
   var railRepos = [];
   var railFolders = [];
+  var botPresets = [];             // D09：bot.presets 的 presets（弹窗选项与预选的唯一来源）
+  var botPresetsError = null;      // 读失败的原因（错误码）；有错就不给创建，不兜默认值
+  var botPresetsToken = 0;
   var railCollapsed = null;        // 懒加载一次；读失败就是 []（规格 D5）
   var BOT_COLORS = ["#6A6BF5", "#3EC5A8", "#F5A03C", "#3B82F6", "#9B5CF6", "#F2622A"];
 
@@ -4749,6 +4759,27 @@ INDEX_HTML: Final = """<!doctype html>
   }
 
   // ---- 行渲染：原型 .cbot / .cgroup / .crepo / .bot-folder（规格 D1） ----
+  // D09：角色徽标。标签就是 role id（manager / worker），不依赖预设帧是否已到。
+  function roleBadge(role) {
+    var badge = document.createElement("span");
+    badge.className = "role-badge";
+    badge.dataset.role = String(role || "");
+    badge.textContent = String(role || "—");
+    return badge;
+  }
+
+  function presetByRole(role) {
+    for (var i = 0; i < botPresets.length; i++) {
+      if (String(botPresets[i].role) === String(role)) { return botPresets[i]; }
+    }
+    return null;
+  }
+
+  function roleLabel(role) {
+    var preset = presetByRole(role);
+    return preset ? String(preset.label || role) : String(role || "—");
+  }
+
   function makeRailBotRow(bot, folderName) {
     var btn = document.createElement("button");
     btn.type = "button";
@@ -4768,8 +4799,10 @@ INDEX_HTML: Final = """<!doctype html>
     nm.textContent = String(bot.name || "（未命名）");
     var snip = document.createElement("span");
     snip.className = "snip";
-    snip.textContent = "权限 " + String(bot.permission || "—")
-      + (folderName ? " · " + folderName : "");
+    // D09：角色徽标（manager / worker，用户的原话），后接权限级别——两根轴并排可见。
+    snip.appendChild(roleBadge(bot.role));
+    snip.appendChild(document.createTextNode(
+      "权限 " + String(bot.permission || "—") + (folderName ? " · " + folderName : "")));
     mid.appendChild(nm);
     mid.appendChild(snip);
     btn.appendChild(mid);
@@ -10364,6 +10397,7 @@ INDEX_HTML: Final = """<!doctype html>
     }
     var mem = panelCard(pane, "工作区 = Bot 的 computer", "memory");
     kvRow(mem, "Bot", bot.name || "");
+    kvRow(mem, "角色", roleLabel(bot.role));
     kvRow(mem, "权限", bot.permission || "");
     if (bot.provider) { kvRow(mem, "provider", bot.provider); }
     if (bot.model) { kvRow(mem, "model", bot.model); }
@@ -11246,6 +11280,7 @@ INDEX_HTML: Final = """<!doctype html>
   var nbName = document.getElementById("nb-name");
   var nbShapesBox = document.getElementById("nb-shapes");
   var nbPerm = document.getElementById("nb-perm");
+  var nbPermHint = document.getElementById("nb-perm-hint");
   var nbCreate = document.getElementById("nb-create");
   var nbShape = "sh1";
   var nbColor = "#3EC5A8";
@@ -11267,9 +11302,41 @@ INDEX_HTML: Final = """<!doctype html>
     }
   }
 
+  // D09：弹窗的角色选项**只**来自 bot.presets；拿不到表就不给创建（不兜一份写死的映射）。
+  function renderNewBotPresets() {
+    var previous = String(nbPerm.value || "");
+    nbPerm.textContent = "";
+    var chosen = null;
+    for (var i = 0; i < botPresets.length; i++) {
+      var preset = botPresets[i];
+      var option = document.createElement("option");
+      option.value = String(preset.role || "");
+      option.textContent = String(preset.label || preset.role || "");
+      option.dataset.permission = String(preset.permission || "");
+      if (preset.default) { chosen = option.value; }
+      nbPerm.appendChild(option);
+    }
+    if (previous && presetByRole(previous)) { nbPerm.value = previous; }
+    if (!nbPerm.value && chosen) { nbPerm.value = chosen; }
+    if (!nbPerm.value && nbPerm.options.length) { nbPerm.selectedIndex = 0; }
+    renderNewBotHint();
+    syncNewBotForm();
+  }
+
+  function renderNewBotHint() {
+    var preset = presetByRole(nbPerm.value);
+    var text = preset ? String(preset.hint || "")
+      : (botPresetsError ? ("读不到角色预设（" + botPresetsError + "）")
+        : "正在读取角色预设…");
+    nbPermHint.textContent = text;
+    nbPermHint.dataset.error = botPresetsError ? "true" : "false";
+  }
+
   function syncNewBotForm() {
     // 内核的名字规则（BOT_NAME_RE）就是这条按钮的开关：不合规的名字发出去只会换回错误。
-    nbCreate.disabled = !BOT_NAME_RE.test(String(nbName.value || "").trim());
+    // D09：没有角色预设 = 没有可提交的组合（空 value 发过去只会换回 INVALID_PARAMS）。
+    var presetReady = botPresets.length > 0 && String(nbPerm.value || "") !== "";
+    nbCreate.disabled = !presetReady || !BOT_NAME_RE.test(String(nbName.value || "").trim());
   }
 
   function openNewBotDialog(folderId) {
@@ -11278,6 +11345,7 @@ INDEX_HTML: Final = """<!doctype html>
     nbColor = "#3EC5A8";
     nbFolderId = folderId ? String(folderId) : "";
     renderNewBot();
+    renderNewBotPresets();
     dialogError(newbotModal, "");
     syncNewBotForm();
     var titleNode = document.getElementById("newbot-title");
@@ -11301,6 +11369,10 @@ INDEX_HTML: Final = """<!doctype html>
       if (colorBtn) { nbColor = colorBtn.dataset.color; renderNewBot(); }
     });
     nbName.addEventListener("input", syncNewBotForm);
+    nbPerm.addEventListener("change", function () {
+      renderNewBotHint();
+      syncNewBotForm();
+    });
     nbCreate.addEventListener("click", function () {
       var name = String(nbName.value || "").trim();
       if (!BOT_NAME_RE.test(name)) { return; }
@@ -11308,8 +11380,9 @@ INDEX_HTML: Final = """<!doctype html>
       railBusy = true;
       nbCreate.disabled = true;
       dialogError(newbotModal, "");
+      // D09：只发 `role`；permission 由服务端按预设展开（弹窗不拥有那份映射）。
       var params = {
-        name: name, permission: String(nbPerm.value || "L1"),
+        name: name, role: String(nbPerm.value || ""),
         color: nbColor, avatarSeed: nbShape
       };
       if (nbFolderId) { params.folderId = nbFolderId; }
@@ -11726,6 +11799,22 @@ INDEX_HTML: Final = """<!doctype html>
   applySideState();
 
 
+  // D09：角色预设只在连上时取一次；弹窗渲染与预选都读它（服务端是唯一事实源）。
+  function loadBotPresets() {
+    var token = ++botPresetsToken;
+    request("bot.presets", {}, function (err, data) {
+      if (token !== botPresetsToken) { return; }
+      if (err) {
+        botPresets = [];
+        botPresetsError = err;
+        return;
+      }
+      botPresetsError = null;
+      botPresets = data && Array.isArray(data.presets) ? data.presets.slice() : [];
+      renderNewBotPresets();
+    });
+  }
+
   // 每段的加载器：token 拦旧回包，成功后整份重建（行不累加）。
   function loadRailBots() {
     var token = ++railTokens.bot;
@@ -11773,6 +11862,7 @@ INDEX_HTML: Final = """<!doctype html>
 
   // 四份数据一起重取（连上 / 重连）。folders 与名册谁先到都能正确分组。
   function loadRail() {
+    loadBotPresets();   // D09：连上就取一次（弹窗可能比名册先被打开）
     loadRailFolders();
     loadRailBots();
     loadRailGroups();

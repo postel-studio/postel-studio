@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
-from postel_studio.domain.models import Permission, ref_name_ok
+from postel_studio.domain.models import BOT_PRESETS, Permission, bot_role_parse, ref_name_ok
 from postel_studio.domain.providers import REASONING_LEVEL_RE
 from postel_studio.domain.repos import BoundRepo
 from postel_studio.domain.state import BotIdentity
@@ -500,6 +500,8 @@ def bounded_bytes(text: str, limit: int = TOOL_OUTPUT_MAX_BYTES) -> tuple[str, b
 # ---------------------------------------------------------------------------
 
 #: The v10 Bot payload's field list, in order. Tests assert the exact set ("no more, no fewer").
+#: D09 appends `role` as the **13th** field: payload growth is additive, and the two axes read
+#: side by side without renumbering the twelve fields every existing consumer knows.
 BOT_PAYLOAD_FIELDS: Final[tuple[str, ...]] = (
     "botId",
     "name",
@@ -513,6 +515,7 @@ BOT_PAYLOAD_FIELDS: Final[tuple[str, ...]] = (
     "originRepoId",
     "deletedAt",
     "createdAt",
+    "role",
 )
 
 
@@ -531,7 +534,55 @@ def bot_payload(identity: BotIdentity) -> dict[str, object]:
         "originRepoId": identity.origin_repo_id,
         "deletedAt": identity.deleted_at,
         "createdAt": identity.created_at,
+        "role": identity.role,
     }
+
+
+#: One `bot.presets` entry, in order. The page renders the dialog from this array; it must not
+#: own a copy of the role → permission expansion (D09 D2, same lesson as D08's `protocols`).
+BOT_PRESET_FIELDS: Final[tuple[str, ...]] = (
+    "role",
+    "label",
+    "hint",
+    "permission",
+    "default",
+)
+
+
+def bot_presets_payload() -> dict[str, object]:
+    """`bot.presets` result: the server's two role presets, in dialog order.
+
+    One dictionary with a `presets` array (not a bare array) so the frame can grow a sibling
+    field later without turning a list into an object at a consumer boundary.
+    """
+    return {
+        "presets": [
+            {
+                "role": preset.role.value,
+                "label": preset.label,
+                "hint": preset.hint,
+                "permission": preset.permission.value,
+                "default": preset.default,
+            }
+            for preset in BOT_PRESETS
+        ]
+    }
+
+
+def optional_bot_role(params: Mapping[str, object], field: str = "role") -> str | None:
+    """An optional `manager|worker` value; absent/`null` stays `None`, anything else is invalid.
+
+    There is no `NOT_SUPPORTED` branch: unlike `L3`/`L4`, "manager" and "worker" are the whole
+    vocabulary. The caller decides what the default is (`BOT_ROLE_DEFAULT`) so this validator
+    never invents policy.
+    """
+    value = params.get(field)
+    if value is None:
+        return None
+    parsed = bot_role_parse(value)
+    if parsed is None:
+        raise invalid(f"{field} 必须是 manager 或 worker")
+    return parsed.value
 
 
 #: The D04 repo payload's field list, in order (`repo.get`).
@@ -716,6 +767,7 @@ __all__ = [
     "APPROVAL_DECISIONS",
     "APPROVAL_MODES",
     "BOT_PAYLOAD_FIELDS",
+    "BOT_PRESET_FIELDS",
     "COMMITS_PAGE_MAX",
     "CURSOR_MAX_CHARS",
     "DEFAULT_SETTINGS",
@@ -757,6 +809,7 @@ __all__ = [
     "ProtocolError",
     "Settings",
     "bot_payload",
+    "bot_presets_payload",
     "bounded_bytes",
     "bounded_view_text",
     "ensure_approval_mode",
@@ -765,6 +818,7 @@ __all__ = [
     "json_escaped_char",
     "merge_settings",
     "optional_bool",
+    "optional_bot_role",
     "optional_id",
     "optional_non_negative_int",
     "optional_text",

@@ -77,11 +77,12 @@
 | L0 | [sessions](sessions.md) | `src/postel_studio/storage/run_store.py` | 1016 | R06：运行时持久化的唯一 IO 实现（`state.db` 索引：事务内分配 `seq` + 确定 id 幂等；JSONL 追加/撕裂修复/与索引对账） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
-| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 447 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
+| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 448 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
 | L3 | [native-runs](native-runs.md) | `src/postel_studio/api/native_runs.py` | 211 | U02：D04 `RunFactory` 的生产接线（`RunSpec` → 真 `LoopRuntime` + R04 工具 + R05 门/park + A01 provider；**只装配，不落库、不发布**） |
-| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 633 | WS 认证与帧分派（64 个业务方法 + 2 个系统口 = 66 个 `if method ==`；D04 加 42 个）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
+| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 636 | WS 认证与帧分派（64 个业务方法 + 2 个系统口 = 66 个 `if method ==`；D04 加 42 个）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 383 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
-| L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 343 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
+| L3 | [roles](roles.md) | `src/postel_studio/api/roles.py` | 61 | D09：`require_manager(actor)` 接缝——本地人=manager，Bot actor 的 `role` 决定；拒绝用 `PERMISSION_DENIED`，失败即收紧 |
+| L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 381 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
 | L3 | [worktrees](worktrees.md) | `src/postel_studio/api/worktrees.py` | 300 | `worktree.acquire` / `list` / `release` 的业务编排（复用/回收状态机，**不落库**） |
 | L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 115 | `agent.list` / `agent.capabilities` 的业务编排（A01：原生 runtime 回答，不起子进程） |
 | L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 743 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
@@ -101,15 +102,15 @@
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 936 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 157 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 136 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 17520 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 17610 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
 
-| L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 787 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
+| L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 841 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1151 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_payload.py` | 214 | D04：camelCase 载荷构造 + 字段表（契约测试断言"不多不少"） |
 | L1 | [protocol](protocol.md) | `src/postel_studio/api/protocol_errors.py` | 57 | D04：`ProtocolError` → 帧错误的类装饰器（纯层拒绝统一翻译） |
-| L3 | [protocol](protocol.md) | `src/postel_studio/api/protocol_rpc.py` | 589 | D04：bots/folders/groups/threads/settings/models 的 handler（bot 兼容铰链） |
+| L3 | [protocol](protocol.md) | `src/postel_studio/api/protocol_rpc.py` | 634 | D04：bots/folders/groups/threads/settings/models 的 handler（bot 兼容铰链） |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/runs.py` | 915 | D04：run 编排 + 事件桥——先落库再发布、恰好一个终态、协作式取消 |
-| L3 | [protocol](protocol.md) | `src/postel_studio/api/repo_rpc.py` | 328 | D04：`repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 |
+| L3 | [protocol](protocol.md) | `src/postel_studio/api/repo_rpc.py` | 340 | D04：`repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 |
 | L3 | [task-rpc](task-rpc.md) | `src/postel_studio/api/task_rpc.py` | 161 | D07：`task.list`——`repoId`/`botId` 二选一作用域 + 键集分页 + 与 `task.status` 同形的载荷（多 `repoId`/`durationMs`） |
 | L3 | [audit-rpc](audit-rpc.md) | `src/postel_studio/api/audit_rpc.py` | 147 | D07：`audit.list` 的 `repoId` 作用域与 `afterSeq` 行号游标，存储行原样返回（只加 `seq`） |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/remote_rpc.py` | 378 | D04：账户列表/连接/断开 + PR 列表/单条/创建 + 评论（G02/G04 之上一薄层） |

@@ -116,8 +116,10 @@
 
 | 场景 | 默认 |
 |---|---|
-| 新建 Bot | **L1**（可改工作区，不可推送） |
+| 新建 Bot · `role` | **`worker`**（Bot 是来干活的；manager 是人的显式提升，D09 D4） |
+| 新建 Bot · `permission` | **L1**（可改工作区，不可推送）——`worker` 预设展开成它，与 D09 之前一致 |
 | 未知/缺省权限 | L0（只读）——**失败即收紧，不失败即放开** |
+| 未知/缺省角色 | 不猜：`bot.create` 的缺省是 `worker`；**管理判定**对解析不出的 role 答拒绝 |
 | L3 跨仓库 PR | 关闭，且每次需人工确认 |
 | L4 合并 | **产品不提供** |
 
@@ -125,8 +127,31 @@
 
 - Bot **永不**能合并到主分支。
 - Bot **永不**能改写自己的权限级别。
+- Bot **永不**能改写自己的角色（`role`），也**永不**能提升自己的 `permission`（D09：两者都是
+  管理动作，走 `require_manager`）。
 - Bot **永不**能编辑 `charter.md` 的权限字段（只有人能改）。
 - 权限**降级立即生效**；升级可需要重启（降低可用性可接受，提升安全性必须即时）。
+
+### 2.4 两根轴：`permission` 与 `role`（D09，issue #128）
+
+本节之上（§2.1–§2.3）讲的是 `permission`：**一个 Bot 能对文件系统与 git 做什么**。D09 加了
+第二根轴，回答的是另一个问题：**一个 Bot 能对工作台自己的实体做什么**。
+
+| 轴 | 值 | 事实源 | 消费者 | 拒绝时的码 |
+|---|---|---|---|---|
+| `permission` | `L0 < L1 < L2 < L2+` | `bots.permission` | `runner.policy_for()` → R05 `ApprovalPolicy` | 由执行层的既有判定给出 |
+| `role` | `manager` \| `worker` | `bots.role`（schema v12） | `api/roles.require_manager(actor)` | `PERMISSION_DENIED` |
+
+- **两者正交，不互相推导。** `manager` + `L0`（能管人、自己只读）与 `worker` + `L2+`（只干活、
+  但能对自己仓库开 PR）都是合法组合；把「管理」塞进权限阶梯会造出没人回答得了的格子（见
+  [D09 §1](issues/D09-bot-roles.md)）。
+- **人是 manager。** 这是单用户 loopback 产品（§0、§1.1），没有用户模型：`actor=None` 就是
+  本地人，直接放行；`actor=<botId>` 时才看那个 Bot 的 `role`。
+- **拒绝用已登记的 `PERMISSION_DENIED`**，不新增码。「失败即收紧」同样适用：未知 actor、
+  墓碑 Bot、解析不出的 role、缺失的查询表，一律拒绝。
+- **诚实的边界**：今天没有任何管理帧能被 Bot 调用（Bot 走 run/tool，不调 `bot.create`）。
+  D09 交付的是**数据 + 接缝 + 测试**，不是「Bot 权限隔离已完成」。完整说明见
+  [D09 §3](issues/D09-bot-roles.md#3-d3--the-caller-identity-and-its-honest-limitation)。
 
 ---
 

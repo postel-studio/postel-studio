@@ -311,6 +311,7 @@ remaining M4 schema slices **append new versions** instead of extending `_MIGRAT
 | D02 | **v9** | §2.1 `repos` remote/review columns, §2.3 `candidates → submissions`, §3.2 worktrees/workstreams/submissions/review; backup `<state.db>.v8.bak` |
 | D03 | **v10** | §2.2 `bots` rebuild + tombstones, §3.3 remote/identity tables |
 | D08 | **v11** | model providers + models (`providers` / `provider_models`, issue #124); backup `<state.db>.v10.bak` |
+| D09 | **v12** | `bots.role` (`manager` / `worker`, orthogonal to `permission`, issue #128); backup `<state.db>.v11.bak` |
 
 The M4 wave closed at **v10**; D08 (issue #124, the settings 模型 panel) appends **v11** with the
 same contract. Each appended step repeats the contract of v8: its own
@@ -332,6 +333,27 @@ only creates tables (no rebuild, no data copy), so it needs no FK suspension; it
 discipline of `.v10.bak` first, `BEGIN IMMEDIATE`, a re-entrant postcondition and one report
 (`schema.migrate.v11`, subject `v10->v11`). Contract:
 [D08-provider-models](issues/D08-provider-models.md).
+
+#### Amendment (D09, 2026-12-02): v12 — `bots.role`
+
+One additive column on an existing table:
+
+```sql
+ALTER TABLE bots ADD COLUMN role TEXT NOT NULL DEFAULT 'worker'
+    CHECK (role IN ('manager', 'worker'))
+```
+
+- **No rebuild.** D03 rebuilt `bots` because keys, uniqueness and the column set changed together;
+  here there is one column with a constant default and nothing to copy. Rebuilding would suspend
+  the foreign keys of twelve child tables for no data movement.
+- **The closed set is a real `CHECK`**, proved by a migration test that inserts `'boss'` and
+  expects `sqlite3.IntegrityError`.
+- **Backfill is the `DEFAULT`**: every pre-v12 row reads back `worker` (D09 D4: a manager is an
+  explicit promotion). The report records the bot count.
+- Discipline copied from v11: `.v11.bak` first (first-run-wins, atomic, `0600`), own
+  `BEGIN IMMEDIATE`, re-entrant postcondition, `PRAGMA foreign_key_check`, one report
+  (`schema.migrate.v12`, subject `v11->v12`). Contract:
+  [D09-bot-roles](issues/D09-bot-roles.md).
 
 ### 6.2 Amendment (D05, 2026-11-30): backed up first, restorable through a command, and kept
 

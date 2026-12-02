@@ -785,8 +785,9 @@ A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 
 |---|---|---|---|
 | bots | `bot.list` | `repoId?`（给了走 S6 载荷，没给走全局名册） | `bot[]` |
 | | `bot.get` | `botId` | `bot`（v10，含 `deletedAt`） |
-| | `bot.create` | `repoId?`（给了走 S8；没给走全局）、`name`、`permission?`、`approvalMode?`、`color?`、`avatarSeed?`、`provider?`、`model?`、`originRepoId?`、`folderId?` | `bot` |
-| | `bot.update` | `botId` + 可选 `name`/`permission`/`color`/`avatarSeed`/`provider`/`model`/`approvalMode`/`folderId` | `bot` |
+| | `bot.presets` | — | `{presets: [{role, label, hint, permission, default}]}`（D09：创建界面的两个角色预设，服务端唯一事实源） |
+| | `bot.create` | `repoId?`（给了走 S8；没给走全局）、`name`、`role?`（`manager`/`worker`，D09）、`permission?`、`approvalMode?`、`color?`、`avatarSeed?`、`provider?`、`model?`、`originRepoId?`、`folderId?` | `bot` |
+| | `bot.update` | `botId` + 可选 `name`/`role`/`permission`/`color`/`avatarSeed`/`provider`/`model`/`approvalMode`/`folderId` | `bot` |
 | | `bot.delete` | `botId` | `{removed, botId, deletedAt, cancelledTaskIds}` |
 | folders | `folder.list` | — | `folder[]` |
 | | `folder.create` | `name`, `position?` | `folder` |
@@ -817,8 +818,11 @@ A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 
 | | `remote.comment.post` | `repoId, number, body` | `comment`（正文逐字入库） |
 | settings | `settings.get` / `settings.set` | — / 部分对象 | `settings` |
 
-`bot`（v10，12 字段）：`botId, name, permission, color, avatarSeed, provider, model,
-approvalMode, folderId, originRepoId, deletedAt, createdAt`。
+`bot`（v10，13 字段）：`botId, name, permission, color, avatarSeed, provider, model,
+approvalMode, folderId, originRepoId, deletedAt, createdAt, role`（`role` 是 D09 追加的**第 13
+个**字段；前 12 个的含义与顺序未变）。`bot.presets` 的每一项：`role, label, hint, permission,
+default`——`role`/`permission` 是展开后的两根轴，`label`/`hint` 是弹窗文字，`default` 标记
+预选（今天是 `worker`）。
 `folder`：`folderId, name, position, createdAt`。`group`：`groupId, name, memberIds, createdAt,
 updatedAt`。`thread`：`threadId, kind, botId, groupId, repoId, title, createdAt, updatedAt,
 lastMessageAt, lastSeq`。`message`：`messageId, threadId, seq, role, authorKind, botId, body,

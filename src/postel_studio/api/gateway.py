@@ -141,6 +141,7 @@ class Providers:
     # `Providers(...)` keeps working: an un-injected D04 method answers UNKNOWN_METHOD.
     # ----
     bot_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    bot_presets: Callable[[dict[str, object]], object] = _unregistered_provider
     bot_update: Callable[[dict[str, object]], object] = _unregistered_provider
     bot_delete: Callable[[dict[str, object]], object] = _unregistered_provider
     folder_list: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -292,6 +293,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.candidate_reject(params)
     # ---- D04 RPC core (spec §3 D1). D04b registers the four groups D04 deferred, because their
     # services (V02–V05) now exist; a method is only added together with the handler behind it. ----
+    if method == "bot.presets":  # D09: the role → permission table the create dialog renders
+        return providers.bot_presets(params)
     if method == "bot.get":
         return providers.bot_get(params)
     if method == "bot.update":

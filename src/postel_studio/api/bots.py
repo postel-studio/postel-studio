@@ -26,8 +26,11 @@ import time
 from typing import Final, Protocol
 
 from postel_studio.api import frames
+from postel_studio.api.protocol_errors import protocol_error_to_frame
+from postel_studio.api.roles import require_manager
+from postel_studio.domain import protocol
 from postel_studio.domain.models import (
-    BOT_PERMISSION_DEFAULT,
+    BOT_ROLE_DEFAULT,
     UNASSIGNABLE_PERMISSIONS,
     Bot,
     Permission,
@@ -35,6 +38,7 @@ from postel_studio.domain.models import (
     bot_id,
     bot_name_ok,
     permission_parse,
+    preset_for_role,
 )
 from postel_studio.memory import inject as context_inject
 from postel_studio.storage.db import BotStore, RepoStore
@@ -59,6 +63,7 @@ MSG_MEMORY_FAILED: Final = "记忆目录或 charter 读写失败"
 MSG_NAME_INVALID: Final = "名字不合法：1–32 位，小写字母开头，只能用小写字母、数字和连接符"
 MSG_PERMISSION_INVALID: Final = "权限级别不合法"
 MSG_PERMISSION_UNSUPPORTED: Final = "第一版不支持这个权限级别（L3 / L4）"
+MSG_BOT_ROLE_INVALID: Final = "role 必须是 manager 或 worker"
 MSG_AGENT_KIND_UNSUPPORTED: Final = "第一版还不能指定 Agent 通道（S9 才会验证）"
 MSG_AGENT_KIND_INVALID: Final = "agentKind 只能缺省或为 null"
 MSG_ALREADY_EXISTS: Final = "这个仓库已经有叫这个名字的 Bot"
@@ -148,10 +153,15 @@ class BotService:
         return [self._split(bot) for bot in self._store.list_for_repo(repo.repo_id)]
 
     def create(self, params: dict[str, object]) -> dict[str, object]:
-        """`bot.create`：判完再写（S8 D6 的七步，前五步不碰磁盘）。"""
+        """`bot.create`：判完再写（S8 D6 的七步，前五步不碰磁盘）。
+
+        D09：`role` 与 `permission` 是两根轴。入站只给 `role` 时按**预设**展开权限
+        （`bot.presets` 的同一份表）；显式 `permission` 仍然优先（脚本/旧客户端的兼容路径）。
+        """
         repo = self._require_repo(params)
         name = self._require_name(params)
-        permission = self._permission(params, default=BOT_PERMISSION_DEFAULT)
+        role = self._role(params)
+        permission = self._permission(params, default=self._preset_permission(role))
         self._refuse_agent_kind(params)
         folder_id = self._folder_id(params)
         composite = bot_id(repo.repo_id, name)
@@ -172,7 +182,8 @@ class BotService:
                     permission=str(permission),
                     agent_kind=None,  # D4：S9 之前没有任何通道被验证过
                     created_at=time.time(),
-                )
+                ),
+                role=role,
             )
         except sqlite3.IntegrityError as exc:
             # 今天只有一种现实成因：两个并发的同名创建都过了第 5 步（各持自己的锁）。
@@ -186,8 +197,18 @@ class BotService:
             self._place_in_folder(bot.bot_id, folder_id)
         return self._split(bot)
 
-    def set_permission(self, params: dict[str, object]) -> dict[str, object]:
-        """`bot.set_permission`：改权限并回载荷（S8 D1/D2）。同值不写库。"""
+    def set_permission(
+        self, params: dict[str, object], *, actor: str | None = None
+    ) -> dict[str, object]:
+        """`bot.set_permission`：改权限并回载荷（S8 D1/D2）。同值不写库。
+
+        D09：改一个 Bot 的权限是管理动作（05 §2.3 也禁止 Bot 改自己的级别），所以过
+        `require_manager`。`BotService` 没有类级 `@guarded`，这里就地翻成帧错误。
+        """
+        try:
+            require_manager(actor, bots=self._store)
+        except protocol.ProtocolError as exc:  # the same registered code at the frame
+            raise protocol_error_to_frame(exc) from None
         bot = self._require_bot(params)
         permission = self._permission(params, default=None)
         if bot.permission == permission:  # 幂等：不制造一次无意义的写
@@ -247,6 +268,23 @@ class BotService:
         if bot is None:
             raise _fail(INVALID_PARAMS, MSG_BOT_NOT_FOUND)
         return bot
+
+    def _role(self, params: dict[str, object]) -> str:
+        """入站 `role` → 两个角色之一；缺省是 `worker`（D09 D4）。"""
+        raw = params.get("role")
+        if raw is None:
+            return BOT_ROLE_DEFAULT.value
+        parsed = protocol.optional_bot_role(params)
+        if parsed is None:  # pragma: no cover - optional_bot_role only returns None when absent
+            return BOT_ROLE_DEFAULT.value
+        return parsed
+
+    def _preset_permission(self, role: str) -> Permission:
+        """`role` → 预设的权限级别（创建时的展开，D09 D2）。"""
+        preset = preset_for_role(role)
+        if preset is None:  # pragma: no cover - validator and BOT_PRESETS share one enum
+            raise _fail(INVALID_PARAMS, MSG_BOT_ROLE_INVALID)
+        return preset.permission
 
     def _require_name(self, params: dict[str, object]) -> str:
         """新名字的形状（06 §2.2 白名单，D3）。非 `str` 走同一句错误，不抛 TypeError。"""

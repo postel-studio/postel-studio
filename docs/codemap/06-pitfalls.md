@@ -247,7 +247,7 @@ S2 审核时实测：变红 5~22ms、按钮出现、灰化生效、换端口时�
 **原因**：发帧时发现对端已没，uvicorn 抛的是 `uvicorn.protocols.utils.ClientDisconnected`；
 Starlette 的 `WebSocketDisconnect` 是**另一个**类型（实测 `issubclass` 为 `False`）。
 
-**已修**：`except (WebSocketDisconnect, ClientDisconnect)`（`gateway.py:280`）。
+**已修**：`except (WebSocketDisconnect, ClientDisconnect)`（`gateway.py:281`）。
 
 **别再踩**：**别把它当冗余删掉。**
 
@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:12251` 的 `setRepoState()`）。
+（`assets.py:12341` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -1258,7 +1258,7 @@ CSS 用 `.rail-sec[data-state=…] .rail-list { display:none }`；`repo.list` �
 | U4 | 页面从 `localhost:` 而非 `127.0.0.1:` 打开时未测试 | 端口比较仍成立，但该 variant 未验证 | **M1 验收（S14）前** | M1 验收若从 `localhost:` 打开，结论建立在未验证的变体上 |
 | U5 | 层依赖检查未进门禁（见 [02-layers §4](02-layers.md#4-可执行检查)） | ✅ **已修（S4.5）**：`scripts/gate-layers.py` 进门禁（`check.sh layers` + CI），且**新模块不登记层就失败**，不再靠 review。文档里那段片段已退役 | ✅ **已修（S4.5）** | 规则靠 review，新模块可静默向上 import——已被 `scripts/gate-layers.py` 收走 |
 | U6 | 版本号有 `pyproject.toml` 与 `__init__.py` 两个副本 | S20 自动化 | **S20（发版）前** | 两个版本号副本，发版时必然出现「包上是 A、运行时是 B」 |
-| U7 | `encode_event()` 从未被调用（S2 登记） | ✅ **已收口（S10 起，S12 复核确认）**：`api/gateway.py:265-269` 的每连接事件泵真实调用 `frames.encode_event()`；`task.updated` / `candidate.proposed` 两个 topic 都有真实订阅者，S12 收件箱沿用同一泵，未新增 topic。原「到期 S12」的复核已完成 | ✅ **已收口（S12 复核）** | — |
+| U7 | `encode_event()` 从未被调用（S2 登记） | ✅ **已收口（S10 起，S12 复核确认）**：`api/gateway.py:266-270` 的每连接事件泵真实调用 `frames.encode_event()`；`task.updated` / `candidate.proposed` 两个 topic 都有真实订阅者，S12 收件箱沿用同一泵，未新增 topic。原「到期 S12」的复核已完成 | ✅ **已收口（S12 复核）** | — |
 | U8 | codemap 门禁只判「动没动地图」，不判「动得对不对」 | **部分结掉（S4.5）**：机械可判的部分（相对链接 / 锚点 / `#L` 行号 / 模块行数表 / 页面 id 一致性）已由 `scripts/gate-docs.py` 进门禁；**文字内容质量仍靠 review**，这一半如实承认没办法 | ✅ **部分结掉（S4.5）** | 机械可判的部分已进门禁；**文字内容质量仍靠 review**，如实承认 |
 | U9 | **仓库加了 origin 之后 `repo_id` 会变**（S3 的已知让步）：界面/后续切片挂在 id 上会"丢失"这个仓库 | ✅ **已修（S3.5）。**怎么修的：`repo_id` 改成 `sha256(绑定时的绝对路径)`、**只在 INSERT 时算一次**，`upsert` 按 path 命中时不再写它（D1）；origin 的哈希降级成新列 `origin_hash`，只识别"同一远端"、不参与主键（D2）；schema v1→v2 只加列、**不重写任何历史 id**（D3）。详见 [08 §6](../design/08-repo-id-stability.md) 与本文 §T32。 | ✅ **已修（S3.5）** | — |
 | U10 | `state.db` 的连接**没地方关**（`create_app()` 构造 `RepoStore`，进程退出时由 OS 回收） | 不丢数据（WAL 已 fsync），但"有开必有关"的纪律是破的。将来 `server.serve()` 的 `finally` 应该关它 | **S15：在 `server.serve()` 的 `finally` 里关闭 store（收口）** | 生命周期是 S15 的主题；「有开必有关」的纪律破着，进程内测试还可能锁库 |
@@ -1270,7 +1270,7 @@ CSS 用 `.rail-sec[data-state=…] .rail-list { display:none }`；`repo.list` �
 | U16 | **`repo.diff` 把完整 patch 读进内存再截断**：`diff_patch` 先拿全量 stdout（`run_git` 只有 5s 超时，没有字节上限），边界层才 `[:maxChars]`。一个 200MB 的 diff 会先整个进内存再切 100k | S5 未修（`maxChars` 只限制**回给客户端**的大小，不是内核内存）。默认上限 100k 让客户端侧受控，但内核侧仍全量读 | **✅ 已收口（S20）**：`diff_patch` 只读 8 MiB（`DIFF_MAX_BYTES`），超限杀 git 返回已读部分；客户端仍看到截断的 patch + `truncated` | 超大 diff 可能内存尖峰、拖慢整个网关（git 调用在 WS 处理链路上）。**【S18 时点历史记录】**当时本刀是纯展示层，改 `gitops` 的读取方式要动子进程读取与背压，与「空态/错误态」不是同一条用户路径（04 §6）；5s 超时已封住时间上界，故只记录不修。**→ ✅ S20 已裁决并落地：硬字节上限**（`repo.py:398` `DIFF_MAX_BYTES` = 8 MiB，`:518` `diff_patch` 走 `_run_git_capped`，超限杀 git、返回已读部分且客户端侧照常截断）——上述「几百 MB 整份进内存」的后果自此失效，反向注入 S20 #1 守住。已写进 [05-security §3.3](../design/05-security.md) |
 | U17 | **`bot.list` 惰性播种 + `charter_rev` 未维护**（S6 的两处临时形态）。① 惰性播种：`bot.list` 是读方法，却会在该 repo **一个 Bot 都没有**时落一行（S6 D2 的权宜：M1 没有创建入口，而 S6 之前绑定的老仓库只有惰性播种才能自动补上）；② `bots.charter_rev` 列 v3 就建了，但**只在创建时写一次**（D5：charter 正文的事实源是 `charter.md`，载荷里的 `charterRev` 现场按内容算；改 charter 的写路径是 S22 的 `charter.set`）。 | **① ✅ 已结案（S8 D7）**：`_seed` 与 `PRESET_BOT_NAME` 删除，`bot.list` 变成纯读，空仓库回 `[]`（`test_bot_list_returns_created_bots_and_repeats_identically` / `test_list_on_a_repo_with_no_bots_writes_nothing`）。**② ✅ 已结案（#38，schema v7）**：迁移 `_drop_bots_charter_rev` 用**可重入的表重建**删掉这一列（先查 `PRAGMA table_info`；为兼容旧 SQLite 不用 `DROP COLUMN`，事务外关外键以免 CASCADE 删任务）。为什么选删列而不是实现 S22 的 `charter.set`：D5 已经规定 charter 正文的事实源是文件、载荷 `charterRev` 现场算，这一列只写一次、**从无读路径**——实现写路径等于在没有编辑 UI 时先开一个写接口（违背 S9 D13 / U18 的「接口先于用户路径」），维护的仍是第二事实源；删列更小更安全。 | ① 已到期并完成；② ✅ 已结案（#38 / schema v7） | ① 无——代价已消失。② 已消失：列不存在，没有「读到过期值」这条路径；`charterRev` 仍按内容现场算，`test_v6_database_upgrades_to_v7_and_drops_the_dead_charter_rev_column` 断言迁移后载荷 rev == `charter_rev(content)`、v6 的 task 行未被 CASCADE 删掉；反向注入 `#38 #1` 锁住表重建的数据安全。 |
 | U18 | **`bot.agentKind` 仍不可写**：S8 的 `_refuse_agent_kind` 拒绝一切非 null 值，理由是「S9 之前没有任何通道被验证过」。S9 验证了 `acp-stdio`，但**没有**开这个字段——因为它没有「选通道」的 UI，接受页面产生不了的值等于接口先于用户路径（S9 D13）。 | ✅ **已收口（S10 D3）**：派活的通道选择裁决为**缺省第一条已登记通道**（`orchestrator._channel_for`：`bot.agentKind` 优先、缺省 `acp-stdio`；库里存了未登记的 kind 按坏数据报 `INVALID_PARAMS`，不静默回退）。`bot.create` 对非 null `agentKind` **仍拒绝**——页面依然产生不了这个值，但派活不再依赖它 | ✅ **已收口（S10）** | — |
-| U19 | **握手在事件循环里同步执行**：`api/gateway.py:327`（S20 前是 `:312`）在 async WS handler 里调 `dispatch()`；`agent.capabilities` 最坏把**所有** WS/HTTP 请求（含 `system.health`）冻结 30s + 两次 5s reap grace。S9 之前 `worktree add` 已有同样形状，但 S9 让它变成一次普通按钮点击就能触发。 | **部分收口（S10）**：派活这条**分钟级**路径已移出事件循环——`task.dispatch` 只做毫秒级校验与建行，慢活全部在 worker 线程（`orchestrator._run`），ACP 会话在 `acp_client.Session` 里阻塞等（worker 不在事件循环里，实测一轮 8.7s 不影响其它请求）。**【S10 时点历史记录】当时 `dispatch()` 本身仍是同步调用**：`agent.capabilities` / `worktree.acquire` 的 30s 最坏情况还在事件循环里，属既有架构，S10 不顺手改（预算纪律）——升级为独立项 U20。**→ ✅ 已彻底收口（S20）**：`api/gateway.py:327` 改为 `await asyncio.to_thread(dispatch, …)`，慢 handler 不再冻住事件循环（U20 行），下述「残余」与第四列的「卡几十秒」描述自此失效，仅作历史保留 | **✅ 已收口（S10 派活 + S20 `asyncio.to_thread` 收残余，见 U20）** | （历史）S10 后派活不再冻结页面；握手/建工作区的长操作在 S20 落地前仍会卡别的请求几十秒，S20 起不再冻结 |
+| U19 | **握手在事件循环里同步执行**：`api/gateway.py:330`（S20 前是 `:312`）在 async WS handler 里调 `dispatch()`；`agent.capabilities` 最坏把**所有** WS/HTTP 请求（含 `system.health`）冻结 30s + 两次 5s reap grace。S9 之前 `worktree add` 已有同样形状，但 S9 让它变成一次普通按钮点击就能触发。 | **部分收口（S10）**：派活这条**分钟级**路径已移出事件循环——`task.dispatch` 只做毫秒级校验与建行，慢活全部在 worker 线程（`orchestrator._run`），ACP 会话在 `acp_client.Session` 里阻塞等（worker 不在事件循环里，实测一轮 8.7s 不影响其它请求）。**【S10 时点历史记录】当时 `dispatch()` 本身仍是同步调用**：`agent.capabilities` / `worktree.acquire` 的 30s 最坏情况还在事件循环里，属既有架构，S10 不顺手改（预算纪律）——升级为独立项 U20。**→ ✅ 已彻底收口（S20）**：`api/gateway.py:330` 改为 `await asyncio.to_thread(dispatch, …)`，慢 handler 不再冻住事件循环（U20 行），下述「残余」与第四列的「卡几十秒」描述自此失效，仅作历史保留 | **✅ 已收口（S10 派活 + S20 `asyncio.to_thread` 收残余，见 U20）** | （历史）S10 后派活不再冻结页面；握手/建工作区的长操作在 S20 落地前仍会卡别的请求几十秒，S20 起不再冻结 |
 | U20 | **`dispatch()` 仍在事件循环里同步执行**（U19 的残余）：`agent.capabilities` 最坏 30s + 两次 5s reap grace、`worktree.acquire` 最坏几秒，期间所有 WS/HTTP 请求冻结。S10 把分钟级的派活移出了事件循环（worker 线程），但这条既有形状没动——本刀只加不重构。 | **未修（S10 只收口了派活路径）** | **✅ 已收口（S20）**：`handler` 用 `asyncio.to_thread(dispatch, …)`，慢 handler 不再冻住事件循环（`test_slow_handler_does_not_freeze_the_event_loop`，修前红）（S16 D7 裁决：S16 是 P2 最高安全项，`src/` 预算集中在权限规则/执行前阻断/审计；U20 是性能问题且要改 async 网关 + `asyncio.to_thread`，与权限门形状不同） | 点「检测 Agent」期间页面其它按钮（health、切仓库）最长卡 40 秒 |
 | U22 | **opencode 版本不识别顶层 `permissions`（v1 用 `permission`/`bash`）**：规则不生效 = 越权可能落空 | **已实现（S16 D6 + review must-fix 2）**：`Session.__init__` 在 `initialize` 之后、`session/new` **之前**用 `supports_top_level_permissions(agentInfo.version)` 探测（major≥2 才认，缺失/异常一律不认）；v1 抛 `AcpPermissionsUnsupportedError`（`AcpProtocolError` 子类，orchestrator 仍翻 `failed` + `INTERNAL`，不新增错误码），`gate` 接住写 `FALLBACK` 审计（`resource=agent-permissions-unsupported`），UI 的 `loadAudit` 见 FALLBACK 就把该 Bot 徽标标「（不可用）」。假 ACP `v1` 模式断言 `session/new` 从未发出；反向注入 S16 #5/#6 守住探测与徽标 | ✅ **已收口（fail-closed，不静默放行）** | — |
 | U21 | **真实 opencode 集成用例依赖外部免费额度**：`tests/test_dispatch.py::test_real_integration_creates_file_and_dirty_worktree` 用真 `opencode acp`（默认 `opencode/big-pickle`）。额度耗尽时 prompt **既不回终态帧也不报错**（日志 `AI_APICallError: Free usage limit reached`），任务永远停在 `running` → 180s 超时；另一形态是终态 `failed/INTERNAL`（维护者独立复跑 0/3）。默认免费模型账号级限额，换免费模型无效。 | **✅ 已收口（S13 收尾）**：测试注入 `session_factory`，用 `XDG_DATA_HOME` 指回本机真实 opencode 凭据库、`OPENCODE_CONFIG_CONTENT` 指定付费模型 `deepseek/deepseek-flash`（凭据只由 opencode 自己读，测试不碰 key），真跑真绿——3/3 独立复跑全 `passed`（2~3s）。无 opencode / 无 deepseek 凭据才 skip；两种失败形态（超时、`failed/INTERNAL`）都只在拿到明确限流日志证据时才跳过，泛化 `INTERNAL` 照常 fail。产品代码零改动（无 prompt 超时，S10 D8 不变） | ✅ **已收口（S13 收尾）**；若日后 deepseek 凭据失效，测试会明确 skip 而非假绿 | — |
@@ -2306,7 +2306,7 @@ U01c 把三处都记在 §4.3 里，`:root` 的配色差异（本页有自己的
 **为什么容易踩**：
 
 - 读帧循环看起来是"事件驱动"，工程师脑子里的模型是「我读到哪就是到哪」。但网关里 `res` 由
-  接收循环发、`evt` 由事件泵发，两者只靠 `send_lock` 串行化（`api/gateway.py:480`）；
+  接收循环发、`evt` 由事件泵发，两者只靠 `send_lock` 串行化（`api/gateway.py:483`）；
   `thread.send` 在 run **入队**时就应答（`api/runs.py:408`），run 在别的线程里跑。所以
   `res` 与 `run.updated{done}` 的先后是**调度结果**，不是协议承诺——02b §2.2 只保证 `evt` 的
   `seq` 递增。`break` 是循环自己的决定；它一旦停下，就没有资格断言还在路上的那一帧。

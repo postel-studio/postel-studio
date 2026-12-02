@@ -1106,13 +1106,19 @@ async function main() {
       shapes: document.querySelectorAll("#nb-shapes .nb-shape").length,
       colors: document.querySelectorAll("#nb-colors .nb-color").length,
       perms: Array.from(document.querySelectorAll("#nb-perm option")).map((o) => o.value),
+      permLabels: Array.from(document.querySelectorAll("#nb-perm option")).map((o) => o.textContent),
+      permHint: (document.getElementById("nb-perm-hint") || {}).textContent || "",
       nameMax: document.getElementById("nb-name").maxLength,
       previewCls: document.getElementById("nb-preview").className,
       panelWidth: document.querySelector("#newbot-modal .modal-panel").getBoundingClientRect().width,
       focus: document.activeElement.id,
     }));
-    check("S28 新建 Bot 弹窗：10 形状 / 8 颜色 / 3 档权限 / maxlength=40 / 预览在位",
-      botDialog.shapes === 10 && botDialog.colors === 8 && botDialog.perms.length === 3
+    // D09（issue #128）：弹窗提供两个**角色预设**（manager / worker），文字来自 bot.presets；
+    // 权限级别不再是创建界面的选项（它是 Bot 详情里的高级字段）。
+    check("S28 新建 Bot 弹窗：10 形状 / 8 颜色 / 2 个角色预设 / maxlength=40 / 预览在位",
+      botDialog.shapes === 10 && botDialog.colors === 8
+        && JSON.stringify(botDialog.perms) === JSON.stringify(["manager", "worker"])
+        && botDialog.permLabels.length === 2 && botDialog.permHint.length > 0
         && botDialog.nameMax === 40 && botDialog.previewCls.includes("nb-av"),
       botDialog);
     await page.click('#nb-shapes .nb-shape[data-shape="sh4"]');
@@ -1170,8 +1176,9 @@ async function main() {
         toasts: Array.from(document.querySelectorAll(".toast")).map((t) => t.textContent),
       };
     });
-    check("S28 新建 Bot 落到左栏、带权限摘要、被选中并打开（真 bot.create）",
-      newBot.exists === true && newBot.snip.includes("L2") && newBot.sel === true
+    check("S28 新建 Bot 落到左栏、带角色徽标与权限摘要、被选中并打开（真 bot.create）",
+      newBot.exists === true && newBot.snip.includes("worker") && newBot.snip.includes("L1")
+        && newBot.sel === true
         && newBot.view === "bot" && newBot.viewName === "qa-1" && newBot.modalHidden === true,
       newBot);
     check("S28 选的颜色真的落到行头像上（#F2622A）",

@@ -174,7 +174,7 @@ def new_env(
         runs=runs,
         threads=threads,
         bots_rpc=bots_rpc,
-        folders=FoldersService(protocol_store),
+        folders=FoldersService(protocol_store, bots),
         groups=GroupsService(protocol_store, bots),
         legacy_bots=legacy,
     )

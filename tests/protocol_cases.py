@@ -146,7 +146,7 @@ BOT_M3 = Payload(
     ),
     exact=True,
 )
-# 07 §4.14.1: `bot`（v10）is exactly twelve fields.
+# 07 §4.14.1: `bot`（v10）is exactly thirteen fields — D09 appends `role` after `createdAt`.
 BOT_V10 = Payload(
     (
         "botId",
@@ -161,9 +161,13 @@ BOT_V10 = Payload(
         "originRepoId",
         "deletedAt",
         "createdAt",
+        "role",
     ),
     exact=True,
 )
+# 07 §4.14.1 (D09): `bot.presets` — the server's role table the create dialog renders.
+ROLE_PRESET = Payload(("role", "label", "hint", "permission", "default"), exact=True)
+BOT_PRESETS = Payload(("presets",), exact=True, nested={"presets": Array(ROLE_PRESET)})
 FOLDER = Payload(("folderId", "name", "position", "createdAt"), exact=True)
 GROUP = Payload(("groupId", "name", "memberIds", "createdAt", "updatedAt"), exact=True)
 THREAD = Payload(
@@ -704,6 +708,7 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         save=(Capture("statsRemoteRepoId", "repoId"),),
     ),
     # -- bots ----------------------------------------------------------------
+    Case("bot.presets", {}, "§4.14.1", BOT_PRESETS),
     Case("bot.create", {"name": "builder"}, "§4.14.1", BOT_V10, save=(Capture("botId", "botId"),)),
     Case("bot.list", {}, "§4.14.1", Array(BOT_V10)),
     Case("bot.get", {"botId": "$botId"}, "§4.14.1", BOT_V10),
