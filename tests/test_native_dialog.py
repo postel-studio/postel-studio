@@ -18,6 +18,17 @@ from postel_studio import native_dialog
 from postel_studio.native_dialog import DirectoryPicker, PickResult
 
 
+@pytest.fixture(autouse=True)
+def _a_chooser_exists(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretend zenity is installed for every test in this file.
+
+    Without this, `DirectoryPicker.pick` answers `NOT_SUPPORTED` on any machine that has no
+    zenity/kdialog — which is exactly what CI is. The two tests that care about a *missing*
+    binary override this fixture themselves, so the absence stays covered.
+    """
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+
+
 class _Runner:
     """Records the argv it was given and answers with a canned result."""
 
