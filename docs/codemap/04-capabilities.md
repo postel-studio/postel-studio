@@ -309,7 +309,7 @@
 | 由谁守住 | `tests/test_accept_m3.py`（真跑 + 失败语义 + 静态契约）；`tests/test_accept_native.py` 验 launcher 本身（plan 坏掉先报错、离线跑通、取消语义） |
 | 边界 | `src/` 零改动；PLAYWRIGHT 无关（不吃浏览器） |
 
-### Q05 收口 · 发布物验收（`0.3.0` / schema v10）
+### Q05 收口 · 发布物验收（`0.3.0` / schema v10；`0.4.0` / schema v13 见 §U16）
 
 | | |
 |---|---|

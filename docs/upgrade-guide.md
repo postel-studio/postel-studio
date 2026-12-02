@@ -8,14 +8,20 @@ you see, that is a documentation bug and the state root is still yours to inspec
 The kernel keeps its state in one directory, the **state root** (`$POSTEL_HOME`, default
 `~/.postel`). Everything below is about that directory.
 
-**This release is `0.3.0` and speaks schema v10.** It upgrades a state root written by `0.2.0`
-(M3, schema **v7**) in place on first boot, leaving one snapshot per step (`.v7.bak`, `.v8.bak`,
-`.v9.bak`). Check what you have before and after with:
+**This release is `0.4.0` and speaks schema v13.** It upgrades a state root written by `0.2.0`
+(M3, schema **v7**) or by `0.3.0` (schema **v10**) in place on first boot, leaving one snapshot per
+step (`.v7.bak` … `.v12.bak`). Check what you have before and after with:
 
 ```bash
-postel-studio --version     # the package you installed (0.3.0)
-postel-studio doctor        # the schema the state root is at (v10 after the first boot)
+postel-studio --version     # the package you installed (0.4.0)
+postel-studio doctor        # the schema the state root is at (v13 after the first boot)
 ```
+
+`0.4.0` adds three steps over `0.3.0`: **v11** model providers and their models, **v12** Bot roles
+(`manager` / `worker`, existing Bots become `worker`), **v13** workspaces — a Bot may own several
+checkouts, its workspace is a pointer, and per-`(bot, repo)` grants cap its authority. The v13 step
+also backfills a grant for every repository a Bot's history already proves, so nothing that worked
+before stops working.
 
 That upgrade path is not a paragraph, it is a command: `scripts/accept_q05.py` builds this
 wheel, installs it into a clean environment, and boots it on state roots seeded at **v7, v8 and
