@@ -68,7 +68,7 @@ def _stream_text(text: str) -> list[bytes]:
 
 def _stream_tool_call(
     *,
-    name: str = "fs.write",
+    name: str = "fs_write",
     call_id: str = "call_u02_1",
     arguments_payload: dict[str, Any] | None = None,
 ) -> list[bytes]:
@@ -115,6 +115,16 @@ def _tool_results(body: dict[str, Any]) -> list[dict[str, Any]]:
     return [m for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
 
 
+def _wire(name: str) -> str:
+    """The provider-safe spelling of a tool name (`.` → `_`), i.e. what a provider actually sees.
+
+    The kernel maps its internal `fs.write` to `fs_write` on the wire (U14), so a fake provider
+    must look for the **wire** name in the history it receives — comparing against the internal
+    spelling made the stub miss its own earlier call and answer the first turn again.
+    """
+    return name.replace(".", "_")
+
+
 def _called(body: dict[str, Any], tool_name: str) -> bool:
     """True when an earlier assistant turn asked for ``tool_name`` (tool_calls in the history)."""
     messages = body.get("messages")
@@ -128,7 +138,7 @@ def _called(body: dict[str, Any], tool_name: str) -> bool:
             continue
         for call in calls:
             fn = call.get("function") if isinstance(call, dict) else None
-            if isinstance(fn, dict) and fn.get("name") == tool_name:
+            if isinstance(fn, dict) and fn.get("name") in {tool_name, _wire(tool_name)}:
                 return True
     return False
 
@@ -176,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             chunks.append(b"data: [DONE]\n\n")
         elif "截断" in text:
             chunks = _stream_tool_call(
-                name="fs.read", call_id="call_u02_big", arguments_payload=BIG_PATH
+                name="fs_read", call_id="call_u02_big", arguments_payload=BIG_PATH
             )
         elif "差异" in text:
             chunks = _stream_text("先看看工作区里改了什么。")
