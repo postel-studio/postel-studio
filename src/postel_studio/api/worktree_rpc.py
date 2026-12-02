@@ -200,6 +200,7 @@ class WorktreeRpc:
         """
         repo = self._require_repo(params)
         bot = self._require_bot(params)
+        self._ensure_grant(repo.repo_id, bot)
         run_id = params.get("runId")
         try:
             acquired = self._lifecycle.acquire(
@@ -234,6 +235,7 @@ class WorktreeRpc:
         """
         repo = self._require_repo(params)
         bot = self._require_bot(params)
+        self._ensure_grant(repo.repo_id, bot)
         try:
             created = self._lifecycle.create(
                 repo,
@@ -419,6 +421,25 @@ class WorktreeRpc:
         if pointer is None:
             return None
         return self._provider.get_by_id(pointer.worktree_id)
+
+    # -- the grant this gesture implies (V09 D5) ------------------------------
+    def _ensure_grant(self, repo_id: str, bot: BotIdentity) -> None:
+        """Give a checkout's repo a grant when the pair has none and a caller asks for a checkout.
+
+        Issuing a checkout for a Bot in a repo is the human/caller gesture that binds the Bot to
+        that repo (the same act as `bot.create {repoId}`); without it an upgraded install's
+        acceptance flows — and every Bot created before v13 — would be `PERMISSION_DENIED` on their
+        first acquisition. It is **not** a move: `workspace.use` still refuses without a grant, and
+        nothing model-facing can call this handler.
+        """
+        if self._workspaces is None:
+            return
+        if any(grant.repo_id == repo_id for grant in self._workspaces.grants(bot.bot_id)):
+            return
+        try:
+            self._workspaces.grant(bot.bot_id, repo_id, bot.permission)
+        except WorktreeLifecycleError as exc:
+            raise _fail(exc.code, exc.message) from None
 
     # -- validation helpers ---------------------------------------------------
     def _require_repo(self, params: dict[str, object]) -> Repo:

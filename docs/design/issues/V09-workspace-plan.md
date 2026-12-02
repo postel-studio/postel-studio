@@ -696,16 +696,18 @@ suites anyway, and the PR body pastes the real tails.
 ```text
 $ uv run python scripts/evidence.py v09
 [1/4] v09-workspace-tests — PASS
-      22 passed in <t>
+      25 passed in <t>
 [2/4] schema-v13 — PASS
       13 passed in <t>
 [3/4] protocol-conformance — PASS
       22 passed in <t>
 [4/4] worktree-lifecycle-still-green — PASS
       40 passed in <t>
-digest sha256:bffc5bb32d3f67a8 · commands 4 · failed 0
+digest sha256:ea890fc1d9b72c0e · commands 4 · failed 0
 
 $ git log --oneline origin/main..HEAD
+77a45292d test(v09): the plan's named tests — charter survives the move, dead checkouts are reused
+9d01607bf docs(v09): render the evidence block from the real commits; refresh C03's stale line ref
 dce2935e9 test(v09): two checkouts, pointer-confined tools, grants, moves, memory per (bot, repo)
 39aa80eb0 feat(api): N checkouts, the moving workspace pointer, per-repo grants and run-start resolution
 75151defd feat(storage): schema v13 — workspaces, workspace_moves, bot_repo_grants, N checkouts (issue #127)
@@ -715,7 +717,7 @@ $ git diff --stat origin/main...HEAD
 docs/codemap/02-layers.md                     |   7 +
  docs/codemap/03-modules/README.md             |  28 +-
  docs/codemap/03-modules/app.md                |   8 +-
- docs/codemap/03-modules/assets.md             | 240 +++++++-------
+ docs/codemap/03-modules/assets.md             | 240 ++++++-------
  docs/codemap/03-modules/bots.md               |  46 +--
  docs/codemap/03-modules/domain.md             |  34 +-
  docs/codemap/03-modules/frames.md             |  12 +-
@@ -736,37 +738,38 @@ docs/codemap/02-layers.md                     |   7 +
  docs/design/07-api-contract.md                |  42 ++-
  docs/design/18-schema-v8.md                   |  70 ++++
  docs/design/19-repo-domain.md                 |  28 +-
- docs/design/issues/V09-workspace-plan.md      | 277 +++++++++++++++-
+ docs/design/issues/C03-lease-reclaim.md       |   2 +-
+ docs/design/issues/V09-workspace-plan.md      | 334 +++++++++++++++++-
  scripts/evidence/v09.toml                     |  28 ++
- scripts/gate-layers.py                        |  53 ++++
+ scripts/gate-layers.py                        |  53 +++
  src/postel_studio/api/app.py                  |  98 +++++-
  src/postel_studio/api/bots.py                 |  25 +-
  src/postel_studio/api/frames.py               |   8 +
  src/postel_studio/api/gateway.py              |  19 ++
  src/postel_studio/api/protocol_store.py       |  14 +
- src/postel_studio/api/runs.py                 | 150 +++++++--
- src/postel_studio/api/workspace_rpc.py        | 238 ++++++++++++++
+ src/postel_studio/api/runs.py                 | 150 ++++++--
+ src/postel_studio/api/workspace_rpc.py        | 238 +++++++++++++
  src/postel_studio/api/worktree_rpc.py         | 119 ++++++-
  src/postel_studio/domain/workspaces.py        | 116 +++++++
- src/postel_studio/gitops/worktree_provider.py | 505 +++++++++++++++++++++++++++--
+ src/postel_studio/gitops/worktree_provider.py | 505 +++++++++++++++++++++++++--
  src/postel_studio/orchestrator.py             |  32 +-
  src/postel_studio/run_spec.py                 |   5 +
- src/postel_studio/storage/db.py               | 318 ++++++++++++++++++-
+ src/postel_studio/storage/db.py               | 318 ++++++++++++++++-
  src/postel_studio/storage/paths.py            |  50 ++-
- src/postel_studio/storage/workspace_store.py  | 323 +++++++++++++++++++
- src/postel_studio/storage/worktree_store.py   | 259 +++++++++++----
- src/postel_studio/worktree_service.py         | 530 ++++++++++++++++++++++++++++++-
+ src/postel_studio/storage/workspace_store.py  | 323 ++++++++++++++++++
+ src/postel_studio/storage/worktree_store.py   | 259 ++++++++++----
+ src/postel_studio/worktree_service.py         | 530 +++++++++++++++++++++++++++-
  tests/d04_util.py                             |   5 +
  tests/protocol_cases.py                       | 100 +++++-
  tests/test_d04b_rpc_groups.py                 |   8 +-
- tests/test_protocol_conformance.py            |  37 ++-
+ tests/test_protocol_conformance.py            |  37 +-
  tests/test_reverse_checks.py                  |   5 +-
  tests/test_schema_v10.py                      |  11 +-
  tests/test_schema_v12.py                      |  14 +-
- tests/test_schema_v13.py                      | 475 ++++++++++++++++++++++++++++
+ tests/test_schema_v13.py                      | 475 ++++++++++++++++++++++++++
  tests/test_schema_v9.py                       |  58 +++-
- tests/test_v09_workspace.py                   | 791 ++++++++++++++++++++++++++++++++++++++++++++++
- 54 files changed, 5162 insertions(+), 579 deletions(-)
+ tests/test_v09_workspace.py                   | 853 ++++++++++++++++++++++++++++++++++++++++++++++
+ 55 files changed, 5282 insertions(+), 580 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
 reverse-injection: 189 entries in tests/test_reverse_checks.py
 ```
@@ -865,9 +868,12 @@ effective = min(bot.permission, bot_repo_grants.max_permission)      # domain/wo
   `RunSpec.permission` afterwards. The mid-run half (a lower policy for the rest of the run) is
   V10's `approval_policy_source` seam; it is absent from `runtime/` on purpose.
 
-**Two grant producers, both human/caller gestures:** `workspace.grant {botId, repoId,
-maxPermission}` and `bot.create {repoId}` (see 11.8 #1). There is no revoke frame in V09: the table
-has no tombstone, and a "grant removed" state is a schema question for the slice that needs it.
+**Three grant producers, all human/caller gestures:** `workspace.grant {botId, repoId,
+maxPermission}`, `bot.create {repoId}` and `worktree.create` / `worktree.acquire` (a checkout for a
+pair with no grant writes one at the Bot's ladder — see 11.8 #1/#2). None of them is reachable from
+the model: V09 has no model-facing surface, and V10's tool list does not include grants. There is no
+revoke frame in V09: the table has no tombstone, and a "grant removed" state is a schema question
+for the slice that needs it.
 
 ### 11.4 The run-start pointer read, and the chat-path transition
 
@@ -950,19 +956,22 @@ needs the task path to mint a `runs` row (§7 item 6).
 
 ### 11.8 What the implementation forced to change in the plan
 
-1. **`bot.create {repoId}` now writes a grant** (§2 D5/D7.2 listed only `workspace.grant` and the
+1. **`bot.create {repoId}` writes a grant** (§2 D5/D7.2 listed only `workspace.grant` and the
    backfill). The backfill runs once, at migration; a Bot created **after** v13 has no history row,
-   so every `worktree.acquire` / dispatch for it would have been `PERMISSION_DENIED` — including
-   every acceptance script. Creating a Bot *in* a repo is a human gesture that authorizes it there,
-   so `BotService.create` writes `bot_repo_grants` at the Bot's current level (`granted_by='human'`).
-   A failure of that second write does not fail the creation (the Bot row is real; the grant is
-   repairable with `workspace.grant`).
-2. **Creation does not require a grant; the move does.** `worktree.create` / `worktree.acquire`
-   mint a checkout in any bound repo (a caller gesture that writes no pointer), while
-   `workspace.use` refuses without a grant. Consequence: an `acquire` for an ungranted repo fails
-   **after** creating the checkout, which is the honest order (the checkout is a fact; standing in
-   it is the authorized act). D10 #10's "dispatch to an ungranted repo fails `PERMISSION_DENIED`"
-   holds — at the move step, before the runtime starts.
+   so every checkout gesture for it would have been `PERMISSION_DENIED`. Creating a Bot *in* a repo
+   is a human gesture that authorizes it there, so `BotService.create` writes `bot_repo_grants` at
+   the Bot's current level (`granted_by='human'`). A failure of that second write does not fail the
+   creation (the Bot row is real; the grant is repairable with `workspace.grant`).
+2. **Issuing a checkout also writes the pair's grant when there is none**
+   (`api/worktree_rpc.py::_ensure_grant`, on `worktree.create` and `worktree.acquire`). This one was
+   forced by the acceptance lanes: the shipped UI scripts create a Bot **globally** and then ask for
+   a checkout in a repo, so with only `bot.create {repoId}` + backfill their first acquisition was
+   `PERMISSION_DENIED` (`ui` shard 1 reported exactly that). The rule that keeps D5 intact is the one
+   that matters: **a move still refuses without a grant**, and neither handler is model-facing. So
+   "give me a checkout here" is treated as the human act that authorizes the pair (the same act as
+   `bot.create {repoId}`), while "stand here" (`workspace.use`) still requires an existing grant —
+   which is why `test_v09_move_without_a_grant_is_permission_denied` still exercises a revoked
+   grant.
 3. **`botName` in the `worktree` payload changed meaning.** It used to echo the checkout's
    directory leaf, which was the id-derived path token, not a name. With `<token>-wt-<n>` leaves the
    leaf cannot stand in for a name, so the payload now carries the Bot's actual name. Additive in
@@ -974,22 +983,23 @@ needs the task path to mint a `runs` row (§7 item 6).
    source of that fact. The provider therefore enforces `<root>/<repo-id>/<leaf>` + the layout's leaf
    shape, and `UNIQUE(path)` closes the duplicate case. The bot-token prefix remains a service-level
    rule (the allocator only ever produces this Bot's leaves).
-5. **The lease is claimed after the checkout is selected, not inside `acquire`'s first step.**
+5. **A grant is written by the checkout gesture, not by a revoke-and-move flow** — see 11.8 #1/#2.
+6. **The lease is claimed after the checkout is selected, not inside `acquire`'s first step.**
    With several checkouts the selected row is not always the primary, and `WorktreeProvider.acquire`
    is pair-addressed. `reselect(worktree_id)` reuses one addressed checkout with the same events;
    `acquire`/`create` use it so an observer cannot tell which entry point selected the checkout.
-6. **Four lifecycle topics instead of folding them into `workspace.updated`** — reason in 11.6.
-7. **`worktree.get` / `reset` / `release` resolve an optional `worktreeId`** with the documented
+7. **Four lifecycle topics instead of folding them into `workspace.updated`** — reason in 11.6.
+8. **`worktree.get` / `reset` / `release` resolve an optional `worktreeId`** with the documented
    precedence (explicit id → the active workstream's row → the pointer's row in that repo → the
    primary row → `absent`). Without the parameter the pre-V09 answer is preserved.
-8. **The chat path leases the checkout.** D9 #3 said "the run leases its workspace and releases it
+9. **The chat path leases the checkout.** D9 #3 said "the run leases its workspace and releases it
    at terminal"; that is implemented for chat runs (M3 tasks keep their own namespace). The
    consequence is new behaviour for a **second** chat run of the same Bot: it is `RUN_BUSY`
    anyway (`runs_active_per_bot`), so nothing observable changes.
-9. **`RunSpec.memory_path` is repo-scoped, so `_system_prompt` reads the charter from the bot-level
+10. **`RunSpec.memory_path` is repo-scoped, so `_system_prompt` reads the charter from the bot-level
    home.** §0.2(a) said the split keeps the charter readable; with Q1's per-repo memory the charter's
    location had to be named explicitly rather than "the memory path".
-10. **Historical schema tests were updated, not bypassed.** `tests/test_schema_v9.py` /
+11. **Historical schema tests were updated, not bypassed.** `tests/test_schema_v9.py` /
     `v10` / `v12` assert the *current* kernel's shape; v13 legitimately changes it (one index
     replaced, one audit row added, one version bumped). Where they asserted the removed index or the
     old version number, they now assert the successor and the current version, with the reason in a
@@ -999,7 +1009,7 @@ needs the task path to mint a `runs` row (§7 item 6).
 
 | File | What it proves |
 |---|---|
-| `tests/test_v09_workspace.py` | two checkouts in two repos; the numbered leaf in one repo; the run-start pointer confining real tools; `min(ladder, grant)`; `git push` denied at the lower grant through the real gate; the dirty-source checkpoint and its failed variant; the leased target; the two-lease refusal; stale-lease reclaim; memory per `(bot, repo)` and unchanged without a repo; the chat run's worktree row + lease release; a revoked grant failing the run; `acquire`'s compatibility; the fix-checkout cap |
+| `tests/test_v09_workspace.py` | two checkouts in two repos; the numbered leaf in one repo; the checkout gesture writing the pair's grant; the run-start pointer confining real tools; `min(ladder, grant)`; `git push` denied at the lower grant through the real gate; the dirty-source checkpoint and its failed variant; the leased target; the two-lease refusal; stale-lease reclaim; memory per `(bot, repo)` and unchanged without a repo; the chat run's worktree row + lease release; a revoked grant failing the run; `acquire`'s compatibility; the fix-checkout cap |
 | `tests/test_schema_v13.py` | §11.2's migration evidence, from a real v12 root |
 | `tests/test_protocol_conformance.py` | the five new frames are routed, documented (07 §2), covered by a case, and every new topic is emitted + received with its documented fields |
 | `tests/test_v07_worktree_wiring.py`, `tests/test_worktree_provider.py`, `tests/test_worktree.py` | V02/V07's lifecycle still holds under N checkouts (unchanged tests; the payload assertions gained `worktreeId`) |

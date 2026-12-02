@@ -242,8 +242,9 @@ D05 的 `backup` / `restore` 与内核的 schema 版本判定同样不经 WebSoc
 `workspaceEntry`：`{worktreeId, repoId, branch, path, state, dirty, leased, current, grant}`。
 
 - **权限**：能站在某个仓库里的级别是 `min(bot.permission, bot_repo_grants.max_permission)`；没有授权行
-  = **到不了**（`PERMISSION_DENIED`，什么都不写）。`workspace.grant` 与 `bot.create {repoId}` 是仅有的
-  两个授权入口。完整理由见 V09 §2 D5。
+  = **到不了**（`PERMISSION_DENIED`，什么都不写）。授权入口只有**人/调用方**的三个：`workspace.grant`、
+  `bot.create {repoId}`、以及为这对 `(bot, repo)` 取一个检出（`worktree.create` / `worktree.acquire`，
+  没有授权时按 Bot 的阶梯写一条）——模型在 V09 没有任何可达入口。完整理由见 V09 §2 D5。
 - **移动的前置条件**（顺序即契约）：id 必须是这个 Bot 的检出（`INVALID_PARAMS`）→ 目标不能被别的 run
   租着（`WORKTREE_BUSY`）→ 不能有活跃的 M3 任务租约占着这个 Bot 的工作区（`WORKTREE_BUSY`）→ 目标仓库
   必须有授权（`PERMISSION_DENIED`）→ 原地不动是 no-op（`moved:false`）→ 源检出尽力 checkpoint

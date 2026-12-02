@@ -239,7 +239,7 @@ def test_v09_a_bot_owns_two_checkouts_in_two_repos(world: World) -> None:
     assert owned == {first.record.worktree_id, second.record.worktree_id}
 
 
-def test_v09_two_checkouts_in_one_repo_use_the_numbered_leaf(world: World) -> None:
+def test_v09_two_checkouts_in_one_repo_are_addressable_by_id(world: World) -> None:
     """D7.3's layout: the primary keeps ``<token>``; the next one is ``<token>-wt-1``.
 
     A second checkout **in the same repo** is not reachable through the workstream workflow while
@@ -309,6 +309,68 @@ def test_v09_selection_reports_the_effective_level_and_the_memory_dir(world: Wor
     assert selection is not None
     assert selection.level == "L1"  # min(L2 ladder, L1 grant)
     assert selection.memory_path == str(paths.bot_repo_memory_dir_for_id(world.bot_id, repo_id))
+
+
+def test_v09_memory_path_survives_the_move(world: World) -> None:
+    """D10 #7: moving the workspace must not blank the Bot's charter.
+
+    The charter is read from the **bot-level** home even when `RunSpec.memory_path` is the
+    repo-scoped directory, so a run in checkout A and a run in checkout B see the same charter.
+    """
+    repo_a, repo_b = sorted(world.repos)
+    _grant(world, repo_a)
+    _grant(world, repo_b)
+    in_a = world.work.create(world.repo(repo_a), world.bot_id)
+    in_b = world.work.create(world.repo(repo_b), world.bot_id)
+    world.spaces.move(world.bot_id, in_a.record.worktree_id)
+    chart_path = paths.bot_memory_dir_for_id(world.bot_id) / "charter.md"
+    marker = "记忆标记：永不失忆"
+    chart_path.write_text(
+        chart_path.read_text(encoding="utf-8") + "\n" + marker + "\n", encoding="utf-8"
+    )
+
+    class _Capture(ScriptedRunFactory):
+        def __init__(self) -> None:
+            super().__init__(scripts=[canonical_script()])
+            self.specs: list[RunSpec] = []
+
+        def build(self, spec: RunSpec) -> tuple[LoopRuntime, RunRequest]:
+            self.specs.append(spec)
+            return super().build(spec)
+
+    capture = _Capture()
+    env = new_env(
+        factory=capture,
+        workspace_resolver=_resolver(world),
+        workspace_release=world.spaces.release_for_run,
+    )
+    try:
+        thread = make_thread(env, world.bot_id)
+        env.runs.send({"threadId": thread, "body": "first"})
+        first = capture.specs[-1]
+        # Move again, then run: the charter is still there and the memory root follows the repo.
+        world.spaces.move(world.bot_id, in_b.record.worktree_id)
+        thread2 = make_thread(env, world.bot_id)
+        env.runs.send({"threadId": thread2, "body": "second"})
+        second = capture.specs[-1]
+        assert marker in first.system_prompt and marker in second.system_prompt
+        assert first.memory_path != second.memory_path
+        assert first.workspace_path != second.workspace_path
+    finally:
+        env.close()
+
+
+def test_v09_after_a_merge_the_next_workstream_reuses_a_dead_checkout(world: World) -> None:
+    """B15: a dead (abandoned) workstream's checkout is handed to the next workstream in place."""
+    repo_id = world.primary_repo
+    _grant(world, repo_id)
+    first = world.work.acquire(world.repo(repo_id), world.bot_id)
+    world.workstreams.abandon(first.workstream.workstream_id)
+    second = world.work.acquire(world.repo(repo_id), world.bot_id)
+    assert second.record.worktree_id == first.record.worktree_id  # the same checkout
+    assert second.record.branch != first.record.branch  # re-targeted to the new branch
+    assert second.workstream.workstream_id != first.workstream.workstream_id
+    assert len(_rows(world, repo_id)) == 1  # no second checkout was minted
 
 
 # ---------------------------------------------------------------------------
@@ -697,7 +759,7 @@ def test_v09_chat_run_refuses_a_revoked_grant(world: World) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_v09_acquire_moves_the_pointer_like_the_shipped_gesture(world: World) -> None:
+def test_v09_acquire_is_create_plus_select(world: World) -> None:
     """`acquire` keeps its meaning: it mints/ reuses **and** selects. The repo must be granted."""
     repo_id = world.primary_repo
     _grant(world, repo_id)
@@ -705,6 +767,44 @@ def test_v09_acquire_moves_the_pointer_like_the_shipped_gesture(world: World) ->
     world.spaces.move(world.bot_id, acquired.record.worktree_id)
     pointer = world.spaces.current(world.bot_id)
     assert pointer is not None and pointer.worktree_id == acquired.record.worktree_id
+
+
+def test_v09_acquire_creates_the_grant_for_the_pair(world: World) -> None:
+    """The checkout gesture binds a Bot to a repo (V09 §11.8 #1): one grant, at its ladder.
+
+    Without this, a Bot created **after** v13 (whose history the backfill never saw) could never
+    acquire a checkout, and every acceptance flow would be `PERMISSION_DENIED` at the move.
+    """
+    from postel_studio.api.worktree_rpc import WorktreeRpc
+
+    class _NoLegacy:
+        def list(self, params: dict[str, object]) -> list[dict[str, object]]:
+            raise AssertionError("legacy list must not be used")
+
+        def acquire(self, params: dict[str, object]) -> dict[str, object]:
+            raise AssertionError("legacy acquire must not be used")
+
+        def release(self, params: dict[str, object]) -> dict[str, object]:
+            raise AssertionError("legacy release must not be used")
+
+    repo_id = world.primary_repo
+    assert world.spaces.grants(world.bot_id) == []
+    rpc = WorktreeRpc(
+        world.provider,
+        _NoLegacy(),
+        world.repos_store,
+        world.bots,
+        world.workstreams,
+        workspaces=world.spaces,
+    )
+    payload = rpc.acquire({"repoId": repo_id, "botId": world.bot_id})
+    assert payload["worktreeId"]
+    grant = world.workspace_store.grant_for(world.bot_id, repo_id)
+    assert grant is not None and grant.max_permission == "L2"
+    pointer = world.spaces.current(world.bot_id)
+    assert pointer is not None and pointer.worktree_id == payload["worktreeId"]
+    # A second acquire does not write a second grant (idempotent pair).
+    assert len(world.spaces.grants(world.bot_id)) == 1
 
 
 def test_v09_worktree_limit_still_caps_the_fix_checkout(world: World) -> None:
