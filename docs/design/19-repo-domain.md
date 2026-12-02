@@ -6,6 +6,13 @@ Slices V01–V06 in [15](15-build-plan-70.md).
 
 ## 1. Worktree lifecycle
 
+> **Pre-V09 rule, still shipped.** A Bot's workspace is a real git worktree, **one per `(repo,
+> bot)`**, and the checkout *is* the workspace. Issue #127 splits the two: a Bot may own N
+> checkouts (across repos) and **moves its workspace** to whichever one it is working in. That
+> design — pointer table, per-repo grants, mid-run move, schema v13 — is decided in
+> [V09-workspace-plan](issues/V09-workspace-plan.md); this section keeps describing the code that
+> exists until V09 lands, and V09 amends it when it does.
+
 A Bot's workspace is a real git worktree, one per `(repo, bot)`:
 
 ```
