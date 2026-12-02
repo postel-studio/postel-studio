@@ -31,7 +31,9 @@ from postel_studio.api.protocol_store import (
     SettingsStore,
     ThreadRow,
 )
+from postel_studio.api.roles import require_manager
 from postel_studio.domain import protocol
+from postel_studio.domain.models import BOT_ROLE_DEFAULT, preset_for_role
 from postel_studio.domain.state import BotIdentity, StateError
 from postel_studio.markers import view as markers_view
 from postel_studio.runtime.registry import ModelDescriptor, ProviderRegistry
@@ -52,6 +54,7 @@ MSG_REPO_NOT_BOUND: Final = "仓库未绑定"
 MSG_NAME_TAKEN: Final = "这个名字已经被占用"
 MSG_GROUP_HAS_THREADS: Final = "群聊里还有会话，不能删除"
 MSG_SETTINGS_UNKNOWN: Final = "settings.set 里有未知的键"
+MSG_BOT_ROLE_INVALID: Final = "role 必须是 manager 或 worker"
 
 THREAD_TOPICS: Final[tuple[str, ...]] = (
     "thread.message.created",
@@ -103,6 +106,14 @@ class BotsService:
         # Injected: a handler module must not import the orchestrator (same discipline as S10 D13).
         self._cancel_for_bot = cancel_for_bot
 
+    def presets(self, params: dict[str, object]) -> dict[str, object]:
+        """`bot.presets`: the server's role table (D09 D2 / §7.3).
+
+        A read: no actor gate. The page renders the create dialog's two options and their labels
+        from this frame, so the role → permission mapping has exactly one owner.
+        """
+        return protocol.bot_presets_payload()
+
     def list(self, params: dict[str, object]) -> list[dict[str, object]]:
         if params.get("repoId") is not None:
             return self._legacy.list(params)
@@ -116,13 +127,24 @@ class BotsService:
         bot = self._require_bot(params, include_deleted=True)
         return protocol.bot_payload(bot)
 
-    def create(self, params: dict[str, object]) -> dict[str, object]:
+    def create(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        # D09: an administrative action. The human (actor=None) is a manager; a Bot actor must be
+        # a stored `manager` (D3). Refused before any repo/folder lookup or write.
+        require_manager(actor, bots=self._bots)
         if params.get("repoId") is not None:
             return self._legacy.create(params)
         name = protocol.require_text(params, "name", max_chars=32)
         permission = (
-            protocol.require_permission(params) if params.get("permission") is not None else "L1"
+            protocol.require_permission(params) if params.get("permission") is not None else None
         )
+        role = protocol.optional_bot_role(params) or BOT_ROLE_DEFAULT.value
+        if permission is None:
+            # The preset is the single source of the expansion (D2). No preset for a role the
+            # validator accepted cannot happen; fail closed rather than invent a level.
+            preset = preset_for_role(role)
+            if preset is None:  # pragma: no cover - validator and BOT_PRESETS share one enum
+                raise _fail(INVALID_PARAMS, MSG_BOT_ROLE_INVALID)
+            permission = preset.permission.value
         origin_repo_id = protocol.optional_id(params, "originRepoId")
         folder_id = protocol.optional_id(params, "folderId")
         if origin_repo_id is not None and self._repos.get(origin_repo_id) is None:
@@ -143,6 +165,7 @@ class BotsService:
             identity = self._bots.create(
                 name,
                 permission=permission,
+                role=role,
                 provider=provider,
                 model=model,
                 origin_repo_id=origin_repo_id,
@@ -159,13 +182,19 @@ class BotsService:
             identity = self._bots.get_global(identity.bot_id) or identity
         return protocol.bot_payload(identity)
 
-    def update(self, params: dict[str, object]) -> dict[str, object]:
+    def update(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         bot = self._require_bot(params, include_deleted=True)
         if bot.deleted:
             raise _fail(INVALID_PARAMS, MSG_BOT_DELETED)
         fields: dict[str, object] = {}
         if params.get("permission") is not None:
             fields["permission"] = protocol.require_permission(params)
+        # D09 D2: `role` is orthogonal. It changes only the role; the preset is a **create-time**
+        # bundle, so promoting a worker does not silently rewrite its permission level.
+        role = protocol.optional_bot_role(params)
+        if role is not None:
+            fields["role"] = role
         if params.get("color") is not None:
             fields["color"] = protocol.require_text(params, "color", max_chars=32)
         if params.get("avatarSeed") is not None:
@@ -199,9 +228,10 @@ class BotsService:
             bot = self._bots.get_global(bot.bot_id) or bot
         return protocol.bot_payload(bot)
 
-    def delete(self, params: dict[str, object]) -> dict[str, object]:
+    def delete(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
         """Tombstone the Bot and stop its in-flight work (spec D3; the rest of doc 14 §5.3 needs
         R06/V02–V05 and is listed as deferred)."""
+        require_manager(actor, bots=self._bots)
         bot = self._require_bot(params, include_deleted=True)
         try:
             tombstoned = self._bots.tombstone(bot.bot_id)
@@ -258,13 +288,17 @@ class BotsService:
 class FoldersService:
     """`folder.*` over `bot_folders` (spec D5)."""
 
-    def __init__(self, store: ProtocolStore) -> None:
+    def __init__(self, store: ProtocolStore, bots: BotStore | None = None) -> None:
         self._store = store
+        # D09: the role lookup for `require_manager`. Optional only so a test that never passes a
+        # Bot actor keeps its old construction; None still refuses Bot actors (fail closed).
+        self._bots = bots
 
     def list(self, params: dict[str, object]) -> list[dict[str, object]]:
         return [folder_payload(row) for row in self._store.list_folders()]
 
-    def create(self, params: dict[str, object]) -> dict[str, object]:
+    def create(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         name = _name(params)
         position = params.get("position", 0)
         if not isinstance(position, int) or isinstance(position, bool):
@@ -274,7 +308,8 @@ class FoldersService:
         except Exception as exc:
             raise _fail(INTERNAL, MSG_SQLITE) from exc
 
-    def rename(self, params: dict[str, object]) -> dict[str, object]:
+    def rename(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         folder_id = protocol.require_id(params, "folderId")
         name = _name(params)
         row = self._store.rename_folder(folder_id, name)
@@ -282,7 +317,8 @@ class FoldersService:
             raise _fail(INVALID_PARAMS, MSG_FOLDER_NOT_FOUND)
         return folder_payload(row)
 
-    def delete(self, params: dict[str, object]) -> dict[str, object]:
+    def delete(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         folder_id = protocol.require_id(params, "folderId")
         removed = self._store.delete_folder(folder_id)
         return {"removed": removed, "folderId": folder_id}
@@ -302,14 +338,16 @@ class GroupsService:
     def get(self, params: dict[str, object]) -> dict[str, object]:
         return group_payload(self._require(params))
 
-    def create(self, params: dict[str, object]) -> dict[str, object]:
+    def create(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         name = _name(params)
         try:
             return group_payload(self._store.create_group(name))
         except Exception as exc:
             raise _fail(INTERNAL, MSG_SQLITE) from exc
 
-    def update(self, params: dict[str, object]) -> dict[str, object]:
+    def update(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         group_id = protocol.require_id(params, "groupId")
         name = _name(params)
         row = self._store.update_group(group_id, name)
@@ -317,7 +355,8 @@ class GroupsService:
             raise _fail(INVALID_PARAMS, MSG_GROUP_NOT_FOUND)
         return group_payload(row)
 
-    def delete(self, params: dict[str, object]) -> dict[str, object]:
+    def delete(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         group_id = protocol.require_id(params, "groupId")
         if self._store.get_group(group_id) is None:
             raise _fail(INVALID_PARAMS, MSG_GROUP_NOT_FOUND)
@@ -327,7 +366,10 @@ class GroupsService:
             raise _fail(INVALID_PARAMS, MSG_GROUP_HAS_THREADS)
         return {"removed": self._store.delete_group(group_id), "groupId": group_id}
 
-    def add_members(self, params: dict[str, object]) -> dict[str, object]:
+    def add_members(
+        self, params: dict[str, object], *, actor: str | None = None
+    ) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         group_id = protocol.require_id(params, "groupId")
         bot_ids = protocol.require_list_of_ids(params, "botIds", max_items=protocol.PAGE_SIZE_MAX)
         self._require(params)
@@ -340,7 +382,10 @@ class GroupsService:
             raise _fail(INVALID_PARAMS, MSG_GROUP_NOT_FOUND)
         return group_payload(row)
 
-    def remove_members(self, params: dict[str, object]) -> dict[str, object]:
+    def remove_members(
+        self, params: dict[str, object], *, actor: str | None = None
+    ) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         group_id = protocol.require_id(params, "groupId")
         bot_ids = protocol.require_list_of_ids(params, "botIds", max_items=protocol.PAGE_SIZE_MAX)
         self._require(params)

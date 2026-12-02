@@ -177,6 +177,94 @@ UNASSIGNABLE_PERMISSIONS: Final[frozenset[str]] = frozenset({"L3", "L4"})
 BOT_PERMISSION_DEFAULT: Final = Permission.L1
 
 
+class BotRole(StrEnum):
+    """一个 Bot 在**工作台自身**上的身份（D09 D1；issue #128）。
+
+    这是与 `Permission` **正交**的第二根轴，不是阶梯的一员：
+
+    - `Permission`：这个 Bot 能对**文件系统与 git** 做什么；消费者是
+      `runner.policy_for()` → R05 `ApprovalPolicy`。
+    - `BotRole`：这个 Bot 能对**工作台的实体**（Bot / 群聊 / 仓库 / 成员）做什么；消费者是
+      `api/roles.require_manager()`。
+
+    两根轴必须分开：`manager` + `L0`（能管人、自己只读）与 `worker` + `L2`（只干活、但要推分支）
+    都是**有意义**的组合。把它们压成一个枚举会造出八个没人回答得了的格子，`permission_covers`
+    也会开始拿"管理能力"与"写能力"比大小（D1 的否决理由）。
+    """
+
+    MANAGER = "manager"
+    WORKER = "worker"
+
+
+@dataclass(frozen=True, slots=True)
+class RolePreset:
+    """创建界面上的一个命名组合：`role` + 它展开成的 `permission`（D09 D2）。
+
+    弹窗只给人两个选项；展开由**服务端**做（`bot.presets` 帧 + 帧校验器读同一份
+    `BOT_PRESETS`）。`label` / `hint` 跟着预设走，页面因此没有第二份映射——与 D08 把
+    `provider.list.protocols` 交给服务端是同一条纪律。
+    """
+
+    role: BotRole
+    permission: Permission
+    label: str
+    hint: str
+    default: bool = False
+
+
+#: 两个预设的**唯一事实源**（顺序即弹窗顺序：manager 在前，与 issue 的措辞一致）。
+MANAGER_PRESET: Final = RolePreset(
+    BotRole.MANAGER,
+    Permission.L2,
+    "Manager · 管理",
+    "可管理 Bot、群聊、仓库与成员 · 展开为 L2（推分支）",
+)
+WORKER_PRESET: Final = RolePreset(
+    BotRole.WORKER,
+    Permission.L1,
+    "Worker · 干活",
+    "只干活，不管人 · 展开为 L1（改工作区）",
+    default=True,
+)
+BOT_PRESETS: Final[tuple[RolePreset, ...]] = (MANAGER_PRESET, WORKER_PRESET)
+
+#: 新 Bot 的默认角色（D09 D4：「Bot 是来干活的」；manager 是人的显式提升）。
+BOT_ROLE_DEFAULT: Final = WORKER_PRESET.role
+
+
+def bot_role_parse(value: object) -> BotRole | None:
+    """入站 role → `BotRole`；不是那两个之一就 `None`（**纯判定，不抛、不拼文案**）。
+
+    与 `permission_parse` 同一形状：形状判断与错误码选择分开，调用方决定是
+    `INVALID_PARAMS`（根本没有这个角色）还是别的。
+    """
+    if not isinstance(value, str):
+        return None
+    try:
+        return BotRole(value)
+    except ValueError:  # 含 lone surrogate：`BotRole(...)` 只会 ValueError
+        return None
+
+
+def preset_for_role(role: object) -> RolePreset | None:
+    """角色 → 预设；不认识就 `None`（失败即收紧，不猜一个默认组合）。"""
+    parsed = bot_role_parse(role)
+    if parsed is None:
+        return None
+    for preset in BOT_PRESETS:
+        if preset.role is parsed:
+            return preset
+    return None  # pragma: no cover - BOT_PRESETS 覆盖全部成员；留着防止未来漏登记
+
+
+def role_permits_manager(role: object) -> bool:
+    """持有 `role` 是否足以做管理动作。**失败即收紧**：解析不出来就 `False`。
+
+    `None` / `"boss"` / `42` 都答 `False`——与 `permission_covers` 同一条规矩。
+    """
+    return bot_role_parse(role) is BotRole.MANAGER
+
+
 @dataclass(frozen=True, slots=True)
 class Bot:
     """一个仓库下的 Bot（06 §2.2）。`bot_id` 是复合主键 `{repo_id}/{name}`。

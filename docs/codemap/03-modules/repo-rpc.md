@@ -17,7 +17,7 @@ D04 把四个方法组留成 `UNKNOWN_METHOD`，因为 V02–V05 当时还不存
 ([D04 §4](../../design/issues/D04-rpc-core.md#4-deferred-to-d04b-explicit-list))。V02–V05
 合并后本刀把它们接上，**并补两件协议缺口**（U02 §8.1/§8.3、U07 §7.1/§7.2）：
 
-1. **`thread.events`**（`api/protocol_rpc.py:494` 的 handler + `api/protocol_events.py`）——
+1. **`thread.events`**（`api/protocol_rpc.py:539` 的 handler + `api/protocol_events.py`）——
    按 `seq` 升序分页读 D01 的 `events` 表，每条带**落库的 payload**（原样）与一个 live-frame
    投影（`topic`/`frame`，没有对应 topic 的事件是 `null`）。刷新后工具卡/审批卡/run 历史靠它恢复。
 2. **`agent.tool.done.output`**（`runtime/events.py` 的 `ToolDoneEvent.output` +
@@ -145,3 +145,10 @@ V02 一处（checkpoint → hard reset），本模块一次 `git` 都不跑（di
 | `tests/test_d04b_events_tools.py` | `thread.events` 读落库行、分页、未发布类型、删行即消失；工具输出上限与标记；真 `git.diff` 补丁；`agent.tool.done` 的 live 与 replay 逐字段一致；`defaultApprovalMode` 继承并到达 run；`theme` 往返与坏文件降级 |
 | `tests/test_d04b_rpc_groups.py` | `worktree.get/reset/acquire(purpose:fix)`、`workstream.*`、`submission.*`、`review.*`、`submission.integrate` 的真 git/真 SQLite 行为与边界；三个新码真的被产出 |
 | `tests/test_reverse_checks.py` | 反向注入 `D04b #1..#4`（合成 payload / 占位空页 / 不截断 / 错误的码） |
+
+## D09 追加（issue #128）：bind / unbind 的角色门
+
+`RepoRpc` 的构造函数多一个关键词参数 `bots`（`BotRoleLookup`）。`bind(params, *, actor=None)`
+与 `unbind(params, *, actor=None)` 在碰 service/legacy 之前先过 `require_manager(actor)`：
+`actor=<worker botId>` → `PERMISSION_DENIED`，且**不产生任何绑定副作用**；`actor=None`（本地人）
+与 manager Bot 放行，既有行为不变。

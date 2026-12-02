@@ -31,8 +31,8 @@ listed first.
 
 | # | Constraint | Where |
 |---|---|---|
-| 1 | one worktree row per `(repo, bot)` | `src/postel_studio/storage/db.py:676` (`worktrees_repo_bot`) |
-| 2 | one active lease per Bot, globally | `src/postel_studio/storage/db.py:679` (`worktrees_active_lease_per_bot`) |
+| 1 | one worktree row per `(repo, bot)` | `src/postel_studio/storage/db.py:681` (`worktrees_repo_bot`) |
+| 2 | one active lease per Bot, globally | `src/postel_studio/storage/db.py:684` (`worktrees_active_lease_per_bot`) |
 | 3 | V07's row follows the Bot's current workstream | [19](../19-repo-domain.md) §1; [V07](V07-worktree-wiring.md) D6 |
 | 4 | the workspace is fixed when the run is built | `src/postel_studio/runtime/contract.py:122` (`WorkspaceRef`); built at `src/postel_studio/api/native_runs.py:166` and `src/postel_studio/runner.py:513` |
 | 5 | the tool registry binds one root at construction | `src/postel_studio/runtime/tools/registry.py:224` (`ToolRegistry`), `:241` (`root = Path(workspace).resolve()`) |

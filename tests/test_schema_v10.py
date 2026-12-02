@@ -97,6 +97,7 @@ V8_AUDIT_ID = "schema.migrate.v8"
 V9_AUDIT_ID = "schema.migrate.v9"
 V10_AUDIT_ID = "schema.migrate.v10"
 V11_AUDIT_ID = "schema.migrate.v11"
+V12_AUDIT_ID = "schema.migrate.v12"
 
 REPO_ID = "deadbeefcafe"
 BOT_ID = f"{REPO_ID}/builder"
@@ -493,7 +494,7 @@ def test_v9_database_upgrades_to_v10_and_keeps_every_row(tmp_path: Path) -> None
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V10_TABLES) <= tables
         # The bots shape is exactly doc 18 §2.2 (the same list, both directions).
-        assert _columns(conn, "bots") == set(V10_BOTS_COLUMNS)
+        assert _columns(conn, "bots") == set(V10_BOTS_COLUMNS) | {"role"}  # D09 appends role
         assert set(V9_BOTS_LEGACY_COLUMNS).isdisjoint(_columns(conn, "bots"))
         # Identity/permission/created_at survive; the repo binding becomes the legacy hint.
         old = {str(row[0]): row for row in bots_before}
@@ -546,7 +547,7 @@ def test_v9_database_upgrades_to_v10_and_keeps_every_row(tmp_path: Path) -> None
         reports = [
             str(row[0]) for row in conn.execute("SELECT audit_id FROM audit_log ORDER BY audit_id")
         ]
-        assert reports == [V10_AUDIT_ID, V11_AUDIT_ID, V8_AUDIT_ID, V9_AUDIT_ID]
+        assert reports == [V10_AUDIT_ID, V11_AUDIT_ID, V12_AUDIT_ID, V8_AUDIT_ID, V9_AUDIT_ID]
     finally:
         conn.close()
     # On disk, not in memory: the migration committed.
@@ -567,7 +568,7 @@ def test_fresh_database_is_created_at_v10_with_identity_and_remote_tables(tmp_pa
     try:
         assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
-        assert _columns(conn, "bots") == set(V10_BOTS_COLUMNS)
+        assert _columns(conn, "bots") == set(V10_BOTS_COLUMNS) | {"role"}  # D09 appends role
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert set(V10_TABLES) <= tables
         assert set(V10_INDICES) <= {
@@ -651,6 +652,7 @@ def test_reopening_a_v10_database_is_a_no_op(tmp_path: Path) -> None:
     assert [row[0] for row in audit_before] == [
         V10_AUDIT_ID,
         V11_AUDIT_ID,
+        V12_AUDIT_ID,
         V8_AUDIT_ID,
         V9_AUDIT_ID,
     ]

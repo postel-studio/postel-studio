@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Final
 
 from postel_studio.domain.models import (
+    BOT_ROLE_DEFAULT,
     TASK_TERMINAL,
     Bot,
     Candidate,
@@ -44,6 +45,7 @@ from postel_studio.domain.state import (
     BotIdentity,
     StateError,
     new_bot_id,
+    require_bot_role,
     require_permission,
     review_decision_error_code,
     review_round_consistency_error_code,
@@ -83,8 +85,11 @@ from postel_studio.storage.paths import (
 # v11 = D08（issue #124）：模型提供商 / 模型（`providers` / `provider_models`）。只**加表**，
 # 没有形状变更、没有数据搬运；`providers.api_key_ref` 是 vault 条目名而不是密钥本身
 # （与 D03 的 `remote_accounts.token_ref` 同一条纪律），v10 库先备份成 `state.db.v10.bak`。
+# v12 = D09（issue #128）：`bots` 加 `role` 列（`manager` / `worker`），与 `permission` **正交**
+# （D1）。只加一列，不重建表：`ALTER TABLE … ADD COLUMN … CHECK` 在这里足够，重建会让十二张
+# 子表的外键一起停摆却没有数据要搬。v11 库先备份成 `state.db.v11.bak`。
 # D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，D08 = v11）。
-SCHEMA_VERSION: Final = 11
+SCHEMA_VERSION: Final = 12
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -1460,6 +1465,130 @@ def _migrate_to_v11(conn: sqlite3.Connection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# v12（D09）：`bots.role`（manager / worker，与 permission 正交）
+# ---------------------------------------------------------------------------
+#
+# 契约在 docs/design/issues/D09-bot-roles.md §6。机制逐步复刻 v11（函数步骤、自管事务、
+# 后置条件可重入、写前备份、外键校验、`audit_log` 报告）。与 v11 的差别只有一处：
+# v11 加的是两张新表，v12 加的是**一张已有表的一列**——所以这里用 `ALTER TABLE … ADD COLUMN`，
+# 不做 D03 式重建（重建要为十二张子表停外键，而这次没有任何数据要搬）。
+#
+# `CHECK (role IN ('manager', 'worker'))` 是**闭集**，不是注释：迁移测试会插一个 `'boss'` 并
+# 期待 `sqlite3.IntegrityError`。`NOT NULL DEFAULT 'worker'` 同时承担 D4 的**回填**：既有行读
+# 回来就是 `worker`，报告里记的 bot 数就是回填行数。
+
+_V12_TABLES: Final = ("bots",)
+_V12_COLUMNS: Final = ("role",)
+
+_V12_DDL: Final[tuple[str, ...]] = (
+    "ALTER TABLE bots ADD COLUMN role TEXT NOT NULL DEFAULT 'worker'"
+    " CHECK (role IN ('manager', 'worker'))",
+)
+
+_V12_AUDIT_ID: Final = "schema.migrate.v12"
+_V12_BACKUP_SUFFIX: Final = ".v11.bak"
+
+
+def _v12_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v12 步骤的**后置条件**：`bots.role` 这一列在，且是 v12 的那一列。
+
+    只查列名会把"某个历史版本恰好叫 role 的另一列"误判成完成；形状一起查（`NOT NULL`），
+    崩溃窗口里的残片会让这一步失败并回滚，而不是被当成"已经迁移过"。
+    """
+    columns = {str(row[1]): row for row in conn.execute("PRAGMA table_info(bots)")}
+    row = columns.get("role")
+    return row is not None and int(row[3]) == 1  # notnull
+
+
+def _v12_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v12 备份文件路径（`<state.db>.v11.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V12_BACKUP_SUFFIX)
+
+
+def _write_v12_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v12 DDL 之前把库复制成 `<state.db>.v11.bak`，返回写进迁移报告的元数据。
+
+    机制逐条复刻 v11（D03 D7 / D08）：**first run wins**、**原子**（`.tmp` + 同目录 rename）、
+    **0600**、**没有用户数据就不写**、走 SQLite 备份 API（WAL 里已提交的内容也在内）。
+    """
+    target = _v12_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)  # 上次崩溃留下的半截文件不可信
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _migrate_to_v12(conn: sqlite3.Connection) -> None:
+    """v12（D09）：`ALTER TABLE bots ADD COLUMN role …`（issue #128）。
+
+    **可重入**：先看后置条件（`_v12_postcondition_met`），已完成就直接返回。v1–v11 步骤是
+    历史、一个字符都不改。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。失败时库停在 v11、`bots`
+    没有 `role` 列，`.v11.bak` 还原点已经先写好；错误原样抛出（内核不在半套 schema 上启动）。
+
+    **迁移报告**：成功后写一条 `audit_log`（版本、表、列、回填的 bot 数、备份 sha256/size）；
+    重开不再写第二条。
+    """
+    if _v12_postcondition_met(conn):
+        return
+    backup = _write_v12_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for statement in _V12_DDL:
+            conn.execute(statement)
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v12 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        backfilled = int(conn.execute("SELECT COUNT(*) FROM bots").fetchone()[0])
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V12_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v11->v12",
+                json.dumps(
+                    {
+                        "from_version": 11,
+                        "to_version": 12,
+                        "tables": list(_V12_TABLES),
+                        "columns": list(_V12_COLUMNS),
+                        "bots": backfilled,
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                time.time(),
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
 
@@ -1576,6 +1705,9 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # v11（D08）：模型提供商 / 模型。函数式迁移：自管事务、可重入、写前备份 v10 库、
     # 外键两道校验、写迁移报告（理由见 `_migrate_to_v11`）；只加表，不改任何历史对象。
     _migrate_to_v11,
+    # v12（D09）：`bots.role`（manager / worker）。函数式迁移：自管事务、可重入、写前备份
+    # v11 库、闭集 CHECK、写迁移报告（理由见 `_migrate_to_v12`）；只加一列，不重建表。
+    _migrate_to_v12,
 )
 
 
@@ -1854,9 +1986,10 @@ _BOT_COLUMNS: Final = "bot_id, origin_repo_id, name, permission, provider, creat
 
 #: D04a：v10 全局身份视图的列清单（`BotIdentity`）。M3 的 `_BOT_COLUMNS` 继续服务旧实体，
 #: 两者是**同一行**的两种投影——不是两张表，所以不存在漂移风险，只有"谁需要哪些列"。
+#: D09（v12）追加 `role`：第二根轴，与 `permission` 并列而不是替换它（D1）。
 _GLOBAL_BOT_COLUMNS: Final = (
     "bot_id, name, color, avatar_seed, provider, model, permission, approval_mode,"
-    " origin_repo_id, folder_id, deleted_at, created_at"
+    " origin_repo_id, folder_id, deleted_at, created_at, role"
 )
 
 # 07 §1.3 的 `INTERNAL`：约束被违反（预检查之后的 IntegrityError）= 代码缺陷，不是用户错误。
@@ -1924,15 +2057,20 @@ class BotStore:
             ).fetchone()
         return None if row is None else _row_to_bot(row)
 
-    def insert(self, bot: Bot) -> Bot:
+    def insert(self, bot: Bot, *, role: object = BOT_ROLE_DEFAULT.value) -> Bot:
         """插入一个新 Bot 并返回落库后的记录（成功返回入参；失败抛异常）。
 
         写入 `origin_repo_id = bot.repo_id`、`provider = bot.agent_kind`（D9 的映射）。`name` 的
         全局唯一由 `bots_name_nocase` 兜底——跨仓库同名是**全局撞名**，抛 `IntegrityError`。
+
+        D09：`role` 走**额外参数**而不是 `Bot` 的字段——M3 实体不认识第二根轴（D9 的映射表不
+        变），但这一行仍然要落 role。写前过 `require_bot_role`，所以没有第二条写路径能把域
+        不认识的值写进 `bots.role`。
         """
+        writable_role = require_bot_role(role)
         with self._lock, self._conn:
             self._conn.execute(
-                f"INSERT INTO bots ({_BOT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO bots ({_BOT_COLUMNS}, role) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     bot.bot_id,
                     bot.repo_id,
@@ -1940,6 +2078,7 @@ class BotStore:
                     bot.permission,
                     bot.agent_kind,
                     bot.created_at,
+                    writable_role,
                 ),
             )
         return bot
@@ -2034,6 +2173,7 @@ class BotStore:
         name: str,
         *,
         permission: object = "L1",
+        role: object = BOT_ROLE_DEFAULT.value,
         provider: str | None = None,
         model: str | None = None,
         origin_repo_id: str | None = None,
@@ -2054,6 +2194,7 @@ class BotStore:
         if not isinstance(name, str) or not bot_name_ok(name):
             raise StateError(INVALID_PARAMS, MSG_BOT_NAME_INVALID)
         writable = require_permission(permission, creating=True)
+        writable_role = require_bot_role(role)
         bot_id = new_bot_id()
         stamp = time.time() if created_at is None else created_at
         with self._lock:
@@ -2068,13 +2209,14 @@ class BotStore:
                 ensure_memory_space_for_id(bot_id, name)
                 self._conn.execute(
                     "INSERT INTO bots"
-                    " (bot_id, name, permission, provider, model, origin_repo_id, folder_id,"
+                    " (bot_id, name, permission, role, provider, model, origin_repo_id, folder_id,"
                     "  avatar_seed, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         bot_id,
                         name,
                         writable,
+                        writable_role,
                         provider,
                         model,
                         origin_repo_id,
@@ -2173,6 +2315,7 @@ def _row_to_identity(row: sqlite3.Row) -> BotIdentity:
         ),
         folder_id=str(row["folder_id"]) if isinstance(row["folder_id"], str) else None,
         deleted_at=float(raw_deleted) if raw_deleted is not None else None,
+        role=str(row["role"]),
     )
 
 

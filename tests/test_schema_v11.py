@@ -138,23 +138,33 @@ def _audit_rows(path: Path) -> list[sqlite3.Row]:
 def test_v10_database_upgrades_to_v11_and_keeps_every_row(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
     _build_v10_database(path)
+    # v12 (D09) appends `bots.role`; compare the v11 columns so this stays a v11 test.
+    v11_bot_columns = (
+        "bot_id, name, folder_id, origin_repo_id, color, avatar_seed, provider, model,"
+        " permission, approval_mode, deleted_at, created_at"
+    )
     with sqlite3.connect(path) as conn:
         repos_before = [tuple(row) for row in conn.execute("SELECT * FROM repos ORDER BY repo_id")]
-        bots_before = [tuple(row) for row in conn.execute("SELECT * FROM bots ORDER BY bot_id")]
+        bots_before = [
+            tuple(row)
+            for row in conn.execute(f"SELECT {v11_bot_columns} FROM bots ORDER BY bot_id")
+        ]
 
     conn = state_db.open_state_db(path)
     try:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        assert version == state_db.SCHEMA_VERSION == 11
+        assert version == state_db.SCHEMA_VERSION
+        assert state_db.SCHEMA_VERSION >= 11
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
         tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
         assert {"providers", "provider_models"} <= tables
         assert [tuple(row) for row in conn.execute("SELECT * FROM repos ORDER BY repo_id")] == (
             repos_before
         )
-        assert [tuple(row) for row in conn.execute("SELECT * FROM bots ORDER BY bot_id")] == (
-            bots_before
-        )
+        assert [
+            tuple(row)
+            for row in conn.execute(f"SELECT {v11_bot_columns} FROM bots ORDER BY bot_id")
+        ] == bots_before
     finally:
         conn.close()
     assert _columns(path, "providers") == PROVIDER_COLUMNS
@@ -194,7 +204,8 @@ def test_upgrade_leaves_a_restorable_v10_backup_with_a_checksum_report(tmp_path:
 
 def test_fresh_database_is_created_at_v11_without_a_backup(tmp_path: Path) -> None:
     path = _fresh_database(tmp_path)
-    assert _user_version(path) == 11
+    assert _user_version(path) == state_db.SCHEMA_VERSION
+    assert state_db.SCHEMA_VERSION >= 11
     assert {"providers", "provider_models"} <= _table_names(path)
     assert not path.with_name(path.name + ".v10.bak").exists()
     reports = [row for row in _audit_rows(path) if row["audit_id"] == V11_AUDIT_ID]
@@ -220,7 +231,7 @@ def test_reopening_a_v11_database_is_a_no_op(tmp_path: Path) -> None:
 
     second = state_db.open_state_db(path)
     try:
-        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == 11
+        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert int(second.execute("SELECT COUNT(*) FROM providers").fetchone()[0]) == 1
     finally:
         second.close()
@@ -256,7 +267,7 @@ def test_failed_v11_step_leaves_the_v10_database_unchanged(
     monkeypatch.undo()
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 11
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
     finally:
         conn.close()
 
@@ -281,7 +292,7 @@ def test_crash_between_v11_commit_and_version_write_is_reentrant(tmp_path: Path)
 
     second = state_db.open_state_db(path)
     try:
-        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == 11
+        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert int(second.execute("SELECT COUNT(*) FROM providers").fetchone()[0]) == 0
     finally:
         second.close()
@@ -358,7 +369,7 @@ def test_provider_models_are_constrained_and_cascade(tmp_path: Path) -> None:
 def test_newer_schema_is_refused_and_left_untouched(tmp_path: Path) -> None:
     path = _fresh_database(tmp_path)
     with sqlite3.connect(path) as conn:
-        conn.execute("PRAGMA user_version = 12")
+        conn.execute(f"PRAGMA user_version = {state_db.SCHEMA_VERSION + 1}")
     before = path.read_bytes()
     with pytest.raises(state_db.SchemaTooNewError):
         state_db.open_state_db(path)

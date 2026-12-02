@@ -182,8 +182,11 @@ def test_rail_status_dot_comes_from_frame_state() -> None:
     assert page.index("railNoteRun(frame.topic, frame.data);") < page.index(
         'typeof onChatEvent === "function"'
     )
-    # 状态是文字，不只是颜色（snippet 第一段就是它）。
-    assert 'snip.textContent = status.text + " · 权限 "' in page
+    # 状态是文字，不只是颜色（snippet **第一段**就是它；D09 的角色徽标排在它后面，
+    # 所以这条断言同时钉住「状态仍是第一段」的顺序契约）。
+    assert 'snip.appendChild(document.createTextNode(status.text + " · "));' in page
+    assert "snip.appendChild(roleBadge(bot.role));" in page
+    assert '" 权限 " + String(bot.permission' in page
     assert 'dot.title = "状态：" + status.text;' in page
 
 

@@ -21,6 +21,7 @@ from typing import Final, Protocol
 
 from postel_studio.api import frames
 from postel_studio.api.protocol_errors import guarded
+from postel_studio.api.roles import BotRoleLookup, require_manager
 from postel_studio.domain import protocol
 from postel_studio.domain.repos import (
     BindOutcome,
@@ -83,15 +84,25 @@ class LegacyRepoApi(Protocol):
 class RepoRpc:
     """`repo.get/tree/readme/commits/update/unbind` + the `remoteKind` branch of `repo.bind`."""
 
-    def __init__(self, service: RepoServiceLike, legacy: LegacyRepoApi) -> None:
+    def __init__(
+        self,
+        service: RepoServiceLike,
+        legacy: LegacyRepoApi,
+        *,
+        bots: BotRoleLookup | None = None,
+    ) -> None:
         self._service = service
         self._legacy = legacy
+        # D09: repo binding is an administrative act. The lookup is optional so existing tests
+        # keep their construction; a Bot actor is still refused when it is absent (fail closed).
+        self._bots = bots
 
     def get(self, params: dict[str, object]) -> dict[str, object]:
         bound = self._require(params)
         return protocol.repo_payload(bound, declared_capabilities(bound))
 
-    def bind(self, params: dict[str, object]) -> dict[str, object]:
+    def bind(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         kind = params.get("remoteKind")
         if kind is not None and kind not in ("local", "github"):
             raise _fail(INVALID_PARAMS, MSG_INVALID_KIND)
@@ -230,7 +241,8 @@ class RepoRpc:
             raise project_service_error(exc) from None
         return protocol.repo_payload(updated, declared_capabilities(updated))
 
-    def unbind(self, params: dict[str, object]) -> dict[str, object]:
+    def unbind(self, params: dict[str, object], *, actor: str | None = None) -> dict[str, object]:
+        require_manager(actor, bots=self._bots)
         # 07 §1.2's unknown-id rule (C11 / D06 F5): a frame that names an id nobody bound answers
         # the module's registered not-found code. `RepoService.unbind`'s idempotent `removed=False`
         # stays a **service** contract (V01 D6); at the frame boundary an unknown id is not "nothing

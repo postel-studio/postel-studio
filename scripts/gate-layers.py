@@ -953,6 +953,26 @@ LAYERS: dict[str, tuple[str, ...]] = {
     ),
     # S6：Bot 业务编排。只是 L3 的又一个 handler 模块：不许反向碰页面（D7）。
     "api/bots.py": ("postel_studio.web",),
+    # D09：`require_manager(actor)` 的接缝。纯判定 + 一个 lookuper Protocol：只 import L0
+    # domain，不碰 SQLite / 页面 / 同层 handler / 编排器 / 框架。
+    "api/roles.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+    ),
     # S7：工作区业务编排。与 repository.py / bots.py 同为 L3 的 handler 模块：只能向下依赖
     # （storage / gitops / domain / frames），**不许 import 同层的其它 handler**——`02-layers §3`
     # 的唯一例外是 `app → gateway` 的装配，不是"handler 之间互相复用"。S7 想复用的两个判定

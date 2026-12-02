@@ -221,14 +221,14 @@ def create_app(
         settings=settings_store,
         cancel_for_bot=cancel_bot_work,
     )
-    folders = FoldersService(protocol_store)
+    folders = FoldersService(protocol_store, bot_store)
     groups = GroupsService(protocol_store, bot_store)
     threads = ThreadsService(protocol_store, bot_store, store)
     models = ModelsService(provider_registry or ProviderRegistry.from_mappings([]))
     settings = SettingsService(settings_store)
     # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
     provider_rpc = ProviderRpc(provider_service)
-    d04_repos = RepoRpc(repo_read, repositories)
+    d04_repos = RepoRpc(repo_read, repositories, bots=bot_store)
     # ---- D04b: the M4 repo domain (V02–V05). Four stores, four services, three handlers. The
     # services own every rule (worktree lifecycle, workstream allocation, the submission/round state
     # machine, the eight integration gates); these handlers only map params ↔ ports and payloads.
@@ -372,6 +372,7 @@ def create_app(
             candidate_reject=candidates.reject,  # S13
             # ---- D04 RPC core ----
             bot_get=d04_bots.get,
+            bot_presets=d04_bots.presets,
             bot_update=d04_bots.update,
             bot_delete=d04_bots.delete,
             folder_list=folders.list,

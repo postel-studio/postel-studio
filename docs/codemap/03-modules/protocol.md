@@ -39,15 +39,15 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `StoreStateError` | 76 | 写边界拒绝（带码；网关按已登记码转发） | `transition_run` |
-| `new_message_id` | 219 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
-| `ProtocolStore` | 389 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
-| `ProtocolStore.insert_message` | 655 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
-| `ProtocolStore.insert_run` | 735 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
-| `ProtocolStore.transition_run` | 786 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
-| `ProtocolStore.append_event` | 867 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
-| `ProtocolStore.list_events` | 909 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
-| `ProtocolStore.update_bot_profile` | 1062 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1084 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `new_message_id` | 220 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
+| `ProtocolStore` | 390 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
+| `ProtocolStore.insert_message` | 656 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
+| `ProtocolStore.insert_run` | 736 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
+| `ProtocolStore.transition_run` | 787 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
+| `ProtocolStore.append_event` | 868 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
+| `ProtocolStore.list_events` | 910 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
+| `ProtocolStore.update_bot_profile` | 1063 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1089 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
 | `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |
@@ -74,12 +74,12 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `THREAD_TOPICS` | 56 | `thread.subscribe` 的会话级 topic 集合 | gateway 特判 |
-| `BotsService` | 84 | bot 的兼容铰链：`repoId` → 已发布 M3 路径；无 → v10 全局身份 | providers |
-| `BotsService.create` | 119 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
-| `BotsService.update` | 162 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
-| `BotsService.delete` | 202 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
-| `ThreadsService` | 432 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
+| `THREAD_TOPICS` | 59 | `thread.subscribe` 的会话级 topic 集合 | gateway 特判 |
+| `BotsService` | 87 | bot 的兼容铰链：`repoId` → 已发布 M3 路径；无 → v10 全局身份 | providers |
+| `BotsService.create` | 130 | 全局创建走 `BotStore.create`（`bot_<ULID>`、判完再写） | 帧 |
+| `BotsService.update` | 185 | rename 走 `BotStore.rename`，其余列走 `update_bot_profile` | 帧 |
+| `BotsService.delete` | 231 | tombstone + 注入的 `cancel_for_bot`（M3 task + 原生 run） | 帧 |
+| `ThreadsService` | 477 | thread CRUD、两个方向的分页、`thread.subscribe` 的校验 | 帧 |
 | `FoldersService` / `FoldersService.delete` | 233/260 | `bot_folders`；删文件夹后 Bot 由 FK 自动解绑（不删 Bot） | 帧 |
 | `GroupsService` / `GroupsService.add_members` | 267/305 | `chat_groups` + 成员（幂等加/删）；有会话时拒绝删除 | 帧 |
 | `SettingsService` / `ModelsService` | 350/370 | settings 文件 / `model.list`（无配置回 `[]`） | 帧 |
@@ -108,12 +108,12 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `project_service_error` | 55 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
-| `declared_capabilities` | 60 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
-| `RepoRpc` | 83 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
-| `RepoRpc.bind` | 94 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
-| `RepoRpc.update` | 215 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
-| `RepoRpc.unbind` | 233 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
+| `project_service_error` | 56 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
+| `declared_capabilities` | 61 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
+| `RepoRpc` | 84 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
+| `RepoRpc.bind` | 104 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
+| `RepoRpc.update` | 226 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
+| `RepoRpc.unbind` | 244 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
 | `RepoRpc.tree` / `RepoRpc.commits` | 116/136 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）
@@ -245,3 +245,15 @@ D04/D04b 的**表面**由 D06 守住，它不重写上面那些按组用例：�
 | `tests/test_rpc_threads_runs.py` | 事件顺序 / 先落库后发布 / RUN_BUSY / caps / 协作式取消 / retry / **真 R05 gate+park 的审批四例（allow 恢复一次、deny 继续、未知/过期/错 run/二次决策拒绝、park 中 abort）** / 真 R03+R04 工具回环 |
 | `tests/test_rpc_repo_remote.py` | repo 读与 caps、remoteKind、repo.update 不重置、G02/G04 真实 loopback 写、本地写拒绝 |
 | `tests/test_rpc_caps_errors.py` | 07 表 ↔ `ERROR_TEXT` ↔ src 字面量三方对账、deferred 组 `UNKNOWN_METHOD`、真内核 WS 端到端事件 |
+
+## D09 追加（`domain/protocol.py`，issue #128）：`role` 字段与 `bot.presets`
+
+`BOT_PAYLOAD_FIELDS` 追加第 13 个字段 `role`（纯追加：前 12 个含义与顺序不动）。
+`bot_presets_payload()` 输出 `{presets: [{role, label, hint, permission, default}]}`——创建
+弹窗的唯一选项来源；`optional_bot_role` 校验入站角色（纯判定，不认识就 `INVALID_PARAMS`）。
+
+| 符号 | 行 | 做什么 | 谁在用 |
+|---|---|---|---|
+| `BOT_PRESET_FIELDS` | 543 | `bot.presets` 单项的字段清单（契约测试按它断言精确集合） | `bot_presets_payload`、conformance |
+| `bot_presets_payload()` | 552 | 预设表 → 帧载荷（`BOT_PRESETS` 的唯一投影） | `BotsService.presets` |
+| `optional_bot_role(params, field="role")` | 572 | 可选 role → `str \| None`；给了非法值 → `INVALID_PARAMS` | `BotsService.create/update`、`api/bots.py` |

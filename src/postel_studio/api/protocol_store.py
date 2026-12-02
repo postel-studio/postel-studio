@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from postel_studio.domain.models import ulid
+from postel_studio.domain.models import bot_role_parse, ulid
 from postel_studio.domain.protocol import (
     DEFAULT_SETTINGS,
     PAGE_SIZE_DEFAULT,
@@ -199,6 +199,7 @@ _EVENT_COLUMNS: Final = "event_id, thread_id, seq, run_id, type, payload_json, c
 #: `BotStore.rename` so its global-collision rule stays the single implementation).
 _BOT_PROFILE_COLUMNS: Final[tuple[str, ...]] = (
     "permission",
+    "role",
     "color",
     "avatar_seed",
     "provider",
@@ -1064,12 +1065,16 @@ class ProtocolStore:
 
         `permission`/`folder` go through here as plain values: `bot.update` validates them at the
         protocol edge (`domain.protocol.require_permission` / folder existence) before calling.
+        D09 adds `role`; a value the domain does not know is a programming error (the handler
+        already answered `INVALID_PARAMS`), so it raises here instead of persisting a third state.
         `name` is deliberately absent — rename must use `BotStore.rename` so its global name
         collision rule stays in one place.
         """
         unknown = set(fields) - set(_BOT_PROFILE_COLUMNS)
         if unknown:
             raise ValueError(f"unknown bot profile columns: {sorted(unknown)}")
+        if "role" in fields and bot_role_parse(fields["role"]) is None:
+            raise ValueError("role must be manager or worker")
         if not fields:
             return True
         assignments = ", ".join(f"{column} = ?" for column in fields)

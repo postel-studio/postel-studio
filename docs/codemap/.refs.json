@@ -435,7 +435,7 @@
       "anchor": "// 页面里内嵌的 ticket 是一次性的：连过一次就作废。重连必须重新拿一个页面（`/` 不需要",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14915
+      "last_line": 15013
     },
     {
       "doc": "docs/codemap/03-modules/paths.md",
@@ -465,7 +465,7 @@
       "anchor": "except Exception as exc:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 494
+      "last_line": 539
     },
     {
       "doc": "docs/codemap/03-modules/storage-db.md",
@@ -480,7 +480,7 @@
       "anchor": "REVIEW_STATES: Final[frozenset[str]] = frozenset(",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 390
+      "last_line": 478
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -600,7 +600,7 @@
       "anchor": "function setState(state, text, hint) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12297
+      "last_line": 12395
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -615,7 +615,7 @@
       "anchor": "function startHeartbeat() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14906
+      "last_line": 15004
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -630,7 +630,7 @@
       "anchor": ".rkb-fail { display: flex; align-items: center; gap: 8px; width: max-content;",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1478
+      "last_line": 1486
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -675,7 +675,7 @@
       "anchor": "// 凭据，每次渲染签发新 ticket）。取不到说明内核可能还没起来，就保持「已断开」。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14916
+      "last_line": 15014
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -690,7 +690,7 @@
       "anchor": "// 浏览器没有途径自动发现新端口（那是服务发现的活，S2 不做），所以如实报断。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14927
+      "last_line": 15025
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -705,7 +705,7 @@
       "anchor": ".crail-connect { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1505
+      "last_line": 1513
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -720,7 +720,7 @@
       "anchor": "group_create: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 152
+      "last_line": 153
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -765,7 +765,7 @@
       "anchor": "if method == \"repo.bind\":  # 07 §2.2 / 07 §4.1；S3 D1：走帧，不开 HTTP 路由",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 247
+      "last_line": 248
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -840,7 +840,7 @@
       "anchor": "function submitBind() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 14786
+      "last_line": 14884
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -855,7 +855,7 @@
       "anchor": "thread_get: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 158
+      "last_line": 159
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -900,7 +900,7 @@
       "anchor": "def upsert(self, repo: Repo) -> Repo:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1748
+      "last_line": 1880
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -915,7 +915,7 @@
       "anchor": "repoCreate.addEventListener(\"click\", function () {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11631
+      "last_line": 11706
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -930,7 +930,7 @@
       "anchor": "thread_messages: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 160
+      "last_line": 161
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -945,7 +945,7 @@
       "anchor": "def list(self) -> list[Repo]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1730
+      "last_line": 1862
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -960,7 +960,7 @@
       "anchor": "setRepoState(state, text);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12309
+      "last_line": 12407
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -975,7 +975,7 @@
       "anchor": "selectRepo(selection.id, name || (repo ? String(repo.name || \"\") : \"\"));",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10579
+      "last_line": 10613
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -990,7 +990,7 @@
       "anchor": "thread_send: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 162
+      "last_line": 163
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1005,7 +1005,7 @@
       "anchor": "thread_subscribe: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 164
+      "last_line": 165
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1035,7 +1035,7 @@
       "anchor": "run_cancel: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 166
+      "last_line": 167
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1050,7 +1050,7 @@
       "anchor": "settings_set: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 172
+      "last_line": 173
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1065,7 +1065,7 @@
       "anchor": "跳过标题行 / 空行 / HTML 注释 → 取第一个正文段落（多行拼成一段）→ 去强调标记 →",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 110
+      "last_line": 115
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1080,7 +1080,7 @@
       "anchor": "class BotStore:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1871
+      "last_line": 2004
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1125,7 +1125,7 @@
       "anchor": "if method == \"worktree.acquire\":  # S7 / 07 §4.9：分配工作区（幂等，复用返回同一路径）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 265
+      "last_line": 266
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1185,7 +1185,7 @@
       "anchor": "run_approve: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 168
+      "last_line": 169
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1200,7 +1200,7 @@
       "anchor": "model_list: Callable[[dict[str, object]], object] = _unregistered_provider",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 170
+      "last_line": 171
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1215,7 +1215,7 @@
       "anchor": "return summary[:SUMMARY_MAX_CHARS] + \"…\"",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 126
+      "last_line": 131
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1230,7 +1230,7 @@
       "anchor": "raise _fail(ALREADY_EXISTS, MSG_ALREADY_EXISTS)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 159
+      "last_line": 169
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1245,7 +1245,7 @@
       "anchor": "def set_permission(self, bot_id: str, permission: str) -> Bot | None:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1947
+      "last_line": 2086
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1275,7 +1275,7 @@
       "anchor": "return providers.health()",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 246
+      "last_line": 247
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1290,7 +1290,7 @@
       "anchor": "return providers.repo_bind(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 248
+      "last_line": 249
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1350,7 +1350,7 @@
       "anchor": "function loadRail() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 11775
+      "last_line": 11866
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1365,7 +1365,7 @@
       "anchor": "chip.setAttribute(\"role\", \"button\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8886
+      "last_line": 8919
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1380,7 +1380,7 @@
       "anchor": "function setRailFolderCollapsed(folderId, collapsed) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 4657
+      "last_line": 4667
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1395,7 +1395,7 @@
       "anchor": "if method == \"repo.list\":  # 07 §2.2：无参数，返回 repo[]（载荷是**数组**，不是 {data:[...]}）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 249
+      "last_line": 250
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1410,7 +1410,7 @@
       "anchor": "// 插入点跟着指针：指针在行中线以上 → 插到它前面（原型 dragAfterElement，P:2704–2711）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10725
+      "last_line": 10759
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1425,7 +1425,7 @@
       "anchor": ".filters .filter-static { padding: 3px 8px; border-radius: 8px; border: 1px dashed var(--line);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1926
+      "last_line": 1934
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1440,7 +1440,7 @@
       "anchor": "return group_payload(row)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 350
+      "last_line": 386
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1455,7 +1455,7 @@
       "anchor": "class RepoRpc:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 83
+      "last_line": 84
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1470,7 +1470,7 @@
       "anchor": "// `mode` 是**选择**（system/light/dark）；写进 DOM 的是**解析后**的 dark/light。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 15102
+      "last_line": 15200
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1500,7 +1500,7 @@
       "anchor": "class BotsService:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 84
+      "last_line": 87
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1515,7 +1515,7 @@
       "anchor": "state,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1009
+      "last_line": 1010
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1530,7 +1530,7 @@
       "anchor": "def _require_bot(self, params: Mapping[str, object], *, include_deleted: bool) -> BotIdentity:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 233
+      "last_line": 263
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1545,7 +1545,7 @@
       "anchor": "def create(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 267
+      "last_line": 297
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1560,7 +1560,7 @@
       "anchor": "payload: dict[str, object] = {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 407
+      "last_line": 452
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1575,7 +1575,7 @@
       "anchor": "body: str,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 662
+      "last_line": 663
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1680,7 +1680,7 @@
       "anchor": "class SettingsService:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 375
+      "last_line": 420
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1695,7 +1695,7 @@
       "anchor": "class RepoRpc:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 83
+      "last_line": 84
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1740,7 +1740,7 @@
       "anchor": "return group_payload(row)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 350
+      "last_line": 386
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1755,7 +1755,7 @@
       "anchor": "\" (session_id, thread_id, bot_id, state, created_at, updated_at)\"",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1044
+      "last_line": 1045
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1785,7 +1785,7 @@
       "anchor": "return [thread_payload(row) for row in rows]",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 476
+      "last_line": 521
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1845,7 +1845,7 @@
       "anchor": "def append_event(",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 867
+      "last_line": 868
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1905,7 +1905,7 @@
       "anchor": "return {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 149
+      "last_line": 150
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1935,7 +1935,7 @@
       "anchor": "\"text\": text,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 176
+      "last_line": 187
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2010,7 +2010,7 @@
       "anchor": "doc 18 §2.3): the same join `BotStore.list_for_repo` implies. `bot_id` scopes directly.",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2350
+      "last_line": 2493
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2040,7 +2040,7 @@
       "anchor": "except Exception as exc:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 494
+      "last_line": 539
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2070,7 +2070,7 @@
       "anchor": "def list_events(self, thread_id: str, *, after_seq: int = 0) -> list[EventRow]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 909
+      "last_line": 910
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2235,7 +2235,7 @@
       "anchor": "raise _fail(REPO_NOT_BOUND, MSG_REPO_NOT_BOUND)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 129
+      "last_line": 151
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2265,7 +2265,7 @@
       "anchor": "class SettingsService:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 375
+      "last_line": 420
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2280,7 +2280,7 @@
       "anchor": "var chatSurfaces = {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8351
+      "last_line": 8384
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2295,7 +2295,7 @@
       "anchor": "function sendChatMessage(surface) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9538
+      "last_line": 9571
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2310,7 +2310,7 @@
       "anchor": "meta.appendChild(document.createTextNode(\" → \" + String(row.target || \"main\")",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6135
+      "last_line": 6168
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2325,7 +2325,7 @@
       "anchor": "root.appendChild(body);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9939
+      "last_line": 9972
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2340,7 +2340,7 @@
       "anchor": "appendSystemChip(surface, \"消息没有发出去：\" + errorText(err), true);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9598
+      "last_line": 9631
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2355,7 +2355,7 @@
       "anchor": "openChat(\"group\", selection.id, name);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10526
+      "last_line": 10560
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2370,7 +2370,7 @@
       "anchor": "loadHistory(surface, null);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 9154
+      "last_line": 9187
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2385,7 +2385,7 @@
       "anchor": "else { tabs[j].removeAttribute(\"aria-current\"); }",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 10275
+      "last_line": 10308
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2415,7 +2415,7 @@
       "anchor": "function u04RenderChrome() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 5189
+      "last_line": 5222
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2430,7 +2430,7 @@
       "anchor": "function u04LoadCode() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 5896
+      "last_line": 5929
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2445,7 +2445,7 @@
       "anchor": "function u04LoadPulls() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6164
+      "last_line": 6197
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2460,7 +2460,7 @@
       "anchor": "function u04LoadSecurity() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6513
+      "last_line": 6546
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2475,7 +2475,7 @@
       "anchor": "function u04LoadInsights() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6834
+      "last_line": 6867
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2490,7 +2490,7 @@
       "anchor": "function u04EnterPage(page) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 6887
+      "last_line": 6920
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2535,7 +2535,7 @@
       "anchor": "function renderBodyModel(host, model, raw) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 8921
+      "last_line": 8954
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2580,7 +2580,7 @@
       "anchor": "return providers.task_latest(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 280
+      "last_line": 281
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2595,7 +2595,7 @@
       "anchor": "var groupsAdd = document.getElementById(\"rail-groups-add\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 12251
+      "last_line": 12349
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2610,7 +2610,7 @@
       "anchor": "if method == \"worktree.acquire\":  # S7 / 07 §4.9：分配工作区（幂等，复用返回同一路径）",
       "anchor_shift": 0,
       "span": 4,
-      "last_line": 265
+      "last_line": 266
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2640,7 +2640,7 @@
       "anchor": "if method == \"thread.create\":",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 327
+      "last_line": 330
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2655,7 +2655,7 @@
       "anchor": "if method == \"thread.create\":",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 327
+      "last_line": 330
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2700,7 +2700,7 @@
       "anchor": "S2~S9 的行为，测试与旧客户端不受影响。生产装配总传。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 480
+      "last_line": 483
     },
     {
       "doc": "docs/codemap/06-pitfalls.md",
@@ -2820,7 +2820,7 @@
       "anchor": "S2~S9 的行为，测试与旧客户端不受影响。生产装配总传。",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 480
+      "last_line": 483
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2850,7 +2850,7 @@
       "anchor": "with _ACTIVE_LOCK:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 631
+      "last_line": 634
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2865,7 +2865,7 @@
       "anchor": "with _ACTIVE_LOCK:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 631
+      "last_line": 634
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2895,7 +2895,7 @@
       "anchor": "REVIEW_STATES: Final[frozenset[str]] = frozenset(",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 390
+      "last_line": 478
     },
     {
       "doc": "docs/design/issues/D05-backup-restore.md",
@@ -2940,7 +2940,7 @@
       "anchor": "try:",
       "anchor_shift": 0,
       "span": 20,
-      "last_line": 121
+      "last_line": 126
     },
     {
       "doc": "docs/design/issues/S13-review-actions.md",
