@@ -204,6 +204,8 @@ def test_chat_replays_thread_events_so_the_diff_card_survives_a_reload() -> None
     assert "if (!patch) { return; }" in js
     assert "data.output" in js
     assert "if (!beforeSeq) { replayThreadEvents(surface); }" in js
+    # U17: the replay ends by invalidating approval cards no live run owns.
+    assert "expireOrphanApprovals(surface);" in js
 
 
 # ---------------------------------------------------------------------------
