@@ -485,6 +485,23 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "subprocess",
         "socket",
     ),
+    # V09（issue #127）：workspaces 指针 / workspace_moves 移动史 / bot_repo_grants 授权的
+    # 写边界（自有文件，不动 db.py）。与 workstream_store 同为 L0：只碰 SQLite 与**纯** domain
+    # （值类型与 `effective_permission` 都在 `domain/workspaces.py`）。它不跑 git、不认识
+    # provider（移动的 git 检查由 L3 的 worktree_service 调 provider 完成），所以 gitops 整层禁止。
+    "storage/workspace_store.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "subprocess",
+        "socket",
+    ),
     # V03：workstreams 行的写边界（自有文件，不动 db.py）。与 db.py 同为 L0：只碰 SQLite 与
     # **纯** domain。与 V02 的差别：Protocol/值类型在 `domain/workstreams.py`（L0），所以这里
     # 连 gitops 的值模块也不许 import——storage 的上界是纯 domain，没有 V02 那种 peer 例外。
@@ -615,6 +632,17 @@ LAYERS: dict[str, tuple[str, ...]] = {
     # V03：workstream 词汇 + 分支策略 + 行值类型（纯）。与 models.py / state.py 同为 L0：
     # 不碰 SQLite、路径、子进程或任何上层——分支名与状态机的每个判定都要能在一行断言里验证。
     # 它被 storage/workstream_store.py 与 workstream_service.py 向下引用，自己不反向 import。
+    # V09（issue #127）：workspace/worktree 拆分的纯词汇——移动原因闭集、审计 actor、
+    # `min(阶梯, 授权)` 与三个值类型。与 state.py 同为 L0 纯层：不碰 SQLite、路径、git 或上层；
+    # `effective_permission` 是整个切片的安全边界，必须能在没有库/仓库/运行的情况下断言。
+    "domain/workspaces.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.agent",
+        "postel_studio.remote",
+    ),
     "domain/workstreams.py": (
         "postel_studio.api",
         "postel_studio.web",
@@ -1246,6 +1274,31 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.orchestrator",
         "postel_studio.candidates",
         "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # V09（issue #127）：`workspace.*` 的帧处理（指针的读、移动、授权）。与 worktree_rpc 同档
+    # L3：`dict in → dict/list out`，只向下（domain/ + storage/ + worktree_service 的值类型与
+    # 错误码），不碰 app/gateway/server/web、不反向 import 同层 handler、不跑 git、不 import
+    # gitops（移动的 git 检查全在 provider 里，由注入的服务调）。
+    "api/workspace_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "postel_studio.runtime",
         "fastapi",
         "starlette",
         "uvicorn",

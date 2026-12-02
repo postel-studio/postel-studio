@@ -80,6 +80,12 @@ V9_AUDIT_ID = "schema.migrate.v9"
 V10_AUDIT_ID = "schema.migrate.v10"
 V11_AUDIT_ID = "schema.migrate.v11"
 V12_AUDIT_ID = "schema.migrate.v12"
+#: V09 (issue #127): the workspace/worktree split. The v9 report keeps describing what v9 wrote;
+#: this constant is what the *current* kernel appends on top.
+V13_AUDIT_ID = "schema.migrate.v13"
+#: The one v9 index V09 replaces (it forbade a second checkout per `(repo, bot)`). The v9 report
+#: still lists it — history says what v9 wrote — but a current database does not have it.
+V13_REPLACED_INDICES = {"worktrees_repo_bot": ("worktrees_repo_branch", "worktrees_path")}
 
 REPO_ID = "deadbeefcafe"
 BOT_ID = f"{REPO_ID}/builder"
@@ -514,7 +520,14 @@ def test_v8_database_upgrades_to_v9_and_keeps_every_row(tmp_path: Path) -> None:
             str(row[0]) for row in conn.execute("SELECT audit_id FROM audit_log ORDER BY audit_id")
         ]
         # String order: "schema.migrate.v10" < "schema.migrate.v8" < "schema.migrate.v9".
-        assert reports == [V10_AUDIT_ID, V11_AUDIT_ID, V12_AUDIT_ID, V8_AUDIT_ID, V9_AUDIT_ID]
+        assert reports == [
+            V10_AUDIT_ID,
+            V11_AUDIT_ID,
+            V12_AUDIT_ID,
+            V13_AUDIT_ID,
+            V8_AUDIT_ID,
+            V9_AUDIT_ID,
+        ]
     finally:
         conn.close()
     # On disk, not in memory: the migration committed.
@@ -545,7 +558,8 @@ def test_fresh_database_is_created_at_v9_with_all_repo_tables(tmp_path: Path) ->
         assert set(V9_TABLES) <= tables
         assert "candidates" in tables, "the frozen history table still exists"
         indices = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master")}
-        assert set(V9_INDICES) <= indices
+        # V09 replaced `worktrees_repo_bot` with git's two facts; everything else v9 wrote is here.
+        assert set(V9_INDICES) - set(V13_REPLACED_INDICES) <= indices
         assert set(V9_REPOS_COLUMNS) <= _columns(conn, "repos")
         # The v9 report is the second one (v8 reported first) and says "nothing to back up".
         report = conn.execute(
@@ -598,6 +612,7 @@ def test_reopening_a_v9_database_is_a_no_op(tmp_path: Path) -> None:
         V10_AUDIT_ID,
         V11_AUDIT_ID,
         V12_AUDIT_ID,
+        V13_AUDIT_ID,
         V8_AUDIT_ID,
         V9_AUDIT_ID,
     ]
@@ -836,11 +851,27 @@ def test_worktree_states_and_leases_are_constrained(tmp_path: Path) -> None:
                 (other_repo, BOT_ID, "run-1"),
             )
         conn.rollback()
-        # A second worktree for one (repo, bot) is refused even if it is not leased.
-        with pytest.raises(sqlite3.IntegrityError):
+        # V09 (issue #127 D6): a second worktree for one (repo, bot) is **legal** now — a Bot may
+        # own N checkouts. What git still forbids is one branch checked out twice and one checkout
+        # at two paths, so those two inserts are the refusals.
+        conn.execute(
+            "INSERT INTO worktrees (worktree_id, repo_id, bot_id, path, branch, state,"
+            " created_at, updated_at) VALUES ('wt-dup', ?, ?, '/w-dup', 'bot/builder/ws-2',"
+            " 'ready', 1.0, 1.0)",
+            (REPO_ID, BOT_ID),
+        )
+        with pytest.raises(sqlite3.IntegrityError):  # the same branch, checked out twice
             conn.execute(
-                "INSERT INTO worktrees (worktree_id, repo_id, bot_id, path, state,"
-                " created_at, updated_at) VALUES ('wt-dup', ?, ?, '/w-dup', 'ready', 1.0, 1.0)",
+                "INSERT INTO worktrees (worktree_id, repo_id, bot_id, path, branch, state,"
+                " created_at, updated_at) VALUES ('wt-dup-branch', ?, ?, '/w-dup-2',"
+                " 'bot/builder/ws-2', 'ready', 1.0, 1.0)",
+                (REPO_ID, BOT_ID),
+            )
+        with pytest.raises(sqlite3.IntegrityError):  # one checkout, two paths
+            conn.execute(
+                "INSERT INTO worktrees (worktree_id, repo_id, bot_id, path, branch, state,"
+                " created_at, updated_at) VALUES ('wt-dup-path', ?, ?, '/w-dup',"
+                " 'bot/builder/ws-3', 'ready', 1.0, 1.0)",
                 (REPO_ID, BOT_ID),
             )
         conn.rollback()
@@ -1232,10 +1263,15 @@ def test_repo_domain_indices_exist_and_are_used(tmp_path: Path) -> None:
     """AC13: doc 18 §4's access paths are real indices, and the planner actually picks them."""
     conn = _fresh_v9(tmp_path)
     try:
-        assert set(V9_INDICES) <= _index_names(tmp_path / "state.db")
+        indices_now = _index_names(tmp_path / "state.db")
+        assert set(V9_INDICES) - set(V13_REPLACED_INDICES) <= indices_now
+        # V09's successors: git's two facts, both unique (D6).
+        assert {"worktrees_repo_branch", "worktrees_path"} <= indices_now
+        assert "worktrees_repo_bot" not in indices_now
         # The partial/unique *definitions* are contract, not just the names.
         for name in (
-            "worktrees_repo_bot",
+            "worktrees_repo_branch",
+            "worktrees_path",
             "workstreams_repo_branch",
             "review_rounds_submission_round",
         ):
@@ -1249,9 +1285,9 @@ def test_repo_domain_indices_exist_and_are_used(tmp_path: Path) -> None:
         )
         # The documented access paths use those indices (a declared index nobody uses is a lie).
         plans = {
-            "worktrees_repo_bot": (
-                "SELECT * FROM worktrees WHERE repo_id = ? AND bot_id = ?",
-                (REPO_ID, BOT_ID),
+            "worktrees_repo_branch": (
+                "SELECT * FROM worktrees WHERE repo_id = ? AND branch = ?",
+                (REPO_ID, "bot/builder/ws-2"),
             ),
             "worktrees_lease_run": (
                 "SELECT * FROM worktrees WHERE lease_run_id = ?",

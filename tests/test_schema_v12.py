@@ -125,7 +125,9 @@ def test_v11_database_upgrades_to_v12_and_backfills_worker(tmp_path: Path) -> No
     conn = state_db.open_state_db(path)
     try:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        assert version == state_db.SCHEMA_VERSION == 12
+        # The appended v13 step (issue #127) runs on the same open; this test only pins that
+        # the v12 columns are readable at the current kernel version.
+        assert version == state_db.SCHEMA_VERSION >= 12
         assert int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) == 1
         assert [tuple(row) for row in conn.execute("SELECT * FROM repos ORDER BY repo_id")] == (
             repos_before
@@ -180,8 +182,10 @@ def test_upgrade_leaves_a_restorable_v11_backup_with_a_checksum_report(tmp_path:
 
 
 def test_fresh_database_is_created_at_v12_without_a_backup(tmp_path: Path) -> None:
+    # V09 appends v13 on the same open (issue #127); this test still proves the v12 column and that
+    # the v12 step wrote a report with no backup on a fresh install.
     path = _fresh_database(tmp_path)
-    assert _user_version(path) == 12
+    assert _user_version(path) == state_db.SCHEMA_VERSION >= 12
     assert "role" in _columns(path, "bots")
     assert not path.with_name(path.name + ".v11.bak").exists()
     reports = [row for row in _audit_rows(path) if row["audit_id"] == V12_AUDIT_ID]
@@ -204,7 +208,7 @@ def test_reopening_a_v12_database_is_a_no_op(tmp_path: Path) -> None:
 
     second = state_db.open_state_db(path)
     try:
-        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == 12
+        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         # The re-open must not reset a promoted row back to the DEFAULT.
         assert (
             str(second.execute("SELECT role FROM bots WHERE bot_id = ?", (BOT_ID,)).fetchone()[0])
@@ -242,7 +246,7 @@ def test_failed_v12_step_leaves_the_v11_database_unchanged(
     monkeypatch.undo()
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 12
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert (
             str(conn.execute("SELECT role FROM bots WHERE bot_id = ?", (BOT_ID,)).fetchone()[0])
             == "worker"
@@ -271,7 +275,7 @@ def test_crash_between_v12_commit_and_version_write_is_reentrant(tmp_path: Path)
 
     second = state_db.open_state_db(path)
     try:
-        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == 12
+        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert (
             str(second.execute("SELECT role FROM bots WHERE bot_id = ?", (BOT_ID,)).fetchone()[0])
             == "worker"
