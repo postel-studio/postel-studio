@@ -579,7 +579,7 @@ c.execute(SQL, ("bbb", "/p", "https://u", "main", 2.0))
 **已修**：`#repos` 有四个 `data-state`（`loading` / `reconnecting` / `ready` / `disconnected`），
 **初始值就是 `loading`**；只有 `ready` 时才显示列表与空态，其它三种状态显示一句状态文案
 （「已断开：内核没有连着，仓库列表未知」）并隐藏 `#repo-list` 与 `#repo-empty`
-（`assets.py:12530` 的 `setRepoState()`）。
+（`assets.py:12604` 的 `setRepoState()`）。
 
 **别再踩**：
 - 空态（「还没有绑定仓库」）**只能**在"真的拿到了一个数组"之后出现。
@@ -2784,3 +2784,20 @@ Linux `zenity`/`kdialog`、macOS `osascript`、Windows PowerShell `FolderBrowser
    与允许根一个都不能省。
 4. **探测是独立的只读帧**（`repo.inspect`），"不是 git 仓库"是**数据**不是错误帧 —— 用户正在
    输入的路径不是失败。
+
+### T125 ❌ 「解析出来的才是真的」：跑成功了，`runs.provider/model` 仍是 NULL（U16 已修）
+
+**现象**：在真实 provider 上跑通一句话，`runs` 行里 `provider` 与 `model` **都是 NULL**。
+D08 D5 的契约写的是"run 行记下实际赢下来的那一层"，而实际记下的是 `insert_run` 那一刻的
+**Bot 列** —— 那通常是空的；真正的解析发生在后面的 `NativeRunFactory.build()`。
+
+**后果**：审计答不出"这句话是哪个模型说的"，U11/U12 的"当前模型"无法从历史里被佐证，
+成本与归属也就无从谈起。**跑成功掩盖了一切**——这正是这类缺陷难发现的原因。
+
+**正解**：`NativeRunFactory.build()` 在拿到 `resolved` 之后、第一个 token 之前，把
+`resolved.provider` / `resolved.model` 写回 run 行（`ProtocolStore.set_run_model`）。
+注入点选在那里是因为**只有它知道答案**；未知 run id 是 no-op，与 `set_run_workspace` 同理
+——记账永不允许变成跑失败。
+
+**别再踩**：任何"配置/解析结果"都要问一句「这个值最后落到哪一行」，并断言**那一行**
+（不是断言函数返回值）。跑成功不等于记对了。

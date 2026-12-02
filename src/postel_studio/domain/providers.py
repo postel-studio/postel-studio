@@ -216,13 +216,26 @@ def normalize_reasoning(raw: object) -> tuple[tuple[str, str], ...] | None:
     return tuple(pairs)
 
 
+#: The level that means "no reasoning parameter" (`off`), shared by the validator, the resolver and
+#: the page so nobody has to remember the spelling.
+REASONING_OFF_LEVEL = "off"
+
+
 def reasoning_value(pairs: tuple[tuple[str, str], ...] | None, level: str | None) -> str | None:
-    """The outbound `reasoning_effort` value for a selected level, or `None` (D7).
+    """The outbound `reasoning_effort` value for a selected level, or `None` (D7, U16).
 
     No mapping, no selected level, or a level the mapping does not define → no parameter at all.
     Never guesses a neighbour level: sending an unexpected effort changes what the model does.
+
+    **`off` never goes on the wire.** It is the level that means "do not ask for extended
+    reasoning", and its stored value in the registry is a *label* (`关闭思考`) meant for the panel,
+    not an API value — sending it verbatim is how U11's default mapping would have produced
+    `reasoning_effort: "关闭思考"` on a real request. The parameter is omitted instead, which is
+    also what OpenAI-compatible servers expect for "off".
     """
     if not pairs or level is None:
+        return None
+    if level.strip().lower() == REASONING_OFF_LEVEL:
         return None
     for candidate, value in pairs:
         if candidate == level:

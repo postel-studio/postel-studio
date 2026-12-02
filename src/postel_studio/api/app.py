@@ -208,6 +208,7 @@ def create_app(
         provider_factory=provider_factory,
         park=approval_park,
         resolver=provider_service,
+        record_model=protocol_store.set_run_model,
     )
     # V09（issue #127）：run 开始时读指针、终态时交还租约。两件事都要工作区服务，而它要等
     # `worktree_provider` 装配完才存在——所以这里用**晚绑定**的闭包，`workspace_runtime`
@@ -325,6 +326,10 @@ def create_app(
     # V09 (D6/B20): a crashed chat run must not strand its checkout as WORKTREE_BUSY forever.
     with contextlib.suppress(Exception):
         worktree_provider.reclaim_stale_leases()
+    # F-10 (U16): the same reasoning for the **run** itself. After a restart nothing can advance a
+    # queued/running/waiting_approval row, and leaving it active makes the thread refuse new turns.
+    with contextlib.suppress(Exception):
+        protocol_store.interrupt_orphan_runs()
     workstream_service = WorkstreamService(workstream_store, store, worktrees=worktree_store)
     submission_service = SubmissionService(
         submission_store,

@@ -44,11 +44,11 @@ V01 的「绑定仓库 → 列表 → 读代码」：把 **PRP 适配器**（G06
 | `_WriteSurface` | 148 | 三个 capability 门控写的 Protocol（G06 实现为 `forbidden`；G04 才给 GitHub） | `RepoService._write_surface` |
 | `RepoServiceError` | 172 | 类型化失败：`code` / `message` / `field` / `retryable` / `kind` | D04 的帧映射、测试 |
 | `_default_github_adapter` | 218 | 生产 GitHub 工厂：`open_github_service`（G02，凭据/状态根在调用时才读） | `RepoService.__init__` |
+| `commits()` | 276 | `listCommits` + G01 cursor（空仓库 → 空页） | U04 Code 页 |
 | `RepoService` | 325 | 服务类；构造函数注入 `RepoBindingStore` + 两个适配器工厂 + `clock` | D04、U04、测试 |
 | `bind()` | 346 | 显式 `remote_kind` 绑定：本地/GitHub 先验证后落库，幂等返回 `reused` | D04 `repo.bind` |
 | `unbind()` | 496 | 只删行；子表有引用 → `WORKTREE_CONFLICT` | D04 `repo.unbind` |
 | `branches()` | 513 | `listRefs`（分支 + 标签） | U04 Code 页 |
-| `commits()` | 751 | `listCommits` + G01 cursor（空仓库 → 空页） | U04 Code 页 |
 | `_local_root()` | 838 | G06 适配器验证 + S3 D2 根校正（子目录 → 根、裸仓库返回自身） | `bind` |
 | `_repo_entity()` | 856 | `Repo` 实体：`repo_id(str(root))`、origin、本地 HEAD 分支、`added_at` | `bind` |
 | `_github_binding()` | 868 | `normalize_origin` 取 owner/name → `get_repo()` 验证 → `RepoBinding` | `bind` |
