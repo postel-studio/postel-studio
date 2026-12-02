@@ -50,9 +50,9 @@ import 成环。`runner.ProviderResolver` 是 Protocol，`ProviderService` 结�
 |---|---|---|
 | `PROVIDER_PROTOCOLS` | 41 | 运行时能说的协议闭集；`runner.SUPPORTED_PROVIDERS` 从这里取 |
 | `vault_ref()` | 92 | `provider.<id>.api_key`；id 的边界保证名字 ≤ 64 字符 |
-| `ResolvedProvider` | 239 | 一次运行的答案（身份 + 协议 + base URL + model + 档位）；`api_key` 是 `repr=False` |
-| `ProviderAvailability` | 261 | `doctor` / `agent.list` 的三态答案 |
-| `ProviderUnavailableError` | 271 | 带已登记码 + 不含密钥的原因 |
+| `ResolvedProvider` | 252 | 一次运行的答案（身份 + 协议 + base URL + model + 档位）；`api_key` 是 `repr=False` |
+| `ProviderAvailability` | 274 | `doctor` / `agent.list` 的三态答案 |
+| `ProviderUnavailableError` | 284 | 带已登记码 + 不含密钥的原因 |
 | `validate_provider_id()` / `validate_display_name()` / `validate_base_url()` | 102 / 112 / 131 | 写入口校验；URL 拒绝 userinfo/查询串/片段 |
 | `normalize_input_types()` / `normalize_context_window()` / `normalize_max_output_tokens()` | 155 / 171 / 175 | 能力字段；`text` 必选，数字是正整数或 null |
 | `normalize_reasoning()` / `reasoning_value()` | 189 / 219 | 档位映射（有序、唯一、≤16）与"选中档位 → API 参数值" |

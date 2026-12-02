@@ -103,6 +103,7 @@ class NativeRunFactory:
         approval_timeout_seconds: float = APPROVAL_TIMEOUT_SECONDS,
         audit_factory: Callable[[RunSpec], RunAudit] | None = None,
         resolver: ProviderResolver | None = None,
+        record_model: Callable[[str, str, str], None] | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._provider_factory = provider_factory
@@ -113,6 +114,10 @@ class NativeRunFactory:
         # D08 (D5): resolve the run's endpoint from the provider registry. `None` keeps A01's
         # env-only behaviour for embedded use; `api/app.py` always injects the real resolver.
         self._resolver = resolver
+        # U16: record the provider/model this run **actually resolved** onto its row. D08 D5 asks
+        # for it and the injection point is here, because this is the only place that knows the
+        # answer before the first token. `None` keeps embedded/test use free of the store.
+        self._record_model = record_model
         self._audit_factory = audit_factory or (
             lambda spec: RunAudit(bot_id=spec.bot_id, permission=spec.permission)
         )
@@ -138,6 +143,10 @@ class NativeRunFactory:
                 api_key=resolved.api_key,
             )
             model = ModelRef(provider=resolved.protocol, model_id=resolved.model)
+            if self._record_model is not None:
+                # The identity that won (`provider` is the registry id, not the protocol), which is
+                # what an audit needs to answer "which provider/model produced this run".
+                self._record_model(spec.run_id, resolved.provider, resolved.model)
         else:
             config = self._config
             model = ModelRef(provider=spec.provider, model_id=spec.model)

@@ -937,6 +937,9 @@ INDEX_HTML: Final = """<!doctype html>
   .nb-h { position: relative; text-align: center; font-size: 15px; font-weight: 600;
     padding: 18px 20px 4px; }
   .nb-h .modal-x { position: absolute; right: 14px; top: 12px; margin-left: 0; }
+  .nb-hint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted);
+    align-self: stretch; width: 100%; box-sizing: border-box; }
+  .nb-hint[data-error="true"] { color: var(--danger, #c0392b); }
   .nb-body { padding: 0 26px; display: flex; flex-direction: column; align-items: center; }
   /* U15：`.nb-body` 是 `align-items:center`（标签居中是有意的），输入框靠 `.grp-inp{width:100%}`
      撑满，而 `.grp-members` 没有宽度就缩成内容宽并居中——于是选人块比输入框窄一大截。
@@ -3778,7 +3781,11 @@ INDEX_HTML: Final = """<!doctype html>
                 class="e"></i></span>
       </div>
       <input class="nb-name" id="nb-name" type="text" maxlength="40" placeholder="给 Bot 命名"
-             aria-label="Bot 名称" autocomplete="off" spellcheck="false">
+             aria-label="Bot 名称" autocomplete="off" spellcheck="false"
+             aria-describedby="nb-name-hint">
+      <!-- U16：名字规则不合规时按钮只是灰着，用户不知道为什么（中文名一句解释都没有）。
+           把规则写在下面，非空且不合规时变成一条错误行。 -->
+      <p class="nb-hint" id="nb-name-hint" role="status" aria-live="polite" hidden></p>
       <div class="nb-shapes" id="nb-shapes" role="group" aria-label="头像形状">
         <button class="nb-shape on" type="button" data-shape="sh1"
                 aria-label="形状 1"><span class="mini sh1"><i></i><i></i></span></button>
@@ -4659,6 +4666,17 @@ INDEX_HTML: Final = """<!doctype html>
   var railBots = [];               // 最近一次全局名册（分组与仓库头像都从这里取）
   var railGroups = [];
   var railRepos = [];
+
+  /** U16：`repoId → 名字`。新建 Bot 的入口从"这个仓库还没有 Bot"进来时要显示在建给谁。 */
+  function directoryNameForRepo(repoId) {
+    if (!repoId) { return ""; }
+    for (var r = 0; r < railRepos.length; r++) {
+      if (String(railRepos[r].repoId || "") === String(repoId)) {
+        return String(railRepos[r].name || "");
+      }
+    }
+    return "";
+  }
   var railFolders = [];
   var botPresets = [];             // D09：bot.presets 的 presets（弹窗选项与预选的唯一来源）
   var botPresetsError = null;      // 读失败的原因（错误码）；有错就不给创建，不兜默认值
@@ -9252,6 +9270,11 @@ INDEX_HTML: Final = """<!doctype html>
       surface.empty.hidden = surface.messages.length > 0;
       if (surface.messages.length === 0) {
         showChatEmpty(surface, emptyTitleFor(surface), emptyBodyFor(surface));
+        // U16：仓库一个 Bot 都没有时，空态必须给一条**出路**，否则这个仓库永远用不了
+        // ——发消息只会弹一句"没有能接活的 Bot"，而界面上没有任何地方能把 Bot 加进来。
+        if (surface.kind === "repo" && !repoOwnedBots(surface.targetId).length) {
+          offerNewBotForRepo(surface);
+        }
       }
       if (!beforeSeq) { replayThreadEvents(surface); }
       scrollToBottomIfPinned(surface, true);
@@ -9341,9 +9364,24 @@ INDEX_HTML: Final = """<!doctype html>
     }
   }
 
+  /** U16：这个仓库有没有属于它的 Bot（`bot.create {repoId}` 才有 `originRepoId`）。 */
+  function repoOwnedBots(repoId) {
+    var out = [];
+    for (var i = 0; i < railBots.length; i++) {
+      if (String(railBots[i].originRepoId || "") === String(repoId)) { out.push(railBots[i]); }
+    }
+    return out;
+  }
+
   function emptyTitleFor(surface) {
     if (surface.kind === "group") { return "这个群聊还没有消息"; }
-    if (surface.kind === "repo") { return "这个仓库的 Bot 还没说过话"; }
+    if (surface.kind === "repo") {
+      // 「一个 Bot 都没有」和「有 Bot 但没说过话」是两件不同的事，不能共用一句话：
+      // 前者发消息只会得到一句"没有能接活的 Bot"，用户却不知道怎么办。
+      return repoOwnedBots(surface.targetId).length
+        ? "这个仓库的 Bot 还没说过话"
+        : "这个仓库还没有 Bot";
+    }
     return "和 " + (surface.targetId ? chatNameFor(surface) : "这个 Bot") + " 开始对话";
   }
   function emptyBodyFor(surface) {
@@ -9351,11 +9389,38 @@ INDEX_HTML: Final = """<!doctype html>
       return "发第一条消息，群里的 Bot 会在这个会话里回答你。";
     }
     if (surface.kind === "repo") {
-      return "发第一条消息，这个仓库的 Bot 会接手；每个 Bot 在各自的 git worktree 里干活。";
+      return repoOwnedBots(surface.targetId).length
+        ? "发第一条消息，这个仓库的 Bot 会接手；每个 Bot 在各自的 git worktree 里干活。"
+        : "先在这个仓库里建一个 Bot：它会拿到这个仓库的检出，在这里干活。";
     }
     return "在下面的输入框里写第一条消息，Bot 的输出会流式出现在这里。";
   }
+  function clearEmptyActions(surface) {
+    // U16：空态的动作行是**每次重画**的一部分，留着上一轮的按钮会让"已经建好了"的仓库
+    // 还在邀请你再建一个（验收里当场看到过一个孤儿按钮）。
+    if (!surface.emptyBody || !surface.emptyBody.parentNode) { return; }
+    var stale = surface.emptyBody.parentNode.querySelectorAll(".rkb-empty-act");
+    for (var i = 0; i < stale.length; i++) { stale[i].parentNode.removeChild(stale[i]); }
+  }
+
+  function offerNewBotForRepo(surface) {
+    if (!surface.emptyBody || !surface.emptyBody.parentNode) { return; }
+    clearEmptyActions(surface);
+    var row = document.createElement("div");
+    row.className = "rkb-empty-act";
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "rkb-pillbtn primary";
+    button.textContent = "在这个仓库里新建 Bot";
+    button.addEventListener("click", function () {
+      openNewBotDialog("", surface.targetId);
+    });
+    row.appendChild(button);
+    surface.emptyBody.parentNode.appendChild(row);
+  }
+
   function showChatEmpty(surface, title, body) {
+    clearEmptyActions(surface);
     surface.emptyTitle.textContent = String(title || "");
     surface.emptyBody.textContent = String(body || "");
     surface.empty.hidden = false;
@@ -10080,8 +10145,15 @@ INDEX_HTML: Final = """<!doctype html>
     title.textContent = String(data.tool || "工具调用");
     var meta = document.createElement("div");
     meta.className = "meta";
-    meta.textContent = String(data.question || "")
-      + (data.risk ? " · 风险：" + String(data.risk) : "");
+    var tool = String(data.tool || "工具调用");
+    // U16：这一句由**页面**写（中文），因为界面是中文；帧里的 `question` 是给机器看的英文句子
+    // （R05 D9 只规定它的内容：工具 + 风险），原样上屏会让一整块中文界面里突然冒出英文。
+    if (data.tool) {
+      meta.textContent = "这个回合请求执行 " + tool + "，需要你确认"
+        + (data.risk ? "（风险：" + String(data.risk) + "）" : "");
+    } else {
+      meta.textContent = String(data.question || "");
+    }
     var acts = document.createElement("div");
     acts.className = "acts";
     var allow = document.createElement("button");
@@ -11310,7 +11382,9 @@ INDEX_HTML: Final = """<!doctype html>
   var nbColor = "#3EC5A8";
   // U10 / U01a-S05：从左栏分组头的 `+` 进来时记住目标分组（D04 的 bot.create 已支持 folderId）。
   var nbFolderId = "";
-  var BOT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;   // 与 domain.models.BOT_NAME_RE 同一个规则
+  // 与 domain.models.BOT_NAME_RE 同一个规则（名字会进分支名与标记，所以只收小写 ASCII）。
+  var BOT_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
+  var nbNameHint = document.getElementById("nb-name-hint");
 
   function renderNewBot() {
     nbPreview.className = "rkb-av nb-av " + nbShape;
@@ -11362,10 +11436,25 @@ INDEX_HTML: Final = """<!doctype html>
     // 内核的名字规则（BOT_NAME_RE）就是这条按钮的开关：不合规的名字发出去只会换回错误。
     // D09：没有角色预设 = 没有可提交的组合（空 value 发过去只会换回 INVALID_PARAMS）。
     var presetReady = botPresets.length > 0 && String(nbPerm.value || "") !== "";
-    nbCreate.disabled = !presetReady || !BOT_NAME_RE.test(String(nbName.value || "").trim());
+    var raw = String(nbName.value || "").trim();
+    var nameOk = BOT_NAME_RE.test(raw);
+    nbCreate.disabled = !presetReady || !nameOk;
+    // U16：按钮灰着而**不说为什么**是一种沉默失败。规则要写出来，且只在需要时出现。
+    if (nbNameHint) {
+      var show = raw !== "" && !nameOk;
+      nbNameHint.hidden = !show;
+      nbNameHint.dataset.error = show ? "true" : "false";
+      nbNameHint.textContent = show
+        ? "名字要用英文小写字母开头，其后只能是小写字母、数字或连字符（它会进分支名）"
+        : "";
+    }
   }
 
-  function openNewBotDialog(folderId) {
+  // U16：从"这个仓库还没有 Bot"进来的入口把仓库带上，建出来的 Bot 就属于这个仓库
+  // （`bot.create {repoId}` —— D09 会同时写授权），否则用户绑了一个仓库却永远没法给它配 Bot。
+  var nbRepoId = "";
+  function openNewBotDialog(folderId, repoId) {
+    nbRepoId = repoId ? String(repoId) : "";
     nbName.value = "";
     nbShape = "sh1";
     nbColor = "#3EC5A8";
@@ -11379,7 +11468,9 @@ INDEX_HTML: Final = """<!doctype html>
       var folderName = nbFolderId ? folderNameOf(nbFolderId) : "";
       // U09 门禁抓到：整段 textContent 会把标题里的 `.modal-x`（Q6 的关闭按钮）一起抹掉。
       // 只改**首个文本节点**，按钮留在 DOM 里。
-      var title = folderName ? ("新建 Bot → " + folderName) : "新建 Bot";
+      var owner = directoryNameForRepo(nbRepoId);
+      var title = folderName ? ("新建 Bot → " + folderName)
+        : (owner ? ("新建 Bot → " + owner) : "新建 Bot");
       var titleText = titleNode.firstChild;
       if (titleText && titleText.nodeType === 3) { titleText.nodeValue = title; }
       else { titleNode.insertBefore(document.createTextNode(title), titleNode.firstChild); }
@@ -11412,6 +11503,7 @@ INDEX_HTML: Final = """<!doctype html>
         color: nbColor, avatarSeed: nbShape
       };
       if (nbFolderId) { params.folderId = nbFolderId; }
+      if (nbRepoId) { params.repoId = nbRepoId; }
       var id = request("bot.create", params, function (err, data) {
         railBusy = false;
         if (err) {

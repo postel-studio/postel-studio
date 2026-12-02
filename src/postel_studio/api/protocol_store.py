@@ -822,6 +822,61 @@ class ProtocolStore:
         assert updated is not None
         return _row_run(updated)
 
+    def interrupt_orphan_runs(self) -> list[tuple[str, str]]:
+        """F-10 · Boot sweep: a run cannot survive the kernel that was executing it.
+
+        Runs live in memory (`InMemoryApprovalPark`, the runtime loop). When the kernel restarts,
+        anything still `queued` / `running` / `waiting_approval` is **orphaned**: nothing will ever
+        advance it. Left alone, the row keeps the thread's `RUN_BUSY` pre-check busy forever, so the
+        user cannot start a new turn in that thread — and a stale 待批 card's buttons do nothing.
+
+        So the boot marks them `interrupted`, which is already a terminal state in D01's CHECK, and
+        appends a `run.error` row so the thread shows what happened instead of a card that lies.
+        Returns `[(run_id, thread_id)]` for the caller's log/summary.
+        """
+        with self._lock, self._conn:
+            rows = self._conn.execute(
+                "SELECT run_id, thread_id FROM runs WHERE state IN ('queued', 'running',"
+                " 'waiting_approval')"
+            ).fetchall()
+            orphans = [(str(row[0]), str(row[1])) for row in rows]
+            for run_id, _thread_id in orphans:
+                self._conn.execute(
+                    "UPDATE runs SET state = 'interrupted' WHERE run_id = ?", (run_id,)
+                )
+        for run_id, thread_id in orphans:
+            self.append_event(
+                thread_id,
+                run_id=run_id,
+                event_type="run.error",
+                payload={
+                    "type": "run.error",
+                    "run_id": run_id,
+                    "thread_id": thread_id,
+                    "code": "INTERNAL",
+                    "message": "内核重启，这个回合被中断；重新发一次即可",
+                },
+            )
+        return orphans
+
+    def set_run_model(self, run_id: str, provider: str | None, model: str | None) -> None:
+        """Record the provider/model a run **actually resolved** (U16).
+
+        D08 D5 says the run row carries the level that won. Until U16 it did not: `insert_run` wrote
+        the Bot's columns, which are usually empty, and the resolution happened later inside
+        `NativeRunFactory.build` — so a successful run recorded `NULL/None` and the audit could not
+        answer "which model said this". The resolver knows the answer at build time, before the
+        first token, and this is where it gets written.
+
+        Unknown run ids are a no-op, for the same reason as `set_run_workspace`: bookkeeping must
+        never turn into a run failure.
+        """
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE runs SET provider = ?, model = ? WHERE run_id = ?",
+                (provider, model, run_id),
+            )
+
     def set_run_workspace(self, run_id: str, worktree_id: str | None) -> None:
         """Record which checkout a run used (V09, `runs.workspace_worktree_id`).
 
