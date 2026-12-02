@@ -938,6 +938,24 @@ INDEX_HTML: Final = """<!doctype html>
     padding: 18px 20px 4px; }
   .nb-h .modal-x { position: absolute; right: 14px; top: 12px; margin-left: 0; }
   .nb-body { padding: 0 26px; display: flex; flex-direction: column; align-items: center; }
+  /* U15：`.nb-body` 是 `align-items:center`（标签居中是有意的），输入框靠 `.grp-inp{width:100%}`
+     撑满，而 `.grp-members` 没有宽度就缩成内容宽并居中——于是选人块比输入框窄一大截。
+     这几个**块级**子元素显式拉满；`.grp-l` 这种标签保持居中不动。 */
+  .nb-body > .grp-members,
+  .nb-body > .grp-hint,
+  .nb-body > .grp-row,
+  .nb-body > .modal-error { align-self: stretch; width: 100%; box-sizing: border-box; }
+  /* 浏览按钮：贴在路径输入框右侧，视觉上仍是同一个输入（原型没有这个控件，按 U15 D1 新增）。 */
+  .nb-pathrow { display: flex; gap: 8px; align-self: stretch; width: 100%; box-sizing: border-box; }
+  .nb-pathrow > .grp-inp { flex: 1 1 auto; min-width: 0; }
+  .nb-pathrow > .nb-browse { flex: 0 0 auto; height: 34px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit;
+    font-size: 12.5px; cursor: pointer; transition: background .12s ease; }
+  .nb-pathrow > .nb-browse:hover { background: var(--hover); }
+  .nb-detect { align-self: stretch; width: 100%; box-sizing: border-box; margin: 6px 0 0;
+    font-size: 11.5px; color: var(--muted); min-height: 15px; }
+  .nb-detect[data-state="ok"] { color: var(--muted); }
+  .nb-detect[data-state="bad"] { color: var(--danger, #c0392b); }
   .nb-avwrap { height: 100px; display: grid; place-items: center; margin: 4px 0 12px; }
   .nb-av { width: 76px; height: 76px; gap: 9px; }
   .nb-av .e { width: 6px; height: 10px; }
@@ -3878,11 +3896,17 @@ INDEX_HTML: Final = """<!doctype html>
       <input class="grp-inp" id="repo-name" type="text" placeholder="给这个仓库命名" maxlength="60"
              aria-label="仓库名称" autocomplete="off">
       <div class="grp-l">本地路径</div>
-      <input class="grp-inp" id="repo-path" type="text" placeholder="~/code/project"
-             aria-label="本地路径" autocomplete="off" spellcheck="false">
-      <div class="grp-l">上游（可选）</div>
+      <div class="nb-pathrow">
+        <input class="grp-inp" id="repo-path" type="text" placeholder="~/code/project 或点「浏览…」"
+               aria-label="本地路径" autocomplete="off" spellcheck="false">
+        <button class="nb-browse" id="repo-browse" type="button"
+                title="用系统的文件夹选择器挑一个目录">浏览…</button>
+      </div>
+      <p class="nb-detect" id="repo-detect" role="status" aria-live="polite" data-state="idle"></p>
+      <div class="grp-l">上游</div>
       <input class="grp-inp" id="repo-upstream" type="text" placeholder="owner/repo"
-             aria-label="上游" autocomplete="off" spellcheck="false">
+             aria-label="上游" autocomplete="off" spellcheck="false" readonly
+             title="来自这个仓库的 git remote origin；内核没有设置上游的帧">
       <div class="grp-row" style="margin-top:4px"><span class="grp-l">参与的 Bot
         <span id="repo-count">(0)</span></span></div>
       <div class="grp-hint">按分组选，或一个个选；之后也可以改</div>
@@ -11685,6 +11709,64 @@ INDEX_HTML: Final = """<!doctype html>
   var repoMembers = document.getElementById("repo-members");
   var repoCount = document.getElementById("repo-count");
   var repoCreate = document.getElementById("repo-create");
+  // U15 D2：路径一填就探测，结果显示在输入框下面那行；`inspectSeq` 只认最后一次的答案。
+  var repoNameInput = document.getElementById("repo-name");
+  var repoBrowse = document.getElementById("repo-browse");
+  var repoDetect = document.getElementById("repo-detect");
+  var inspectSeq = 0;
+  var inspectTimer = null;
+  var inspectedPath = "";
+
+  function setDetect(state, text) {
+    if (!repoDetect) { return; }
+    repoDetect.dataset.state = state;
+    repoDetect.textContent = text;
+  }
+
+  function applyInspect(outcome, path) {
+    if (!outcome) { return; }
+    inspectedPath = path;
+    if (!outcome.exists || !outcome.isRepo) {
+      setDetect("bad", String(outcome.reason || "这个路径不能作为仓库"));
+      repoUpstreamInput.value = "";
+      return;
+    }
+    var parts = [];
+    parts.push("仓库 " + String(outcome.name || ""));
+    if (outcome.defaultBranch) { parts.push("默认分支 " + String(outcome.defaultBranch)); }
+    if (outcome.alreadyBound) { parts.push("已绑定，添加会复用这个仓库"); }
+    setDetect("ok", parts.join(" · "));
+    if (repoNameInput && !String(repoNameInput.value || "").trim()) {
+      repoNameInput.value = String(outcome.name || "");
+    }
+    // 上游 = 这个仓库真实的 origin（探测结果已经是脱敏过的）。没有就明说没有。
+    var origin = outcome.originUrl ? String(outcome.originUrl) : "";
+    repoUpstreamInput.value = origin;
+    repoUpstreamInput.placeholder = origin ? "" : "这个仓库没有 remote origin";
+  }
+
+  function inspectPath(path) {
+    var text = String(path || "").trim();
+    if (!text) { setDetect("idle", ""); repoUpstreamInput.value = ""; return; }
+    if (text === inspectedPath) { return; }
+    inspectSeq += 1;
+    var seq = inspectSeq;
+    request("repo.inspect", { path: text }, function (err, data) {
+      if (seq !== inspectSeq) { return; }  // 用户又改了路径：旧的答案作废
+      if (err) { setDetect("bad", dialogErrorText(err, "探测失败")); return; }
+      applyInspect(data, text);
+    });
+  }
+
+  function scheduleInspect() {
+    if (inspectTimer) { clearTimeout(inspectTimer); }
+    // 先把上一次的答案撤掉：留着一行"仓库 xxx"等新答案回来，会让用户以为那是对**当前**
+    // 路径的结论（U15 验收里就拍到过这一幕）。
+    if (String(repoPathInput.value || "").trim() !== inspectedPath) {
+      setDetect("idle", "探测中…");
+    }
+    inspectTimer = setTimeout(function () { inspectPath(repoPathInput.value); }, 250);
+  }
 
   function syncRepoMembers() {
     repoCount.textContent = "(" + pickerChecked(repoMembers).length + ")";
@@ -11698,11 +11780,35 @@ INDEX_HTML: Final = """<!doctype html>
     syncFolderTriState(repoMembers);
     syncRepoMembers();
     dialogError(addrepoModal, "");
+    inspectedPath = "";
+    inspectSeq += 1;
+    setDetect("idle", "");
+    repoUpstreamInput.placeholder = "owner/repo";
     openDialog(addrepoModal, repoPathInput);
   }
 
   if (addrepoModal) {
     wirePicker(repoMembers, syncRepoMembers);
+    if (repoPathInput) {
+      repoPathInput.addEventListener("change", scheduleInspect);
+      repoPathInput.addEventListener("blur", scheduleInspect);
+    }
+    if (repoBrowse) {
+      repoBrowse.addEventListener("click", function () {
+        repoBrowse.disabled = true;
+        request("repo.pick", {}, function (err, data) {
+          repoBrowse.disabled = false;
+          if (err) {
+            dialogError(addrepoModal, dialogErrorText(err, "打开文件夹选择器失败"));
+            return;
+          }
+          if (!data || data.cancelled || !data.path) { return; }  // 用户取消：什么都不改
+          repoPathInput.value = String(data.path);
+          dialogError(addrepoModal, "");
+          inspectPath(repoPathInput.value);
+        });
+      });
+    }
     repoCreate.addEventListener("click", function () {
       var path = String(repoPathInput.value || "").trim();
       if (!path) { return; }

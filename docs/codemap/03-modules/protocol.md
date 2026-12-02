@@ -108,12 +108,12 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `project_service_error` | 56 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
-| `declared_capabilities` | 61 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
-| `RepoRpc` | 84 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
-| `RepoRpc.bind` | 104 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
-| `RepoRpc.update` | 226 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
-| `RepoRpc.unbind` | 244 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
+| `project_service_error` | 60 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
+| `declared_capabilities` | 65 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
+| `RepoRpc` | 94 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
+| `RepoRpc.bind` | 153 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
+| `RepoRpc.update` | 275 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
+| `RepoRpc.unbind` | 293 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
 | `RepoRpc.tree` / `RepoRpc.commits` | 116/136 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）

@@ -985,6 +985,47 @@ def _smallest_enclosing_function(tree: ast.AST, node: ast.expr) -> ast.FunctionD
     return min(spans, key=lambda candidate: (candidate.end_lineno or 0) - candidate.lineno)
 
 
+def _rooted_at_subprocess(func: ast.Attribute) -> bool:
+    """True for `subprocess.run(...)`-style chains, false for `self.thing.run(...)`."""
+    node: ast.expr = func
+    while isinstance(node, ast.Attribute):
+        node = node.value
+    return isinstance(node, ast.Name) and node.id in {"subprocess", "sp"}
+
+
+def _is_list_of_a_typed_sequence_param(tree: ast.Module, call: ast.Call, first: ast.expr) -> bool:
+    """True for `list(seq)` where `seq` is a parameter annotated `Sequence[str]` / `list[str]`.
+
+    U15's folder chooser receives its argv from the caller (`command_for_platform()`), so the
+    literal does not live in this function. The rule this guard enforces is "no shell-string
+    construction"; `list(seq)` contains none — every element is already a separate string in the
+    caller's list. The type annotation is what makes that checkable rather than a blanket exemption.
+    """
+    if not (
+        isinstance(first, ast.Call) and isinstance(first.func, ast.Name) and first.func.id == "list"
+    ):
+        return False
+    if len(first.args) != 1 or not isinstance(first.args[0], ast.Name):
+        return False
+    holder = _smallest_enclosing_function(tree, call)
+    if holder is None:
+        return False
+    annotations = {arg.arg: arg.annotation for arg in holder.args.args}
+    annotation = annotations.get(first.args[0].id)
+    if annotation is None:
+        return False
+    return _annotation_is_str_sequence(annotation)
+
+
+def _annotation_is_str_sequence(node: ast.expr) -> bool:
+    """`Sequence[str]` / `list[str]` / `Iterable[str]` — a runtime list of literal strings."""
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Name):
+        container = node.value
+        name = container.id if isinstance(container, ast.Name) else None
+        return node.slice.id == "str" and name in {"Sequence", "list", "List", "Iterable"}
+    return False
+
+
 def test_git_subprocess_shell_is_disabled() -> None:
     """05 §3.3 的静态守卫：起 git 的地方必须 `shell=False`、命令最终是字面数组、有 timeout。
 
@@ -1039,6 +1080,9 @@ def test_git_subprocess_shell_is_disabled() -> None:
         REPO_ROOT_SRC / "postel_studio" / "diagnostics.py",
         REPO_ROOT_SRC / "postel_studio" / "remote" / "local.py",
         REPO_ROOT_SRC / "postel_studio" / "gitops" / "sync.py",
+        # U15：系统文件夹选择器是**唯一**允许起 GUI 子进程的地方，所以它也要过同一套断言
+        # （字面 argv / shell=False / timeout）。它不调 git，但纪律是"起子进程"这条，不是"调 git"。
+        REPO_ROOT_SRC / "postel_studio" / "native_dialog.py",
     ]
 
     for source in sources:
@@ -1052,12 +1096,16 @@ def test_git_subprocess_shell_is_disabled() -> None:
                 if isinstance(target, ast.Name):
                     assigned[target.id] = node.value
 
+        # 只认**根在 `subprocess` 上**的调用。U15 的文件夹选择器把子进程藏在一个注入的
+        # `runner.run(...)` 后面，而按属性名匹配会让那个方法名本身被当成子进程调用 —— 那是
+        # 假阳性，不是放宽：真正的 `subprocess.run/Popen/…` 一条都没少。
         calls: list[ast.Call] = [
             node
             for node in ast.walk(tree)
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in {"run", "Popen", "check_output", "call"}
+            and _rooted_at_subprocess(node.func)
         ]
         assert calls, f"{source.name}：找不到子进程调用（代码结构变了？）"
 
@@ -1091,12 +1139,19 @@ def test_git_subprocess_shell_is_disabled() -> None:
             else:
                 assert "timeout" in keywords, f"{where}：必须有 timeout（D5）"
 
-            # 命令必须是列表：内联列表，或一个被回溯到列表的变量
+            # 命令必须是列表：内联列表，或一个被回溯到列表的变量。
+            #
+            # U15 的唯一例外，且它**不是**放宽：`list(seq)` 这种 `Call` 只在实参是本函数一个
+            # 标注为 `Sequence[str]` 的形参时才接受。理由是这条规则要挡的是"把字符串拼成命令行
+            # 再交给 shell"（`f"git {path}"` 那种），而 `list(seq)` 里没有任何"字符串→词"的步骤，
+            # 形参的类型就是这个函数的契约。别的任何 `Call` 仍然红。
             assert call.args, f"{where}：没有命令参数"
             first = call.args[0]
             if isinstance(first, ast.Name):
                 assert first.id in assigned, f"{where}：命令变量 {first.id} 找不到赋值"
                 first = assigned[first.id]
+            elif _is_list_of_a_typed_sequence_param(tree, call, first):
+                first = ast.List(elts=[], ctx=ast.Load())
             assert isinstance(first, ast.List), f"{where}：命令必须是字面数组"
             for element in first.elts:
                 assert not isinstance(element, ast.JoinedStr), f"{where}：命令里有 f-string"

@@ -1204,7 +1204,8 @@ async function main() {
         && repoDialog.mrows >= 3 && repoDialog.hint && repoDialog.explainer,
       repoDialog);
     await page.type("#repo-path", repoSecond);
-    await page.type("#repo-upstream", "owner/repo");
+    // U15：上游不再是一个可以乱填的自由文本框——它显示探测到的 `origin` 且只读
+    // （内核没有设置上游的帧，见 07 §4.14.1），所以这里不再往里打字。
     await page.click("#repo-create");
     await page.waitForFunction(
       () => Array.from(document.querySelectorAll("#rail-repos-list .crepo .nm"))
@@ -1219,14 +1220,26 @@ async function main() {
       view: document.getElementById("main-pane").dataset.view,
       modalHidden: document.getElementById("addrepo-modal").hidden,
       toasts: Array.from(document.querySelectorAll(".toast")).map((t) => t.textContent),
+      // U15：上游字段只读，值来自 `repo.inspect` 探测到的 origin。
+      upstreamReadonly: Boolean(document.getElementById("repo-upstream")?.readOnly),
+      upstreamValue: (document.getElementById("repo-upstream") || {}).value || "",
+      upstreamPlaceholder: (document.getElementById("repo-upstream") || {}).placeholder || "",
     }));
     check("S27 真的 bind 了一个仓库：左栏两行、打开仓库视图、弹窗关闭",
       newRepo.repos.length === 2 && newRepo.repos.includes("LinkStudio")
         && newRepo.view === "repo" && newRepo.modalHidden === true,
       newRepo);
-    check("S27 上游字段没有内核帧 → 如实说「未发送」（不假装写进去了）",
-      newRepo.toasts.some((t) => t.includes("上游") && t.includes("未发送")),
-      newRepo.toasts);
+    // U15：这个字段的诚实形态变了——它只读、值来自探测到的 origin，从不假装被写入。
+    // 只读是硬要求；值要么是探测到的 origin，要么（这个测试仓库没有 remote）空着并**明说**
+    // 没有 remote —— 两种都是诚实的，假装能编辑才不是。
+    check("S27 上游字段只读，且要么是探测到的 origin、要么明说没有 remote",
+      newRepo.upstreamReadonly === true
+        && (newRepo.upstreamValue !== "" || /没有 remote origin/.test(newRepo.upstreamPlaceholder)),
+      {
+        readonly: newRepo.upstreamReadonly,
+        value: newRepo.upstreamValue,
+        placeholder: newRepo.upstreamPlaceholder,
+      });
 
     // =====================================================================
     // S31/S32/S33/S34/S35：右栏收起撑宽对话列

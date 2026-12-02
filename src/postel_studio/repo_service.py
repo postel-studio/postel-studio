@@ -31,6 +31,7 @@ from postel_studio.domain.models import Repo, normalize_origin, origin_hash, rep
 from postel_studio.domain.repos import (
     BindOutcome,
     BoundRepo,
+    InspectOutcome,
     RemoteKind,
     RepoBinding,
     ReviewPolicy,
@@ -308,6 +309,19 @@ def _decoded_text(data: bytes, *, truncated: bool) -> tuple[str, bool]:
     return ("", True) if b"\x00" in data else (text, False)
 
 
+def _inspect_reason(exc: RepoServiceError) -> str:
+    """One human sentence for a path `repo.bind` would refuse — the dialog shows it inline.
+
+    `repo.inspect` answers `ok` on purpose (a half-typed path is not a failure), so the error code
+    has to become prose here. The codes are the registered ones; no new vocabulary.
+    """
+    if exc.code == NOT_A_REPO:
+        return "这个目录不是 git 仓库（没有 .git）"
+    if exc.code == BAD_CWD:
+        return "路径必须是绝对路径"
+    return "这个路径不能作为仓库"
+
+
 class RepoService:
     """Bind/list/unbind repositories and read their code through the stored adapter choice."""
 
@@ -367,6 +381,59 @@ class RepoService:
         except RepoBindingError:
             raise _fail(INTERNAL, field="path") from None
         return BindOutcome(repo=bound, reused=reused)
+
+    def inspect(self, raw_path: str) -> InspectOutcome:
+        """U15 D2: what is at this path — read-only, and "not a repo" is *data*, not an error.
+
+        The caller is a dialog whose path field is being filled in; a half-typed path is not a
+        failure, so this never raises `NOT_A_REPO`. It also **writes nothing**: `repo.bind` remains
+        the only writer and keeps its own validation, so a path picked in a dialog gets no more
+        trust than one typed into a box.
+        """
+        text = raw_path.strip()
+        if not text:
+            return InspectOutcome(exists=False, reason="还没有填路径")
+        candidate = Path(text).expanduser()
+        if not candidate.is_absolute():
+            return InspectOutcome(exists=False, reason="相对路径不行，请填绝对路径")
+        try:
+            target = candidate.resolve()
+        except OSError:
+            return InspectOutcome(exists=False, reason="这个路径解析不了")
+        if not target.exists():
+            return InspectOutcome(exists=False, reason="路径不存在")
+        if not target.is_dir():
+            return InspectOutcome(exists=False, reason="这是一个文件，不是目录")
+        try:
+            root = self._local_root(target)
+        except RepoServiceError as exc:
+            return InspectOutcome(exists=True, reason=_inspect_reason(exc), root=str(target))
+        except (
+            gitops.GitUnavailableError,
+            gitops.GitTimeoutError,
+            gitops.GitOutputUndecodableError,
+        ):
+            return InspectOutcome(
+                exists=True, reason="git 不可用或超时，探测不了", root=str(target)
+            )
+        try:
+            repo = self._repo_entity(root)
+        except (
+            gitops.GitUnavailableError,
+            gitops.GitTimeoutError,
+            gitops.GitOutputUndecodableError,
+        ):
+            return InspectOutcome(exists=True, reason="git 不可用或超时，探测不了", root=str(root))
+        existing = next((row for row in self._store.list() if row.path == str(root)), None)
+        return InspectOutcome(
+            exists=True,
+            is_repo=True,
+            root=str(root),
+            name=Path(str(root)).name,
+            origin_url=repo.origin_url,
+            default_branch=repo.default_branch,
+            already_bound=existing is not None,
+        )
 
     def list(self) -> list[BoundRepo]:
         """Every bound repo, in ``RepoStore.list`` order (``added_at``, then ``repo_id``)."""

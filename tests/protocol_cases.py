@@ -689,6 +689,27 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         save=(Capture("repoId", "repoId"),),
     ),
     Case("repo.get", {"repoId": "$repoId"}, "§4.14.1", REPO_V10),
+    # U15: the dialog's two reads. `inspect` answers "not a repo" as data (a path being typed is
+    # not a failure) and `pick` is exercised with an injected chooser, so a path comes back.
+    Case(
+        "repo.inspect",
+        {"path": "$repoPath"},
+        "§4.14.1",
+        Payload(
+            (
+                "exists",
+                "isRepo",
+                "root",
+                "name",
+                "originUrl",
+                "defaultBranch",
+                "alreadyBound",
+                "reason",
+            ),
+            exact=True,
+        ),
+    ),
+    Case("repo.pick", {}, "§4.14.1", Payload(("path", "cancelled"), exact=True)),
     Case(
         "repo.tree",
         {"repoId": "$repoId"},

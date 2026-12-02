@@ -160,6 +160,25 @@ class BindOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class InspectOutcome:
+    """U15 D2: what `repo.inspect` found at a path. Read-only; "not a repo" is data, not an error.
+
+    The caller is a dialog whose path field is being typed into, so every field is optional and
+    `reason` carries the one human sentence that belongs under the input. `root` is the corrected
+    repository root (a pasted subdirectory or a bare repo is reported as its real root, S3 D2).
+    """
+
+    exists: bool
+    is_repo: bool = False
+    root: str | None = None
+    name: str | None = None
+    origin_url: str | None = None
+    default_branch: str | None = None
+    already_bound: bool = False
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class UnbindOutcome:
     """``RepoService.unbind`` result: the 07 §2.2 ``{removed:bool}`` shape plus the blocker list.
 

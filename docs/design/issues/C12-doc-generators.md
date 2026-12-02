@@ -35,7 +35,7 @@ docs-only commits ....................... 135
 
 Those 58 commits change no product behaviour. They exist because the numbers were **authored** while
 being **derived**; the same slice that added the code has to re-paste the numbers. And the gate can
-only check what it is given: it can prove `gateway.py:634` lands on a real line, **not** that the
+only check what it is given: it can prove `gateway.py:641` lands on a real line, **not** that the
 line is the one the sentence is about. A renumber pass that fixes 76 of 77 refs still passes as long
 as the 77th lands somewhere non-empty.
 
@@ -199,7 +199,7 @@ Algorithm (identical for `seed` and `refs`; the only difference is where the anc
 
 | form | example | verified by |
 |---|---|---|
-| line ref (legacy, sidecar-generated) | `` `api/gateway.py:634` `` | file resolves, line in range, lands on a non-empty non-punctuation line (unchanged) |
+| line ref (legacy, sidecar-generated) | `` `api/gateway.py:641` `` | file resolves, line in range, lands on a non-empty non-punctuation line (unchanged) |
 | symbol-first (authoring format) | `` `api/gateway.py::TicketRegistry.issue` `` | AST: the symbol resolves (qualified names walk class bodies; a bare name is looked up at top level and in class bodies) |
 | expanded (generated for navigation) | `` `api/gateway.py:65::TicketRegistry.issue` `` | the symbol resolves **and** `65` is its definition line |
 

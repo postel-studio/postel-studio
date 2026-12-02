@@ -16,7 +16,7 @@ from typing import Final
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-from postel_studio import __version__
+from postel_studio import __version__, native_dialog
 from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
 from postel_studio.api.audit_rpc import AuditService
@@ -33,7 +33,7 @@ from postel_studio.api.protocol_rpc import (
 from postel_studio.api.protocol_store import ProtocolStore, SettingsStore
 from postel_studio.api.provider_rpc import ProviderRpc
 from postel_studio.api.remote_rpc import RemoteAccountsService, RemoteService
-from postel_studio.api.repo_rpc import RepoRpc
+from postel_studio.api.repo_rpc import DirectoryPickerLike, RepoRpc
 from postel_studio.api.repository import RepositoryService
 from postel_studio.api.runs import RunFactory, RunsService
 from postel_studio.api.submission_rpc import (
@@ -108,6 +108,7 @@ def create_app(
     spawn: Callable[[Callable[[], None]], None] | None = None,
     github_factory: Callable[[str, str], GitHubService] | None = None,
     provider_registry: ProviderRegistry | None = None,
+    directory_picker: DirectoryPickerLike | None = None,
 ) -> FastAPI:
     """构造内核的 HTTP 应用。
 
@@ -261,7 +262,19 @@ def create_app(
     settings = SettingsService(settings_store)
     # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
     provider_rpc = ProviderRpc(provider_service)
-    d04_repos = RepoRpc(repo_read, repositories, bots=bot_store)
+    # U15 D1：文件夹选择器由内核这一侧提供（页面拿不到绝对路径）。注入而不是内建，
+    # 这样没有图形界面的部署答 `NOT_SUPPORTED`，测试则可以塞一个固定的假实现。
+    # U15 D1：文件夹选择器由内核这一侧提供（页面拿不到绝对路径）。注入而不是内建，
+    # 这样没有图形界面的部署答 `NOT_SUPPORTED`，测试可以塞一个固定答案的假实现
+    # （进程内验收就在没有桌面环境的地方跑，真对话框会把整条测试拖到超时）。
+    d04_repos = RepoRpc(
+        repo_read,
+        repositories,
+        bots=bot_store,
+        picker=directory_picker
+        if directory_picker is not None
+        else native_dialog.DirectoryPicker(),
+    )
     # ---- D04b: the M4 repo domain (V02–V05). Four stores, four services, three handlers. The
     # services own every rule (worktree lifecycle, workstream allocation, the submission/round state
     # machine, the eight integration gates); these handlers only map params ↔ ports and payloads.
@@ -496,6 +509,8 @@ def create_app(
             provider_model_update=provider_rpc.model_update,
             provider_model_delete=provider_rpc.model_delete,
             provider_models_probe=provider_rpc.probe,
+            repo_inspect=d04_repos.inspect,
+            repo_pick=d04_repos.pick,
             repo_get=d04_repos.get,
             repo_tree=d04_repos.tree,
             repo_readme=d04_repos.readme,

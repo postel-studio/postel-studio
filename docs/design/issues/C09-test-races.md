@@ -106,7 +106,7 @@ the old task is left terminal. `cancel`'s reply was never part of that claim.
 ### 3.2 Flake 2: the loop owns a positional assumption it does not own
 
 The gateway sends `res` from the receive loop and `evt` from a separate `pump` task; both are
-serialised only by `send_lock` (`src/postel_studio/api/gateway.py:483`). `thread.send` answers as
+serialised only by `send_lock` (`src/postel_studio/api/gateway.py:490`). `thread.send` answers as
 soon as the run is *queued* (`src/postel_studio/api/runs.py:408`) and the run executes on another
 thread, so the interleaving of `res{id:"t2"}` and the events is a scheduling outcome, **not** a
 protocol guarantee. 02b §2.2 only promises that `evt` frames are strictly increasing in `seq`; it
