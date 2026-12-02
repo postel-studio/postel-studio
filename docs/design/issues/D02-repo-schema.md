@@ -155,7 +155,7 @@ property of these steps ("every upgrade leaves a restorable previous-version bac
 
 Doc 18 §2.3 maps `proposed|pending → open`, `approved → accepted`, `rejected → rejected`,
 `merged → merged`. **The shipped M3 kernel never writes `proposed`/`pending`/`merged`** — its
-`REVIEW_STATES` are `local_only|pushed|pr_open|approved|rejected` (`domain/models.py:390`). A mapping
+`REVIEW_STATES` are `local_only|pushed|pr_open|approved|rejected` (`domain/models.py:478`). A mapping
 that only follows doc 18 would silently leave every real `local_only`/`pushed`/`pr_open` candidate
 without a state. So the migration maps the union and records the decision:
 

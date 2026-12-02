@@ -28,22 +28,23 @@
 | `BOT_ID_PREFIX` / `ULID_BODY_LENGTH` / `GLOBAL_BOT_ID_LENGTH` | 47/51/54 | `bot_` / 26 / 30：全局 id 的形状常量 | `new_bot_id`、测试 |
 | `_ULID_BODY_RE` / `_LEGACY_ID_RE` | 57/62 | Crockford 26 字符 / `{12-hex}/{name}` 两种 id 形状 | `is_global_bot_id`、`legacy_bot_id_parts` |
 | `INVALID_PARAMS` / `ALREADY_EXISTS` / `NOT_SUPPORTED` | 66/67/68 | 本模块允许回答的三个 07 §1.3 码（**不许新增**） | 判定函数、`storage/db.py` |
-| `StateError(code, message)` | 71 | 写边界异常：带稳定 `.code`；D04 帧层按码翻错误帧 | `storage/db.py` |
-| `new_bot_id(now_ms=None, randomness=None)` | 84 | 发 `bot_<ULID>`；注入点与 `models.ulid` 相同（测试可定死时钟） | `BotStore.create` |
-| `is_global_bot_id(value)` | 93 | 严格判定 `bot_` + 26 Crockford | 路径、存储、测试 |
+| `StateError(code, message)` | 73 | 写边界异常：带稳定 `.code`；D04 帧层按码翻错误帧 | `storage/db.py` |
+| `new_bot_id(now_ms=None, randomness=None)` | 86 | 发 `bot_<ULID>`；注入点与 `models.ulid` 相同（测试可定死时钟） | `BotStore.create` |
+| `is_global_bot_id(value)` | 95 | 严格判定 `bot_` + 26 Crockford | 路径、存储、测试 |
 | `legacy_bot_id_parts(value)` / `is_legacy_bot_id(value)` | 100/112 | legacy id → `(repo_id, name)`；global/坏形状 → `None` | `bot_path_token`、`storage/paths.py` |
-| `bot_path_token(bot_id)` | 115 | 只由 id 派生的目录 token：global→`bot_<ulid 小写>`、legacy→name、坏形状→`legacy-<sha256[:24]>`（**绝不产生空段**） | `storage/paths.py` |
-| `marker_bot_ulid(bot_id)` | 142 | doc 14 的 marker body = `bot_id[4:]`；legacy → `None` | G05（未来）、测试 |
-| `BotIdentity` | 155 | v10 形状的身份视图（12 列 + `deleted` property）；D04 的 `bot.list/get` 序列化它 | `storage/db.py`、D04 |
+| `bot_path_token(bot_id)` | 117 | 只由 id 派生的目录 token：global→`bot_<ulid 小写>`、legacy→name、坏形状→`legacy-<sha256[:24]>`（**绝不产生空段**） | `storage/paths.py` |
+| `marker_bot_ulid(bot_id)` | 144 | doc 14 的 marker body = `bot_id[4:]`；legacy → `None` | G05（未来）、测试 |
+| `BotIdentity` | 157 | v10 形状的身份视图（13 列 + `deleted` property；**D09** 追加 `role`，末尾有默认值，不破坏既有构造）；D04 的 `bot.list/get` 序列化它 | `storage/db.py`、D04、`api/roles.py` |
 | `M4_NEW_BOT_PERMISSIONS` / `M4_EDITABLE_PERMISSIONS` | 194/197 | create 闭集 `L1|L2|L2+`；update 闭集再加 `L0` | `permission_write_error_code`、`BotStore` |
-| `permission_write_error_code(value, *, creating)` | 206 | 07 §1.3 码或 `None`：`L3/L4`→`NOT_SUPPORTED`，create 的 `L0`→`NOT_SUPPORTED`，其它未知→`INVALID_PARAMS` | `BotStore.create/set_permission`、D04 |
-| `require_permission(value, *, creating)` | 230 | 校验并返回纯字符串；不合法抛 `StateError(code)` | `BotStore.create/set_permission` |
+| `permission_write_error_code(value, *, creating)` | 212 | 07 §1.3 码或 `None`：`L3/L4`→`NOT_SUPPORTED`，create 的 `L0`→`NOT_SUPPORTED`，其它未知→`INVALID_PARAMS` | `BotStore.create/set_permission`、D04 |
+| `require_permission(value, *, creating)` | 236 | 校验并返回纯字符串；不合法抛 `StateError(code)` | `BotStore.create/set_permission` |
+| `MSG_BOT_ROLE_INVALID` / `require_bot_role(value)` | 249/252 | **D09**：role 写闭集（不是 manager/worker → `INVALID_PARAMS`；没有 `NOT_SUPPORTED` 分支） | `BotStore.create` / `insert`、`ProtocolStore.update_bot_profile` |
 | `REVIEW_ROUND_STATES` / `REVIEW_ROUND_TERMINAL` / `REVIEW_ROUND_TRANSITIONS` | 244/247/250 | 轮次闭集 `open/decided/abandoned` + 迁移表（`open→decided/abandoned`，终态封死） | `ReviewStore`、V04 |
-| `REVIEW_DECISIONS` | 259 | 决策闭集 `accepted/changes_requested/rejected`（= doc 19 §3 的 submission 目标态，**刻意不做翻译表**） | `ReviewStore`、V04/D04 |
-| `review_round_transition_ok(current, target)` | 272 | 纯判定；未知态 fail-closed | `ReviewStore.abandon_round/decide` |
-| `review_round_consistency_error_code(state, decision)` | 290 | 跨列不变量：`decided` 必须带合法 decision，`open/abandoned` 不许带 | `ReviewStore.open_round`、V04 |
-| `PROVIDER_ACP_LEGACY` | 311 | `"acp-legacy"`（18 §2.2 折叠出的历史值） | `provider_for_new_run`、A01 |
-| `provider_for_new_run(stored_provider, stored_model, *, configured_provider, configured_model)` | 314 | `None`/`acp-legacy` → 配置的原生 provider；其它原样；非 str model → `None`。**只读时映射，不改库** | A01（新 run 组装） |
+| `REVIEW_DECISIONS` | 285 | 决策闭集 `accepted/changes_requested/rejected`（= doc 19 §3 的 submission 目标态，**刻意不做翻译表**） | `ReviewStore`、V04/D04 |
+| `review_round_transition_ok(current, target)` | 298 | 纯判定；未知态 fail-closed | `ReviewStore.abandon_round/decide` |
+| `review_round_consistency_error_code(state, decision)` | 316 | 跨列不变量：`decided` 必须带合法 decision，`open/abandoned` 不许带 | `ReviewStore.open_round`、V04 |
+| `PROVIDER_ACP_LEGACY` | 337 | `"acp-legacy"`（18 §2.2 折叠出的历史值） | `provider_for_new_run`、A01 |
+| `provider_for_new_run(stored_provider, stored_model, *, configured_provider, configured_model)` | 340 | `None`/`acp-legacy` → 配置的原生 provider；其它原样；非 str model → `None`。**只读时映射，不改库** | A01（新 run 组装） |
 
 ## 关键决策与理由
 

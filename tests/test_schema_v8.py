@@ -308,6 +308,7 @@ def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
                 continue
             rows = [tuple(row) for row in conn.execute(sql)]
             assert rows == before[table], f"{table} changed during the v8 migration"
+        # v12 (D09) appends exactly one column to the v10 shape: `role`.
         assert {str(row[1]) for row in conn.execute("PRAGMA table_info(bots)")} == {
             "bot_id",
             "name",
@@ -321,6 +322,7 @@ def test_v7_database_upgrades_to_v8_and_keeps_every_row(tmp_path: Path) -> None:
             "approval_mode",
             "deleted_at",
             "created_at",
+            "role",
         }
         # v7 bot row → v10 global identity: same id/name/permission/created_at, repo binding becomes
         # the legacy `origin_repo_id` hint, and the v7 `agent_kind` (NULL in this fixture) folds

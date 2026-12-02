@@ -120,7 +120,7 @@
 | 探测 | gitops/repo.py:275 `origin_url()`、`:289` `default_branch()` |
 | id | `domain/models.py:127` `repo_id(path)`——**只看路径**，写后永不更新（S3.5 D1，U9 已结案） |
 | origin 识别 | `domain/models.py:114` `origin_hash()` → `repos.origin_hash`（D2；帧层**不暴露**） |
-| 落库 | `storage/db.py:1748` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
+| 落库 | `storage/db.py:1880` `RepoStore.upsert()`（同路径不产第二行；`repo_id` 只 INSERT 时写） |
 | 由谁守住 | `tests/test_bind.py`：**52 个 `def test_` → 59 个用例**（参数化展开），真实 git + 真 SQLite；S3.5 加的稳定性/迁移用例见 `storage-db.md`；端到端 `test_websocket_bind_then_list_returns_the_repo` |
 | ⚠️ UI 行为 | pytest 里只有文本断言；验收 1–4 由 `node tools/acceptance/s3_bind.mjs` 在真实 Chrome 里跑（T9） |
 
@@ -132,7 +132,7 @@
 | 前端 | `web/assets.py:11631` `loadRepos()` → `:3303` `renderRepos()` |
 | 方法表 | `api/gateway.py:160` |
 | 业务 | api/repository.py:201 `RepositoryService.list()` |
-| 读库 | `storage/db.py:1730` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
+| 读库 | `storage/db.py:1862` `RepoStore.list()`（`ORDER BY added_at, repo_id`） |
 | 由谁守住 | `test_bind.py::test_list_returns_array_payload_with_camel_case_keys`、`::test_data_survives_reopening_the_store` |
 
 ### C13 · 「没连上」与「没有仓库」可区分（D1）
@@ -185,7 +185,7 @@
 | DOM 契约 | `#bots[data-state]` / `#charter[data-state]` + `li[data-bot-id]` / `.bot-name` / `.bot-permission` / `.bot-charter-summary` / `#charter-memory` / `#charter-content`（S6 D8） |
 | 方法表 | `api/gateway.py:166` `bot.list` / `api/gateway.py:172` `memory.charter.get` |
 | 业务编排 | `api/bots.py:110` `BotService`：摘要五条与 `charterRev`（D5）、错误码（D6）。**S8 删掉了惰性播种**——`bot.list` 现在是纯读（C18） |
-| 数据 | `storage/db.py:1871` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:310` `ensure_memory_space` / `storage/paths.py:329` `read_charter` |
+| 数据 | `storage/db.py:2004` `BotStore`（v3 的 `bots` 表；v7 删了 `charter_rev`，#38）；charter **正文在文件**：`storage/paths.py:310` `ensure_memory_space` / `storage/paths.py:329` `read_charter` |
 | 安全 | 记忆目录 `<状态根>/bots/<repo_id>/<name>/`：目录 `0700`、`charter.md` `0600`（D3 / T38）；名字白名单 + resolve 越界断言 |
 | 错误码 | `INVALID_PARAMS`（repoId / botId 形状错、botId 查不到）/ `REPO_NOT_BOUND`（repoId 查不到）/ `INTERNAL`（记忆目录读写失败）——07 §1.3 既有码，**一个不新增** |
 | 由谁守住 | `tests/test_bot_charter.py`（真 SQLite + 真文件 + 真 WS 帧）：D11 第 1–14 行；反向注入 5 条在 `tests/test_reverse_checks.py`。S8 把「首次列表即播种」那条改写成「先建后读」 |
@@ -217,7 +217,7 @@
 | DOM 契约 | `#bot-create-name` / `#bot-create-permission` / `#bot-create-submit` / `#bot-create-cancel` / `#bot-create-error` / `#charter-permission`（S8 D8）；两个下拉**都只有四个选项**，`L3`/`L4` 连灰掉都不出现 |
 | 方法表 | `api/gateway.py:168` `bot.create` / `api/gateway.py:170` `bot.set_permission` |
 | 业务编排 | `api/bots.py:126` `BotService.create`（七步、先判后写）/ `api/bots.py:159` `BotService.set_permission` |
-| 数据 | `storage/db.py:1947` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
+| 数据 | `storage/db.py:2086` `BotStore.set_permission`；**无迁移**（`bots` 表 v3 已在）；权限阶梯在 `domain/models.py:145` `Permission` |
 | 安全 | 名字白名单（06 §2.2）在**碰磁盘之前**判；错误文案是常量、不回显输入（05 §4.2）；权限只能由人发起（05 §2.3），而「人」就是这条 WS 入口 |
 | 错误码 | `ALREADY_EXISTS`（**S8 新增**，409，撞名）/ `NOT_SUPPORTED`（L3/L4、`agentKind` 给名字）/ `INVALID_PARAMS` / `REPO_NOT_BOUND` / `INTERNAL` |
 | 由谁守住 | `tests/test_bot_create.py`（真 SQLite + 真文件 + 真 WS 帧，56 个用例）；4 条反向注入（白名单 / 可授予集合 / 默认 L1 / 播种复活） |
@@ -452,18 +452,18 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
-| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:84`、`api/protocol_store.py:1009` | `tests/test_rpc_bots_folders_groups.py` |
+| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:84`、`api/protocol_store.py:1010` | `tests/test_rpc_bots_folders_groups.py` |
 | C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:233`、`api/protocol_rpc.py:267` | 同上 |
-| C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:662` | `tests/test_rpc_threads_runs.py` |
+| C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:407`、`api/protocol_store.py:663` | `tests/test_rpc_threads_runs.py` |
 | C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:363`、`api/runs.py:496` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
 | C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:212`、`api/runs.py:220`、`api/runs.py:411` | 同上（含真 R03 协作式取消） |
 | C46 | 查看会话 session、已配置模型表 | `api/runs.py:355`、`api/protocol_rpc.py:375` | 同上 |
 | C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:83` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:172` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
-| C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1044` | `tests/test_rpc_caps_errors.py` |
+| C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:350`、`api/protocol_store.py:1045` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:476` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
 | C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:39`、`domain/protocol.py:481` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
-| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:496`、`api/protocol_store.py:867` | 反向注入 D04 #2 + 顺序用例 |
+| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:496`、`api/protocol_store.py:868` | 反向注入 D04 #2 + 顺序用例 |
 | C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:252`、`api/runs.py:496`、`api/app.py:161` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 
 ### D07 读帧能力（仓库视图缺的那几帧）
@@ -476,7 +476,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:149`、`repo_service.py:503` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |
 | C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:176`、`repo_service.py:626` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |
 | C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:186`、`repo_service.py:452` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |
-| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2350` | 同上（真 orchestrator 产出的 task 行） |
+| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2493` | 同上（真 orchestrator 产出的 task 行） |
 | C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调）；**流式读、凑够 `limit` 就停**（C11：442 ms → 0.7 ms p95，Q03-U1） | `api/audit_rpc.py:111` | 同上 + 反向注入 D07 #3、C11 #1 |
 
 D07 明确**不**提供：fork 列表、依赖/漏洞告警（`RemoteAdapter` 没有这些操作，G01 冻结的 15 个里
@@ -490,7 +490,7 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
-| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:909` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
+| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:494`、`api/protocol_events.py:36`、`api/protocol_store.py:910` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |
 | C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:575`、`domain/protocol.py:51`、`runtime/events.py:153` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |
 | C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:132`、`:291` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |
 | C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:362`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |

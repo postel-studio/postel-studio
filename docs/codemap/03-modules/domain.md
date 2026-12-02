@@ -38,11 +38,15 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 | `_PERMISSION_LADDER` | 170 | 阶梯顺序的**唯一**事实源（`rank` 与 `covers` 都读它） | 本模块 |
 | `UNASSIGNABLE_PERMISSIONS` | 174 | `{"L3","L4"}`：**认识但不可写入**的两个名字（`NOT_SUPPORTED`） | `api/bots.py:_permission` |
 | `BOT_PERMISSION_DEFAULT` | 177 | `Permission.L1`：新建 Bot 的默认级别（05 §2.2；不再是一句字符串） | `api/bots.py:create` |
-| `Bot` | 181 | frozen dataclass：`bot_id` / `repo_id` / `name` / `permission` / `agent_kind` / `created_at`（**没有** `charter_rev`：v7 已删派生列，#38） | `storage/db.py`、`api/bots.py` |
-| `bot_name_ok(name)` | 197 | 名字白名单判定（**纯函数**）；进路径前必须过它（D3） | `storage/paths.py:bot_memory_dir`、`api/bots.py:_require_name` |
-| `bot_id(repo_id, name)` | 202 | 复合主键 `{repo_id}/{name}`——**唯一的拼接处**（06 §2.2） | `api/bots.py`、`api/worktrees.py`、测试 |
-| `permission_parse(value)` | 207 | 入站值 → `Permission`；不是那四个就 `None`（**不抛**）。`L3`/`L4` 也走 `None` | `permission_covers`、`api/bots.py:_permission` |
-| `permission_covers(held, needed)` | 223 | 阶梯包含关系（`L2` ⊨ `L1`）；任一端解析不出 → `False`（失败即收紧） | S16 的权限门、测试 |
+| `BotRole` | 180 | **D09**：`manager` / `worker`——与 `Permission` **正交**的第二根轴（工作台实体 vs 文件系统/git） | `api/roles.py`、`storage/db.py`、页面 |
+| `BOT_ROLE_DEFAULT` | 232 | **D09**：`worker`——新 Bot 的默认角色（D4） | `BotStore.create/insert`、`BotIdentity` |
+| `Bot` | 269 | frozen dataclass：`bot_id` / `repo_id` / `name` / `permission` / `agent_kind` / `created_at`（**没有** `charter_rev`：v7 已删派生列，#38；也**没有** `role`：第二根轴不是 M3 实体的一部分） | `storage/db.py`、`api/bots.py` |
+| `bot_name_ok(name)` | 285 | 名字白名单判定（**纯函数**）；进路径前必须过它（D3） | `storage/paths.py:bot_memory_dir`、`api/bots.py:_require_name` |
+| `bot_id(repo_id, name)` | 290 | 复合主键 `{repo_id}/{name}`——**唯一的拼接处**（06 §2.2） | `api/bots.py`、`api/worktrees.py`、测试 |
+| `permission_parse(value)` | 295 | 入站值 → `Permission`；不是那四个就 `None`（**不抛**）。`L3`/`L4` 也走 `None` | `permission_covers`、`api/bots.py:_permission` |
+| `permission_covers(held, needed)` | 311 | 阶梯包含关系（`L2` ⊨ `L1`）；任一端解析不出 → `False`（失败即收紧） | S16 的权限门、测试 |
+| `RolePreset` / `MANAGER_PRESET` / `WORKER_PRESET` / `BOT_PRESETS` | 200-229 | **D09**：创建界面的两个命名组合（role+permission+label+hint+default）——弹窗与帧校验器的**唯一**事实源 | `bot.presets`、`BotsService.create` |
+| `bot_role_parse(value)` / `preset_for_role(role)` / `role_permits_manager(role)` | 235/249/260 | **D09**：入站 role 纯判定（不抛）/ 角色→预设 / 管理判定（失败即收紧） | `require_manager`、`BotStore`、D04 |
 | `_SCP_LIKE` / `_URL_LIKE` | 27-28 | 两种 remote 写法的正则 | `normalize_origin` |
 | `Repo.name`（property） | 49 | 根目录名 = 左栏显示名（`proj/src` 绑成 `proj` 后显示 `proj`） | `api/repository.py:_split` |
 | `Permission.rank`（property） | 162 | 0..3，只对那四个成员有意义 | `permission_covers` |
@@ -88,9 +92,9 @@ S3 把它单独成层而不是塞进 `api/repository.py` 的原因：id 的算�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `StateError(code, message)` | 71 | 写边界异常（带 07 §1.3 码） | `storage/db.py` |
-| `new_bot_id(now_ms=None, randomness=None)` | 84 | 发 `bot_<ULID>`（`models.ulid` 的同一套注入点） | `BotStore.create` |
-| `BotIdentity` | 155 | v10 形状的身份视图（`deleted` property） | `storage/db.py`、D04 |
+| `StateError(code, message)` | 73 | 写边界异常（带 07 §1.3 码） | `storage/db.py` |
+| `new_bot_id(now_ms=None, randomness=None)` | 86 | 发 `bot_<ULID>`（`models.ulid` 的同一套注入点） | `BotStore.create` |
+| `BotIdentity` | 157 | v10 形状的身份视图（`deleted` property） | `storage/db.py`、D04 |
 | `BOT_ID_PREFIX` / `ULID_BODY_LENGTH` / `GLOBAL_BOT_ID_LENGTH` | 47/51/54 | 全局 id 形状常量 | `new_bot_id`、测试 |
 | `is_global_bot_id(value)` / `legacy_bot_id_parts(value)` / `is_legacy_bot_id(value)` | 93/100/112 | 两种 id 形状的判定与拆解 | 路径、存储、测试 |
 | `bot_path_token(bot_id)` / `marker_bot_ulid(bot_id)` | 115/142 | FS token（坏形状哈希，绝不空段）/ doc 14 marker body | `storage/paths.py`、G05 |

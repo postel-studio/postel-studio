@@ -33,8 +33,10 @@ from dataclasses import dataclass
 from typing import Final
 
 from postel_studio.domain.models import (
+    BOT_ROLE_DEFAULT,
     UNASSIGNABLE_PERMISSIONS,
     Permission,
+    bot_role_parse,
     ulid,
 )
 
@@ -178,6 +180,10 @@ class BotIdentity:
     origin_repo_id: str | None = None
     folder_id: str | None = None
     deleted_at: float | None = None
+    #: D09 D1: the **second** axis (what the Bot may do to the workbench's entities), orthogonal
+    #: to `permission`. Defaulted last so every pre-v12 keyword construction keeps working; the
+    #: literal is not written again — `BOT_ROLE_DEFAULT` is the one source.
+    role: str = BOT_ROLE_DEFAULT.value
 
     @property
     def deleted(self) -> bool:
@@ -234,6 +240,26 @@ def require_permission(value: object, *, creating: bool) -> str:
         raise StateError(code, "权限级别不可写")
     assert isinstance(value, str)
     return value
+
+
+# ---------------------------------------------------------------------------
+# 2a-ii · Bot role write validation (D09 D2)
+# ---------------------------------------------------------------------------
+
+MSG_BOT_ROLE_INVALID: Final = "Bot role 只能是 manager / worker"
+
+
+def require_bot_role(value: object) -> str:
+    """Validated role as a plain string; unknown values are `INVALID_PARAMS`.
+
+    The storage boundary calls this so no write path can persist a role the domain does not know
+    — the same reason `BotStore.set_permission` calls `require_permission`. There is no
+    `NOT_SUPPORTED` branch: unlike `L3`/`L4`, "manager" and "worker" are the whole vocabulary.
+    """
+    parsed = bot_role_parse(value)
+    if parsed is None:
+        raise StateError(INVALID_PARAMS, MSG_BOT_ROLE_INVALID)
+    return parsed.value
 
 
 # ---------------------------------------------------------------------------
