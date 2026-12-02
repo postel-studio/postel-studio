@@ -706,10 +706,67 @@ $ uv run python scripts/evidence.py v09
 digest sha256:bffc5bb32d3f67a8 · commands 4 · failed 0
 
 $ git log --oneline origin/main..HEAD
-（没有提交：这一刀已经在 origin/main 里）
+dce2935e9 test(v09): two checkouts, pointer-confined tools, grants, moves, memory per (bot, repo)
+39aa80eb0 feat(api): N checkouts, the moving workspace pointer, per-repo grants and run-start resolution
+75151defd feat(storage): schema v13 — workspaces, workspace_moves, bot_repo_grants, N checkouts (issue #127)
+9c1393d0a docs(v09): the workspace/worktree split — implementation record, contract, schema v13 (§11)
 
 $ git diff --stat origin/main...HEAD
-（没有差异：origin/main...HEAD）
+docs/codemap/02-layers.md                     |   7 +
+ docs/codemap/03-modules/README.md             |  28 +-
+ docs/codemap/03-modules/app.md                |   8 +-
+ docs/codemap/03-modules/assets.md             | 240 +++++++-------
+ docs/codemap/03-modules/bots.md               |  46 +--
+ docs/codemap/03-modules/domain.md             |  34 +-
+ docs/codemap/03-modules/frames.md             |  12 +-
+ docs/codemap/03-modules/gateway.md            |  10 +-
+ docs/codemap/03-modules/orchestrator.md       |  24 +-
+ docs/codemap/03-modules/paths.md              |   6 +-
+ docs/codemap/03-modules/protocol.md           |  30 +-
+ docs/codemap/03-modules/repo-rpc.md           |  22 +-
+ docs/codemap/03-modules/run-spec.md           |  14 +-
+ docs/codemap/03-modules/scheduler.md          |   6 +-
+ docs/codemap/03-modules/sessions.md           |  10 +-
+ docs/codemap/03-modules/storage-db.md         | 190 +++++------
+ docs/codemap/03-modules/workspace-store.md    |  68 ++++
+ docs/codemap/03-modules/workspaces.md         |  58 ++++
+ docs/codemap/03-modules/worktree-provider.md  |  63 ++--
+ docs/codemap/03-modules/worktree-service.md   |  38 ++-
+ docs/codemap/04-capabilities.md               |  16 +-
+ docs/design/07-api-contract.md                |  42 ++-
+ docs/design/18-schema-v8.md                   |  70 ++++
+ docs/design/19-repo-domain.md                 |  28 +-
+ docs/design/issues/V09-workspace-plan.md      | 277 +++++++++++++++-
+ scripts/evidence/v09.toml                     |  28 ++
+ scripts/gate-layers.py                        |  53 ++++
+ src/postel_studio/api/app.py                  |  98 +++++-
+ src/postel_studio/api/bots.py                 |  25 +-
+ src/postel_studio/api/frames.py               |   8 +
+ src/postel_studio/api/gateway.py              |  19 ++
+ src/postel_studio/api/protocol_store.py       |  14 +
+ src/postel_studio/api/runs.py                 | 150 +++++++--
+ src/postel_studio/api/workspace_rpc.py        | 238 ++++++++++++++
+ src/postel_studio/api/worktree_rpc.py         | 119 ++++++-
+ src/postel_studio/domain/workspaces.py        | 116 +++++++
+ src/postel_studio/gitops/worktree_provider.py | 505 +++++++++++++++++++++++++++--
+ src/postel_studio/orchestrator.py             |  32 +-
+ src/postel_studio/run_spec.py                 |   5 +
+ src/postel_studio/storage/db.py               | 318 ++++++++++++++++++-
+ src/postel_studio/storage/paths.py            |  50 ++-
+ src/postel_studio/storage/workspace_store.py  | 323 +++++++++++++++++++
+ src/postel_studio/storage/worktree_store.py   | 259 +++++++++++----
+ src/postel_studio/worktree_service.py         | 530 ++++++++++++++++++++++++++++++-
+ tests/d04_util.py                             |   5 +
+ tests/protocol_cases.py                       | 100 +++++-
+ tests/test_d04b_rpc_groups.py                 |   8 +-
+ tests/test_protocol_conformance.py            |  37 ++-
+ tests/test_reverse_checks.py                  |   5 +-
+ tests/test_schema_v10.py                      |  11 +-
+ tests/test_schema_v12.py                      |  14 +-
+ tests/test_schema_v13.py                      | 475 ++++++++++++++++++++++++++++
+ tests/test_schema_v9.py                       |  58 +++-
+ tests/test_v09_workspace.py                   | 791 ++++++++++++++++++++++++++++++++++++++++++++++
+ 54 files changed, 5162 insertions(+), 579 deletions(-)
 checklist: 8/8 ✓ from tools/acceptance/u00_coverage.mjs（exit 0）
 reverse-injection: 189 entries in tests/test_reverse_checks.py
 ```

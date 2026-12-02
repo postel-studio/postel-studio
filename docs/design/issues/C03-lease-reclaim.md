@@ -68,7 +68,7 @@ happens before `queued→running`. The lease leak is merely the most common way 
 1. **Nothing reclaims leases on boot.** `Orchestrator.__init__` calls `TaskStore.mark_interrupted()`
    and nothing else. A `SIGKILL` skips `_run`'s `finally`, so the row keeps `released_at IS NULL`
    forever (06 §2.5: `released_at IS NULL` *is* the definition of an active lease).
-2. **The next dispatch for that Bot inserts a second active lease** (`orchestrator.py:304`,
+2. **The next dispatch for that Bot inserts a second active lease** (`orchestrator.py::Orchestrator._insert_lease`,
    `LeaseStore.insert`) and the `leases_active_per_bot` partial unique index refuses it — the index
    is doing exactly its job; the row it protects is a lie.
 3. **A failure in that window cannot be recorded.** `_run`'s handlers all funnel into
