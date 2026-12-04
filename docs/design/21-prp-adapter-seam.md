@@ -8,9 +8,9 @@ The seam already has three implementations and one gate:
 
 | Adapter | Capabilities | Data | Conformance |
 |---|---|---|---|
-| `remote/fake.py` (G01) | `read + comment + pull_request + review` | all four object families | reference profile, all checks green |
-| `remote/local.py` (G06) | `read` only | repository only (no PR/issue/review/comment) | green, five documented skips (17 §4.1) |
-| `remote/github/` (G02/G04) | `read + comment + pull_request` | all four; `review` write deferred (U31) | green, one documented skip |
+| `remote/fake.py` (G01) | `read + comment + pull_request + review + forks_read` | all four object families + forks | reference profile, all checks green |
+| `remote/local.py` (G06) | `read` only | repository only (no PR/issue/review/comment/fork data) | green, seven documented skips (17 §4.1) |
+| `remote/github/` (G02/G04/G08) | `read + comment + pull_request + review + forks_read` | all four + forks; the review write is implemented (U31 landed) | green, **no** skip left |
 | **future Gitee/GitCode** | decided by the platform | decided by the platform | must be green before it ships |
 
 The gate is `tests/conformance/`: one reusable runner, one `AdapterProfile` per platform. A new
@@ -23,14 +23,15 @@ unsupported tabs from `RepoRef.capabilities`; it never sees a platform-shaped ob
 
 ### 1.1 Operations
 
-The adapter implements `postel_studio.remote.adapter.RemoteAdapter` — **12 reads + 3 writes**
+The adapter implements `postel_studio.remote.adapter.RemoteAdapter` — **13 reads + 3 writes**
 (units of behaviour are defined by 17 §3; the G01 rulings in
 [`issues/G01-prp-adapter.md`](issues/G01-prp-adapter.md) freeze the signatures):
 
 | Kind | Operations | Contract |
 |---|---|---|
 | Read (unconditional) | `getRepo`, `listRefs`, `getTree(ref)`, `getFile(ref, path)`, `getReadme(ref)`, `listCommits(ref, page)`, `listPullRequests(state, page)`, `getPullRequest(number)`, `listComments(number)`, `listIssues(state, page)`, `getIssue(number)`, `listReviews(number)` | return the frozen PRP types of 17 §2, never a platform payload; nullability/honest-empty behaviour is part of the contract |
-| Write (capability-gated) | `postComment(number, body, markerEnvelope)`, `createPullRequest({head, base, title, body, draft})`, `submitReview(number, event, body)` | first call `require_capability`; a missing capability is the normalised `forbidden`, never a silent no-op |
+| Read (**optional**, capability-gated) | `listForks(page)` | requires `forks_read`; an adapter without it raises `forbidden` — **not** an empty page, because "0 forks" is a fact a platform that cannot see forks may not assert (17 §4.3, G08 D5) |
+| Write (capability-gated) | `postComment(number, body, markerEnvelope)`, `createPullRequest({head, base, title, body, draft})`, `submitReview(number, {event, body})` | first call `require_capability`; a missing capability is the normalised `forbidden`, never a silent no-op |
 
 Four non-negotiables that are cheap to get wrong:
 
@@ -47,18 +48,28 @@ Four non-negotiables that are cheap to get wrong:
 
 ### 1.2 Capabilities
 
-`read | comment | pull_request | review` (17 §2). Rules:
+`read | comment | pull_request | review | forks_read` (17 §2; `forks_read` is G08's addition). Rules:
 
 - `read` is mandatory for every adapter.
 - `comment` unlocks `postComment`; `pull_request` unlocks `createPullRequest`; `review` unlocks
-  `submitReview`. A capability must have an **observable effect** through the read surface, and an
-  absent capability must raise `forbidden` **before the request** — the conformance runner asserts
-  both directions.
+  `submitReview`; `forks_read` unlocks `listForks`. A capability must have an **observable effect**
+  through the read surface, and an absent capability must raise `forbidden` **before the request** —
+  the conformance runner asserts both directions.
+- **`submitReview` is gated, never always-on**: a review is a state-changing write that can block a
+  merge, and the page has to *hide* approve / request-changes from `RepoRef.capabilities` rather than
+  show a button that fails. An always-on operation forces the page to probe the adapter (a network
+  call on a real platform) or to fail only after the user typed their review; the flag is also what
+  makes the local adapter's "no review store" honest instead of an invented review. Note that
+  `review` **is** the review-write capability (it always was): the M5 plan's `REVIEW_WRITE` name is
+  an alias of that same bit in the enum, so a page and an adapter cannot check different flags.
+- **`forks_read` is the one gated read.** The other reads stay unconditional because "the platform
+  has no such object" (empty page / `not_found`) is a true statement every adapter can make; a local
+  git repository has no fork relationship at all, so an empty fork page would be an invented fact.
 - Per-platform exceptions are allowed, but they are data with a reason (see §3). GitHub's `review`
   absence (U31) and the local adapter's read-only shape (17 §4.1) are the shipped precedents.
-- Reads have no capability gate. A platform that genuinely has no issues/PRs must still implement
-  the reads: return an empty `Page` for the lists and `not_found` for by-number lookups. Never
-  fabricate objects.
+- Reads have no capability gate **except the optional one above**. A platform that genuinely has no
+  issues/PRs must still implement those reads: return an empty `Page` for the lists and `not_found`
+  for by-number lookups. Never fabricate objects.
 
 ### 1.3 Errors
 
@@ -100,7 +111,9 @@ behaviour.
 ### 1.5 Raw bodies and markers
 
 - `listComments` / `getComment`-style reads return `Comment(raw_body=…)` with the platform's exact
-  body text. No trimming, no escaping, no entity decoding, no line-ending conversion.
+  body text. No trimming, no escaping, no entity decoding, no line-ending conversion. The same holds
+for the **review body** a `submitReview` sends and any review read back (G08 D6): the text is the
+reviewer's, the Bot marker inside it is the caller's, and the adapter carries both unchanged.
 - `postComment` sends the body **verbatim** (JSON `body` field exactly as given) and returns the
   created comment with the raw body read back from the platform.
 - The adapter never parses, renders or re-serialises markers. It only uses
@@ -120,8 +133,11 @@ Where the platform lets the adapter search comments, `postComment` must be retry
 4. after a successful post, the comment must be readable through `listComments` (fresh read).
 
 `createPullRequest` has no idempotency key: a transport failure is ambiguous and must raise
-`network` saying the PR may exist — never retry it. `submitReview` is a state-changing write; the
-same rule applies unless the platform offers a dedupe key.
+`network` saying the PR may exist — never retry it. `submitReview` is a state-changing write with
+**no** idempotency key either (the frozen interface passes no `MarkerEnvelope`, so the adapter has no
+marker to look a previous attempt up by): a lost reply is `network` saying the review may have
+landed, and it is never retried automatically. A `rate_limited` answer is the one safe retry, because
+it proves nothing landed.
 
 ### Q6 — adapter 侧缓存与写后读的一致性要求
 
@@ -174,9 +190,11 @@ for it.
 | `error_normalisation` | a raw exception, a wrong kind, a missing `retry_after`, a kind missing from the profile's reachable/unreachable split |
 | `cursor_query_binding` | foreign/malformed cursors silently serving another window |
 | `pagination` | repeats, drops, wrong order, non-deterministic chains, cursors that never advance |
+| `forks_read` | a declared `forks_read` returning an invented empty page (or one flat page, or the wrong order): the fixture spans pages, so the walk must advance a cursor, and a foreign cursor must be `conflict` |
 | `raw_body_preservation` | HTML escaping, stripped markers, normalised line endings, `body != raw_body` |
 | `raw_body_preservation:write` | a posted body stored/returned differently from what was sent |
-| `capability_gating` | a missing capability succeeding, or a refusal sent after the request |
+| `raw_body_preservation:review` | a submitted review body that is escaped, trimmed, line-ending-normalised or truncated (markers, `javascript:` links and 4k of prose all have to survive) |
+| `capability_gating` | a missing capability succeeding, or a refusal sent after the request — for the review write **and** the optional forks read |
 | `write_honesty:post_comment` / `:create_pull_request` / `:submit_review` | claiming a capability and not producing an observable effect ("claims it but never posts") |
 | `write_idempotency:post_comment` | retry duplicating a comment, or the retry body overwriting the original |
 
@@ -194,7 +212,8 @@ conformance run to go red — the checks cannot silently stop running.
 
 The runner must not encode a false universal, so every adapter profile states:
 
-- `capabilities` / `gated_capabilities` — what it honestly advertises;
+- `capabilities` / `gated_capabilities` — what it honestly advertises (including `forks_read` when
+  it can answer the fork question at all);
 - `object_support` — PR / issue / review / comment presence; absent families must degrade to empty
   pages / `not_found` (the local adapter is the shipped example);
 - `error_scenarios` + `unreachable_kinds` — how each of the 7 kinds is produced, or why it is
@@ -211,7 +230,8 @@ contract.
 
 ## 4. Steps to add a Gitee/GitCode adapter
 
-1. **Read the authority.** 17 §2–§4 and the G01 spec rulings (types, signatures, error mapping).
+1. **Read the authority.** 17 §2–§4 (plus §4.3, G08's amendment for `listForks`/`submitReview`) and
+   the G01/G08 spec rulings (types, signatures, error mapping).
    Decide the platform's capability set and whether any of the 12 reads must degrade to an honest
    empty state. Write the slice spec first (09 §1.1) with a boundary matrix and acceptance→test map,
    like [`issues/G06-local-adapter.md`](issues/G06-local-adapter.md).
@@ -220,7 +240,8 @@ contract.
    injected `Transport` and a `token_provider` callable and never touches the vault (17 §4/§8).
    Do not add a caller or a UI path in the same slice.
 3. **Write the profile builder** in `tests/conformance/profiles.py` (or in the new slice's test
-   module): construction for the declared and gated shapes, fixture facts, object support, the
+   module): construction for the declared and gated shapes, fixture facts (including `forks` when the
+   platform advertises `forks_read`, spanning more than one page), object support, the
    reachable error scenarios and the documented unreachable kinds, the expected skips with reasons,
    `marker_idempotency`, `read_back`.
 4. **Run the runner**: `run_conformance(profile)` must report `ok`. Do not weaken a check to make it

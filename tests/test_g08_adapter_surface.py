@@ -152,9 +152,11 @@ def _local_repo(root: Path) -> Path:
 # -- capabilities: the name the page asks, without probing ---------------------------------------
 def test_review_write_is_the_same_bit_as_the_frozen_review_capability() -> None:
     """G08 D4: one flag, two names — a page and an adapter cannot check different switches."""
-    assert Capability.REVIEW_WRITE is Capability.REVIEW
+    alias: Capability = Capability.REVIEW_WRITE
+    assert Capability.REVIEW is alias, "the alias must resolve to the frozen member itself"
     assert Capability.REVIEW_WRITE.value == "review"
     assert Capability.FORKS_READ.value == "forks_read"
+    assert len(set(Capability)) == 5, "one bit per capability — aliases do not add a member"
 
 
 def test_github_declares_both_and_the_local_adapter_declares_neither(

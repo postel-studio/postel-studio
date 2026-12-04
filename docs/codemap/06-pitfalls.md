@@ -2838,3 +2838,32 @@ D08 D5 的契约写的是"run 行记下实际赢下来的那一层"，而实际�
 **别再踩**：① 任何"逐段渲染"都必须确认渲染器不会重置宿主；② 分段模型的分段粒度是**行内**
 级别，不要假设"段 = 段落"；③ 一条"回答变短了"的 bug 要先查**数据库里是不是完整的**——
 它比你以为的更容易是渲染问题，而不是数据问题。
+
+### T128 ⚠️ 「接口没有这个操作」和「这个操作没声明能力」是两件事（G08 差点按前者设计）
+
+**现象/需求**：M5 计划把 `U31`（远端 PR 评审）挂在「适配器接口表达不了它」这一类，理由是
+`submit_review` 在 G01 就冻结在 `RemoteAdapter` 上了 —— 只是 GitHub 从不声明 `review` 能力，
+所以调用一律 `forbidden`。按「接口缺一个操作」去设计，会顺手加一个重复的写口（或一个
+`supports_review` 布尔），把真正的缺口（**实现** + **能力声明**）留在原地。
+
+**正解**：先 `grep` 接口再改规格。`submit_review` / `ReviewEvent` / `Capability.REVIEW` 都在，
+缺的是三件别的事：GitHub 的实现、平台集合里的声明、以及一个页面能直接拿来建对话框的入参对象
+（`ReviewSubmission`）。因此 G08 的「新能力」只有 `forks_read` 是真新字面量；计划里写的
+`REVIEW_WRITE` 落成 `review` 的**同值枚举别名**（`Capability.REVIEW_WRITE is Capability.REVIEW`），
+一个位两个名字 —— 页面查一个、适配器守另一个的那类分歧因此不可能发生。
+
+**别再踩**：改「缺什么」之前先问三句：名字在不在？实现在不在？能力位声明在不在？三者混成一句
+「接口不支持」，就会写出第二套开关或第二套错误词汇。
+
+### T129 ⚠️ markdown 里的 Python 代码块也在 format 门禁里（`ruff format --check .`）
+
+**现象**：`docs/design/issues/G08-adapter-surface.md` 里贴了两段 `python` 代码块（dataclass 与
+enum 形状，给人读的）。提交被 pre-commit 拦下：`ruff format --check` 要求把块里
+`id: str          # 注释` 这类人工对齐改成它的标准形状 —— 规格文档的代码块也是被格式化的代码。
+
+**正解**：改完任何含 ```` ```python ```` 块的 `.md` 就跑一次
+`uv run ruff format <file.md>`（它会就地重排块内代码并补空行）。想保留列对齐就别写 python 语言
+标记；只要标了 `python`，它就是代码，不是正文。
+
+**别再踩**：规格里贴「将来要写的形状」时，贴的是真代码 —— 门禁会当它跑。先
+`uv run ruff format` 再提交，比在 pre-commit 上跟它拉锯快。
