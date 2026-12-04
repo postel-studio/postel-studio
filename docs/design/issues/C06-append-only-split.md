@@ -37,7 +37,7 @@ over the same last line. Families are the areas slices actually work in:
 
 | Module | Slice families inside | Entries |
 |---|---|---|
-| `repo_domain.py` | S3 / S4 / S5 / S7 / S20, V01–V06 (repo, branches, diff, worktree, streams, submissions, integration, sync) | 45 |
+| `repo_domain.py` | S3 / S4 / S5 / S7 / S20, V01–V06 (repo, branches, diff, worktree, streams, submissions, integration, sync) | 42 |
 | `web_ui.py` | S12, S18, U01a/b/c, U02, U03, U04, U07 (page/rail/chat/settings/insights) | 24 |
 | `runtime.py` | A01, A02, R01–R08, S15, S17 (kernel seam, provider, loop, scheduler, context) | 33 |
 | `remote.py` | G01, G02, G04, G05, G06, G07, C02 (PRP, credentials, markers, local adapter, cache) | 20 |
@@ -45,7 +45,7 @@ over the same last line. Families are the areas slices actually work in:
 | `storage_db.py` | D01–D05, C01 (schema v8–v10, backup, accounts, readiness) | 14 |
 | `orchestration.py` | S10, S11, S13, C03, C04 (dispatch, candidates, review, leases, cancel) | 12 |
 | `bot.py` | S6, S8 (lazy seeding, charter memory space, create constraints) | 10 |
-| `misc.py` | `#38`, S19, C05, Q05 (debt, doctor/logging, URL userinfo, version) | 13 |
+| `misc.py` | `#38`, S19, C05, Q05 (debt, doctor/logging, URL userinfo, version) | 16 |
 
 `tests/reverse_checks/__init__.py` concatenates `INJECTIONS` from the family modules and exposes
 `INJECTION_FAMILIES` (`(name, tuple)` pairs) so the assembly test can assert
@@ -82,14 +82,14 @@ makes the anchors survive:
 
 | Page | Sections | T numbers (unique) |
 |---|---|---|
-| `06-pitfalls/era-1-bootstrap.md` | 启动与退出 · 日志 · 前端 · 协议与帧 · 依赖与结构 · 测试 · 门禁 · 安全 | T1–T24, T39–T41, T60 |
-| `06-pitfalls/era-2-repo-data.md` | 用户数据与子进程 · 审核退回 · 分支列表 · 差异视图 · Bot 与 charter | T25–T38, T42–T43, T60 |
-| `06-pitfalls/era-3-orchestration.md` | 派活与编排 · 数据层 · 远端与凭据 · 远端兼容层 · 远端标记 | T44–T59, T60, T63 |
-| `06-pitfalls/era-4-sessions.md` | 已知未决问题 · 会话与持久化 · 调度与运行 · 远端缓存 · 备份与恢复 | T61–T66 |
-| `06-pitfalls/era-5-repo-domain.md` | 提交与评审 · 重启记账 · 集成 · 一条通用教训 · 文档与代码地图 | T64, T67–T72 |
-| `06-pitfalls/era-6-ui.md` | 前端交互 · 并发与取消 · 前端主题与焦点陷阱 · 凭据出口 | T63–T65, T73–T83 |
-| `06-pitfalls/era-7-gates.md` | 门禁与证据 · 帧 message 的脱敏 · 协议扩展 · 并发测试的闸门 · 仓库视图 · 并行测试 | T84–T99 |
-| `06-pitfalls/era-8-parity.md` | 接线缺口 · U08 · U09（D29 对等门禁） | T100–T130 |
+| `06-pitfalls/era-1-bootstrap.md` | 启动与退出 · 日志 · 前端 · 协议与帧 · 依赖与结构 · 测试 · 门禁 · 安全 | T1–T24, T39–T41, T60（28 条） |
+| `06-pitfalls/era-2-repo-data.md` | 用户数据与子进程 · 审核退回 · 分支列表 · 差异视图 · Bot 与 charter | T25–T38, T42–T43, T60（17 条） |
+| `06-pitfalls/era-3-orchestration.md` | 派活与编排 · 数据层 · 远端与凭据 · 远端兼容层 · 远端标记 | T44–T63（18 条） |
+| `06-pitfalls/era-4-sessions.md` | 已知未决问题 · 会话与持久化 · 调度与运行 · 远端缓存 · 备份与恢复 | T61–T63, T65–T66（5 条） |
+| `06-pitfalls/era-5-repo-domain.md` | 提交与评审 · 重启记账 · 集成 · 一条通用教训 · 文档与代码地图 | T64, T67–T72（7 条） |
+| `06-pitfalls/era-6-ui.md` | 前端交互 · 并发与取消 · 前端主题与焦点陷阱 · 凭据出口 | T63–T65, T73–T83（14 条） |
+| `06-pitfalls/era-7-gates.md` | 门禁与证据 · 帧 message 的脱敏 · 协议扩展 · 并发测试的闸门 · 仓库视图 · 并行测试 | T84–T99（16 条） |
+| `06-pitfalls/era-8-parity.md` | 接线缺口 · U08 · U09（D29 对等门禁） | T100–T130（31 条） |
 
 The index keeps the original intro, lists every page with its section names, and adds a
 `T<n> → page` lookup table so a reader who remembers only `T73` can still jump. Every cross-file
