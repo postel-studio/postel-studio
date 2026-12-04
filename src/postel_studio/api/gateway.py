@@ -227,6 +227,11 @@ class Providers:
     workspace_list: Callable[[dict[str, object]], object] = _unregistered_provider
     workspace_use: Callable[[dict[str, object]], object] = _unregistered_provider
     workspace_grant: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- U21a (issue #145): the trajectory substrate. Two read-only frames over `run_inputs`
+    # (schema v14) + `events`; no topic, no write path. Same `dict → dict` contract, same refusal
+    # default as every other group. ----
+    trajectory_list: Callable[[dict[str, object]], object] = _unregistered_provider
+    trajectory_get: Callable[[dict[str, object]], object] = _unregistered_provider
 
 
 class EventHubLike(Protocol):
@@ -460,6 +465,12 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.workspace_use(params)
     if method == "workspace.grant":
         return providers.workspace_grant(params)
+    # ---- U21a (issue #145): a run's trajectory — what it saw (`run_inputs`) and what it did
+    # (`events`). Read-only: the two frames never write a row and publish no topic. ----
+    if method == "trajectory.list":
+        return providers.trajectory_list(params)
+    if method == "trajectory.get":
+        return providers.trajectory_get(params)
     raise frames.FrameError(frames.UNKNOWN_METHOD, f"未知方法：{method}")
 
 

@@ -1195,6 +1195,54 @@ level 唯一）。`contextWindow` / `maxOutputTokens` 是正整数或 `null`。
 分页的 `provider.model.list` 可作为加法字段后补）。探针响应 ≤ 2 MiB，超出按
 `ADAPTER_UNAVAILABLE` 拒绝（不截断成"零个模型"）。
 
+### 4.16 U21a 追加：轨迹（schema v14，issue #145）
+
+> 本节由 U21a 追加；§1–§4.15 原文未改动。两个**只读**帧：`run_inputs`（一次运行**看到**什么的
+> 快照，一 run 一行、只写一次）与 `runs`/`events`。没有新 topic、没有新错误码（只用 §1.3 的
+> `INVALID_PARAMS`），也没有任何写路径。规格见 [U21a-trajectory](issues/U21a-trajectory.md)。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| runtime | `trajectory.list` | `botId`, `limit?`, `cursor?` | `{runs, nextCursor}`（最新在前） |
+| | `trajectory.get` | `runId` | `{runId, botId, threadId, state, input, steps}` |
+
+`trajectoryRun`：`runId, threadId, threadKind, state, startedAt, provider, model, promptTokens,
+completionTokens, cachedTokens, stepCount`——十二个字段**恒在**（`startedAt` 可为 `null`：排队中
+被取消的 run；`provider`/`model` 可为 `null`）。`threadKind ∈ {bot, group, repo}`：群聊/仓库会话
+的 run 也是这个 Bot 的轨迹。`stepCount` 是派生值，**等于** `trajectory.get` 返回的 `steps` 长度
+（持久化事件数 + `turn.done` 数 + 有快照时的 1 个 `model.request`）。
+
+`trajectoryDetail`：`input` 是 §1.1 的快照对象，或 `null`（v14 之前的历史 run / 没走到运行期的
+run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, payload}`，另有两种带
+`synthetic: true`、`seq: null` 的**合成步骤**：
+
+- `model.request`（只在有快照时出现，位于最前）：`payload = {provider, model, toolCount,
+  historyCount}`；
+- `model.response`（每个 `turn.done` 之后一个）：`payload = {turn, completionChars, finishReason,
+  usage}`，`usage` 是 `{promptTokens, completionTokens, cachedTokens}` 或 `null`（没有 usage 行时
+  不是 0）。
+
+持久化事件原样回放（`payload` 是 `events.payload_json` 解出来的对象，含 `type`/`run_id`/
+`thread_id`），**`thinking.delta` 就是它自己的 `type`**，`payload.delta` 是那段推理——页面不需要
+第二个读帧。
+
+#### cursor 与 caps
+
+`cursor` 与 `repo.commits` 同形：**不透明** base64url 字符串，响应带 `nextCursor`（`null` = 末页）；
+分片语义是 keyset（`(created_at, run_id)`，绑定 `botId`），所以新的 run 落到头部不会让第二页重复
+第一页的行。`limit` 缺省 50、上限 100（越界报错不夹紧）。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `trajectory.list`：未知 `botId`；`limit` 越界/非整数；cursor 不是本帧产出的（或属于另一个 Bot） | `INVALID_PARAMS` |
+| `trajectory.get`：未知 `runId` | `INVALID_PARAMS` |
+
+一个**存在但没有快照**的 run 是 `ok` + `input: null`——那是状态，不是未知 id。
+
 ---
 
 ## 5. 兼容与演进

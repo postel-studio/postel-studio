@@ -1158,8 +1158,10 @@ def test_the_routing_scan_sees_the_whole_table() -> None:
     routed = routed_methods()
     assert len(routed) >= 80, len(routed)
     assert routed[0] == "system.echo", routed[0]
-    # V09 (issue #127) appended the workspace group at the end of the routing table.
-    assert routed[-1] == "workspace.grant", routed[-1]
+    # V09 (issue #127) appended the workspace group; U21a (issue #145) appended the trajectory
+    # group after it. New groups are always appended, so the last row is the newest slice's last
+    # method.
+    assert routed[-1] == "trajectory.get", routed[-1]
     assert len(set(routed)) == len(routed), "the routing table repeats a method"
 
 

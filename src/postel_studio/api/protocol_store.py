@@ -177,6 +177,29 @@ class UsageRow:
     cost_micros: int
 
 
+@dataclass(frozen=True, slots=True)
+class TrajectoryRow:
+    """One run as `trajectory.list` returns it (U21a): the row + its derived counters.
+
+    ``step_count`` is **derived**, not stored: persisted events + `turn.done` rows + one
+    `model.request` when a snapshot exists. It equals ``len(trajectory.get(...)["steps"])`` so the
+    page's "N 步" never disagrees with the detail view (U21a §4.1).
+    """
+
+    run_id: str
+    thread_id: str
+    thread_kind: str
+    state: str
+    created_at: float
+    started_at: float | None
+    provider: str | None
+    model: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    cached_tokens: int
+    step_count: int
+
+
 _FOLDER_COLUMNS: Final = "bot_folder_id, name, position, created_at"
 _GROUP_COLUMNS: Final = "chat_group_id, name, created_at, updated_at"
 _THREAD_COLUMNS: Final = (
@@ -379,6 +402,30 @@ def _row_event(row: sqlite3.Row) -> EventRow:
         type=str(row["type"]),
         payload=payload,
         created_at=float(row["created_at"]),
+    )
+
+
+def _row_trajectory(row: sqlite3.Row) -> TrajectoryRow:
+    """One `trajectory.list` row (U21a). Same nullable-shape discipline as `_row_run`."""
+    raw_started = row["started_at"]
+    assert isinstance(row["created_at"], int | float) and not isinstance(row["created_at"], bool)
+    if raw_started is not None:
+        assert isinstance(raw_started, int | float) and not isinstance(raw_started, bool)
+    provider = row["provider"]
+    model = row["model"]
+    return TrajectoryRow(
+        run_id=str(row["run_id"]),
+        thread_id=str(row["thread_id"]),
+        thread_kind=str(row["thread_kind"]),
+        state=str(row["state"]),
+        created_at=float(row["created_at"]),
+        started_at=float(raw_started) if raw_started is not None else None,
+        provider=provider if isinstance(provider, str) else None,
+        model=model if isinstance(model, str) else None,
+        prompt_tokens=int(row["prompt_tokens"]),
+        completion_tokens=int(row["completion_tokens"]),
+        cached_tokens=int(row["cached_tokens"]),
+        step_count=int(row["step_count"]),
     )
 
 
@@ -932,6 +979,104 @@ class ProtocolStore:
             cached_tokens=cached,
             cost_micros=cost,
         )
+
+    # -- U21a (issue #145): the trajectory substrate -------------------------------------------
+    def record_run_input(self, run_id: str, snapshot_json: str) -> bool:
+        """Store the one snapshot a run **saw** (`run_inputs`, written once).
+
+        ``ON CONFLICT DO NOTHING`` is the "one row, written once" rule at the data layer: a second
+        call from a retried factory can never rewrite the evidence of the first. An unknown
+        ``run_id`` is a no-op (`False`) for the same reason `set_run_model` is: bookkeeping must
+        never turn into a run failure. Real storage errors still raise — losing the evidence must
+        not look like success.
+        """
+        with self._lock, self._conn:
+            present = self._conn.execute(
+                "SELECT 1 FROM runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if present is None:
+                return False
+            # `INSERT OR IGNORE` (not `ON CONFLICT`) because SQLite down to 3.15 must understand
+            # this statement — the repo's floor is 3.15, and the UPSERT clause needs 3.24. The
+            # pre-check above already guarantees the FK target exists, so IGNORE can only mean
+            # "this run already has its snapshot".
+            self._conn.execute(
+                "INSERT OR IGNORE INTO run_inputs (run_id, snapshot_json, created_at)"
+                " VALUES (?, ?, ?)",
+                (run_id, snapshot_json, _now()),
+            )
+        return True
+
+    def get_run_input(self, run_id: str) -> str | None:
+        """The stored snapshot JSON for a run, or `None` when this run has no `run_inputs` row.
+
+        `None` is the honest answer for **older runs** (before v14) and for runs that never reached
+        the runtime: U21a §4.2 freezes it as `input: null`, never an invented snapshot.
+        """
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT snapshot_json FROM run_inputs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return None if row is None else str(row["snapshot_json"])
+
+    def list_events_for_run(self, run_id: str) -> list[EventRow]:
+        """A run's persisted events in `seq` order (the `steps` half of `trajectory.get`)."""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_EVENT_COLUMNS} FROM events WHERE run_id = ? ORDER BY seq",
+                (run_id,),
+            ).fetchall()
+        return [_row_event(row) for row in rows]
+
+    def list_trajectory_page(
+        self, bot_id: str, *, before: tuple[float, str] | None = None, limit: int
+    ) -> tuple[list[TrajectoryRow], bool]:
+        """One newest-first page of a Bot's runs (U21a §4.1), keyset-paged.
+
+        ``before`` is the `(created_at, run_id)` of the previous page's last row. Keyset, not
+        offset: the trajectory table grows at the **head** (every new run), so an offset window
+        would repeat rows on page two. Ordering is `created_at` because `started_at` is NULL for a
+        queued run and a paging key must never be NULL.
+        """
+        created_before, run_before = before if before is not None else (None, None)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT r.run_id, r.thread_id, t.kind AS thread_kind, r.state,"
+                " r.created_at, r.started_at, r.provider, r.model,"
+                " COALESCE(u.prompt_tokens, 0) AS prompt_tokens,"
+                " COALESCE(u.completion_tokens, 0) AS completion_tokens,"
+                " COALESCE(u.cached_tokens, 0) AS cached_tokens,"
+                " COALESCE(ev.total, 0) + COALESCE(ev.turns, 0)"
+                "   + (CASE WHEN ri.run_id IS NULL THEN 0 ELSE 1 END) AS step_count"
+                " FROM runs AS r"
+                " JOIN threads AS t ON t.thread_id = r.thread_id"
+                " LEFT JOIN ("
+                "   SELECT run_id, SUM(prompt_tokens) AS prompt_tokens,"
+                "          SUM(completion_tokens) AS completion_tokens,"
+                "          SUM(cached_tokens) AS cached_tokens"
+                "   FROM usage GROUP BY run_id"
+                " ) AS u ON u.run_id = r.run_id"
+                " LEFT JOIN ("
+                "   SELECT run_id, COUNT(*) AS total,"
+                "          SUM(CASE WHEN type = 'turn.done' THEN 1 ELSE 0 END) AS turns"
+                "   FROM events WHERE run_id IS NOT NULL GROUP BY run_id"
+                " ) AS ev ON ev.run_id = r.run_id"
+                " LEFT JOIN run_inputs AS ri ON ri.run_id = r.run_id"
+                " WHERE r.bot_id = ? AND ("
+                "   ? IS NULL OR r.created_at < ? OR (r.created_at = ? AND r.run_id < ?)"
+                " )"
+                " ORDER BY r.created_at DESC, r.run_id DESC LIMIT ?",
+                (
+                    bot_id,
+                    created_before,
+                    created_before,
+                    created_before,
+                    run_before,
+                    limit + 1,
+                ),
+            ).fetchall()
+        has_more = len(rows) > limit
+        return [_row_trajectory(row) for row in rows[:limit]], has_more
 
     # -- events --------------------------------------------------------------------------------
     def append_event(

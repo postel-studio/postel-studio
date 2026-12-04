@@ -167,6 +167,11 @@ class RunSpec:
     workspace_worktree_id: str | None = None
     #: The repo the workspace belongs to (`None` for the memory root).
     workspace_repo_id: str | None = None
+    #: U21a: the Bot's administrative role at run construction (`manager|worker`). It travels in
+    #: the spec because `_spec_for` is the only place that knows the Bot row, while the trajectory
+    #: snapshot is written later in `NativeRunFactory.build` (U21a §5 D1). Empty when a factory is
+    #: driven by hand (embedded/tests) — the snapshot then says empty rather than inventing a role.
+    bot_role: str = ""
 
 
 class RunFactory(Protocol):
@@ -930,6 +935,7 @@ class RunsService:
             thread_id=run.thread_id,
             bot_id=bot.bot_id,
             bot_name=bot.name,
+            bot_role=bot.role,
             permission=permission,
             approval_mode=bot.approval_mode,
             provider=provider,

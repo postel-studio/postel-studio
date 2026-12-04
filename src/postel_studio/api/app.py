@@ -42,6 +42,7 @@ from postel_studio.api.submission_rpc import (
     SubmissionRpc,
 )
 from postel_studio.api.task_rpc import TaskListService
+from postel_studio.api.trajectory_rpc import TrajectoryService
 from postel_studio.api.workspace_rpc import WorkspaceRpc
 from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
@@ -209,6 +210,8 @@ def create_app(
         park=approval_park,
         resolver=provider_service,
         record_model=protocol_store.set_run_model,
+        # U21a (issue #145): the one snapshot the run saw, written once before the first token.
+        record_input=protocol_store.record_run_input,
     )
     # V09（issue #127）：run 开始时读指针、终态时交还租约。两件事都要工作区服务，而它要等
     # `worktree_provider` 装配完才存在——所以这里用**晚绑定**的闭包，`workspace_runtime`
@@ -236,6 +239,10 @@ def create_app(
         workspace_resolver=resolve_workspace,
         workspace_release=release_workspace,
     )
+    # U21a (issue #145): the trajectory read frames. Read-only over the v14 `run_inputs` row and
+    # the persisted `events`; it never writes and publishes nothing. `BotStore` is injected for the
+    # one existence check (`trajectory.list` on an unknown id is INVALID_PARAMS, not an empty page).
+    trajectory = TrajectoryService(protocol_store, bot_store)
 
     def cancel_bot_work(bot_id: str) -> list[str]:
         """Stop a deleted Bot's in-flight work (D04 spec D3): M3 task first, then native run."""
@@ -461,6 +468,8 @@ def create_app(
             workspace_list=workspace_rpc.list,  # V09: every checkout it owns
             workspace_use=workspace_rpc.use,  # V09: move the pointer (human/caller)
             workspace_grant=workspace_rpc.grant,  # V09 D5: per-repo ceiling (human only)
+            trajectory_list=trajectory.list,  # U21a: a Bot's runs, newest first, keyset-paged
+            trajectory_get=trajectory.get,  # U21a: one run's snapshot + ordered steps
             worktree_list=worktrees.list,  # S7 (frozen 07 §2.8 payload)
             worktree_release=worktree_rpc.release,  # V07: lease first, then S7's removal
             agent_list=agents.list,  # S9
