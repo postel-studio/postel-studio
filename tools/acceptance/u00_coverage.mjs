@@ -909,7 +909,9 @@ function main() {
     ["assets", paths.assets],
   ]) {
     try {
-      readText(path);
+      // assets 可能是包目录（C13）：统一走 readAssets（单文件时等价于 readText）。
+      if (label === "assets") readAssets(path);
+      else readText(path);
     } catch {
       process.stderr.write(`u00_coverage: 找不到 ${label}：${path}\n`);
       return 2;
