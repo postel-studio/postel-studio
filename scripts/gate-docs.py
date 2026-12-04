@@ -79,7 +79,10 @@ JS_ID = re.compile(r'getElementById\("([\w-]+)"\)')
 CSS_ID = re.compile(r"(?<![\w&])#([A-Za-z][\w-]*)")
 
 MODULE_INDEX = Path("docs/codemap/03-modules/README.md")
-ASSETS = Path("src/postel_studio/web/assets.py")
+# C13：页面从单个 `assets.py` 按截面拆成 `web/assets/` 包（`sections.py` 拼回同一个
+# 字符串）。id 一致性要跨**整页**校验，所以把包内各模块的源码按文件名顺序拼起来再扫，
+# 与 `INDEX_HTML` 的内容无关——这里要的是 HTML/JS/CSS 三份标记的集合。
+ASSETS = Path("src/postel_studio/web/assets")
 ROOT_MARKDOWN = ("README.md", "README.zh.md", "CONTRIBUTING.md")
 SKIP_PREFIXES = ("http://", "https://", "mailto:")
 
@@ -562,10 +565,15 @@ def check_assets_ids(root: Path, report: Report) -> None:
     `#d29922` 被误当成 id 的假阳性，所以这里显式过滤纯 hex）。
     """
     path = root / ASSETS
-    if not path.is_file():
-        report.fail(str(ASSETS), "页面资产文件不存在")
-        return
-    text = path.read_text(encoding="utf-8")
+    if path.is_dir():
+        text = "".join(p.read_text(encoding="utf-8") for p in sorted(path.glob("*.py")))
+    else:
+        # C13 之前的单文件形态（测试夹具与历史树仍是 `web/assets.py`）：退回到它。
+        legacy = path.with_suffix(".py")
+        if not legacy.is_file():
+            report.fail(str(ASSETS), "页面资产文件不存在")
+            return
+        text = legacy.read_text(encoding="utf-8")
     if '<section id="' not in text:  # 找不到页面骨架 = 这个检查的前提没了，别静默通过
         report.fail(str(ASSETS), "找不到页面 HTML 骨架（`id=` 属性），无法校验 id 一致性")
         return

@@ -136,10 +136,14 @@ def test_the_page_and_the_migration_chain_are_real_payload(wheel: Path) -> None:
     placeholders, and the schema step count is the one `--version`'s release notes name.
     """
     names = _names(wheel)
-    assert f"{PACKAGE}/web/assets.py" in names
+    # C13：页面是 `web/assets/` 包（`sections.py` 拼回 `INDEX_HTML`），不是一个 .py。
+    page_files = sorted(
+        name for name in names if name.startswith(f"{PACKAGE}/web/assets/") and name.endswith(".py")
+    )
+    assert page_files, "wheel 里没有页面包（postel_studio/web/assets/*.py）"
     assert f"{PACKAGE}/storage/db.py" in names
     with zipfile.ZipFile(wheel) as archive:
-        page = archive.read(f"{PACKAGE}/web/assets.py").decode("utf-8")
+        page = "".join(archive.read(name).decode("utf-8") for name in page_files)
         db = archive.read(f"{PACKAGE}/storage/db.py").decode("utf-8")
     assert "%%VERSION%%" in page, "wheel 里的页面没有版本占位符——它渲染出来会缺版本号"
     version = SCHEMA_VERSION.search(db)

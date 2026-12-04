@@ -31,7 +31,15 @@
  * （06-pitfalls T23/T30：没被反向验证过的检查可能只是装饰品）。
  */
 
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +79,17 @@ const isSeparator = (cells) => cells.every((cell) => /^:?-{2,}:?$/.test(cell));
 
 function readText(path) {
   return readFileSync(path, "utf8");
+}
+
+/** C13：页面资产是一个包（`web/assets/*.py`）时，把各段源码拼起来再扫 id。 */
+function readAssets(path) {
+  const info = statSync(path);
+  if (!info.isDirectory()) return readText(path);
+  return readdirSync(path)
+    .filter((name) => name.endsWith(".py"))
+    .sort()
+    .map((name) => readText(join(path, name)))
+    .join("");
 }
 
 /** 收集一段文本里所有 `P:` 引用；返回 [{raw, from, to}]。 */
@@ -780,7 +799,7 @@ function readInputs(paths) {
   return {
     checklist: readText(paths.checklist),
     prototype,
-    assets: readText(paths.assets),
+    assets: readAssets(paths.assets),
   };
 }
 
@@ -847,7 +866,8 @@ function parseArgs(argv) {
   const paths = {
     checklist: join(REPO_ROOT, "docs", "design", "22-ui-parity-checklist.md"),
     prototype: join(REPO_ROOT, "docs", "design", "prototype", "postel-studio-proto-v3.html"),
-    assets: join(REPO_ROOT, "src", "postel_studio", "web", "assets.py"),
+    // C13：页面按截面拆成 `web/assets/` 包（`readAssets` 会把各段拼起来）。
+    assets: join(REPO_ROOT, "src", "postel_studio", "web", "assets"),
   };
   const options = { selftest: false, paths };
   for (let i = 0; i < argv.length; i += 1) {

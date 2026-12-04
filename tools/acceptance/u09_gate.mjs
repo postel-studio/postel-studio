@@ -27,7 +27,7 @@
  * 退出码：0 = 全绿或环境不具备而 SKIP（打印原因）；1 = 有检查红；2 = 用法/前提错误。
  */
 
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -122,7 +122,8 @@ function parseArgs(argv) {
     selftest: false,
     evidence: false,
     checklist: join(REPO_ROOT, "docs", "design", "22-ui-parity-checklist.md"),
-    assets: join(REPO_ROOT, "src", "postel_studio", "web", "assets.py"),
+    // C13：页面按截面拆成 `web/assets/` 包；目录走内核自己的装配函数取被服务字节。
+    assets: join(REPO_ROOT, "src", "postel_studio", "web", "assets"),
     shotsRoot: join(REPO_ROOT, "docs", "design", "shots"),
     // U09b §3：证据默认写到**工作区之外**，跑门禁不改写已提交的树。`--evidence` 才写回
     // `docs/design/shots/u09`（并打印 WROTE 行），`--out` 指到哪儿就写到哪儿。
@@ -240,6 +241,36 @@ export function parseChecklist(text) {
 export function servedHtml(assetsText) {
   const match = /INDEX_HTML\s*:\s*Final\s*=\s*"""([\s\S]*?)"""/.exec(assetsText);
   return match ? match[1] : null;
+}
+
+/**
+ * 被服务的页面字节。C13 之后 `assets` 有三种形态：
+ * - 目录（现树 `web/assets/`）→ 问内核的装配函数（`sections.INDEX_HTML`），不在这里重写拼装；
+ * - `.html`（种子往被服务字节里塞话术用）；
+ * - `.py`（C13 之前的单文件形态；保留给旧树与夹具）。
+ */
+export function loadServedHtml(assetsPath) {
+  if (!existsSync(assetsPath)) return null;
+  const info = statSync(assetsPath);
+  if (info.isDirectory()) {
+    // 从**给的**包路径反推 `src/`：反向注入会把 assets 指到 `src/` 的副本，这里必须跟着走，
+    // 否则读的是原树，注入永远"绿"（T30 的同一类坑）。
+    const sourceRoot = dirname(dirname(dirname(assetsPath)));
+    const venv = join(dirname(sourceRoot), ".venv", "bin", "python");
+    const python = existsSync(venv) ? venv : "python3";
+    return execFileSync(
+      python,
+      ["-c", "import sys; from postel_studio.web.assets import INDEX_HTML; sys.stdout.write(INDEX_HTML)"],
+      {
+        cwd: dirname(sourceRoot),
+        env: { ...process.env, PYTHONPATH: sourceRoot, PYTHONDONTWRITEBYTECODE: "1" },
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+  }
+  if (assetsPath.endsWith(".html")) return readFileSync(assetsPath, "utf8");
+  return servedHtml(readFileSync(assetsPath, "utf8"));
 }
 
 /** 去掉 HTML/CSS/JS 注释（保留下载到浏览器的可见文本与 JS 字符串）。 */
@@ -710,8 +741,7 @@ async function runGate(options) {
     process.stderr.write(`清单里解析不到任何行：${options.checklist}\n`);
     return 2;
   }
-  const assetsText = existsSync(options.assets) ? readFileSync(options.assets, "utf8") : "";
-  const html = servedHtml(assetsText);
+  const html = loadServedHtml(options.assets);
   // 静态模式（CI，无浏览器）没有本次 parity 结果：只按文件存在性解析 shot:，
   // 不读旧 manifest（旧 manifest 可能是上一次 --only 的部分结果）。
   const manifest = options.static
@@ -892,7 +922,7 @@ async function selfTest(baseOptions) {
   const work = await mkdtemp(join(tmpdir(), "postel-u09-selftest-"));
   const seeds = [];
   const baseChecklist = readFileSync(baseOptions.checklist, "utf8");
-  const baseAssets = readFileSync(baseOptions.assets, "utf8");
+  const baseAssets = loadServedHtml(baseOptions.assets);
 
   // G1：todo 行翻成 done，但 artefact 仍不可解析（U05-S20 的 `#from-chat` 标签不存在）。
   {
@@ -927,12 +957,13 @@ async function selfTest(baseOptions) {
   {
     const dir = join(work, "g3");
     await mkdir(dir, { recursive: true });
+    if (baseAssets === null) throw new Error("selftest G3 取不到被服务的页面");
     const text = baseAssets.replace(
       "<title>Postel Studio · 连接状态</title>",
       "<title>Postel Studio · 连接状态 build · chore(release): 0.1.2</title>",
     );
-    if (text === baseAssets) throw new Error("selftest G3 的锚点没命中（assets.py 被改过？）");
-    const path = join(dir, "assets.py");
+    if (text === baseAssets) throw new Error("selftest G3 的锚点没命中（页面标题被改过？）");
+    const path = join(dir, "assets.html");
     await writeFile(path, text, "utf8");
     seeds.push({ id: "G3-mock-string-in-served-bytes", expect: "no-mock-leak",
       options: { ...baseOptions, assets: path, outDir: join(dir, "out") } });
