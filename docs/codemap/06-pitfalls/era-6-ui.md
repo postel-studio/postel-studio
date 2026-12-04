@@ -184,7 +184,7 @@ running 分支共用同一个投递点：会话存在就 `session.cancel()`，�
 `<script>` 在 HTML 里用 `async`/`defer`/`type="module"` 都能保持语义，但只有**显式写出 `type`**
 才能让那条 `index("<script>")` 的切法继续命中主脚本。
 
-**正解**：引导脚本写成 `<script type="application/javascript">`（`assets.py:91`）。不写
+**正解**：引导脚本写成 `<script type="application/javascript">`（`web/assets/shell.py:31`）。不写
 `type` 的缺省值是 `text/javascript`，所以显式写 `application/javascript` 既改变语义为零，
 又让"第一个裸开标签 = 主脚本"这条既有约定继续成立。**别**去改那几十条测试的切法——它们守着
 U01a/U01b 的全部断言，改切法等于是把一整批验收的门槛挪了。

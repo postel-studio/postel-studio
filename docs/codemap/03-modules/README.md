@@ -105,7 +105,16 @@
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1009 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 165 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 136 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 18097 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets/__init__.py` | 125 | C13：页面包的公开面——`render_index` 填 10 个占位符 + `error_text_json` + 断线预算常量；调用方 import 路径不变 |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets/sections.py` | 37 | C13：**唯一装配点**——`SECTIONS`（18 段，页面字节顺序）+ `INDEX_HTML = "".join(SECTIONS)` |
+| L4 | [assets-shell](assets-shell.md) | `src/postel_studio/web/assets/shell.py` | 3260 | C13：壳——`<!doctype>`/`<head>`/CSS/token、左栏、主区网格、内核工作台、左栏渲染脚本 |
+| L4 | [assets-chat](assets-chat.md) | `src/postel_studio/web/assets/chat.py` | 2839 | C13：会话表面——Bot 对话/群聊/仓库 Bots tab 的 HTML + U02 渲染器 + U03 提及 |
+| L4 | [assets-repo](assets-repo.md) | `src/postel_studio/web/assets/repo.py` | 2899 | C13：仓库视图——chrome、八页 + Insights 的 HTML + U04 `u04*` 脚本 |
+| L4 | [assets-inbox](assets-inbox.md) | `src/postel_studio/web/assets/inbox.py` | 1274 | C13：U06 变更收件箱——HTML + `ix*` 脚本（计数只来自服务端） |
+| L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3082 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
+| L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1114 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
+| L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3153 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |
+| L4 | [assets-boot](assets-boot.md) | `src/postel_studio/web/assets/boot.py` | 477 | C13：主脚本引导段 + 传输层（`send`/`request`/`connect`/`fail`）+ 收尾；三段在页面上不相邻 |
 
 | L0 | [protocol](protocol.md) | `src/postel_studio/domain/protocol.py` | 846 | D04：协议词汇——caps、参数校验、Bot/Repo 载荷、settings 合并（**无 IO**） |
 | L0 | [protocol](protocol.md) | `src/postel_studio/api/protocol_store.py` | 1365 | D04：D01/D03 七张表的绑定（folders/groups/threads/messages/runs/events/sessions + settings 文件；U-D04-1，R06 将吸收）；U21a 加 `run_inputs` 的写一次/读口与 `trajectory.list` 的聚合查询 |
