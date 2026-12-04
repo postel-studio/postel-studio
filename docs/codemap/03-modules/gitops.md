@@ -173,7 +173,7 @@ wt                             # ← 链接工作区的分支名
 
 **为什么本刀不修**：S7 才引入 worktree 概念（04-task-breakdown）。现在"能绑 worktree"
 是 D2 字面语义的顺带结果，S3 的验收里没有它，也没有任何下游在用它。已记进
-[06 §已知未决 U13](../06-pitfalls.md#已知未决问题)。
+[06 §已知未决 U13](../06-pitfalls/era-4-sessions.md#已知未决问题)。
 
 **test 的口径**：`test_worktree_root_with_git_file_still_binds` 只断言"能绑、落库的是
 worktree 根、id 是 12 位、branch 是字符串"——**不**断言 `main`，因为那正是上面这条已知偏差。

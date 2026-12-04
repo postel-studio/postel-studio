@@ -98,7 +98,7 @@ gateway.install(
   没有新路由、没有新依赖（`BotStore` 与 `RepoStore` 打开同一份 `state.db`）。
 - **已收口（S15/U10）**：`app.state.close_stores` 由 `server._run` 的 `finally` 调用——先 `orchestrator.wait_idle()`
   等 worker 退尽，再逐个关闭 5 个 store；进程退出不再只靠 OS 回收。S3 时这条纪律是破的（记在
-  [06 §已知未决](../06-pitfalls.md#已知未决问题) U10）；S15 补上后 U10 收口。
+  [06 §已知未决](../06-pitfalls/era-4-sessions.md#已知未决问题) U10）；S15 补上后 U10 收口。
 
 ### 为什么 `docs_url=None, redoc_url=None, openapi_url=None`
 
