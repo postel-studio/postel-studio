@@ -93,9 +93,11 @@ from postel_studio.storage.paths import (
 # `worktrees_repo_bot`，换成 git 真正强制的两条事实（`(repo_id, branch)` 与 `path` 唯一）；
 # `runs` 加 `workspace_worktree_id`（这次运行实际站在哪个检出里）。v12 库先备份成
 # `state.db.v12.bak`；三条新表 + 一次 `ALTER` + 三个索引，没有表重建。
+# v14 = U21a（issue #145）：轨迹底座——`run_inputs`（一次运行**看到**什么的快照，一 run 一行、
+# 只写一次）。只加一张表，`runs` 一个字不改。v13 库先备份成 `state.db.v13.bak`。
 # D01 Q2 的裁决：v8 步骤是历史、**不再编辑**；v9 往后追加（D03 = v10，D08 = v11，D09 = v12，
-# V09 = v13）。
-SCHEMA_VERSION: Final = 13
+# V09 = v13，U21a = v14）。
+SCHEMA_VERSION: Final = 14
 
 # 迁移步骤：历史版本逐字保留为 SQL 字符串；需要「先看状态再决定 / 自己管事务」的版本（v7）
 # 是 Python 函数（可重入，理由见 `_drop_bots_charter_rev`）。
@@ -1878,6 +1880,148 @@ def _migrate_to_v13(conn: sqlite3.Connection) -> None:
         raise
 
 
+# v14（U21a, issue #145）：轨迹底座。只加一张 `run_inputs`——一次运行**看到**什么
+# （system_prompt / 历史切片 / 工具清单与 schema 字节数 / 解析后的端点与限额 / 审批策略 /
+# 工作区 / Bot 身份）按 run 存一行，只写一次。`runs` 一个字不改：运行状态会迁移，快照不会。
+# 机制逐步复刻 v11/v12/v13（函数步骤、自管事务、表级可重入、写前备份 v13 库、外键校验、
+# `audit_log` 报告）。只有一句 DDL，所以对象级可重入 = 表在不在。
+# ---------------------------------------------------------------------------
+
+_V14_TABLE: Final = "run_inputs"
+_V14_COLUMNS: Final = ("run_id", "snapshot_json", "created_at")
+_V14_DDL: Final = f"""
+    CREATE TABLE {_V14_TABLE} (
+        run_id        TEXT PRIMARY KEY REFERENCES runs(run_id) ON DELETE CASCADE,
+        snapshot_json TEXT NOT NULL,
+        created_at    REAL NOT NULL
+    )
+    """
+
+_V14_AUDIT_ID: Final = "schema.migrate.v14"
+_V14_BACKUP_SUFFIX: Final = ".v13.bak"
+
+
+def _v14_postcondition_met(conn: sqlite3.Connection) -> bool:
+    """v14 步骤的**后置条件**：表 + 三列 + 指向 `runs` 的外键都在。
+
+    只查表名会把半套 schema 当成完成（表建出来但列缺一个，读路径会在第一次写入时炸）；
+    列与外键一起查，残片会让这一步失败并回滚，而不是被推进版本号。
+    """
+    if _V14_TABLE not in _table_names(conn):
+        return False
+    if set(_V14_COLUMNS) != _table_columns(conn, _V14_TABLE):
+        return False
+    # 外键是契约的一半：没有它，删 run 会留下孤儿行；`ON DELETE CASCADE` 只在删除时兑现，
+    # 所以这里读 `PRAGMA foreign_key_list` 而不是等一条删除来证明。
+    return any(
+        str(row[3]) == "run_id" and str(row[2]) == "runs" and str(row[6]).upper() == "CASCADE"
+        for row in conn.execute(f"PRAGMA foreign_key_list({_V14_TABLE})")
+    )
+
+
+def _v14_backup_path(conn: sqlite3.Connection) -> Path | None:
+    """v14 备份文件路径（`<state.db>.v13.bak`）；内存库没有可备份的文件，返回 `None`。"""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    database = str(row[2]) if row is not None else ""
+    if not database:
+        return None
+    source = Path(database)
+    return source.with_name(source.name + _V14_BACKUP_SUFFIX)
+
+
+def _write_v14_backup(conn: sqlite3.Connection) -> dict[str, object] | None:
+    """v14 DDL 之前把库复制成 `<state.db>.v13.bak`，返回写进迁移报告的元数据。
+
+    **first run wins**、**原子**（`.tmp` + 同目录 rename）、**0600**、**没有用户数据就不写**、
+    走 SQLite 备份 API——与 v10/v11/v12/v13 逐条相同。
+    """
+    target = _v14_backup_path(conn)
+    if target is None or target.exists() or not _v8_has_user_data(conn):
+        return None
+    staging = target.with_name(target.name + ".tmp")
+    staging.unlink(missing_ok=True)
+    destination = sqlite3.connect(staging)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    _chmod(staging, 0o600)
+    staging.replace(target)
+    return {
+        "path": target.name,
+        "size": target.stat().st_size,
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _v14_foreign_keys_resolve(conn: sqlite3.Connection) -> None:
+    """v14 新表的每条外键，其父表必须真实存在；否则 `IntegrityError`。
+
+    `PRAGMA foreign_key_check` 对**空**子表什么都查不出来，所以父表存在性单独核。
+    """
+    tables = _table_names(conn)
+    missing = [
+        f"{_V14_TABLE} -> {row[2]!s}"
+        for row in conn.execute(f"PRAGMA foreign_key_list({_V14_TABLE})")
+        if str(row[2]) not in tables
+    ]
+    if missing:
+        raise sqlite3.IntegrityError(f"v14 迁移引用了不存在的表：{sorted(set(missing))}")
+
+
+def _migrate_to_v14(conn: sqlite3.Connection) -> None:
+    """v14（U21a, issue #145）：轨迹快照 `run_inputs`。
+
+    **可重入**：先看后置条件，已完成就直接返回；没完成时表不在就建（一句 DDL 本身就是原子的，
+    所以"半套表"不存在）。v1–v13 步骤是历史、一个字符都不改。
+
+    **原子**：自己 `BEGIN IMMEDIATE` / `COMMIT` / 失败 `ROLLBACK`。失败时库停在 v13（新表不在），
+    `.v13.bak` 还原点已经先写好；错误原样抛出。
+
+    **迁移报告**：成功后写一条 `audit_log`（版本、表、列、外键、备份 sha256/size）；重开不再写
+    第二条。这一步**没有回填**：历史 run 没有快照，读路径诚实地答 `input: null`（U21a §4.2），
+    不编造一个"当时大概发了什么"。
+    """
+    if _v14_postcondition_met(conn):
+        return
+    backup = _write_v14_backup(conn)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if _V14_TABLE not in _table_names(conn):
+            conn.execute(_V14_DDL)
+        _v14_foreign_keys_resolve(conn)
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise sqlite3.IntegrityError(
+                f"v14 迁移后外键校验失败：{[tuple(row) for row in violations[:3]]}"
+            )
+        conn.execute(
+            "INSERT INTO audit_log (audit_id, actor, action, subject, payload_json, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                _V14_AUDIT_ID,
+                "migration",
+                "schema.migrate",
+                "v13->v14",
+                json.dumps(
+                    {
+                        "from_version": 13,
+                        "to_version": 14,
+                        "tables": [_V14_TABLE],
+                        "columns": list(_V14_COLUMNS),
+                        "backup": backup,
+                    },
+                    sort_keys=True,
+                ),
+                time.time(),
+            ),
+        )
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
 # ---------------------------------------------------------------------------
 # 迁移（每个版本一个函数，索引即版本号；新增版本=往后 append，不改历史）
 # ---------------------------------------------------------------------------
@@ -2002,6 +2146,10 @@ _MIGRATIONS: Final[tuple[Migration, ...]] = (
     # 函数式迁移：对象级可重入、自管事务、写前备份 v12 库、回填授权、外键两道校验、
     # 写迁移报告（理由见 `_migrate_to_v13`）。这是第一个**删掉**一个索引的步骤。
     _migrate_to_v13,
+    # v14（U21a, issue #145）：轨迹快照 `run_inputs`。函数式迁移：表级可重入、自管事务、
+    # 写前备份 v13 库、外键两道校验、写迁移报告（理由见 `_migrate_to_v14`）；只加一张表，
+    # 没有回填（历史 run 诚实地答 `input: null`）。
+    _migrate_to_v14,
 )
 
 

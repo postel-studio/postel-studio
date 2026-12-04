@@ -83,6 +83,8 @@ V12_AUDIT_ID = "schema.migrate.v12"
 #: V09 (issue #127): the workspace/worktree split. The v9 report keeps describing what v9 wrote;
 #: this constant is what the *current* kernel appends on top.
 V13_AUDIT_ID = "schema.migrate.v13"
+V14_AUDIT_ID = "schema.migrate.v14"  # U21a (issue #145)
+V14_AUDIT_ID = "schema.migrate.v14"  # U21a (issue #145)
 #: The one v9 index V09 replaces (it forbade a second checkout per `(repo, bot)`). The v9 report
 #: still lists it — history says what v9 wrote — but a current database does not have it.
 V13_REPLACED_INDICES = {"worktrees_repo_bot": ("worktrees_repo_branch", "worktrees_path")}
@@ -525,6 +527,7 @@ def test_v8_database_upgrades_to_v9_and_keeps_every_row(tmp_path: Path) -> None:
             V11_AUDIT_ID,
             V12_AUDIT_ID,
             V13_AUDIT_ID,
+            V14_AUDIT_ID,
             V8_AUDIT_ID,
             V9_AUDIT_ID,
         ]
@@ -613,6 +616,7 @@ def test_reopening_a_v9_database_is_a_no_op(tmp_path: Path) -> None:
         V11_AUDIT_ID,
         V12_AUDIT_ID,
         V13_AUDIT_ID,
+        V14_AUDIT_ID,
         V8_AUDIT_ID,
         V9_AUDIT_ID,
     ]
