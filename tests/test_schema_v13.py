@@ -147,7 +147,8 @@ def test_v12_database_upgrades_to_v13_and_keeps_rows(tmp_path: Path) -> None:
 
     conn = state_db.open_state_db(path)
     try:
-        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == 13
+        # U21a appends v14 on the same open; this test still pins the v13 objects/rows.
+        assert int(conn.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
         assert [tuple(row) for row in conn.execute("SELECT * FROM bots")] == bots_before
         assert [tuple(row) for row in conn.execute("SELECT * FROM worktrees")] == trees_before
         assert [tuple(row) for row in conn.execute("SELECT * FROM workstreams")] == (streams_before)
@@ -172,7 +173,7 @@ def test_v13_can_be_reopened_without_a_second_report(tmp_path: Path) -> None:
             "SELECT COUNT(*) FROM audit_log WHERE audit_id = ?", (V13_AUDIT_ID,)
         ).fetchone()[0]
         assert int(reports) == 1
-        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == 13
+        assert int(second.execute("PRAGMA user_version").fetchone()[0]) == state_db.SCHEMA_VERSION
     finally:
         second.close()
 

@@ -709,6 +709,27 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "urllib",
         "http",
     ),
+    # U21a（issue #145）：轨迹快照的纯构造与编码（快照形状、URL 只留 scheme+host+path、
+    # 256 KiB 截断规则）。与 protocol.py 同为 L0：不碰 SQLite、路径、子进程或任何上层——
+    # 截断与脱敏的每一条判定都要能在一行断言里验证。它 import `security.redact`（同为 L0 纯
+    # 模块）；`urllib.parse` 是纯解析器，网络半边（request/error）禁止。
+    "domain/trajectory.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.gitops",
+        "postel_studio.storage",
+        "postel_studio.remote",
+        "postel_studio.agent",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "sqlite3",
+        "socket",
+        "urllib.request",
+        "urllib.error",
+        "http",
+    ),
     # S17：上下文注入的只读装配层（L0，可用 storage/paths 与 domain/models，
     # 但绝不许碰 api / web / gitops / agent —— 它是被上层调用的叶子）。
     "memory/__init__.py": (
@@ -1291,6 +1312,30 @@ LAYERS: dict[str, tuple[str, ...]] = {
         "postel_studio.orchestrator",
         "postel_studio.candidates",
         "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
+    # U21a（issue #145）：`trajectory.list/get` 的 handler——只读 `run_inputs` + `runs` +
+    # `events` + `threads`（经 `ProtocolStore`）。与 audit_rpc 同一档：只向下（domain/api/
+    # store），不碰 app/gateway/orchestrator/gitops/runtime，不发布任何 topic。
+    "api/trajectory_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "postel_studio.runtime",
         "fastapi",
         "starlette",
         "uvicorn",

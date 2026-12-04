@@ -42,13 +42,16 @@ instead of leaving it unregistered (an unregistered module is a module with no r
 
 from __future__ import annotations
 
+import json
 import logging
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Final
 
 from postel_studio.api.runs import DEFAULT_LIMITS, RunSpec
 from postel_studio.domain.providers import ProviderUnavailableError
+from postel_studio.domain.trajectory import build_run_snapshot, encode_run_snapshot
 from postel_studio.run_spec import RunStartError
 from postel_studio.runner import (
     ProviderConfig,
@@ -104,6 +107,7 @@ class NativeRunFactory:
         audit_factory: Callable[[RunSpec], RunAudit] | None = None,
         resolver: ProviderResolver | None = None,
         record_model: Callable[[str, str, str], None] | None = None,
+        record_input: Callable[[str, str], object] | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._provider_factory = provider_factory
@@ -118,6 +122,11 @@ class NativeRunFactory:
         # for it and the injection point is here, because this is the only place that knows the
         # answer before the first token. `None` keeps embedded/test use free of the store.
         self._record_model = record_model
+        # U21a: record the one snapshot this run **saw** (system prompt, history, tools, resolved
+        # endpoint, limits, approval policy, workspace, Bot identity). This is the same seam as
+        # `record_model` for the same reason: `build` is the only place that holds every resolved
+        # value at once. `None` keeps embedded/test use free of the store.
+        self._record_input = record_input
         self._audit_factory = audit_factory or (
             lambda spec: RunAudit(bot_id=spec.bot_id, permission=spec.permission)
         )
@@ -162,22 +171,102 @@ class NativeRunFactory:
         )
         gate = RuleApprovalGate(resolver=approval_path_resolver(Path(spec.workspace_path)))
         runtime = LoopRuntime(provider, executor=registry, gate=gate, park=self._park)
+        messages = _history(spec)
+        tools = registry.descriptors()
+        approval_policy = policy_for(spec.permission, spec.approval_mode)
+        workspace = WorkspaceRef(path=spec.workspace_path, branch=spec.workspace_branch or "")
         request = RunRequest(
             run_id=spec.run_id,
             thread_id=spec.thread_id,
             bot_id=spec.bot_id,
             model=model,
             system_prompt=spec.system_prompt,
-            messages=_history(spec),
-            tools=registry.descriptors(),
+            messages=messages,
+            tools=tools,
             limits=self._limits,
-            approval_policy=policy_for(spec.permission, spec.approval_mode),
-            workspace=WorkspaceRef(path=spec.workspace_path, branch=spec.workspace_branch or ""),
+            approval_policy=approval_policy,
+            workspace=workspace,
+            reasoning_effort=resolved.reasoning_effort if resolved is not None else None,
+        )
+        self._record_snapshot(
+            spec,
+            request=request,
+            provider=resolved.provider if resolved is not None else spec.provider,
+            protocol=resolved.protocol if resolved is not None else config.provider,
+            model_id=resolved.model if resolved is not None else model.model_id,
+            base_url=resolved.base_url if resolved is not None else config.base_url,
             reasoning_effort=resolved.reasoning_effort if resolved is not None else None,
         )
         return runtime, request
 
     # -- internals ----------------------------------------------------------------------------
+    def _record_snapshot(
+        self,
+        spec: RunSpec,
+        *,
+        request: RunRequest,
+        provider: str,
+        protocol: str,
+        model_id: str,
+        base_url: str,
+        reasoning_effort: str | None,
+    ) -> None:
+        """Write the one `run_inputs` row for this run (U21a §1.2).
+
+        Every value comes from the objects the loop is about to receive (`request`), never from a
+        re-derivation: ``history.chars`` counts the messages **actually sent** (empty ones were
+        filtered by `_history`), and the tool table is the registry's own descriptors. Written once;
+        a second build for the same run is a no-op at the store (U21a §1).
+
+        A recorder failure is not a run failure: the run has a provider, a runtime and a request at
+        this point, and refusing to answer because bookkeeping failed would lose the answer the user
+        asked for. Storage errors are logged with the run id only (never the snapshot).
+        """
+        if self._record_input is None:
+            return
+        policy = request.approval_policy
+        snapshot = build_run_snapshot(
+            system_prompt=request.system_prompt,
+            history_count=len(request.messages),
+            history_chars=sum(len(message.content) for message in request.messages),
+            tools=[
+                (descriptor.name, _schema_bytes(descriptor.input_schema))
+                for descriptor in request.tools
+            ],
+            provider=provider,
+            protocol=protocol,
+            model=model_id,
+            base_url=base_url,
+            reasoning_effort=reasoning_effort,
+            max_turns=request.limits.max_turns,
+            max_tokens=request.limits.max_tokens,
+            max_wall_seconds=request.limits.wall_clock_seconds,
+            max_tool_output_bytes=request.limits.max_tool_output_bytes,
+            approval_mode=str(policy.mode),
+            approval_rules=[
+                {
+                    "tool": rule.tool,
+                    "category": rule.category,
+                    "path_glob": rule.path_glob,
+                    "command_pattern": rule.command_pattern,
+                    "effect": str(rule.effect),
+                }
+                for rule in policy.rules
+            ],
+            workspace_path=request.workspace.path,
+            workspace_branch=request.workspace.branch,
+            workspace_worktree_id=spec.workspace_worktree_id,
+            bot_id=spec.bot_id,
+            bot_name=spec.bot_name,
+            bot_role=spec.bot_role,
+            bot_permission=spec.permission,
+            created_at=time.time(),
+        )
+        try:
+            self._record_input(spec.run_id, encode_run_snapshot(snapshot))
+        except Exception:  # bookkeeping must not lose the run's answer
+            logger.exception("run %s: recording its trajectory snapshot failed", spec.run_id)
+
     def _provider(self, model: ModelRef, config: ProviderConfig) -> ModelProvider:
         """The wire adapter for this model; a run with no usable provider fails honestly."""
         if self._provider_factory is not None:
@@ -210,6 +299,21 @@ def _history(spec: RunSpec) -> tuple[Message, ...]:
             continue
         messages.append(Message(role=message.role, content=text))
     return tuple(messages)
+
+
+def _schema_bytes(schema: Mapping[str, object]) -> int:
+    """UTF-8 bytes of one tool's input schema, serialised the way the snapshot is (U21a §1.1).
+
+    Only the **size** is stored: the schema body is a code constant (`runtime/tools/*`), and copying
+    it into every run would both bloat the row and freeze a description that the live code has since
+    changed. The size is the fact a trajectory can honestly keep ("the model was offered N bytes of
+    description").
+    """
+    return len(
+        json.dumps(schema, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    )
 
 
 __all__ = [

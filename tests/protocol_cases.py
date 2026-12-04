@@ -222,6 +222,40 @@ RUN = Payload(
     ("runId", "threadId", "botId", "state", "origin", "provider", "model", "createdAt"),
     optional=("errorCode", "startedAt", "finishedAt", "usage"),
 )
+# U21a §4.16: a trajectory row has exactly these twelve fields (nulls are values, not omissions).
+TRAJECTORY_RUN = Payload(
+    (
+        "runId",
+        "threadId",
+        "threadKind",
+        "state",
+        "startedAt",
+        "provider",
+        "model",
+        "promptTokens",
+        "completionTokens",
+        "cachedTokens",
+        "stepCount",
+    ),
+    exact=True,
+)
+TRAJECTORY_PAGE = Payload(
+    ("runs", "nextCursor"),
+    exact=True,
+    nested={"runs": Array(TRAJECTORY_RUN)},
+)
+# A step is either a persisted event (`seq` is an int) or one of the two synthetic kinds
+# (`synthetic: true`, `seq: null`). `payload` is the row's own JSON object — not frozen here.
+TRAJECTORY_STEP = Payload(
+    ("seq", "at", "type", "payload"),
+    optional=("synthetic",),
+    exact=True,
+)
+TRAJECTORY_DETAIL = Payload(
+    ("runId", "botId", "threadId", "state", "input", "steps"),
+    exact=True,
+    nested={"steps": Array(TRAJECTORY_STEP)},
+)
 SESSION = Payload(
     (
         "sessionId",
@@ -1152,6 +1186,23 @@ RETRY = Case(
 )
 CANCEL = Case("run.cancel", {"runId": "$retryRunId"}, "§4.14.1", RUN)
 
+# U21a (§4.16): the trajectory read frames. By this point the Bot has several real runs (the first
+# one done, one cancelled), so `limit: 1` genuinely produces a cursor to continue from.
+TRAJECTORY_LIST = Case(
+    "trajectory.list",
+    {"botId": "$botId", "limit": 1},
+    "§4.16",
+    TRAJECTORY_PAGE,
+    save=(Capture("trajectoryCursor", "nextCursor"),),
+)
+TRAJECTORY_LIST_PAGE = Case(
+    "trajectory.list",
+    {"botId": "$botId", "limit": 1, "cursor": "$trajectoryCursor"},
+    "§4.16",
+    TRAJECTORY_PAGE,
+)
+TRAJECTORY_GET = Case("trajectory.get", {"runId": "$runId"}, "§4.16", TRAJECTORY_DETAIL)
+
 #: V07's `WORKTREE_BUSY`, produced by a **real** lease: while the gated second run is live, it
 #: leases the worker Bot's workspace (`worktree.acquire {runId}`); the two calls after it must
 #: refuse — once for an acquire, once for the destructive reset — without touching a byte.
@@ -1195,6 +1246,9 @@ RUN_CASES: Final[tuple[Case | Refusal, ...]] = (
     INTERRUPT,
     RETRY,
     CANCEL,
+    TRAJECTORY_LIST,
+    TRAJECTORY_LIST_PAGE,
+    TRAJECTORY_GET,
 )
 
 
@@ -1487,6 +1541,15 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         "§4.15",
     ),
     Refusal("run.status", {"runId": "$unknownRunId"}, "INVALID_PARAMS", "§4.14.1"),
+    # U21a §4.16: unknown ids are `INVALID_PARAMS`, and a cursor from another Bot is not a page.
+    Refusal("trajectory.get", {"runId": "$unknownRunId"}, "INVALID_PARAMS", "§4.16"),
+    Refusal("trajectory.list", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.16"),
+    Refusal(
+        "trajectory.list",
+        {"botId": "$botId", "cursor": "not-a-cursor"},
+        "INVALID_PARAMS",
+        "§4.16（cursor 不是本帧产出的）",
+    ),
     Refusal(
         "run.approve",
         {"runId": "$runId", "approvalId": "$unknownApprovalId", "decision": "allow"},
