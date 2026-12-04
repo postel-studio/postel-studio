@@ -67,9 +67,9 @@ introduces network in a *new* module and re-decides the layer table rather than 
 | `ForkSummary` | 188 | `id` / `owner` / `name` / `url` / `created_at`：fork 的**仓库**身份（G08 D2；不是 GitHub 的 fork 载荷，`node_id`/`parent`/`permissions` 不进 PRP） | `list_forks` |
 | `PullRequest` | 205 | `number` / `title` / `body` / `state` / `draft` / `head` / `base` / `author` / `created_at` / `updated_at` | `list_pull_requests`、`get_pull_request`、`create_pull_request` |
 | `Review` | 225 | `id` / `state` / `body` / `author` / `submitted_at` | `list_reviews`、`submit_review` |
-| `body` | 262 | property： `Comment` 的只读别名 → `raw_body`；两处恒等，不会漂 | 展示层（G05/UI） |
 | `Issue` | 236 | `number` / `title` / `body` / `state` / `labels` / `author` | `list_issues`、`get_issue` |
 | `Comment` | 248 | `id` / `raw_body` / `author` / `created_at`：**只存一个 body 字段**，原样不渲染（D3） | `list_comments`、`post_comment` |
+| `body` | 262 | property： `Comment` 的只读别名 → `raw_body`；两处恒等，不会漂 | 展示层（G05/UI） |
 | `MarkerEnvelope` | 268 | `marker` / `mentions`：已序列化的 marker token，供适配器按**attempt 前缀**（V08）查找既有评论；适配器不解析正文其余部分 | `post_comment`（G04/G05） |
 | `CreatePullRequestInput` | 284 | `head` / `base` / `title` / `body` / `draft`：`createPullRequest` 的入参 | `create_pull_request` |
 | `ReviewSubmission` | 298 | `event` / `body`：`submitReview` 的入参；`body` 是**用户文本**，marker 由调用方追加、适配器原样携带（G08 D3/D6） | `submit_review` |
@@ -165,19 +165,19 @@ introduces network in a *new* module and re-decides the layer table rather than 
 | `_refs` | 509 | `for-each-ref` 解析：分支在前、tag 在后，注解 tag 剥到 commit，非 commit 的 tag 跳过 | `list_refs` |
 | `_ls_tree` | 546 | `ls-tree -r -t -l -z`：扁平递归树（含目录项），目录 size=None，路径不转义 | `get_tree` / `get_readme` |
 | `_read_text_blob` | 572 | 先 `cat-file -s` 量尺寸再读 blob；二进制 / 非 UTF-8 / 超限 → `platform` | `get_file` / `get_readme` |
-| `_refuse_write` | 617 | 能力门控（`forbidden`）+ 防御性兜底；本地没有可写的远端存储 | 三个写操作 |
-| `_refuse_optional_read` | 629 | 可选读的门控（G08 D5）：缺 `forks_read` → `forbidden`，**不碰 git**；本地仓库没有 fork 关系，「0 个 fork」是它无法证实的话 | `list_forks` |
-| `capabilities` | 645 | 恒为 `{read}`（G06 D11）：`RepoRef.capabilities` 与它同源 | 装配层、契约测试 |
-| `get_repo` | 649 | 重新确认仓库还在（消失 → `not_found`）并返回 `RepoRef` | 读操作 |
-| `list_refs` | 657 | 分支 + tag | 读操作 |
-| `get_tree` | 660 | 递归扁平树 | 读操作 |
-| `get_file` | 664 | 某个 ref 上的 blob 文本（非 worktree 内容、无 filter） | 读操作 |
-| `get_readme` | 670 | 根 README 按 `README_CANDIDATES` 顺序查找 | 读操作 |
-| `list_commits` | 683 | 最新在前；`--skip`/`--max-count` 真分页；cursor 绑定**解析后的 commit** | 读操作 |
-| `list_forks` | 736 | `forbidden`（可选读：本地没有 fork 关系，G08 D5） | — |
-| `post_comment` | 740 | `forbidden`（本地没有评论存储，G06 D11） | — |
-| `create_pull_request` | 743 | `forbidden`（本地没有 PR 存储） | — |
-| `submit_review` | 746 | `forbidden`（本地没有评审存储，G08 后仍如此） | — |
+| `_refuse_write` | 625 | 能力门控（`forbidden`）+ 防御性兜底；本地没有可写的远端存储 | 三个写操作 |
+| `_refuse_optional_read` | 637 | 可选读的门控（G08 D5）：缺 `forks_read` → `forbidden`，**不碰 git**；本地仓库没有 fork 关系，「0 个 fork」是它无法证实的话 | `list_forks` |
+| `capabilities` | 653 | 恒为 `{read}`（G06 D11）：`RepoRef.capabilities` 与它同源 | 装配层、契约测试 |
+| `get_repo` | 657 | 重新确认仓库还在（消失 → `not_found`）并返回 `RepoRef` | 读操作 |
+| `list_refs` | 665 | 分支 + tag | 读操作 |
+| `get_tree` | 668 | 递归扁平树 | 读操作 |
+| `get_file` | 672 | 某个 ref 上的 blob 文本（非 worktree 内容、无 filter） | 读操作 |
+| `get_readme` | 678 | 根 README 按 `README_CANDIDATES` 顺序查找 | 读操作 |
+| `list_commits` | 691 | 最新在前；`--skip`/`--max-count` 真分页；cursor 绑定**解析后的 commit** | 读操作 |
+| `list_forks` | 744 | `forbidden`（可选读：本地没有 fork 关系，G08 D5） | — |
+| `post_comment` | 748 | `forbidden`（本地没有评论存储，G06 D11） | — |
+| `create_pull_request` | 751 | `forbidden`（本地没有 PR 存储） | — |
+| `submit_review` | 754 | `forbidden`（本地没有评审存储，G08 后仍如此） | — |
 
 ## 关键决策与理由
 

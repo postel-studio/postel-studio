@@ -71,7 +71,7 @@
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
 | L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 746 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
 | L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 217 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 757 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 765 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 147 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1011 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 4049 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |

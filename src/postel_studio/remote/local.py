@@ -614,6 +614,14 @@ class LocalGitAdapter:
             op=op,
         )
 
+    def _gate(self, capability: Capability, *, op: str) -> None:
+        """The capability gate every refused operation goes through (G01 D11, G08 D5).
+
+        One line, one place: the refusal tests (and the reverse injection that removes it) can only
+        be about **this** gate, so an optional read cannot grow a second copy of it.
+        """
+        require_capability(self.capabilities(), capability, op=op)
+
     def _refuse_write(self, capability: Capability, *, op: str) -> NoReturn:
         """Every write is refused: a local repository has no remote store to write to (D11/D12).
 
@@ -621,7 +629,7 @@ class LocalGitAdapter:
         fallback if the capability set ever grows without a backing store — still an error, never
         a silent success.
         """
-        require_capability(self.capabilities(), capability, op=op)
+        self._gate(capability, op=op)
         raise RemoteError(
             RemoteErrorKind.PLATFORM, "a local repository has no writable remote store", op=op
         )
@@ -634,7 +642,7 @@ class LocalGitAdapter:
         be an invented "0 forks". ``forbidden`` (no request, no subprocess) is the only truthful
         answer, and the page renders it as "this adapter does not expose a fork list".
         """
-        require_capability(self.capabilities(), capability, op=op)
+        self._gate(capability, op=op)
         raise RemoteError(
             RemoteErrorKind.PLATFORM,
             "a local repository has no fork relationship to read",

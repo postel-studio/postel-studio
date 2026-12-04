@@ -109,7 +109,6 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `_comment_from(payload, *, op)` | 213 | 评论 payload → `Comment`（读列表与创建响应用同一个映射，避免读/写对「评论是什么」分歧） | `list_comments`、`post_comment` |
 | `GitHubReadAdapter` | 235 | 13 个读操作 + 3 个未实现的写（`forbidden`）+ 分页/缓存/映射 | G02 的测试、G07 conformance |
 | `capabilities()` | 275 | 只读实现的诚实集合（G02 #3 反向注入就打在它的返回值上） | 调用方、测试 |
-| `capabilities()` | 927 | 有效能力（`{read, comment, pull_request, review, forks_read}`；构造时可注入更小集合用于证明门控） | service、测试 |
 | `get_repo()` | 280 | `/repos/{o}/{n}` → `RepoRef`（`id` = `full_name`，能力 = **本实例**的 `capabilities()`） | `repo.*` 视图（V01） |
 | `list_refs()` | 293 | `/branches` + `/tags`（各自内部翻完）→ `Ref`（branch/tag） | V01 分支列表 |
 | `get_tree(ref)` | 319 | `/git/trees/{ref}?recursive=1` → 递归扁平 `TreeEntry`；`truncated` = `platform` | V01 代码页 |
@@ -126,6 +125,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | `_json(op, method, path, ...)` | 699 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
 | `_JSON_CONTENT_TYPE` | 857 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
 | `GitHubAdapter` | 860 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者）；`submit_review`（G08：event 映射 + body 逐字节 + 无幂等键所以不自动重试） | service、测试、G07 |
+| `capabilities()` | 927 | 有效能力（`{read, comment, pull_request, review, forks_read}`；构造时可注入更小集合用于证明门控） | service、测试 |
 | `post_comment(number, body, marker_envelope)` | 932 | 能力门 → attempt 前缀查询（V08）→ `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
 | `create_pull_request(params)` | 992 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
 | `_send_write(op, path, payload)` | 1078 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
