@@ -51,11 +51,15 @@ def test_history_renders_markdown_for_the_bot_and_plain_text_for_the_user() -> N
 
 
 def test_markdown_shares_the_readme_rule_set_instead_of_a_second_one() -> None:
-    """One markdown implementation: `renderChatMarkdown` delegates, it does not re-implement."""
+    """One markdown implementation: `renderChatMarkdown` delegates, it does not re-implement.
+
+    U20 changed *where* it delegates to — a scratch node, because rendering straight into the host
+    wiped every earlier part of the message — and renamed the argument accordingly.
+    """
     page = _page()
     start = page.index("function renderChatMarkdown(host, text) {")
-    body = page[start : start + 400]
-    assert "u04RenderMarkdown(host, text);" in body
+    body = page[start : start + 900]
+    assert "u04RenderMarkdown(scratch, text);" in body
 
 
 # ---------------------------------------------------------------------------

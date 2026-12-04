@@ -5610,7 +5610,13 @@ INDEX_HTML: Final = """<!doctype html>
   // 代码块/行内 code / 粗体 / 链接），只做一件额外的事：给每个块加 `rkb-md` 作用域的类名，
   // 让聊天区的排版由 `.rkb-text` 决定，而不是被 README 的 16px 正文规则带跑。
   function renderChatMarkdown(host, text) {
-    u04RenderMarkdown(host, text);
+    // U20：**不要**直接往 host 里渲染 —— `u04RenderMarkdown` 的第一件事是
+    // `host.textContent = ""`，而 `body_model` 连行内 `` `code` `` 都分段（实测一条 2156 字的
+    // 回答有 243 段）。逐段调用就等于每段都把前面擦掉，最后只剩最后一段（`结构。`）。
+    // 先渲染到游离节点，再把结果搬进来：语义是"追加一段"，不是"重画整条"。
+    var scratch = document.createElement("div");
+    u04RenderMarkdown(scratch, text);
+    while (scratch.firstChild) { host.appendChild(scratch.firstChild); }
     host.dataset.md = "1";
     return host;
   }
@@ -9047,6 +9053,17 @@ INDEX_HTML: Final = """<!doctype html>
       var fallback = dropMarkerText(raw);
       if (markdown) { renderChatMarkdown(host, fallback); return; }
       host.appendChild(document.createTextNode(fallback));
+      return;
+    }
+    var hasMention = false;
+    for (var m = 0; m < model.parts.length; m++) {
+      if (model.parts[m] && model.parts[m].kind === "mention") { hasMention = true; break; }
+    }
+    // U20：没有 chip 要插的时候，整条正文一次渲染 —— 逐段渲染会让行内 code 把一句话切成三段
+    // （每个 text 段独立成块），看起来像被截断的段落。有 chip 时才走分段路径，因为 chip 的位置
+    // 只有分段模型知道。
+    if (markdown && !hasMention) {
+      renderChatMarkdown(host, dropMarkerText(raw));
       return;
     }
     for (var i = 0; i < model.parts.length; i++) {
