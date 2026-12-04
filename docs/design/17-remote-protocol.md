@@ -33,11 +33,12 @@ app services ───────────────▶ PRP (normalised do
 `Readme {path, text}`,
 `PullRequest {number, title, body, state, draft, head, base, author, createdAt, updatedAt}`,
 `Review {id, state, body, author, submittedAt}`,
+`ForkSummary {id, owner, name, url, createdAt}`,
 `Issue {number, title, body, state, labels, author}`,
 `Comment {id, body, author, createdAt, rawBody}`,
 `Actor {platformId, login, displayName}`,
 `Page<T> {items, nextCursor}`,
-`Capability = read | comment | pull_request | review`.
+`Capability = read | comment | pull_request | review | forks_read`.
 
 ## 3. PRP operations
 
@@ -45,8 +46,12 @@ Read (all adapters): `getRepo`, `listRefs`, `getTree(ref)`, `getFile(ref, path)`
 `listCommits(ref, page)`, `listPullRequests(state, page)`, `getPullRequest(number)`,
 `listComments(number)`, `listIssues(state, page)`, `getIssue(number)`, `listReviews(number)`.
 
+Read (capability-gated, §4.3): `listForks(page)` — the one **optional read**; requires `forks_read`
+and raises `forbidden` when the adapter cannot observe the fork relationship (it must not return an
+invented empty page).
+
 Write (capability-gated): `postComment(number, body, markerEnvelope)`,
-`createPullRequest({head, base, title, body, draft})`, `submitReview(number, event, body)`.
+`createPullRequest({head, base, title, body, draft})`, `submitReview(number, {event, body})`.
 
 Errors normalise to `auth | forbidden | not_found | conflict | rate_limited | network | platform`;
 `rate_limited` carries `retry_after`. Pagination is adapter-owned (cursor = opaque string). Reads use
@@ -55,15 +60,16 @@ ETag/If-None-Match; the adapter owns the cache keyed by `(repo, op, params)`.
 ## 4. GitHub adapter
 
 - REST endpoints: `/repos/{owner}/{repo}`, `/git/trees/{sha}?recursive=1`, `/contents/{path}`,
-  `/commits`, `/pulls`, `/issues`, `/issues/{n}/comments`, `/pulls/{n}/reviews`,
+  `/commits`, `/pulls`, `/forks`, `/issues`, `/issues/{n}/comments`, `/pulls/{n}/reviews`,
   `POST /issues/{n}/comments`, `POST /pulls`, `POST /pulls/{n}/reviews`.
 - Raw comment bodies are what matter for markers; the adapter never returns platform-rendered HTML.
 - Auth: `Authorization: Bearer <oauth access token>`; scopes `repo` (private repos) or `public_repo`;
   token from the vault, never from env at runtime.
 - Rate limits: per-adapter budget, `Retry-After`, conditional requests; writes idempotent where
   possible (comment lookup by marker before posting on retry).
-- Capabilities: GitHub = `read + comment + pull_request`; `review` optional (deferred until the M3
-  write path is stable).
+- Capabilities: GitHub = `read + comment + pull_request + forks_read`; `review` since G08 (§4.3,
+  U31 resolved), which also adds `forks_read`. See §4.3 for why `forks_read` and `review` are
+  separate flags and why the forks read is gated rather than empty.
 - Local adapter: same PRP, backed by the local repo and local comment store; no network; capability
   `read + comment` (PR/review data only where a remote exists).
 
@@ -114,6 +120,40 @@ contract tests" (15 §3.2, §9 row G07) is enforced after G01–G06:
   implementer-facing contract (what to implement, what is enforced, the ordered steps) is
   [21-prp-adapter-seam](21-prp-adapter-seam.md). The slice acceptance map is in
   [G07-adapter-conformance](issues/G07-adapter-conformance.md).
+
+### 4.3 Amendment (G08, 2026-12-05): `listForks` + the review write — U31 lands
+
+Nothing above is retracted; this amendment adds the two operations M5 needs and settles what
+`review` means now that a real implementation exists. Rulings and rejected alternatives:
+[G08-adapter-surface](issues/G08-adapter-surface.md).
+
+- **Types.** §2 gains `ForkSummary {id, owner, name, url, createdAt}` (the fork *repository's*
+  opaque id, its owner login, its name, a human-openable URL and an ISO-8601 UTC timestamp — the
+  PRP shape, not GitHub's fork payload). `ReviewSubmission {event, body}` is an **argument** shape,
+  registered like `CreatePullRequestInput` rather than spliced into §2's type list.
+- **Operations.** §3 gains `listForks(page) -> Page<ForkSummary>` (cursor-paginated like
+  `listPullRequests`) and `submitReview(number, {event, body})`: the review body is the text the
+  user typed, with the Bot's invisible marker appended by the **caller** — the adapter sends it
+  verbatim and never adds, strips or escapes a marker.
+- **One optional read.** `listForks` is the exception to "reads are unconditional", and the reason
+  is the difference between an honest empty page and an invented fact: an empty `Page` says "this
+  repository has no forks", which a local git repository cannot know (it has no fork relationship
+  at all). So the read is gated on `forks_read` and an adapter without it raises `forbidden`
+  **before any request or subprocess** — the page then says "this adapter does not expose a fork
+  list" instead of showing `0`.
+- **Capabilities.** §2's line becomes `read | comment | pull_request | review | forks_read`.
+  `forks_read` is new. `review` **is** the review-write capability (it always was; §4's "deferred"
+  note is now historical), and the M5 plan's `REVIEW_WRITE` name is an alias of that same value in
+  the enum — one bit, two names, so a page and an adapter can never check different flags.
+- **GitHub (§4).** Platform set becomes `read + comment + pull_request + review + forks_read`.
+  `GET /repos/{owner}/{repo}/forks` (per-page + `Link`, normalised to the cursor contract) and
+  `POST /repos/{owner}/{repo}/pulls/{n}/reviews` (event `approve` → `APPROVE`, `request_changes` →
+  `REQUEST_CHANGES`, `comment` → `COMMENT`). Both reuse the shipped status→kind table and retry
+  budget; a review has no idempotency key on GitHub, so an ambiguous transport failure is
+  `network` ("it may have landed") and is never retried automatically.
+- **Local (§4.1).** Still `{read}`: both operations raise `forbidden` through the capability, with
+  no fake list and no invented review. **The GitHub adapter's last conformance exception (U31) is
+  retired**; the local adapter's declared skips grow by the two that its shape makes impossible.
 
 ## 5. Built-in MCP server
 

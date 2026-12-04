@@ -12,6 +12,7 @@ contains the awkward shapes the normalisation must handle:
 - two pull requests (open / closed+draft), one with a **fork** head (``owner:branch`` label);
 - an issue list that contains a pull request (GitHub shares the number namespace) → filtered out;
 - reviews in two states, including a dismissed one;
+- three **forks** (more than one page at ``page_size=2``) so ``list_forks``' cursor is exercised;
 - five commits and enough branches/tags to exercise paging (``page_size=2`` by default).
 """
 
@@ -82,7 +83,11 @@ class FakeGitHub(FakeServer):
         self._comment_threads: dict[int, list[dict[str, object]]] = {
             number: list(items) for number, items in self._initial_comments().items()
         }
+        self._review_threads: dict[int, list[dict[str, object]]] = {
+            number: list(items) for number, items in self._initial_reviews().items()
+        }
         self._next_comment_id = 2001
+        self._next_review_id = 6001
         self._next_pull_number = 3
         self._install_routes()
 
@@ -208,6 +213,40 @@ class FakeGitHub(FakeServer):
         ]
 
     @property
+    def forks(self) -> list[dict[str, object]]:
+        """Three forks, newest first (GitHub's ``sort=newest`` default; G08).
+
+        Deliberately more than one page at the default ``page_size=2``: the adapter's cursor and the
+        conformance walk have to be real, not a single flat list.
+        """
+        return [
+            {
+                "id": 7001,
+                "name": "demo",
+                "full_name": "mallory/demo",
+                "owner": _user("mallory", 333, "Mallory"),
+                "html_url": "https://github.invalid/mallory/demo",
+                "created_at": "2026-11-28T15:00:00Z",
+            },
+            {
+                "id": 7002,
+                "name": "demo",
+                "full_name": "ada/demo",
+                "owner": _user("ada", 444, "Ada Lovelace"),
+                "html_url": "https://github.invalid/ada/demo",
+                "created_at": "2026-11-27T09:30:00Z",
+            },
+            {
+                "id": 7003,
+                "name": "demo-fork",
+                "full_name": "grace/demo-fork",
+                "owner": _user("grace", 222, "Grace Hopper"),
+                "html_url": "https://github.invalid/grace/demo-fork",
+                "created_at": "2026-11-24T08:00:00Z",
+            },
+        ]
+
+    @property
     def pulls(self) -> list[dict[str, object]]:
         """The mutable pull request table (``POST /pulls`` appends to it)."""
         return self._pull_records
@@ -314,6 +353,10 @@ class FakeGitHub(FakeServer):
 
     @property
     def reviews(self) -> dict[int, list[dict[str, object]]]:
+        """The mutable review table (``POST /pulls/{n}/reviews`` appends to it)."""
+        return self._review_threads
+
+    def _initial_reviews(self) -> dict[int, list[dict[str, object]]]:
         return {
             1: [
                 {
@@ -399,6 +442,11 @@ class FakeGitHub(FakeServer):
             "GET", r"/api/repos/octo/demo/pulls/(?P<number>\d+)/reviews", self._reviews_route
         )
         self.route("GET", r"/api/repos/octo/demo/git/blobs/(?P<sha>[0-9a-f]+)", self._blob_route)
+        self.route(
+            "GET",
+            r"/api/repos/octo/demo/forks",
+            lambda request: self._paginate(request, self.forks, request.path),
+        )
         # Write endpoints (G04 D7): real POST routes that mutate the dataset above.
         self.route(
             "POST",
@@ -406,6 +454,11 @@ class FakeGitHub(FakeServer):
             self._post_comment_route,
         )
         self.route("POST", r"/api/repos/octo/demo/pulls", self._create_pull_route)
+        self.route(
+            "POST",
+            r"/api/repos/octo/demo/pulls/(?P<number>\d+)/reviews",
+            self._submit_review_route,
+        )
 
     def _user_route(self, request: Request) -> Response:
         return Response.json(
@@ -529,6 +582,43 @@ class FakeGitHub(FakeServer):
         self._next_comment_id += 1
         self._comment_threads.setdefault(number, []).append(comment)
         return Response.json(comment, status=201)
+
+    def _submit_review_route(self, request: Request) -> Response:
+        """Submit a review, with GitHub's shapes: 404 for an unknown PR, 422 for a bad event/body.
+
+        GitHub answers 422 (``Validation Failed``) when ``event`` is missing or not one of the three
+        literals, and when a ``COMMENT`` review has no body; both must reach the adapter as
+        ``conflict`` through the shared status table (G08 D7).
+        """
+        number = int(request.path.split("/pulls/", 1)[1].split("/", 1)[0])
+        if number not in {int(str(pull["number"])) for pull in self.pulls}:
+            return Response.json({"message": "Not Found"}, status=404)
+        payload = request.json_body()
+        event = payload.get("event")
+        if event not in {"APPROVE", "REQUEST_CHANGES", "COMMENT"}:
+            return Response.json(
+                {"message": "Validation Failed", "errors": [{"field": "event"}]}, status=422
+            )
+        body = payload.get("body")
+        if event == "COMMENT" and (not isinstance(body, str) or not body.strip()):
+            return Response.json(
+                {"message": "Review body is required", "errors": [{"field": "body"}]}, status=422
+            )
+        state = {
+            "APPROVE": "APPROVED",
+            "REQUEST_CHANGES": "CHANGES_REQUESTED",
+            "COMMENT": "COMMENTED",
+        }[str(event)]
+        review: dict[str, object] = {
+            "id": self._next_review_id,
+            "state": state,
+            "body": body if isinstance(body, str) else "",
+            "user": _user("octo", 111, "Octo Cat"),
+            "submitted_at": "2026-11-30T00:00:00Z",
+        }
+        self._next_review_id += 1
+        self._review_threads.setdefault(number, []).append(review)
+        return Response.json(review, status=201)
 
     def _create_pull_route(self, request: Request) -> Response:
         """Create a pull request, with GitHub's 422 shapes (missing fields / bad ref / dupe)."""

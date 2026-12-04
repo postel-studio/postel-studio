@@ -83,7 +83,7 @@ def github_conformance_profile(github_server: FakeGitHub) -> AdapterProfile:
 def test_fake_adapter_passes_the_conformance_suite(
     fake_conformance_profile: AdapterProfile,
 ) -> None:
-    """The reference implementation: fully capable, all 12 checks run, no skip is legal."""
+    """The reference implementation: fully capable, every check runs, no skip is legal."""
     report = run_conformance(fake_conformance_profile)
     assert report.ok, _report_text(report)
     assert report.skipped == {}, "the fully capable fake adapter may not skip any check"
@@ -151,11 +151,13 @@ def test_local_read_only_shape_is_the_documented_exception(
     assert report.ok, _report_text(report)
     assert set(report.skipped) == {
         "raw_body_preservation:write",
+        "raw_body_preservation:review",
         "write_honesty:post_comment",
         "write_honesty:create_pull_request",
         "write_honesty:submit_review",
         "write_idempotency:post_comment",
         "write_idempotency:authorship",
+        "forks_read",
     }
     # The *supported* half still has to be real, not skipped away.
     assert "read_surface" in report.passed
@@ -163,17 +165,21 @@ def test_local_read_only_shape_is_the_documented_exception(
     assert "error_normalisation" in report.passed
 
 
-def test_github_review_absence_is_the_documented_exception(
+def test_github_has_no_documented_exception_left(
     github_conformance_profile: AdapterProfile,
 ) -> None:
-    """U31: GitHub advertises read + comment + pull_request and refuses review — explicitly."""
+    """G08 retires U31's exception: GitHub declares every capability the suite checks."""
     profile = github_conformance_profile
-    assert Capability.REVIEW not in profile.capabilities
+    assert Capability.REVIEW_WRITE in profile.capabilities
+    assert Capability.FORKS_READ in profile.capabilities
     assert Capability.REVIEW not in profile.gated_capabilities
     assert profile.marker_idempotency is True
     report = run_conformance(profile)
     assert report.ok, _report_text(report)
-    assert set(report.skipped) == {"write_honesty:submit_review"}
+    assert set(report.skipped) == set(), "GitHub may no longer skip any check"
+    assert "forks_read" in report.passed
+    assert "raw_body_preservation:review" in report.passed
+    assert "write_honesty:submit_review" in report.passed
     assert "capability_gating" in report.passed
     assert "write_idempotency:post_comment" in report.passed
 
@@ -206,6 +212,7 @@ BROKEN_DOUBLES: tuple[tuple[type[FakeRemoteAdapter], str, str], ...] = (
         "write_honesty:submit_review",
         "advertised but not implemented",
     ),
+    (doubles.InventedForksAdapter, "forks_read", "the fork walk is"),
 )
 
 

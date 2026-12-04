@@ -17,7 +17,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
   是 `HTTPException` 不是 `OSError`，它自己的消息会引用 authority，所以必须被翻译成类名）。
 - `errors.py`：GitHub HTTP 状态 → 7 类 `RemoteErrorKind` 的**唯一**映射（adapter 与 OAuth 共用），
   含 `retry_after` 推导与边界脱敏。
-- `adapter.py`：`RemoteAdapter` 的**读**实现（12 个操作，`GitHubReadAdapter`，诚实能力 `{read}`），
+- `adapter.py`：`RemoteAdapter` 的**读**实现（13 个操作，含可选读 `list_forks`；`GitHubReadAdapter`，诚实能力 `{read}`），
   以及 G04 的**写**子类 `GitHubAdapter(GitHubReadAdapter)`（`comment` + `pull_request`）。它自己
   **不** import 网络；`Transport` 由外部注入，所以可以在没有 socket 的测试里跑
   （`test_adapter_module_has_no_network_imports`）。
@@ -25,11 +25,12 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
   `sleep` 与 `rand`，于是「等多久、等几次」在没有 socket、不睡眠的测试里被逐条断言。
 - `oauth.py`：PKCE + loopback 回调服务器 + device flow + token exchange/refresh + `GET /user` 校验。
 - `account.py`：**不含 token** 的账户状态 JSON（D03 落地 remote 表之前的临时落点，D7）。
-- `service.py`：`GitHubService` —— 后续 WS/UI 切片唯一要调的门面：状态、连接、断开、12 个读操作、
+- `service.py`：`GitHubService` —— 后续 WS/UI 切片唯一要调的门面：状态、连接、断开、13 个读操作、
   2 个写操作，以及「401 刷新一次再重放一次」。
 
-边界（G02 D8 + G04 D1/D2）：`GitHubReadAdapter` 仍是**只读**实现，`capabilities()` 诚实返回
-`{read}`；`GitHubAdapter` 返回平台事实 `{read, comment, pull_request}`（**永不** `review`，U31）。
+边界（G02 D8 + G04 D1/D2 + G08 D4）：`GitHubReadAdapter` 仍是**只读**实现，`capabilities()` 诚实返回
+`{read}`；`GitHubAdapter` 返回平台事实 `{read, comment, pull_request, review, forks_read}`——G08
+实现了评审写与 fork 读，U31 的例外因此消失。
 写操作在**任何请求发出之前**先 `require_capability`——包括在 marker 查重之前，所以「没有能力」
 = 假服务器一个请求都收不到，不存在「返回 200 但什么也没做」。
 
@@ -98,37 +99,39 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `DEFAULT_API_BASE` | 86 | `https://api.github.com`；测试注入 loopback base | `GitHubService.adapter` |
-| `DEFAULT_PAGE_SIZE` | 89 | `per_page=100`（GitHub 上限） | adapter、service |
-| `DEFAULT_MAX_PAGES` | 94 | 无 cursor 操作内部翻页上限 30 页；超出是 `platform`，**不是**静默截断 | adapter |
-| `ETAG_CACHE_ENTRIES` | 97 | ETag cache 上限 64（插入序淘汰），长会话不无限增长 | adapter |
-| `GITHUB_PLATFORM_CAPABILITIES` | 100 | 17 §4 的平台事实 `{read, comment, pull_request}`；**不含 review**（U31） | `GitHubAdapter`、service、测试 |
-| `GITHUB_READ_CAPABILITIES` | 106 | 只读适配器实际实现的 `{read}`（G02 D8；G04 不改它） | `GitHubReadAdapter`、测试 |
-| `_comment_from(payload, *, op)` | 196 | 评论 payload → `Comment`（读列表与创建响应用同一个映射，避免读/写对「评论是什么」分歧） | `list_comments`、`post_comment` |
-| `GitHubReadAdapter` | 218 | 12 个读操作 + 3 个未实现的写（`forbidden`）+ 分页/缓存/映射 | G02 的测试、G07 conformance |
-| `capabilities()` | 258 | 只读实现的诚实集合（G02 #3 反向注入就打在它的返回值上） | 调用方、测试 |
-| `capabilities()` | 258 | 有效能力（`{read, comment, pull_request}`；构造时可注入更小集合用于证明门控） | service、测试 |
-| `get_repo()` | 263 | `/repos/{o}/{n}` → `RepoRef`（`id` = `full_name`，能力 = **本实例**的 `capabilities()`） | `repo.*` 视图（V01） |
-| `list_refs()` | 276 | `/branches` + `/tags`（各自内部翻完）→ `Ref`（branch/tag） | V01 分支列表 |
-| `get_tree(ref)` | 302 | `/git/trees/{ref}?recursive=1` → 递归扁平 `TreeEntry`；`truncated` = `platform` | V01 代码页 |
-| `get_file(ref, path)` | 337 | `/contents/{path}` base64 严格 UTF-8；大文件走 `/git/blobs/{sha}` | V01 文件视图 |
-| `get_readme(ref)` | 354 | `/readme` → `Readme(path, text)`；无 README = `not_found` | V01 |
-| `list_commits(ref, page)` | 367 | `/commits?sha=`；GitHub 时间戳归一化成 `YYYY-MM-DDTHH:MM:SSZ`（G01 D4） | V01 提交列表 |
-| `list_pull_requests(state, page)` | 386 | `/pulls?state=&sort=created&direction=desc`；`None` = all | G03/UI |
-| `get_pull_request(number)` | 410 | `/pulls/{n}`；fork head 用 `head.label`（`owner:branch`），同仓用 `head.ref` | G03 |
-| `list_comments(number)` | 416 | `/issues/{n}/comments`（PR 会话评论，17 §4）；body 逐字节 | G03/G05、写面查重 |
-| `list_issues(state, page)` | 422 | `/issues` 并**过滤掉 PR**（GitHub 共享编号）；分页 offset 按 raw 页前进 | G03 |
-| `get_issue(number)` | 455 | `/issues/{n}`；PR 编号 → `not_found`（共享编号映射） | G03 |
-| `list_reviews(number)` | 468 | `/pulls/{n}/reviews`；5 种 state 映射，未知 state = `platform` | G03 |
-| `_json(op, method, path, ...)` | 634 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
-| `_JSON_CONTENT_TYPE` | 792 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
-| `GitHubAdapter` | 795 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者） | service、测试、G07 |
-| `post_comment(number, body, marker_envelope)` | 866 | 能力门 → attempt 前缀查询（V08）→ `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
-| `create_pull_request(params)` | 926 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
-| `_send_write(op, path, payload)` | 971 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
-| `_find_comment_by_marker(number, marker)` | 994 | 找 `raw_body` **以 attempt 前缀开头**、**且作者是我们**的评论（V08 的 attempt 键；围栏里的 marker 不算；Q02 G1 的作者校验） | `post_comment` |
-| `_validate_pull_request(params)` | 1025 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
-| `post_comment` / `create_pull_request` / `submit_review` | 491–507 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04 在子类实现） | 契约测试 |
+| `DEFAULT_API_BASE` | 89 | `https://api.github.com`；测试注入 loopback base | `GitHubService.adapter` |
+| `DEFAULT_PAGE_SIZE` | 92 | `per_page=100`（GitHub 上限） | adapter、service |
+| `DEFAULT_MAX_PAGES` | 97 | 无 cursor 操作内部翻页上限 30 页；超出是 `platform`，**不是**静默截断 | adapter |
+| `ETAG_CACHE_ENTRIES` | 100 | ETag cache 上限 64（插入序淘汰），长会话不无限增长 | adapter |
+| `_REVIEW_EVENTS` | 103 | PRP 的 `ReviewEvent` → GitHub 的 `APPROVE`/`REQUEST_CHANGES`/`COMMENT`（G08 D7） | `submit_review` |
+| `GITHUB_PLATFORM_CAPABILITIES` | 111 | 17 §4/§4.3 的平台事实 `{read, comment, pull_request, review, forks_read}`（G08 起含评审写与 fork 读） | `GitHubAdapter`、service、测试 |
+| `GITHUB_READ_CAPABILITIES` | 123 | 只读适配器实际实现的 `{read}`（G02 D8；G04 不改它） | `GitHubReadAdapter`、测试 |
+| `_comment_from(payload, *, op)` | 213 | 评论 payload → `Comment`（读列表与创建响应用同一个映射，避免读/写对「评论是什么」分歧） | `list_comments`、`post_comment` |
+| `GitHubReadAdapter` | 235 | 13 个读操作 + 3 个未实现的写（`forbidden`）+ 分页/缓存/映射 | G02 的测试、G07 conformance |
+| `capabilities()` | 275 | 只读实现的诚实集合（G02 #3 反向注入就打在它的返回值上） | 调用方、测试 |
+| `get_repo()` | 280 | `/repos/{o}/{n}` → `RepoRef`（`id` = `full_name`，能力 = **本实例**的 `capabilities()`） | `repo.*` 视图（V01） |
+| `list_refs()` | 293 | `/branches` + `/tags`（各自内部翻完）→ `Ref`（branch/tag） | V01 分支列表 |
+| `get_tree(ref)` | 319 | `/git/trees/{ref}?recursive=1` → 递归扁平 `TreeEntry`；`truncated` = `platform` | V01 代码页 |
+| `get_file(ref, path)` | 354 | `/contents/{path}` base64 严格 UTF-8；大文件走 `/git/blobs/{sha}` | V01 文件视图 |
+| `get_readme(ref)` | 371 | `/readme` → `Readme(path, text)`；无 README = `not_found` | V01 |
+| `list_commits(ref, page)` | 384 | `/commits?sha=`；GitHub 时间戳归一化成 `YYYY-MM-DDTHH:MM:SSZ`（G01 D4） | V01 提交列表 |
+| `list_pull_requests(state, page)` | 403 | `/pulls?state=&sort=created&direction=desc`；`None` = all | G03/UI |
+| `get_pull_request(number)` | 427 | `/pulls/{n}`；fork head 用 `head.label`（`owner:branch`），同仓用 `head.ref` | G03 |
+| `list_comments(number)` | 433 | `/issues/{n}/comments`（PR 会话评论，17 §4）；body 逐字节 | G03/G05、写面查重 |
+| `list_issues(state, page)` | 439 | `/issues` 并**过滤掉 PR**（GitHub 共享编号）；分页 offset 按 raw 页前进 | G03 |
+| `get_issue(number)` | 472 | `/issues/{n}`；PR 编号 → `not_found`（共享编号映射） | G03 |
+| `list_reviews(number)` | 485 | `/pulls/{n}/reviews`；5 种 state 映射，未知 state = `platform` | G03 |
+| `list_forks(page)` | 491 | `GET /forks`：可选读，先过 `forks_read`；`Link` 决定下一页，载荷压成 `ForkSummary`（G08 D1/D2） | U04-S44、测试 |
+| `_json(op, method, path, ...)` | 699 | 唯一的 HTTP/状态/cache 路径；`paginated=True` 时「这是最后一页」不取自缓存（C02 D1，见 06 T63） | 全部读操作 |
+| `_JSON_CONTENT_TYPE` | 857 | 写请求的 `Content-Type: application/json`（`_headers` 只带 auth/version/UA） | `_send_write` |
+| `GitHubAdapter` | 860 | 写面实现：`capabilities()` 返回平台集合；`post_comment` / `create_pull_request` 幂等/限流逻辑；`expected_author`（Q02 G1：marker 查重还要核对作者）；`submit_review`（G08：event 映射 + body 逐字节 + 无幂等键所以不自动重试） | service、测试、G07 |
+| `capabilities()` | 927 | 有效能力（`{read, comment, pull_request, review, forks_read}`；构造时可注入更小集合用于证明门控） | service、测试 |
+| `post_comment(number, body, marker_envelope)` | 932 | 能力门 → attempt 前缀查询（V08）→ `POST /issues/{n}/comments`；429 有界等、丢应答后查重再试 | service |
+| `create_pull_request(params)` | 992 | 先校验 head/base/title → `POST /pulls`；422/409 → `conflict`；丢应答 = `network` 不重试 | service |
+| `_send_write(op, path, payload)` | 1078 | 一次 JSON POST：只归一化 HTTP 状态；传输失败**留给调用方**决定重试 | 两个写操作 |
+| `_find_comment_by_marker(number, marker)` | 1101 | 找 `raw_body` **以 attempt 前缀开头**、**且作者是我们**的评论（V08 的 attempt 键；围栏里的 marker 不算；Q02 G1 的作者校验） | `post_comment` |
+| `_validate_pull_request(params)` | 1132 | 空 head/base/title、`head == base` → `conflict`，请求前拒绝 | `create_pull_request` |
+| `post_comment` / `create_pull_request` / `submit_review` | 501–528 | 只读类里的三个写口：先 `require_capability` → `forbidden`，**不发出请求**（G04/G08 在子类实现） | 契约测试 |
 
 ## 符号表（`remote/github/retry.py`）
 
@@ -183,21 +186,21 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `TOKEN_REFRESH_SKEW_SECONDS` | 105 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
-| `GitCredential` | 111 | **V06**：一次请求用的 token 的 git 子进程环境（`GIT_CONFIG_*` 三元组）+ `source`；`repr` 不打印值 | `sync_service` 经 `GitHubCredentials` |
-| `GitCredential` | 111 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
-| `OAuthFlow` | 128 | 进行中的 device flow：`user_code` / `verification_uri` / `wait()` | 后续 WS/UI |
-| `DeviceFlowHandle` | 190 | 状态/连接/断开/12 读/2 写 + 401 刷新重放 + 边界脱敏 | 后续 WS/UI 切片（D04/V01） |
-| `GitHubService` | 221 | 三态；vault/账户文件损坏 → `needs_reauth` + detail，不假装已连接 | UI 设置页 |
-| `status()` | 260 | 有效能力集合（G04 D6）：UI 可以据此隐藏不能做的动作 | UI 设置页/仓库页 |
-| `capabilities()` | 287 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
-| `connect_with_pat(token)` | 296 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
-| `disconnect()` | 389 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
-| `refresh_if_needed()` | 403 | 评论写入口：走 `_call`，与读一样「401 刷新一次 + 重放一次」 | 后续 WS/UI（U03） |
-| `git_credential(config_key)` | 466 | PR 写入口：同上；422/409 → `conflict` | 后续 WS/UI（V06） |
-| `post_comment(number, body, marker_envelope)` | 582 | 构造 `GitHubAdapter`（refresh-aware token provider + 注入的 retry/sleep） | 读/写操作 |
-| `create_pull_request(params)` | 588 | 读与写共用的 401 刷新 + 一次重放；第二次 401 → `needs_reauth` | 全部 14 个 PRP 操作 |
-| `adapter()` | 595 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
+| `TOKEN_REFRESH_SKEW_SECONDS` | 107 | 提前 60s 刷新，避免 token 在飞行中过期 | `status` / `_refresh` |
+| `GitCredential` | 113 | **V06**：一次请求用的 token 的 git 子进程环境（`GIT_CONFIG_*` 三元组）+ `source`；`repr` 不打印值 | `sync_service` 经 `GitHubCredentials` |
+| `GitCredential` | 113 | 进行中的浏览器流程：`authorize_url` + `complete()`（成功/失败都会关掉 loopback） | 后续 WS/UI |
+| `OAuthFlow` | 130 | 进行中的 device flow：`user_code` / `verification_uri` / `wait()` | 后续 WS/UI |
+| `DeviceFlowHandle` | 192 | 状态/连接/断开/12 读/2 写 + 401 刷新重放 + 边界脱敏 | 后续 WS/UI 切片（D04/V01） |
+| `GitHubService` | 223 | 三态；vault/账户文件损坏 → `needs_reauth` + detail，不假装已连接 | UI 设置页 |
+| `status()` | 262 | 有效能力集合（G04 D6）：UI 可以据此隐藏不能做的动作 | UI 设置页/仓库页 |
+| `capabilities()` | 289 | 校验 → vault → 账户文件 → connected；坏 token = `auth`、不落任何东西 | 设置页 |
+| `connect_with_pat(token)` | 299 | 两条 OAuth 入口（client id 可覆盖，U30） | 设置页 |
+| `disconnect()` | 392 | 近过期/到期时刷新；失败 → `needs_reauth` + 擦 token | 读操作、status |
+| `refresh_if_needed()` | 406 | 评论写入口：走 `_call`，与读一样「401 刷新一次 + 重放一次」 | 后续 WS/UI（U03） |
+| `git_credential(config_key)` | 469 | PR 写入口：同上；422/409 → `conflict` | 后续 WS/UI（V06） |
+| `post_comment(number, body, marker_envelope)` | 589 | 构造 `GitHubAdapter`（refresh-aware token provider + 注入的 retry/sleep） | 读/写操作 |
+| `create_pull_request(params)` | 595 | 读与写共用的 401 刷新 + 一次重放；第二次 401 → `needs_reauth` | 全部 14 个 PRP 操作 |
+| `adapter()` | 606 | 默认工厂：唯一读 `storage.paths.state_root()` 的地方（D1/D7） | 将来的 `api/app.py` 装配 |
 | `ACCESS_TOKEN_NAME` / `REFRESH_TOKEN_NAME` | 97 | vault 里的固定条目名（D4） | service、测试 |
 | `VAULT_DIR` / `GITHUB_DIR` | 101 | 状态根下的目录名（只有默认工厂读 `storage.paths`） | `open_github_service` |
 | `begin_oauth(...)` / `begin_device_flow(...)` | 330/364 | 擦 token + 清账户状态（远端吊销不做：public client 无 secret，见 spec §2） | 设置页 |
@@ -221,8 +224,8 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
    意味着 GitHub **没有执行**这次调用，重放不会重复写。
 5. **分页 offset 按「raw 平台条目」前进**（D9，见 06 T53）。`list_issues` 在翻页**之后**过滤 PR；
    若按过滤后的数量前进，下一页会重复同一页。`_page(..., advanced=len(raw_items))` 是这条修复。
-6. **能力诚实**（G02 D8 / G04 D1）。只读类 `capabilities()` 返回 `{read}`；写子类返回平台集合
-   `{read, comment, pull_request}`（永不 `review`，U31）。写操作第一条语句就是
+6. **能力诚实**（G02 D8 / G04 D1 / G08 D4）。只读类 `capabilities()` 返回 `{read}`；写子类返回平台集合
+   `{read, comment, pull_request, review, forks_read}`（G08 之后没有例外）。写操作第一条语句就是
    `require_capability`，测试断言此时 fake server **一个请求都没收到**（连 marker 查重都没有）。
    反向注入把能力门去掉 → 那条测试必须红（09 §2.1）。
 7. **账户状态先落 JSON**（D7）。D03 才拥有 remote 表；G02 不碰 `storage/db.py`（schema v8 冻结）。
@@ -254,7 +257,7 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
   与 `test_rate_limit_retry_after_is_positive` 是契约。
 - **加读操作**：必须同时改 G01 的 `RemoteAdapter` + `READ_OPS` + 契约测试（G01 D2 的反射对账），
   再在这里实现并补一条 `test_op_*`；否则 `test_every_adapter_op_has_a_contract_test` 会红。
-- **改 `capabilities()`**：先读 D8/U31；平台集合 ≠ 只读实现的有效集合。新增写能力要同时加进
+- **改 `capabilities()`**：先读 D8/17 §4.3；平台集合 ≠ 只读实现的有效集合。新增写/可选读能力要同时加进
   `WRITE_OP_CAPABILITY`（G01）并在 `GitHubAdapter` 里实现，否则「声明了但做不到」。
 - **改评论写面**：body 必须原样进 `{"body": body}`；marker 查重只能 `startswith`；不要把
   `_send_write` 的传输失败改成 `network`（那会毁掉「丢应答后先查重」的路径）。
@@ -277,7 +280,8 @@ vault + 本目录里，并真正**写**回远端（评论 / PR）。分工是**�
 | 测试文件 | 守住什么 |
 |---|---|
 | `tests/test_github_transport.py` | 真实 loopback：200/404 是响应、超时/不可达/畸形 URL 都是 `TransportError`、`build_url` 编码、query 传递 |
-| `tests/test_github_adapter.py` | 12 个读操作各一条、分页/游标绑定、ETag 304、**C02 缓存不变量**（304 不得藏住追加的评论；未变化时只重验最后一页）、原始 body 逐字节、状态→7 类错误（11 种状态）、一次重试、capability 诚实、token 不出现在 URL/错误、无网络 import |
+| `tests/test_g08_adapter_surface.py` | G08：`GET /forks` 的分页/游标/`ForkSummary` 归约、`POST /pulls/{n}/reviews` 的 event 映射与 body 逐字节（含恶意正文）、422/404/429/断网映射、能力位（本地不声明） |
+| `tests/test_github_adapter.py` | 13 个读操作各一条、分页/游标绑定、ETag 304、**C02 缓存不变量**（304 不得藏住追加的评论；未变化时只重验最后一页）、原始 body 逐字节、状态→7 类错误（11 种状态）、一次重试、capability 诚实、token 不出现在 URL/错误、无网络 import |
 | `tests/test_github_write.py` | G04 写面：body 逐字节/无 `@`、marker 幂等（含丢应答、围栏误伤、**C02 开新页的线程**）、能力门先于任何请求、429 有界 + 抖动、丢应答的 PR 不重试、422→conflict、token 不进错误/URL、`RetryPolicy` 算术 |
 | `tests/test_github_oauth.py` | PKCE 正确/错误、loopback 状态机（正确/错 state/重放/缺 code/provider error/超时/非回调路径）、device 全状态、refresh、`GET /user` 校验 |
 | `tests/test_github_service.py` | PAT 端到端、OAuth/device 端到端、三态状态、401 刷新重放、刷新失败→needs_reauth、账户损坏、断开、12 读 + 2 写穿透、token 不出边界、默认工厂 |

@@ -3189,3 +3189,59 @@ def test_u12_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# G08 · 适配器面扩展：两个新操作各一条注入（append-only）
+#
+# 这一刀没有页面，能被「改坏却不被发现」的是两条语义：
+#   1. **可选读返回空页**：`list_forks` 改成 `Page.empty()`，能力位还声明着 —— 页面会渲染
+#      「0 个 fork」，一句适配器无法证实的话。守它的就是 conformance 的 `forks_read`（夹具跨页，
+#      所以空页走不完）。
+#   2. **评审正文被转义**：发到线之前把 `<postel-` 换成 `&lt;postel-` —— marker 是身份证据，
+#      转义之后每次都查不到自己上一轮，评审正文也不再逐字节。守它的是 G08 的线级测试。
+# ---------------------------------------------------------------------------
+
+_G08_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/remote/fake.py",
+        "        return page_of(self._dataset.forks, query=query, offset=offset, "
+        "page_size=self._page_size)\n",
+        "        return Page.empty()  # 注入：可选读返回空页（能力位仍然声明着）\n",
+        _target_test("test_fake_adapter_passes_the_conformance_suite", file="test_conformance"),
+        "G08 #1 / D5：list_forks 声明了 forks_read 却返回空页（页面渲染成「0 个 fork」）",
+    ),
+    (
+        "postel_studio/remote/github/adapter.py",
+        '            "event": _REVIEW_EVENTS[review.event],\n            "body": review.body,\n',
+        '            "event": _REVIEW_EVENTS[review.event],\n'
+        '            "body": review.body.replace("<postel-", "&lt;postel-"),  # 注入：正文被转义\n',
+        _target_test(
+            "test_submit_review_sends_a_hostile_body_byte_for_byte",
+            file="test_g08_adapter_surface",
+        ),
+        "G08 #2 / D6：评审正文发到线之前被 HTML 转义（marker 与原文都不再逐字节）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _G08_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _G08_INJECTIONS],
+)
+def test_g08_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """G08 的两条硬约束（可选读不能编造空页 / 评审正文逐字节）各有一条注入证明测试守得住。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

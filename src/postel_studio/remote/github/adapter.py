@@ -22,8 +22,9 @@ Two classes, by capability ruling (G02 D8, G04 D1):
   honestly ``capabilities() == {read}``. A read-only adapter instance is a real implementation of
   ``RemoteAdapter`` (G06's local adapter is read+comment), so it stays exactly as it was.
 - :class:`GitHubAdapter` — the same reads **plus** ``post_comment`` / ``create_pull_request``,
-  advertising the platform truth of doc 17 §4 (``read + comment + pull_request``; never ``review``
-  per U31). ``submit_review`` is inherited and refuses before any request.
+  advertising the platform truth of doc 17 §4 (since G08: ``read + comment + pull_request +
+  review + forks_read``). ``submit_review`` and ``list_forks`` are inherited and refuse before any
+  request (an instance built with reduced ``capabilities`` is how the tests prove that).
 
 The write path's three invariants (G04 D3/D5): the comment body is sent **byte-for-byte** (markers
 are identity evidence, doc 14); a comment retry is **idempotent by marker** (the marker is the body
@@ -65,6 +66,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -78,6 +80,7 @@ from postel_studio.remote.types import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -96,9 +99,23 @@ DEFAULT_MAX_PAGES: Final = 30
 #: Bound on the ETag cache. A long-lived session must not grow it without limit.
 ETAG_CACHE_ENTRIES: Final = 64
 
-#: doc 17 §4: GitHub supports these PRP capabilities. ``review`` is deliberately absent (U31).
+#: The review event the caller decided → the GitHub ``event`` literal (G08 D7).
+_REVIEW_EVENTS: Final[Mapping[ReviewEvent, str]] = {
+    ReviewEvent.APPROVE: "APPROVE",
+    ReviewEvent.REQUEST_CHANGES: "REQUEST_CHANGES",
+    ReviewEvent.COMMENT: "COMMENT",
+}
+
+#: doc 17 §4/§4.3: GitHub supports these PRP capabilities. G08 adds ``review`` (the review write —
+#: the same bit as ``REVIEW_WRITE``) and ``forks_read``; U31 is resolved, so no exception remains.
 GITHUB_PLATFORM_CAPABILITIES: Final[Capabilities] = frozenset(
-    {Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST}
+    {
+        Capability.READ,
+        Capability.COMMENT,
+        Capability.PULL_REQUEST,
+        Capability.REVIEW_WRITE,
+        Capability.FORKS_READ,
+    }
 )
 
 #: What :class:`GitHubReadAdapter` can actually do (G02 D8). G04 adds a write-capable subclass
@@ -469,23 +486,32 @@ class GitHubReadAdapter:
         raw, _ = self._json_all(
             "list_reviews", f"/repos/{self._owner}/{self._name}/pulls/{number}/reviews"
         )
-        reviews: list[Review] = []
-        for item in raw:
-            data = _mapping(item, op="list_reviews", what="review")
-            state_name = _string(data, "state", op="list_reviews", what="review state")
-            state = _REVIEW_STATES.get(state_name)
-            if state is None:
-                raise malformed("list_reviews", f"unknown review state {state_name!r}")
-            reviews.append(
-                Review(
-                    id=str(_integer(data, "id", op="list_reviews")),
-                    state=state,
-                    body=_optional_string(data, "body"),
-                    author=_actor(data.get("user"), ""),
-                    submitted_at=_iso_timestamp(data.get("submitted_at"), op="list_reviews"),
-                )
-            )
-        return tuple(reviews)
+        return tuple(self._review(item, op="list_reviews") for item in raw)
+
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]:
+        """Forks of the bound repository (G08 D1/D2, doc 17 §4.3).
+
+        ``GET /repos/{owner}/{repo}/forks``, paginated exactly like ``list_pull_requests``: the
+        cursor is bound to the query, ``Link: rel="next"`` decides whether another page exists, and
+        GitHub's fork payload is reduced to PRP's ``ForkSummary`` (no ``node_id``/``parent``/
+        ``permissions`` leak: two adapters must agree on this type).
+        """
+        require_capability(self.capabilities(), Capability.FORKS_READ, op="list_forks")
+        query = query_fingerprint("list_forks")
+        offset = resolve_offset(page, query=query)
+        raw, headers = self._json(
+            "list_forks",
+            "GET",
+            f"/repos/{self._owner}/{self._name}/forks",
+            params={
+                "sort": "newest",
+                "per_page": str(self._page_size),
+                "page": str(self._page_number(offset)),
+            },
+            paginated=True,
+        )
+        items = tuple(self._fork(item) for item in _sequence(raw, op="list_forks", what="forks"))
+        return self._page(items, offset=offset, query=query, headers=headers)
 
     # -- PRP interface: write operations (G04/G05 own the implementation) ------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
@@ -504,11 +530,11 @@ class GitHubReadAdapter:
             op="create_pull_request",
         )
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review:
-        require_capability(self.capabilities(), Capability.REVIEW, op="submit_review")
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        require_capability(self.capabilities(), Capability.REVIEW_WRITE, op="submit_review")
         raise error(
             RemoteErrorKind.FORBIDDEN,
-            "submit_review requires the review capability, which GitHub does not declare (U31)",
+            "submit_review is not implemented by the G02 read adapter (G08 adds it)",
             op="submit_review",
         )
 
@@ -598,6 +624,45 @@ class GitHubReadAdapter:
             state=state,
             labels=tuple(labels),
             author=_actor(data.get("user"), ""),
+        )
+
+    def _fork(self, payload: object) -> ForkSummary:
+        """Map a GitHub fork payload onto PRP's ``ForkSummary`` (G08 D2).
+
+        The fork is a *repository*: its id is the fork repository's id (opaque, D5), the owner is
+        the account that owns the fork, and ``html_url`` is the canonical page a human opens. The
+        rest of GitHub's payload (``node_id``, ``parent``, ``source``, ``permissions``,
+        ``forks_count``) is platform detail PRP does not carry.
+        """
+        data = _mapping(payload, op="list_forks", what="fork")
+        owner = _mapping(data.get("owner"), op="list_forks", what="fork owner")
+        return ForkSummary(
+            id=str(_integer(data, "id", op="list_forks")),
+            owner=_string(owner, "login", op="list_forks", what="fork owner login"),
+            name=_string(data, "name", op="list_forks"),
+            url=_string(data, "html_url", op="list_forks", what="fork html_url"),
+            created_at=_iso_timestamp(data.get("created_at"), op="list_forks"),
+        )
+
+    @staticmethod
+    def _review(payload: object, *, op: str) -> Review:
+        """Map a GitHub review payload (list item or submit response) onto PRP's ``Review``.
+
+        One mapper for both directions, for the same reason as ``_comment_from``: a submitted review
+        and a listed review are the same GitHub object, and a second copy would let the write path
+        and the read path disagree about ``state``/``body`` (G08 D6: the body must round-trip).
+        """
+        data = _mapping(payload, op=op, what="review")
+        state_name = _string(data, "state", op=op, what="review state")
+        state = _REVIEW_STATES.get(state_name)
+        if state is None:
+            raise malformed(op, f"unknown review state {state_name!r}")
+        return Review(
+            id=str(_integer(data, "id", op=op)),
+            state=state,
+            body=_optional_string(data, "body"),
+            author=_actor(data.get("user"), ""),
+            submitted_at=_iso_timestamp(data.get("submitted_at"), op=op),
         )
 
     # -- HTTP ------------------------------------------------------------------------------------
@@ -798,8 +863,9 @@ class GitHubAdapter(GitHubReadAdapter):
     Composition rule (G04 D1): :class:`GitHubReadAdapter` stays a read-only adapter — a real,
     honest implementation with ``capabilities() == {read}`` (G06's local adapter will be
     read+comment). This subclass adds the write half and advertises the platform truth
-    ``read + comment + pull_request`` (17 §4; never ``review``, U31). ``submit_review`` is inherited
-    and still refuses before any request.
+    ``read + comment + pull_request + review + forks_read`` (17 §4/§4.3; the review write and the
+    forks read are G08, which resolves U31). An instance built with reduced ``capabilities`` still
+    refuses both inherited operations before any request — that is how the gate is tested.
 
     Three properties of the write path are the reason it is a separate class with injected
     ``sleep``/``rand``/``retry_policy``:
@@ -967,6 +1033,47 @@ class GitHubAdapter(GitHubReadAdapter):
             )
             return self._pull_request(data, op="create_pull_request")
 
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        """Submit a review on PR ``number`` (G08 D3/D6/D7, doc 17 §4.3).
+
+        `POST /repos/{owner}/{repo}/pulls/{n}/reviews` with the caller's ``event`` mapped to
+        GitHub's literal and the caller's ``body`` sent **verbatim** (JSON-encoded once by the
+        transport, never escaped, trimmed or marker-edited: the marker belongs to the caller, G08
+        D6). The response is normalised by the same mapper ``list_reviews`` uses, so what the caller
+        gets back is what a later read will show.
+
+        A review has **no idempotency key** on GitHub: a transport failure is ambiguous, so it
+        raises ``network`` saying the review may have landed and is never retried automatically
+        (doc 21 §1.6). A rate limit is the one retryable case, because it proves nothing landed.
+        """
+        require_capability(self.capabilities(), Capability.REVIEW_WRITE, op="submit_review")
+        self._validate_review(review)
+        payload: dict[str, object] = {
+            "event": _REVIEW_EVENTS[review.event],
+            "body": review.body,
+        }
+        path = f"/repos/{self._owner}/{self._name}/pulls/{number}/reviews"
+        attempt = 1
+        while True:
+            try:
+                response = self._send_write("submit_review", path, payload)
+            except TransportError as exc:
+                raise error(
+                    RemoteErrorKind.NETWORK,
+                    "the review request failed before any reply; it may have been submitted — "
+                    "refresh the review list before retrying (a review has no idempotency key, so "
+                    "it is never retried automatically)",
+                    op="submit_review",
+                ) from exc
+            except RemoteError as exc:
+                delay = self._rate_limit_delay(exc, attempt)
+                if delay is None:
+                    raise
+                self._sleep(delay)
+                attempt += 1
+                continue
+            return self._review(self._decode_json("submit_review", response), op="submit_review")
+
     # -- write internals -------------------------------------------------------------------------
     def _send_write(self, op: str, path: str, payload: Mapping[str, object]) -> HttpResponse:
         """One JSON ``POST``; transport failures stay :class:`TransportError` for the caller.
@@ -1037,6 +1144,28 @@ class GitHubAdapter(GitHubReadAdapter):
                 "cannot create a pull request: head and base are the same branch "
                 "(rejected before any request)",
                 op="create_pull_request",
+            )
+
+    @staticmethod
+    def _validate_review(review: ReviewSubmission) -> None:
+        """Reject a review GitHub would refuse anyway, before spending a request (G08 D7).
+
+        GitHub answers 422 ("Review body is required") for a ``COMMENT`` review with no text, but
+        only for that event: an ``APPROVE`` needs no body. Rejecting it here keeps the failure a
+        ``conflict`` with a message the page can show and makes "no request was sent" testable; the
+        body itself is never validated for length or content — reviewer prose is user text.
+        """
+        if not isinstance(review.body, str):
+            raise error(
+                RemoteErrorKind.CONFLICT,
+                "cannot submit a review: the body must be text (rejected before any request)",
+                op="submit_review",
+            )
+        if review.event is ReviewEvent.COMMENT and not review.body.strip():
+            raise error(
+                RemoteErrorKind.CONFLICT,
+                "cannot submit a comment-only review without text (rejected before any request)",
+                op="submit_review",
             )
 
 

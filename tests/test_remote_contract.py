@@ -23,6 +23,7 @@ import pytest
 
 from postel_studio.api import errors as app_errors
 from postel_studio.remote import (
+    OPTIONAL_READ_OPS,
     READ_ONLY_CAPABILITIES,
     READ_OPS,
     WRITE_OPS,
@@ -30,6 +31,7 @@ from postel_studio.remote import (
     Comment,
     Commit,
     CreatePullRequestInput,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -43,6 +45,7 @@ from postel_studio.remote import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
 )
 from postel_studio.remote.fake import (
@@ -196,8 +199,19 @@ def _check_create_pull_request(adapter: RemoteAdapter) -> None:
     assert created.state is PullRequestState.OPEN
 
 
+def _check_list_forks(adapter: RemoteAdapter) -> None:
+    first = adapter.list_forks()
+    assert all(isinstance(fork, ForkSummary) for fork in first.items)
+    assert tuple(fork.owner for fork in first.items) == ("mallory", "ada"), (
+        "list_forks must be newest first and paginated (G08 D1)"
+    )
+    second = adapter.list_forks(first.next_cursor)
+    assert tuple(fork.owner for fork in second.items) == ("grace",)
+    assert second.next_cursor is None
+
+
 def _check_submit_review(adapter: RemoteAdapter) -> None:
-    review = adapter.submit_review(2, ReviewEvent.COMMENT, "note")
+    review = adapter.submit_review(2, ReviewSubmission(event=ReviewEvent.COMMENT, body="note"))
     assert review.state is ReviewState.COMMENTED
     assert adapter.list_reviews(2)[-1] == review
 
@@ -212,6 +226,7 @@ OP_CONTRACT: dict[str, Callable[[RemoteAdapter], None]] = {
     "get_repo": _check_get_repo,
     "get_tree": _check_get_tree,
     "list_comments": _check_list_comments,
+    "list_forks": _check_list_forks,
     "list_commits": _check_list_commits,
     "list_issues": _check_list_issues,
     "list_pull_requests": _check_list_pull_requests,
@@ -235,7 +250,7 @@ def test_every_adapter_op_has_a_contract_test() -> None:
     """验收 2: interface and contract table cannot drift — a new op without a test fails."""
     assert _protocol_operations() == set(OP_CONTRACT)
     assert set(READ_OPS) | set(WRITE_OPS) | {"capabilities"} == set(OP_CONTRACT)
-    assert len(READ_OPS) == 12
+    assert len(READ_OPS) == 13
     assert len(WRITE_OPS) == 3
 
 
@@ -245,10 +260,21 @@ def test_op_contract(op: str) -> None:
     OP_CONTRACT[op](_adapter())
 
 
-@pytest.mark.parametrize("op", sorted(READ_OPS))
+@pytest.mark.parametrize("op", sorted(set(READ_OPS) - set(OPTIONAL_READ_OPS)))
 def test_read_ops_work_on_a_read_only_adapter(op: str) -> None:
-    """D11: capability gating never blocks reads — only writes need an extra flag."""
+    """D11: capability gating never blocks the 12 universal reads (G08 D5 adds one exception)."""
     OP_CONTRACT[op](_adapter(capabilities=READ_ONLY_CAPABILITIES))
+
+
+@pytest.mark.parametrize("op", sorted(OPTIONAL_READ_OPS))
+def test_optional_reads_are_capability_gated(op: str) -> None:
+    """G08 D5: an optional read is ``forbidden`` without its flag — never an invented empty page."""
+    adapter = _adapter(capabilities=READ_ONLY_CAPABILITIES)
+    assert op == "list_forks"
+    with pytest.raises(RemoteError) as caught:
+        adapter.list_forks()
+    assert caught.value.kind is RemoteErrorKind.FORBIDDEN
+    assert caught.value.app_code == "PERMISSION_DENIED"
 
 
 # -- capability gating (D11) ---------------------------------------------------------------------
@@ -259,7 +285,9 @@ WRITE_CALLS: dict[str, Callable[[RemoteAdapter], object]] = {
     "create_pull_request": lambda adapter: adapter.create_pull_request(
         CreatePullRequestInput(head="main", base="v0.1.0", title="t", body="b")
     ),
-    "submit_review": lambda adapter: adapter.submit_review(1, ReviewEvent.COMMENT, "note"),
+    "submit_review": lambda adapter: adapter.submit_review(
+        1, ReviewSubmission(event=ReviewEvent.COMMENT, body="note")
+    ),
 }
 
 
@@ -578,14 +606,14 @@ def test_create_pull_request_requires_existing_refs() -> None:
 )
 def test_submit_review_maps_event_to_state(event: ReviewEvent, state: ReviewState) -> None:
     adapter = _adapter()
-    review = adapter.submit_review(2, event, "note")
+    review = adapter.submit_review(2, ReviewSubmission(event=event, body="note"))
     assert review.state is state
     assert adapter.list_reviews(2)[-1] == review
 
 
 def test_submit_review_requires_an_existing_pull_request() -> None:
     with pytest.raises(RemoteError) as caught:
-        _adapter().submit_review(99, ReviewEvent.COMMENT, "note")
+        _adapter().submit_review(99, ReviewSubmission(event=ReviewEvent.COMMENT, body="note"))
     assert caught.value.kind is RemoteErrorKind.NOT_FOUND
 
 
@@ -636,11 +664,12 @@ def _snapshot(adapter: RemoteAdapter) -> tuple[object, ...]:
         adapter.list_issues(),
         adapter.get_issue(1),
         adapter.list_reviews(1),
+        adapter.list_forks(),
         adapter.post_comment(2, "deterministic body", MarkerEnvelope(marker=FRESH_MARKER)),
         adapter.create_pull_request(
             CreatePullRequestInput(head="main", base="v0.1.0", title="t", body="b")
         ),
-        adapter.submit_review(1, ReviewEvent.APPROVE, "ok"),
+        adapter.submit_review(1, ReviewSubmission(event=ReviewEvent.APPROVE, body="ok")),
     )
 
 

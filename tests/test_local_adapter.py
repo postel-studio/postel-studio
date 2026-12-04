@@ -41,6 +41,7 @@ from postel_studio.remote import (
     RemoteError,
     RemoteErrorKind,
     ReviewEvent,
+    ReviewSubmission,
     TreeEntryType,
     encode_cursor,
     query_fingerprint,
@@ -101,7 +102,9 @@ WRITE_CALLS: dict[str, Callable[[LocalGitAdapter], object]] = {
     "create_pull_request": lambda adapter: adapter.create_pull_request(
         CreatePullRequestInput(head="main", base="main", title="t", body="b")
     ),
-    "submit_review": lambda adapter: adapter.submit_review(1, ReviewEvent.COMMENT, "note"),
+    "submit_review": lambda adapter: adapter.submit_review(
+        1, ReviewSubmission(event=ReviewEvent.COMMENT, body="note")
+    ),
 }
 
 

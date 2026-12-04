@@ -21,6 +21,7 @@ from functools import partial
 from postel_studio.api import errors as app_errors
 from postel_studio.remote import (
     ERROR_KINDS,
+    OPTIONAL_READ_OPS,
     RETRYABLE_KINDS,
     WRITE_OP_CAPABILITY,
     WRITE_OPS,
@@ -29,6 +30,7 @@ from postel_studio.remote import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     MarkerEnvelope,
     Page,
@@ -42,6 +44,7 @@ from postel_studio.remote import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -61,6 +64,20 @@ IDEMPOTENCY_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W7>"
 GATING_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W8>"
 #: V08's attempt-scoped marker: the bot id plus an attempt id inside the same tag (doc 14 §2.1).
 AUTHORSHIP_MARKER = "<postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W9-01J8Z3K4M5N6P7Q8R9S0T1V2X1>"
+
+#: The review body the raw-text check submits (G08 D6): both marker shapes, a `javascript:` link,
+#: CRLF, a fenced block, an HTML-looking tag and a long line. Every one of those is text a reviewer
+#: can type; an adapter that escapes, trims or line-ending-normalises any of it is broken, and a
+#: body this size also proves nothing silently truncates.
+HOSTILE_REVIEW_BODY = (
+    f"{IDEMPOTENCY_MARKER}approving, but read this first<postel-m-01J8Z3K4M5N6P7Q8R9S0T1V2W3>\r\n"
+    "a link that must stay text: javascript:alert('x')\n"
+    "<script>alert('marker must stay raw')</script>\n"
+    "\n"
+    "```text\n"
+    "fenced marker sample: <postel-b-01J8Z3K4M5N6P7Q8R9S0T1V2W3>\n"
+    "```\n" + ("reviewer prose padded to prove nothing truncates: " * 60) + "\n"
+)
 
 #: Check function signature.
 CheckRunner = Callable[[AdapterProfile], None]
@@ -110,6 +127,13 @@ def _assert_raw_text(expected: str, actual: str, *, context: str) -> None:
         assert "\r\n" in actual, f"{context}: line endings were normalised"
 
 
+def _invoke_optional_read(adapter: RemoteAdapter, op: str) -> object:
+    """Call one optional read with fixture-ish arguments (the gate, not the data, is under test)."""
+    if op == "list_forks":
+        return adapter.list_forks()
+    raise AssertionError(f"unknown optional read {op!r}")
+
+
 def _invoke_write(adapter: RemoteAdapter, op: str, facts: ConformanceFacts) -> object:
     """Call one write operation with fixture-ish arguments (gating is checked before validation)."""
     if op == "post_comment":
@@ -126,7 +150,9 @@ def _invoke_write(adapter: RemoteAdapter, op: str, facts: ConformanceFacts) -> o
             )
         )
     if op == "submit_review":
-        return adapter.submit_review(facts.review_number, ReviewEvent.COMMENT, "conformance")
+        return adapter.submit_review(
+            facts.review_number, ReviewSubmission(event=ReviewEvent.COMMENT, body="conformance")
+        )
     raise AssertionError(f"unknown write operation {op!r}")
 
 
@@ -260,6 +286,72 @@ def check_read_surface(profile: AdapterProfile) -> None:
             lambda: adapter.list_reviews(1), context="list_reviews without review data"
         )
         assert missing_reviews.kind is RemoteErrorKind.NOT_FOUND
+
+
+# -- 2b. the optional read: forks (G08 D1/D5) ----------------------------------------------------
+def check_forks_read(profile: AdapterProfile) -> None:
+    """A declared ``forks_read`` produces the real list — paginated, ordered, deterministic.
+
+    This is the check that makes an invented ``Page.empty()`` impossible to ship: the fixture spans
+    more than one page, so the walk has to advance a cursor, and the last page has to be short. An
+    adapter that claims ``forks_read`` and returns nothing (or one flat page, or a different order)
+    fails here rather than on a page that renders "0 forks".
+    """
+    if Capability.FORKS_READ not in profile.capabilities:
+        raise CheckSkippedError(
+            "no forks_read capability: the adapter refuses list_forks instead of inventing an "
+            "empty fork list (G08 D5); capability_gating proves the refusal without a request"
+        )
+    facts = profile.facts
+    expected = facts.forks
+    assert len(expected) > facts.page_size, "the fixture must span more than one page (model.py)"
+
+    adapter = profile.make_adapter()
+    page = adapter.list_forks()
+    seen: list[str] = []
+    pages = 1
+    while True:
+        assert isinstance(page, Page), "list_forks did not return a Page"
+        assert all(isinstance(fork, ForkSummary) for fork in page.items), (
+            "list_forks returned something that is not a ForkSummary"
+        )
+        for fork in page.items:
+            assert fork.id and fork.owner and fork.name and fork.url, (
+                f"a ForkSummary is missing an identity field: {fork!r}"
+            )
+            assert fork.created_at.endswith("Z") and "T" in fork.created_at, (
+                f"ForkSummary.created_at is not ISO-8601 UTC: {fork.created_at!r}"
+            )
+            seen.append(f"{fork.owner}/{fork.name}")
+        if page.next_cursor is None:
+            break
+        assert len(page.items) == facts.page_size, (
+            f"page {pages} is not full ({len(page.items)} items, expected {facts.page_size})"
+        )
+        page = adapter.list_forks(page.next_cursor)
+        pages += 1
+        assert pages <= len(expected) // facts.page_size + 2, (
+            "the fork cursor did not terminate (a cursor that does not advance is a failure)"
+        )
+    assert tuple(seen) == expected, (
+        f"the fork walk is {seen!r}, the fixture says {list(expected)!r} (order and content)"
+    )
+    assert len(set(seen)) == len(seen), "the fork walk repeated an item"
+
+    rerun = profile.make_adapter()
+    assert tuple(f"{fork.owner}/{fork.name}" for fork in rerun.list_forks().items) == (
+        tuple(f"{fork.owner}/{fork.name}" for fork in profile.make_adapter().list_forks().items)
+    ), "two fresh adapters returned different first pages (non-deterministic list_forks)"
+
+    cursor = rerun.list_forks().next_cursor
+    assert cursor is not None, "the fixture must produce a fork cursor (more than one page)"
+    foreign = _remote_error(
+        lambda: rerun.list_forks(profile.make_adapter().list_commits(facts.ref).next_cursor or ""),
+        context="a list_commits cursor used on list_forks",
+    )
+    assert foreign.kind is RemoteErrorKind.CONFLICT, (
+        "a cursor from another operation must be conflict on list_forks too"
+    )
 
 
 # -- 3. error normalisation (D6) -----------------------------------------------------------------
@@ -421,6 +513,37 @@ def check_raw_body_preservation_write(profile: AdapterProfile) -> None:
     _assert_raw_text(body, stored[0].raw_body, context="posted comment")
 
 
+# -- 7b. raw bodies, review write (G08 D6) ------------------------------------------------------
+def check_raw_body_preservation_review(profile: AdapterProfile) -> None:
+    """A submitted review body arrives byte-for-byte — markers, `javascript:`, CRLF, long text.
+
+    The review body is user prose the caller prefixed with the Bot's marker; the seam's job is to
+    carry it unchanged (no escaping, no trimming, no line-ending normalisation, no truncation). A
+    page's "request changes" text is exactly where an adapter would be tempted to sanitise.
+    """
+    if Capability.REVIEW_WRITE not in profile.capabilities:
+        raise CheckSkippedError(
+            "no review capability, so there is no submitted review body to preserve (G08 D6); "
+            "capability_gating proves the refusal"
+        )
+    facts = profile.facts
+    writer = profile.make_adapter()
+    created = writer.submit_review(
+        facts.review_number,
+        ReviewSubmission(event=ReviewEvent.REQUEST_CHANGES, body=HOSTILE_REVIEW_BODY),
+    )
+    assert isinstance(created, Review)
+    assert created.state is ReviewState.CHANGES_REQUESTED
+    _assert_raw_text(HOSTILE_REVIEW_BODY, created.body, context="submit_review response")
+    stored = [
+        review
+        for review in profile.read_back(writer).list_reviews(facts.review_number)
+        if review.id == created.id
+    ]
+    assert stored, f"the submitted review {created.id!r} is not readable back"
+    _assert_raw_text(HOSTILE_REVIEW_BODY, stored[0].body, context=f"review {created.id}")
+
+
 # -- 8. capability gating (D10) ------------------------------------------------------------------
 def check_capability_gating(profile: AdapterProfile) -> None:
     """Writes require their capability, and a refusal happens before any request is sent."""
@@ -459,6 +582,30 @@ def check_capability_gating(profile: AdapterProfile) -> None:
             assert after == before, (
                 f"{op} refused only after sending {after - before} HTTP request(s); capability "
                 "gating must precede the request"
+            )
+
+    # G08 D5: an optional read is gated exactly like a write — refusal, then nothing sent.
+    for op, needed in OPTIONAL_READ_OPS.items():
+        if needed in profile.capabilities:
+            continue
+        refused = _remote_error(
+            partial(_invoke_optional_read, declared, op),
+            context=f"{op} on an adapter without the {needed.value} capability",
+        )
+        assert refused.kind is RemoteErrorKind.FORBIDDEN, (
+            f"{op} without {needed.value} must be forbidden — an empty page would invent a fact"
+        )
+        if counter is not None:
+            before = counter()
+            refused_gated = _remote_error(
+                partial(_invoke_optional_read, gated, op),
+                context=f"{op} on the gated read-only adapter",
+            )
+            after = counter()
+            assert refused_gated.kind is RemoteErrorKind.FORBIDDEN
+            assert after == before, (
+                f"{op} refused only after sending {after - before} HTTP request(s); a gated read "
+                "must be refused before the request"
             )
 
 
@@ -526,7 +673,10 @@ def check_write_honesty_submit_review(profile: AdapterProfile) -> None:
         )
     facts = profile.facts
     writer = profile.make_adapter()
-    review = writer.submit_review(facts.review_number, ReviewEvent.COMMENT, "conformance review")
+    review = writer.submit_review(
+        facts.review_number,
+        ReviewSubmission(event=ReviewEvent.COMMENT, body="conformance review"),
+    )
     assert isinstance(review, Review)
     assert review.state is ReviewState.COMMENTED
     reviews = profile.read_back(writer).list_reviews(facts.review_number)
@@ -629,8 +779,10 @@ CHECKS: tuple[Check, ...] = (
     Check("error_normalisation", check_error_normalisation),
     Check("cursor_query_binding", check_cursor_query_binding),
     Check("pagination", check_pagination),
+    Check("forks_read", check_forks_read),
     Check("raw_body_preservation", check_raw_body_preservation),
     Check("raw_body_preservation:write", check_raw_body_preservation_write),
+    Check("raw_body_preservation:review", check_raw_body_preservation_review),
     Check("capability_gating", check_capability_gating),
     Check("write_honesty:post_comment", check_write_honesty_post_comment),
     Check("write_honesty:create_pull_request", check_write_honesty_create_pull_request),
@@ -646,6 +798,7 @@ CHECK_NAMES: tuple[str, ...] = tuple(check.name for check in CHECKS)
 REQUIRED_CHECK_FAMILIES: tuple[str, ...] = (
     "capabilities",
     "read_surface",
+    "forks_read",
     "error_normalisation",
     "cursor_query_binding",
     "pagination",
@@ -661,6 +814,7 @@ __all__ = [
     "CHECKS",
     "CHECK_NAMES",
     "GATING_MARKER",
+    "HOSTILE_REVIEW_BODY",
     "IDEMPOTENCY_MARKER",
     "RAW_WRITE_MARKER",
     "REQUIRED_CHECK_FAMILIES",

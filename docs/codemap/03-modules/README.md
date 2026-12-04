@@ -49,11 +49,11 @@
 | L0 | [scheduler](scheduler.md) | `src/postel_studio/storage/run_queue.py` | 532 | R08：`runs` 队列的唯一 SQL 写入口（事务 claim、CAS 迁移、重启恢复 + 原因审计、tombstone Bot 兜底；读 `bots.deleted_at`） |
 | L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/runs.py` | 639 | R08：单进程 run 调度策略（七状态机、claim/dispatch、per-M4 one-active-run-per-Bot 的 `BUSY`、restart→interrupted、cancel 委托 abort、resume 从 checkpoint；**不碰 SQLite**） |
 | L1 | [scheduler](scheduler.md) | `src/postel_studio/scheduler/__init__.py` | 71 | R08：调度包公开面（只 re-export；不装配 store） |
-| L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 285 | G01：PRP 归一化类型（17 §2 的 12 个类型 + 3 个登记形状 + 7 个枚举，**无 IO**） |
+| L0 | [remote](remote.md) | `src/postel_studio/remote/types.py` | 331 | G01：PRP 归一化类型（17 §2 的 13 个类型 + 4 个登记形状 + 7 个枚举，**无 IO**） |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/errors.py` | 139 | G01：7 类错误分类（封闭）+ 到 07 §1.3 的非单射投影 + `retry_after` 不变量 |
 | L0 | [remote](remote.md) | `src/postel_studio/remote/pagination.py` | 135 | G01：不透明 cursor 编解码 + 查询绑定 + `page_of` 切片 |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 226 | G01：`RemoteAdapter` Protocol（12 读 + 3 写）+ capability 门控 |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 617 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/adapter.py` | 260 | G01：`RemoteAdapter` Protocol（13 读，含 1 个可选读 + 3 写）+ capability 门控 |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/fake.py` | 672 | G01：确定性内存假适配器 + 夹具 + 故障注入（G06/G07 conformance 起点） |
 | L0 | [security](security.md) | `src/postel_studio/security/redact.py` | 145 | G02：唯一的凭据脱敏实现（纯正则，无 IO） |
 | L0 | [security](security.md) | `src/postel_studio/security/vault.py` | 572 | G02：AES-256-GCM vault + keyring/机器绑定 keyfile + fail-closed |
 | L0 | [markers](markers.md) | `src/postel_studio/markers/tokens.py` | 145 | G05：ULID 基元 + `<postel-b-ULID>` / `<postel-m-ULID>` 标记语法（纯） |
@@ -65,13 +65,13 @@
 | L0 | [markers](markers.md) | `src/postel_studio/markers/__init__.py` | 140 | G05：纯公开面（`__all__`；故意不导出 store，避免拉起 SQLite） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/transport.py` | 207 | G02：唯一 urllib transport（4xx/5xx 是响应，超时才是异常） |
 | L1 | [github](github.md) | `src/postel_studio/remote/github/errors.py` | 150 | G02：GitHub 状态 → 7 类 PRP 错误 + `retry_after` + 错误体脱敏 |
-| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1053 | G02/G04：GitHub `RemoteAdapter`——12 读（cursor/ETag）+ `GitHubAdapter` 2 写（marker 幂等、限流重试） |
+| L1 | [github](github.md) | `src/postel_studio/remote/github/adapter.py` | 1182 | G02/G04：GitHub `RemoteAdapter`——13 读（cursor/ETag；含可选读 forks）+ `GitHubAdapter` 3 写（marker 幂等、限流重试、评审提交） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/retry.py` | 109 | G04：写面 `RetryPolicy`——有界次数、`Retry-After`、加性抖动、指数退避（纯算术，无 IO） |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/oauth.py` | 674 | G02：PKCE loopback + device flow + refresh + `GET /user` 校验 |
 | L0 | [github](github.md) | `src/postel_studio/remote/github/account.py` | 215 | G02：token-free 三态账户 JSON（D03 前的临时落点） |
-| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 735 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
+| L2 | [github](github.md) | `src/postel_studio/remote/github/service.py` | 746 | G02/G04：auth + read + write 门面（401 刷新一次重放、边界脱敏；V06 加 `git_credential()`） |
 | L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 217 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
-| L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 730 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
+| L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 765 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 147 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
 | L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1011 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 4049 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
@@ -101,7 +101,7 @@
 | L0 | [sync](sync.md) | `src/postel_studio/domain/sync.py` | 250 | V06：remote-sync 词汇——11 个状态的闭集 + 每状态固定文案 + `BranchSync`/`FetchResult`/`PushResult` 三个冻结结果 + 三个纯判定（**无 IO**） |
 | L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 604 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [worktree-service](worktree-service.md) | `src/postel_studio/worktree_service.py` | 870 | V07：**一个**工作区取得路径——V03 的工作流分支 + V02 的行/租约 + S7 的 git 面；含两次就地搬家（占位分支迁移 D4、集成后交给新工作流 D6）（**不碰 api/web**） |
-| L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1003 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
+| L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1009 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 165 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 136 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets.py` | 18097 | 页面 HTML + 内联 JS（S3 仓库区 … S18 八态；U01a 左栏三段 + 分组折叠；U01b 拖拽/菜单/弹窗/右栏收起/日志；U02 会话表面：流式/工具卡/审批卡/停止/历史/群聊/仓库 Bots/右栏六页签；**U07 设置弹窗（五个真设置 + M5 禁用其余 + 活 system 主题）与左栏页脚**；U03 提及：`@` 候选面板 → 可见名字 + 不可见 `<postel-m-ULID>` marker、输入条 chip、排队规则、失败重试、墓碑/未解析 chip） |

@@ -43,6 +43,7 @@ from postel_studio.remote import (
     RemoteErrorKind,
     RepoRef,
     ReviewEvent,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -228,8 +229,17 @@ def _check_create_pull_request(adapter_: LocalGitAdapter) -> None:
 @_contract("submit_review")
 def _check_submit_review(adapter_: LocalGitAdapter) -> None:
     with pytest.raises(RemoteError) as caught:
-        adapter_.submit_review(1, ReviewEvent.COMMENT, "note")
+        adapter_.submit_review(1, ReviewSubmission(event=ReviewEvent.COMMENT, body="note"))
     assert caught.value.kind is RemoteErrorKind.FORBIDDEN
+
+
+@_contract("list_forks")
+def _check_list_forks(adapter_: LocalGitAdapter) -> None:
+    """G08 D5: the optional read is ``forbidden``, **not** an honest-looking empty page."""
+    with pytest.raises(RemoteError) as caught:
+        adapter_.list_forks()
+    assert caught.value.kind is RemoteErrorKind.FORBIDDEN
+    assert "forks_read" in str(caught.value)
 
 
 def _protocol_operations() -> set[str]:
@@ -345,10 +355,16 @@ def test_local_write_ops_differ_from_the_fake(contract_repo: FixtureRepo) -> Non
         )
     assert caught.value.kind is RemoteErrorKind.FORBIDDEN
 
-    review = fake.submit_review(2, ReviewEvent.COMMENT, "note")
+    review = fake.submit_review(2, ReviewSubmission(event=ReviewEvent.COMMENT, body="note"))
     assert review.state
     with pytest.raises(RemoteError) as caught:
-        local.submit_review(2, ReviewEvent.COMMENT, "note")
+        local.submit_review(2, ReviewSubmission(event=ReviewEvent.COMMENT, body="note"))
+    assert caught.value.kind is RemoteErrorKind.FORBIDDEN
+
+    forks = fake.list_forks()
+    assert forks.items, "the fully capable fake really lists forks (G08)"
+    with pytest.raises(RemoteError) as caught:
+        local.list_forks()
     assert caught.value.kind is RemoteErrorKind.FORBIDDEN
 
     assert fake.capabilities() == ALL_CAPABILITIES
@@ -357,6 +373,7 @@ def test_local_write_ops_differ_from_the_fake(contract_repo: FixtureRepo) -> Non
         Capability.COMMENT,
         Capability.PULL_REQUEST,
         Capability.REVIEW,
+        Capability.FORKS_READ,
     }
 
 

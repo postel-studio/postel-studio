@@ -138,6 +138,10 @@ class ConformanceFacts:
     review_number: int = 1
     #: Review ids in platform order.
     review_ids: tuple[str, ...] = ()
+    #: Every fork as ``owner/name``, newest first (the order ``list_forks`` documents). Empty when
+    #: the platform has no fork list; a profile that advertises ``forks_read`` must fill it and the
+    #: fixture must span more than one page (G08 D1/D5).
+    forks: tuple[str, ...] = ()
     #: head/base pair for ``create_pull_request`` (must not collide with an existing open PR).
     create_head: str = ""
     create_base: str = ""
@@ -228,6 +232,16 @@ class AdapterProfile:
             raise ValueError(f"{self.name}: issue support needs an issue_page")
         if ObjectKind.REVIEW in self.object_support and not self.facts.review_ids:
             raise ValueError(f"{self.name}: review support needs review_ids")
+        if Capability.FORKS_READ in self.capabilities and not self.facts.forks:
+            raise ValueError(
+                f"{self.name}: a forks_read capability needs the fork fixture (otherwise "
+                "forks_read could silently pass on an invented empty page)"
+            )
+        if self.facts.forks and len(self.facts.forks) <= self.facts.page_size:
+            raise ValueError(
+                f"{self.name}: the fork fixture must span more than one page "
+                f"({len(self.facts.forks)} forks, page_size {self.facts.page_size})"
+            )
         if Capability.PULL_REQUEST in self.capabilities and (
             not self.facts.create_head or not self.facts.create_base
         ):

@@ -15,13 +15,14 @@ from __future__ import annotations
 from postel_studio.remote import (
     Comment,
     Commit,
+    ForkSummary,
     MarkerEnvelope,
     Page,
     PullRequest,
     RemoteError,
     RemoteErrorKind,
     Review,
-    ReviewEvent,
+    ReviewSubmission,
 )
 from postel_studio.remote.adapter import require_capability
 from postel_studio.remote.fake import FakeRemoteAdapter
@@ -95,7 +96,7 @@ class QueryIgnoringCursorAdapter(FakeRemoteAdapter):
 class ClaimedButRefusedAdapter(FakeRemoteAdapter):
     """Advertises ``review`` but refuses every submission: capability lying backwards."""
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review:
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
         raise RemoteError(
             RemoteErrorKind.FORBIDDEN,
             "the review write path is advertised but not implemented",
@@ -103,8 +104,21 @@ class ClaimedButRefusedAdapter(FakeRemoteAdapter):
         )
 
 
+class InventedForksAdapter(FakeRemoteAdapter):
+    """Advertises ``forks_read`` and returns an empty page: the "0 forks" lie (G08 D5).
+
+    This is the exact shape a lazy adapter would ship — the capability is declared so the page shows
+    the forks tab, and the list is honest-looking but empty. ``forks_read`` is the only check that
+    can catch it: the capability gate is satisfied, the type is right, the page is a ``Page``.
+    """
+
+    def list_forks(self, page: str | None = None) -> Page[ForkSummary]:
+        return Page.empty()
+
+
 __all__ = [
     "ClaimedButRefusedAdapter",
+    "InventedForksAdapter",
     "LyingCommentAdapter",
     "MarkerMutatingAdapter",
     "QueryIgnoringCursorAdapter",

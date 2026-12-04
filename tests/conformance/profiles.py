@@ -218,6 +218,7 @@ def _fake_facts() -> ConformanceFacts:
         comment_body=DEMO_BOT_BODY,
         review_number=1,
         review_ids=("5001",),
+        forks=("mallory/example", "ada/example", "grace/example-fork"),
         create_head="main",
         create_base="v0.1.0",
     )
@@ -297,7 +298,7 @@ def local_profile(
     *,
     expected_commits: tuple[str, ...],
 ) -> AdapterProfile:
-    """The offline local git adapter (G06): read-only, with no PR/issue/review/comment data."""
+    """The offline local git adapter (G06): read-only; no PR/issue/review/comment/fork data."""
 
     def make() -> RemoteAdapter:
         return LocalGitAdapter(root, page_size=CONFORMANCE_PAGE_SIZE)
@@ -372,6 +373,14 @@ def local_profile(
             "write_honesty:submit_review": (
                 "no review capability: there is no local review store (17 §4.1)"
             ),
+            "raw_body_preservation:review": (
+                "no review capability, so there is no submitted review body to preserve; the "
+                "refusal is asserted by capability_gating"
+            ),
+            "forks_read": (
+                "no forks_read capability: a local repository has no fork relationship to list "
+                "(G08 D5), so list_forks refuses instead of inventing an empty page"
+            ),
             "write_idempotency:post_comment": (
                 "no comment capability, so there is no post_comment retry contract to prove"
             ),
@@ -416,7 +425,7 @@ def _github_adapter(
 
 
 def github_profile(server: FakeGitHub) -> AdapterProfile:
-    """The GitHub adapter (G02/G04): read + comment + pull_request; `review` absent by U31."""
+    """The GitHub adapter (G02/G04/G08): every capability the suite checks; no documented skip."""
 
     def make() -> RemoteAdapter:
         return _github_adapter(server)
@@ -496,6 +505,7 @@ def github_profile(server: FakeGitHub) -> AdapterProfile:
             comment_body=RAW_COMMENT_BODY,
             review_number=1,
             review_ids=("5001", "5002"),
+            forks=("mallory/demo", "ada/demo", "grace/demo-fork"),
             create_head="test",
             create_base="main",
         ),
@@ -517,12 +527,9 @@ def github_profile(server: FakeGitHub) -> AdapterProfile:
             RemoteErrorKind.PLATFORM: platform,
         },
         unreachable_kinds={},
-        expected_skips={
-            "write_honesty:submit_review": (
-                "the GitHub adapter does not declare review (U31/17 §4); capability_gating proves "
-                "the refusal"
-            ),
-        },
+        # G08: no documented exception left — GitHub declares every capability the suite checks,
+        # so an unexpected skip here is a regression, not a platform shape.
+        expected_skips={},
         marker_idempotency=True,
         seed_foreign_comment=seed_foreign_comment,
     )

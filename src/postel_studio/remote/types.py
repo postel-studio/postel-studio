@@ -27,12 +27,26 @@ from typing import Self
 
 
 class Capability(StrEnum):
-    """What an adapter is allowed to do (17 §2). Values are the document's literals."""
+    """What an adapter is allowed to do (17 §2). Values are the document's literals.
+
+    G08 adds two names:
+
+    - :attr:`FORKS_READ` — a genuinely new literal (``forks_read``) for the first *optional read*
+      (G08 D5): an adapter that cannot observe the fork relationship refuses ``list_forks``
+      instead of inventing an empty list;
+    - :attr:`REVIEW_WRITE` — the M5 plan's name for the review write. It is an **alias of the same
+      value** as :attr:`REVIEW`, not a second bit: doc 17 §2 froze ``review`` as the write
+      capability and G01 D11 built ``WRITE_OP_CAPABILITY`` on it, so two literals would let a page
+      check one flag while an adapter guards the other. ``Capability.REVIEW_WRITE is
+      Capability.REVIEW`` is pinned by a test.
+    """
 
     READ = "read"
     COMMENT = "comment"
     PULL_REQUEST = "pull_request"
     REVIEW = "review"
+    REVIEW_WRITE = "review"
+    FORKS_READ = "forks_read"
 
 
 #: A set of capability flags. ``RepoRef.capabilities`` carries it so the UI can hide unsupported
@@ -171,6 +185,23 @@ class FileContent:
 
 
 @dataclass(frozen=True, slots=True)
+class ForkSummary:
+    """One fork of the bound repository (G08 D2 / doc 17 §2).
+
+    The PRP shape, not GitHub's fork payload: who forked, what the fork is called, when it appeared
+    and where a human opens it. ``id`` is the **fork repository's** platform id, opaque like every
+    other id (D5). The list is paginated (``Page[ForkSummary]``) because a popular repository's
+    fork list is long; ``created_at`` is ISO-8601 UTC (D4) like every other timestamp.
+    """
+
+    id: str
+    owner: str
+    name: str
+    url: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
 class PullRequest:
     """A pull request (17 §2).
 
@@ -261,6 +292,21 @@ class CreatePullRequestInput:
     title: str
     body: str
     draft: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewSubmission:
+    """The argument object of ``submitReview`` (G08 D3, doc 17 §3).
+
+    ``body`` is **the text the user typed**. The Bot's invisible marker (doc 14 §2) is appended by
+    the *caller* before the body reaches the adapter — the adapter carries the body verbatim, it
+    never adds, strips or re-serialises a marker (G08 D6). Two fields in one frozen object on
+    purpose: positional ``(event, body)`` are both strings and silently swappable, and
+    ``create_pull_request`` already takes a params object (G04 D4).
+    """
+
+    event: ReviewEvent
+    body: str
 
 
 @dataclass(frozen=True, slots=True)
