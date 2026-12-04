@@ -379,7 +379,7 @@ this section against them.
 | Gitee/GitCode production adapters | the seam + conformance runner are documented; no production adapter is in scope | [21](21-prp-adapter-seam.md) |
 | E8 X01–X04 (routines, multi-space, adapters, always-on sessions) | stretch; each starts only after M5 and amends §1.1 | §11 |
 
-**Not done** (no artefact, no M5 plan):
+**Not done at M4** (C06 has no M5 plan; R09 was picked up by M5 and shipped there):
 
 - **C06 — split the append-only shared files.** Approved 2026-11-30, queued as the first process
   chore; it was never started. Reason: it touches exactly the three files every in-flight wave was

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import warnings
 from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Final
@@ -82,6 +83,7 @@ from postel_studio.runtime.events import (
 )
 from postel_studio.runtime.fake import (
     FAKE_ERROR_MESSAGE,
+    FakeProvider,
     FakeStep,
     canonical_script,
     error_script,
@@ -101,7 +103,6 @@ from postel_studio.runtime.providers import (
     FinishChunk,
     ProviderCapabilities,
     ProviderChunk,
-    ProviderError,
     ProviderErrorCode,
     ProviderRequest,
     TextChunk,
@@ -254,17 +255,22 @@ class ConformanceProvider:
         """Serve the next script (or the last one again) and record the request."""
         self.requests.append(request)
         script = self._scripts.pop(0) if len(self._scripts) > 1 else self._scripts[0]
-        return self._iterate(script)
+        return self._iterate(script, request)
 
-    async def _iterate(self, script: tuple[FakeStep, ...]) -> AsyncIterator[ProviderChunk]:
+    async def _iterate(
+        self, script: tuple[FakeStep, ...], request: ProviderRequest
+    ) -> AsyncIterator[ProviderChunk]:
+        # The chunks are served by R02's shipped FakeProvider, so its capability-honesty check
+        # and its "a scripted ProviderError raises in place" semantics are inherited, not
+        # re-implemented; this wrapper only adds request recording and the optional hold point.
         try:
-            for index, step in enumerate(script):
+            index = 0
+            async for chunk in FakeProvider(script=script).stream(request):
                 if self._hold is not None and index == self._hold:
                     self.blocked.set()
                     await asyncio.Event().wait()  # only an abort ends this `anext`
-                if isinstance(step, ProviderError):
-                    raise step
-                yield step
+                yield chunk
+                index += 1
         finally:
             self.closed = True
 
@@ -1043,6 +1049,7 @@ async def _hold_before_first_token() -> None:
     terminal = assert_single_terminal(events)
     assert isinstance(terminal, RunCancelledEvent) and terminal.reason == "aborted"
     assert of_type(events, TextDoneEvent) == [] and of_type(events, TurnDoneEvent) == []
+    assert len(of_type(events, TurnStartedEvent)) == 1, "the interrupt stops within one turn"
     assert harness.provider.closed, "the cancelled provider stream must be released (R07 D2)"
     assert len(harness.provider.requests) == 1
 
@@ -1074,6 +1081,7 @@ async def _hold_mid_stream() -> None:
         "no half-closed text.done for the interrupted round"
     )
     assert of_type(events, TurnDoneEvent) == []
+    assert len(of_type(events, TurnStartedEvent)) == 1, "the interrupt stops within one turn"
     assert harness.provider.closed
 
 
@@ -1104,6 +1112,7 @@ async def _no_tool_after_interrupt() -> None:
     assert len(executor.calls) == 1, "the second parallel body never executes"
     assert of_type(events, ToolDoneEvent) == [], "an interrupted call gets no tool.done"
     assert len(of_type(events, ToolStartedEvent)) == 1
+    assert len(of_type(events, TurnStartedEvent)) == 1, "the interrupt stops within one turn"
     assert len(harness.provider.requests) == 1, "no second round after the interrupt"
 
 
@@ -1338,11 +1347,9 @@ async def _cached_exceeds_prompt() -> None:
     )
     events = await harness.run_to_end()
 
-    # The accounting is recorded once (that part of the contract holds) ...
-    assert len(of_type(events, UsageEvent)) == 1
+    # The only assertion here is the advertised invariant (recorded-once accounting is covered by
+    # usage/per-turn-sums-to-run), so an unexpected pass really means "F1 is stale".
     rounds = [event.usage for event in of_type(events, TurnDoneEvent) if event.usage is not None]
-    assert len(rounds) == 1
-    # ... but the advertised invariant does not: cached tokens are surfaced verbatim.
     for usage in (*rounds, *of_type(events, UsageEvent)):
         assert 0 <= usage.cached_tokens <= usage.prompt_tokens, (
             f"cached={usage.cached_tokens} > prompt={usage.prompt_tokens}: "
@@ -1808,13 +1815,25 @@ def test_the_runner_can_fail_and_flags_a_stale_expectation() -> None:
 
 
 def test_the_conformance_report_is_printed(report: Report, pytestconfig: pytest.Config) -> None:
-    """Print the checklist at the end of the module (visible without ``-s``)."""
+    """Print the checklist at the end of the module (visible without ``-s``).
+
+    Under xdist the test runs in a worker, whose terminal writes are swallowed; in that case the
+    one-line summary goes through the run's warning summary so the checklist is still visible in a
+    full-suite log. A focused ``pytest tests/test_r09_runtime_conformance.py`` prints the table.
+    """
     lines = report.table()
     reporter = pytestconfig.pluginmanager.getplugin("terminalreporter")
     write_line = getattr(reporter, "write_line", None)
-    if callable(write_line):
+    if callable(write_line) and not hasattr(pytestconfig, "workerinput"):
         write_line("")
         for line in lines:
             write_line(line)
         return
-    print("\n".join(lines))  # pragma: no cover - only without pytest's terminal reporter
+    warnings.warn(
+        pytest.PytestWarning(
+            f"R09 runtime conformance: {report.passed} passed, "
+            f"{report.expected_failures} expected-failure, {report.failed} failed "
+            f"({len(report.outcomes)} cases; run the module alone for the per-case table)"
+        ),
+        stacklevel=1,
+    )
