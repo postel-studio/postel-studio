@@ -24,10 +24,11 @@ from typing import Any, Final
 
 from postel_studio.api import errors
 from postel_studio.web import assets as _assets_module
+from tests.page_source import page_source
 
 # 反向注入的读取必须指向**实际加载的模块文件**（`PYTHONPATH` 指向副本时，硬编码仓库路径
 # 会让注入改不到断言目标，反向验证就永远绿）。
-ASSETS: Final = Path(_assets_module.__file__).read_text(encoding="utf-8")
+ASSETS: Final = page_source()
 REPO_ROOT: Final = Path(__file__).resolve().parents[1]
 
 

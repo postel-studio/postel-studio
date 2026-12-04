@@ -22,9 +22,9 @@ from postel_studio.storage.db import BotStore, CandidateStore, RepoStore
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # 注入框架前置 PYTHONPATH 到 src 副本：必须从**实际加载的模块**读源码，
 # 硬编码 REPO_ROOT 会让注入改不到断言目标（反向注入永远绿）。
-from postel_studio.web import assets as _assets_module  # noqa: E402
+from tests.page_source import page_source  # noqa: E402
 
-ASSETS = Path(_assets_module.__file__).read_text(encoding="utf-8")
+ASSETS = page_source()
 PAYLOAD_FIELDS = {
     "candidateId",
     "taskId",

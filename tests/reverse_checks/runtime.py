@@ -57,7 +57,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # ---- S15：显式重跑与 interrupted 终态封死（09 §2.1 的注册反向验证）----
     # test_recovery.py 从**实际加载的** assets 模块读源码，所以这里改副本确实能改到断言目标。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         "  function onTaskUpdated(data) {\n"
         "    if (!data || String(data.taskId) !== currentTaskId) { return; }",
         "  function onTaskUpdated(data) {\n"
@@ -85,7 +85,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S17 #2：Bot 放宽权限的冲突不再标记（静默放行）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         "    loadContext(botId);  // S17：选中 Bot 后读本次会注入的上下文清单",
         "    /* injected: 选 Bot 不再拉取上下文清单 */",
         _target_test("test_context_dom_contract", file="test_injection"),

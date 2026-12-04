@@ -13,7 +13,7 @@ from tests.reverse_checks.common import _target_test
 INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # ---- S12：收件箱的三条红线（页面是 assets.py 里的静态字符串）----
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         (
             '        inboxEl.dataset.state = "empty";\n'
             '        inboxState.textContent = "暂无待审变更";'
@@ -26,14 +26,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S12 #1：0 条候选时不再显示空态文案（空白被误认为页面坏了）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         '      inboxLink.className = "repo-inbox-link";',
         '      inboxLink.className = "repo-inbox-link hidden-tab";  # 注入：入口伪装成 tab',
         _target_test("test_no_new_top_level_tab_and_entry_uses_repo_row", file="test_inbox_list"),
         "S12 #2：收件箱入口不再是仓库条目下的链接（Q1 D1）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         '    if (filter !== "all") { params.reviewState = filter; }',
         "    // 注入：忽略筛选，服务端永远返回全部",
         _target_test("test_review_state_filter_returns_only_matching_rows", file="test_inbox_list"),
@@ -55,14 +55,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S18 #2：encode_error 不再脱敏（绝对路径/堆栈/凭据进帧）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '    <p id="audit-empty" hidden>这个 Bot 还没有权限裁决记录。</p>\n',
         "",
         _target_test("test_every_panel_declares_an_empty_state", file="test_states"),
         "S18 #3：审计面板的空态被拿掉（0 条时只剩空白）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/boot.py",
         'if (reason === "unreachable") { setState("disconnected", UNREACHABLE_TEXT, '
         "UNREACHABLE_HINT); }",
         'if (reason === "unreachable") { setState("disconnected", "已断开", UNREACHABLE_HINT); }',
@@ -70,14 +70,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S18 #4：连不上时不再说「内核不可达」（只留一句「已断开」）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         'request("audit.list", { botId: botId }, function (err, data) {',
         'request("audit.list", { botId: botId }, function (frame) {',
         _target_test("test_audit_callback_uses_err_data_shape", file="test_states"),
         "S18 #5：审计回调写回 (frame)（面板永远答「读取审计失败」）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         "  @media (prefers-color-scheme: light) {",
         "  @media (max-width: 1px) {",
         _target_test("test_page_declares_light_theme", file="test_states"),
@@ -85,14 +85,14 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     # ---- U01a：左栏的两条硬约束（折叠持久化 / 断连≠空；09 §2.1）----
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         "      window.localStorage.setItem(RAIL_STORAGE_KEY, JSON.stringify(next));\n",
         "      void next;   // 注入：折叠状态不再落盘\n",
         _target_test("test_page_rail_folders_persist_collapse_state", file="test_rail_shell"),
         "U01a #1：折叠状态不再写 localStorage（刷新后分组全展开，A4 的承诺被拆）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '      setRailState(kinds[i], "disconnected", "已断开：" + section.name + "未知");\n',
         '      setRailState(kinds[i], "ready", "已断开：" + section.name + "未知");\n',
         _target_test("test_page_rail_disconnected_is_not_empty", file="test_rail_shell"),
@@ -100,7 +100,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     # ---- U01b：后半边的两条硬约束（拖拽落库 / 右栏收起撑宽对话列；09 §2.1）----
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         '    var id = request("bot.update", { botId: botId, folderId: targetFolderId },'
         " function (err) {\n",
         "    var id = null;   // 注入：拖拽落点不再发 bot.update（只改 DOM，不落库）\n",
@@ -110,7 +110,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U01b #1：跨分组拖拽不再发 bot.update（刷新后回到旧分组，D20 的「drag persists」被拆）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         "  body.side-hidden #view-bot .rkb { grid-template-columns: minmax(0, 1fr) 0px; }\n",
         "  /* 注入：右栏收起不再把列宽收到 0px（对话列不会变宽） */\n",
         _target_test("test_page_panel_collapse_stretches_the_chat", file="test_u01b_shell"),
@@ -118,7 +118,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     # ---- U02：会话的两条硬约束（停止必须等终态 / 重连补齐必须幂等；09 §2.1）----
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/chat.py",
         # U18 wrapped the interrupt in a fan-out cancel (several Bots may be answering), so the
         # anchor is the *first* thing the stop path does: enter "stopping", then tell the kernel.
         "    surface.stopping = true;\n",
@@ -131,7 +131,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U02 #1：停止不等终态就写「已停止」（UI 自己的状态与 run.updated 打架，D6 被拆）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/chat.py",
         "          if (seq <= surface.lastSeq) { continue; }"
         "        // 幂等：重复的一页不重复插入\n",
         # 注入：去掉 seq 守卫，重复的一页会被再插一遍
@@ -144,7 +144,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 内核里的 `settings.json` 一个字节都没动，新的一跑也不会用新的 provider/model。
     # 目标测试断言的正是"唯一出口是 settings.set + 应答替换真值 + 失败回滚"这三点。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         '    request("settings.set", patch, function (err, data) {',
         "    var err = null, data = patch;  // 注入：不再发帧，只改本地对象\n"
         "    settingsSaving = false;",
@@ -155,7 +155,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 注入把侧栏密度两个按钮的 `disabled` 摘掉、只留 M5 标签：控件仍然"长得像能选"，
     # 但点了没有任何效果——这正是 D29 / Q13 明令禁止的"沉默无效"。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         '                  <button type="button" disabled aria-disabled="true"\n'
         '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
         '                  <button type="button" aria-disabled="true"\n'
@@ -167,7 +167,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 注入把 PR 页的**数据源**从本地候选换成远程 PR（原型那三条 mock 行的来处）。页面会立刻
     # 变成一个"远程 PR 列表"，而本地仓库根本没有这个面 —— D29 / Q16 明令禁止。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         'request("candidate.list", { repoId: repoId }, function (err, rows) {',
         'request("remote.pr.list", { repoId: repoId }, function (err, rows) {',
         _target_test(
@@ -179,7 +179,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # ---- U04 #2：Insights 不许出现原型里的假柱子（Q15/Q17）----
     # 注入把周桶的计数换成原型那句 `Math.sin`。图会立刻"好看"，但每个数字都是编的。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         "      if (index >= 0 && index < INS_WEEKS) { buckets[index] += 1; }",
         "      if (index >= 0 && index < INS_WEEKS) {"
         " buckets[index] += Math.sin(index) > 0 ? 2 : 0; }",
@@ -192,7 +192,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 审计文件是落盘数据，旧内核写进去的绝对路径会出现在用户截屏里；注入摘掉渲染层的擦除，
     # 目标测试同时断言「没有原样出现」。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         "        td.textContent = u04Redact(cells[c]);",
         "        td.textContent = cells[c];  // U04 注入：不再脱敏",
         _target_test("test_audit_rows_are_redacted_before_rendering", file="test_u04_repo_views"),
@@ -230,7 +230,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 换成名字分支，`test_rail_status_dot_comes_from_frame_state` 必须红：它会同时丢掉
     # "读的是 session 状态"这条断言，并撞上"函数体里不许出现 .name"这条。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         '    if (railSessionState[botId] === "active") { return RAIL_RUN_TEXT.running; }\n',
         "    // U01c 注入：状态点改成按名字推（原型自己的 bug）\n"
         '    var _injectedName = (botById(botId) || {}).name || "";\n'
@@ -242,12 +242,22 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     # 删掉 `--font` 的定义：`--cjk` 里那个 `var(--font)` 就回退到继承值，页面字体族悄悄变掉，
     # 而肉眼与字符串 grep 都不一定看得出来。目标测试断言的是定义本身。
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",'
         " Helvetica, Arial,\n"
         "      sans-serif;\n",
         "    /* U01c 注入：--font 定义被删（--cjk 的 var(--font) 静默回退） */\n",
         _target_test("test_page_defines_the_type_scale_tokens", file="test_u01c_rail"),
         "U01c #2：`--font` 未定义（T06：页面静默退回另一套字体族）",
+    ),
+    # ---- C13 #1：页面是**拼**出来的，不是第二份字面量（纯重构的硬不变量）----
+    # 注入把装配点换成「只取第一段」：代码还 import 得动、页面也不会抛错，但 `INDEX_HTML` 与
+    # `SECTIONS` 的相等关系断了 —— 这正是"以后有人把页面抄成一份塞回来"会留下的事故现场。
+    (
+        "postel_studio/web/assets/sections.py",
+        'INDEX_HTML: Final = "".join(SECTIONS)',
+        "INDEX_HTML: Final = SECTIONS[0]",
+        _target_test("test_index_html_is_the_join_of_sections", file="test_c13_page_assembly"),
+        "C13 #1：INDEX_HTML 不再由 SECTIONS 拼出（装配点变成装饰品）",
     ),
 )

@@ -21,6 +21,7 @@ import pytest
 
 from postel_studio.api import errors, frames
 from postel_studio.web import assets
+from tests.page_source import page_source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = REPO_ROOT / "docs" / "design" / "07-api-contract.md"
@@ -254,12 +255,12 @@ def test_page_declares_light_theme() -> None:
 
 
 def test_page_gets_error_text_from_the_single_source() -> None:
-    """D1：页面里的表是注入的，`web/assets.py` 自己不再持有 `ERROR_TEXT`。"""
+    """D1：页面里的表是注入的，页面模块自己不再持有 `ERROR_TEXT`。"""
     page = _page()
     assert '"NOT_A_REPO": "不是 git 仓库"' in page
     assert '"FRAME_TOO_LARGE": "请求太大（单帧超过 1 MiB），拆小后再试"' in page
     assert not hasattr(assets, "ERROR_TEXT")
-    web_source = (SOURCE_ROOT / "web" / "assets.py").read_text(encoding="utf-8")
+    web_source = page_source()
     assert "ERROR_TEXT: Final" not in web_source
 
 
