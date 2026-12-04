@@ -99,7 +99,7 @@
 | L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
 | L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 817 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
 | L0 | [sync](sync.md) | `src/postel_studio/domain/sync.py` | 250 | V06：remote-sync 词汇——11 个状态的闭集 + 每状态固定文案 + `BranchSync`/`FetchResult`/`PushResult` 三个冻结结果 + 三个纯判定（**无 IO**） |
-| L0 | [trajectory](trajectory.md) | `src/postel_studio/domain/trajectory.py` | 225 | U21a：轨迹快照的纯构造/编码（§1.1 形状、端点只留 scheme+host+path、256 KiB 截断与显式标记；**无 IO**） |
+| L0 | [trajectory](trajectory.md) | `src/postel_studio/domain/trajectory.py` | 228 | U21a：轨迹快照的纯构造/编码（§1.1 形状、端点只留 scheme+host+path、256 KiB 截断与显式标记；**无 IO**） |
 | L3 | [workstreams](workstreams.md) | `src/postel_studio/workstream_service.py` | 604 | V03：分支分配（幂等 + 冲突码）、`abandon`（保分支）、查询、`main_moved`/`main_advanced` 新鲜度（数据，不 rebase）、V02 `AcquireRequest` 装配（**不碰 api/web**，D04b 才接帧） |
 | L3 | [worktree-service](worktree-service.md) | `src/postel_studio/worktree_service.py` | 870 | V07：**一个**工作区取得路径——V03 的工作流分支 + V02 的行/租约 + S7 的 git 面；含两次就地搬家（占位分支迁移 D4、集成后交给新工作流 D6）（**不碰 api/web**） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1009 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |

@@ -2,7 +2,7 @@
 
 - **里程碑** M5 · **切片** U21a（内核；界面是 U21b） · **Issue** [#145](https://github.com/postel-studio/postel-studio/issues/145)
 - **基线** `main = b69d4d4c1`（`0.4.3`，schema v13） · **分支** `feat/u21a-trajectory`
-- **上游**：M5-release（`docs/m5-plan` 分支）§7 第 1 行；[18-schema-v8](../18-schema-v8.md) §3/§6（迁移纪律）；[D09](D09-bot-roles.md) §6（v12 是最近的一步迁移模板）；[V09](V09-workspace-plan.md) §11.2（v13）；[07-api-contract](../07-api-contract.md) §1.2/§1.3
+- **上游**：[M5-release](M5-release.md) §7 第 1 行；[18-schema-v8](../18-schema-v8.md) §3/§6（迁移纪律）；[D09](D09-bot-roles.md) §6（v12 是最近的一步迁移模板）；[V09](V09-workspace-plan.md) §11.2（v13）；[07-api-contract](../07-api-contract.md) §1.2/§1.3
 - **下游**：U21b（页面 + JSONL 导出 + `thinking` 可见）读本切片的两帧；U05-S20 的审批卡可能复用 `trajectory.get` 的步骤列。
 - **写范围**：`storage/ domain/ api/` + 契约文档 + 测试。**不碰** `web/**`、`remote/**`。
 

@@ -30,9 +30,9 @@ Bot 身份——在 `RunsService._spec_for` 与 `NativeRunFactory.build` 里算�
 |---|---|---|---|
 | `SNAPSHOT_MAX_BYTES` | 33 | 序列化上限 256 KiB（UTF-8 字节，`07 §4.16` 的 caps） | `encode_run_snapshot`、测试 |
 | `base_url_host(raw)` | 48 | `scheme://host[:port]/path`：先过 `security.redact.redact_url`（掉 userinfo、凭据参数变 `***`），再用 `urlsplit` 丢掉 query/fragment；不是 URL 就答 `""` | `build_run_snapshot` |
-| `build_run_snapshot(…)` | 77 | 纯构造 §1.1 的字典（全关键字参数：签名里**没有** `api_key`，密钥进不来） | `NativeRunFactory._record_snapshot`、测试 |
-| `encode_run_snapshot(snapshot, *, max_bytes=…)` | 146 | 确定性序列化 + 截断：先按字符二分截 `system_prompt`，再兜底清 `tools`，仍超限抛错 | 同上 |
-| `decode_run_snapshot(json)` | 204 | 存回来的行 → dict；不是 JSON 对象就 `None`（不修复、不合成） | `TrajectoryService.get` |
+| `build_run_snapshot(…)` | 80 | 纯构造 §1.1 的字典（全关键字参数：签名里**没有** `api_key`，密钥进不来） | `NativeRunFactory._record_snapshot`、测试 |
+| `encode_run_snapshot(snapshot, *, max_bytes=…)` | 149 | 确定性序列化 + 截断：先按字符二分截 `system_prompt`，再兜底清 `tools`，仍超限抛错 | 同上 |
+| `decode_run_snapshot(json)` | 207 | 存回来的行 → dict；不是 JSON 对象就 `None`（不修复、不合成） | `TrajectoryService.get` |
 | `TRUNCATED_SYSTEM_PROMPT` / `TRUNCATED_TOOLS` | 37/38 | 截断标记的闭集（消费者按它分支，不许自造 token） | `encode_run_snapshot` |
 
 ## 符号表（`api/trajectory_rpc.py`）

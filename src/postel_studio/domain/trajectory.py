@@ -66,8 +66,11 @@ def base_url_host(raw: str) -> str:
     parts = urlsplit(cleaned)
     if not parts.scheme or not parts.netloc:
         return ""
-    host = parts.netloc.rsplit("@", 1)[-1]  # redact_url already dropped userinfo; belt and braces
-    if REDACTED in host:
+    # `redact_url` (called above) is the **one** implementation of the userinfo rule, so an `@`
+    # surviving into the authority means the string is malformed: fail closed instead of stripping
+    # it a second time (gate: `test_the_userinfo_strip_is_implemented_exactly_once`).
+    host = parts.netloc
+    if "@" in host or REDACTED in host:
         return ""
     # DNS names are case-insensitive, so the evidence is normalised the same way every time; the
     # path is kept byte-for-byte (some gateways route on it).
