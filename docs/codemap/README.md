@@ -72,6 +72,10 @@ runtime**（没有 agent 子进程，ACP 在 A01 已删除）、**85 个经 `dis
 | `web/` | 2 | 1 | 页面 + 内联 JS；`__init__` |
 | **合计** | **121** | **106** | **105 → 106：Q04 补上 `domain/repo_stats.py` 这一行** |
 
+> C13（M5 / issue #145）把 `web/assets.py` 按截面拆成 `web/assets/` 包（10 个文件，
+> `sections.py` 拼回同一个 `INDEX_HTML`）。上表是 **0.3.0** 的数字；页面的当前结构见
+> [03-modules/assets.md](03-modules/assets.md)。
+
 **121 = 106 个有独立索引行的文件 + 10 个包 `__init__.py`（纯 re-export/包标记）+ 5 个写在
 别的页面里的模块**：
 

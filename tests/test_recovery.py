@@ -42,9 +42,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CLI_BIN = Path(sys.executable).with_name("postel-studio")
 # 反向注入框架前置 PYTHONPATH 到 src 副本：必须从**实际加载的模块**读源码，
 # 硬编码 REPO_ROOT 会让注入改不到断言目标（反向注入永远绿）。
-from postel_studio.web import assets as _assets_module  # noqa: E402
+from tests.page_source import page_source  # noqa: E402
 
-ASSETS = Path(_assets_module.__file__)
 BOOT_TIMEOUT = 30.0
 STOP_TIMEOUT = 15.0
 
@@ -247,7 +246,7 @@ def test_task_latest_returns_newest_or_none(stores) -> None:
 
 def test_reconnect_restores_only_interrupted(stores) -> None:
     """D8：页面重连恢复只认 interrupted，绝不把 succeeded 伪装成当前任务。"""
-    source = ASSETS.read_text(encoding="utf-8")
+    source = page_source()
     body = source.split("function restoreInterruptedTask()", 1)[1].split("\n  }", 1)[0]
     assert 'data.state !== "interrupted"' in body
     assert "trackTask(" in body
@@ -256,7 +255,7 @@ def test_reconnect_restores_only_interrupted(stores) -> None:
 
 def test_task_interrupted_dom_contract() -> None:
     """DOM 契约：`interrupted` 态 + `#task-rerun` 按钮 + CSS 只在 interrupted 显隐。"""
-    source = ASSETS.read_text(encoding="utf-8")
+    source = page_source()
     for token in (
         'id="task-rerun"',
         'data-state="interrupted"',
@@ -273,7 +272,7 @@ def test_task_interrupted_dom_contract() -> None:
 
 def test_no_auto_rerun() -> None:
     """禁止事项 #4：重跑只在显式点击时发帧；事件/加载回调不得直接 dispatch。"""
-    source = ASSETS.read_text(encoding="utf-8")
+    source = page_source()
     # rerunTask 函数体只在按钮 click 上绑定，onTaskUpdated / setState 里没有调用
     rerun_body = source.split("function rerunTask()", 1)[1].split("\n  }", 1)[0]
     assert "submitTask()" in rerun_body

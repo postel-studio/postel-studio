@@ -51,7 +51,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S6 #4：进路径前不校验 bot 名字白名单（`..` 恰好 resolve 回 bots 根，越界断言拦不住）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         "      charterContent.textContent ="
         ' String(payload.content == null ? "" : payload.content);',
         '      charterContent.innerHTML = String(payload.content == null ? "" : payload.content);',
@@ -106,7 +106,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S8 #4：惰性播种复活（一个 GET 又开始落行 + 建目录，U17 第一半被推翻）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '        <option value="L2+">L2+ · 开本仓库 PR</option>\n'
         "      </select>\n"
         '      <div id="bot-create-actions">',

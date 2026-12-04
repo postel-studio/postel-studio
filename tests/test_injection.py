@@ -18,9 +18,8 @@ from postel_studio.orchestrator import CONTEXT_CONFLICT, EventHub, Orchestrator
 from postel_studio.storage import paths
 from postel_studio.storage.db import BotStore, LeaseStore, RepoStore, TaskStore
 from postel_studio.storage.paths import ensure_memory_space
-from postel_studio.web import assets as _assets_module
+from tests.page_source import page_source
 
-ASSETS = Path(_assets_module.__file__)
 REPO_ID = "0123456789ab"
 BOT_NAME = "builder"
 BOT_ID = f"{REPO_ID}/{BOT_NAME}"
@@ -178,7 +177,7 @@ def test_injected_text_is_marked_as_data(repo: Path) -> None:
 
 
 def test_context_dom_contract() -> None:
-    source = ASSETS.read_text(encoding="utf-8")
+    source = page_source()
     tokens = (
         'id="context"',
         'id="context-state"',

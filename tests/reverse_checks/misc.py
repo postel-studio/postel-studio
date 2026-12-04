@@ -128,7 +128,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     # ---- Q05：版本号只有两个事实源；页面/CLI 都是"槽位" ----
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         '<div class="st-nav-foot" id="st-nav-foot">Postel Studio · %%VERSION%%</div>',
         '<div class="st-nav-foot" id="st-nav-foot">Postel Studio · 0.2.0</div>',
         _target_test(

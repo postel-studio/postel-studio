@@ -11,13 +11,11 @@ as 3 chars; seq 14 body 1957 chars / 173 parts rendered as 5.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-PAGE = Path(__file__).resolve().parents[1] / "src" / "postel_studio" / "web" / "assets.py"
+from tests.page_source import page_source
 
 
 def _js() -> str:
-    return PAGE.read_text(encoding="utf-8")
+    return page_source()
 
 
 def test_render_chat_markdown_never_clears_its_host() -> None:

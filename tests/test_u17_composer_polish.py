@@ -17,13 +17,11 @@ stayed on screen with live-looking buttons.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-PAGE = Path(__file__).resolve().parents[1] / "src" / "postel_studio" / "web" / "assets.py"
+from tests.page_source import page_source
 
 
 def _page() -> str:
-    return PAGE.read_text(encoding="utf-8")
+    return page_source()
 
 
 # ---------------------------------------------------------------------------

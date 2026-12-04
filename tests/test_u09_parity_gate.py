@@ -30,10 +30,24 @@ SHOTS = REPO_ROOT / "docs" / "design" / "shots"
 
 
 def _assets_file() -> Path:
-    """`assets.py` 的**真实**路径（反向验证时 PYTHONPATH 会把它指到副本）。"""
+    """页面资产的**真实**路径（反向验证时 PYTHONPATH 会把它指到副本的包目录）。
+
+    C13：页面从单个 `assets.py` 拆成 `web/assets/` 包；门禁支持目录（用内核的装配函数
+    取被服务的字节），也接受 `.html`（种子 G3/G4 往被服务字节里塞话术）。
+    """
     from postel_studio.web import assets as assets_module
 
-    return Path(assets_module.__file__)
+    return Path(assets_module.__file__).resolve().parent
+
+
+def _served_page(tmp_path: Path, marker: str, replacement: str) -> Path:
+    """把**被服务的页面**写成一个 `.html` 文件，供种子 G3/G4 注入话术。"""
+    from postel_studio.web import assets as assets_module
+
+    assert marker in assets_module.INDEX_HTML
+    path = tmp_path / "assets.html"
+    path.write_text(assets_module.INDEX_HTML.replace(marker, replacement, 1), encoding="utf-8")
+    return path
 
 
 def _node() -> str:
@@ -144,15 +158,10 @@ def test_deleted_shot_artefact_is_red(tmp_path: Path) -> None:
 
 def test_mock_string_reintroduced_into_the_served_bytes_is_red(tmp_path: Path) -> None:
     """种子 G3：把原型 Actions 样例行塞进 `INDEX_HTML` → no-mock-leak 红。"""
-    assets = tmp_path / "assets.py"
-    text = _assets_file().read_text(encoding="utf-8")
-    marker = "<title>Postel Studio · 连接状态</title>"
-    assert marker in text
-    assets.write_text(
-        text.replace(
-            marker, "<title>Postel Studio · 连接状态 build · chore(release): 0.1.2</title>", 1
-        ),
-        encoding="utf-8",
+    assets = _served_page(
+        tmp_path,
+        "<title>Postel Studio · 连接状态</title>",
+        "<title>Postel Studio · 连接状态 build · chore(release): 0.1.2</title>",
     )
     result = _run_gate(tmp_path, assets=assets)
     assert result.returncode != 0
@@ -165,12 +174,10 @@ def test_mock_string_reintroduced_into_the_served_bytes_is_red(tmp_path: Path) -
 
 def test_placeholder_language_outside_the_allowlist_is_red(tmp_path: Path) -> None:
     """种子 G4（S09 的同一把尺）：新写一句 `TODO: 待补` 不在 allowlist 里 → 红。"""
-    assets = tmp_path / "assets.py"
-    text = _assets_file().read_text(encoding="utf-8")
-    marker = "<title>Postel Studio · 连接状态</title>"
-    assets.write_text(
-        text.replace(marker, "<title>Postel Studio · 连接状态 TODO: 待补</title>", 1),
-        encoding="utf-8",
+    assets = _served_page(
+        tmp_path,
+        "<title>Postel Studio · 连接状态</title>",
+        "<title>Postel Studio · 连接状态 TODO: 待补</title>",
     )
     result = _run_gate(tmp_path, assets=assets)
     assert result.returncode != 0

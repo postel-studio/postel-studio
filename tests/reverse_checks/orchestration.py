@@ -75,7 +75,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "S13 #2：迁移丢了状态 WHERE 与理由（竞态输家覆盖赢家）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '        <button id="candidate-reject" type="button">拒绝并说明</button>',
         '        <button id="candidate-merge" type="button">合并</button>',
         _target_test("test_no_merge_button_anywhere", file="test_review"),

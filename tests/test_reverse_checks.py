@@ -605,7 +605,7 @@ def test_u08_injected_defect_turns_the_target_test_red(
 
 U06_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/inbox.py",
         (
             '      ix.counts = payload.counts && typeof payload.counts === "object"'
             " ? payload.counts : null;"
@@ -616,7 +616,7 @@ U06_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U06 计数不是服务端的（U06-S04）：把 counts 换成从画出来的行里数",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/inbox.py",
         '      request("task.dispatch", { botId: botId, prompt: prompt }, function (err, data) {',
         "      (function (err, data) {  // 本地铸一个 taskId，不发帧",
         _target_test(
@@ -665,7 +665,7 @@ def test_u06_injected_defect_turns_the_target_test_red(
 # 单独守着，所以这里红的是**渲染**这一层。
 _U05_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/submission.py",
         '    if (mode === "delta") { params.roundNo = u05.round; }',
         '    if (mode === "delta") { /* injected: 不再要求轮次 */ }',
         _target_test(
@@ -675,7 +675,7 @@ _U05_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "delta 视图不再带 roundNo（全量与增量变成同一份补丁，Q7 开关作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/submission.py",
         (
             '    head.textContent = "集成被拒绝（" + String(outcome.refusalCode '
             '|| "INTEGRATION_BLOCKED") + "）";\n'
@@ -882,7 +882,7 @@ def test_v08_injected_defect_turns_the_target_test_red(
 
 _U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         '    request("remote.issue.list", params, function (err, data) {',
         "    (function (err, data) { data = { issues: [], nextCursor: null };",
         _target_test(
@@ -892,7 +892,7 @@ _U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U10 #1 / Issues 不读服务端（remote.issue.list 换成本地空页：U04-S24/S25 作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         '    request("task.list", params, function (err, data) {',
         "    (function (err, data) { data = { tasks: [], nextCursor: null };",
         _target_test(
@@ -902,7 +902,7 @@ _U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U10 #2 / Actions 不读服务端（task.list 换成本地空页：U04-S35 的「真 run」作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         '      window.localStorage.setItem(RAIL_COLLAPSE_KEY, collapsed === true ? "1" : "0");',
         "      void 0;  // 注入：收起只改本次 DOM，不落盘",
         _target_test(
@@ -912,7 +912,7 @@ _U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U10 #3 / 左栏收起不持久化（刷新后展开：U01a-S23 的「persist」作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/repo.py",
         "        if (href) {\n          link.href = href;",
         "        if (true) {\n          link.href = origin;",
         _target_test(
@@ -922,7 +922,7 @@ _U10_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U10 #4 / Q02 G2 复发：originUrl 直接进 href（javascript: 可执行）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/chat.py",
         "      if (!beforeSeq) { replayThreadEvents(surface); }",
         "      /* 注入：不重放 thread.events */",
         _target_test(
@@ -967,14 +967,14 @@ def test_u10_injected_defect_turns_the_target_test_red(
 
 _U09_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         "<title>Postel Studio · 连接状态</title>",
         "<title>Postel Studio · 连接状态 build · chore(release): 0.1.2</title>",
         _target_test("test_static_gate_is_green_on_the_tree", file="test_u09_parity_gate"),
         "U09 #1 / 原型的 Actions 样例行进了被服务字节（U09-S10 作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/shell.py",
         "<title>Postel Studio · 连接状态</title>",
         "<title>Postel Studio · 连接状态 TODO: 待补</title>",
         _target_test("test_static_gate_is_green_on_the_tree", file="test_u09_parity_gate"),
@@ -1077,7 +1077,7 @@ def test_d08_injected_defect_turns_the_target_test_red(
 
 _U11_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         '    if (pvKey) { pvKey.value = ""; }\n    if (pvKeyHint) {',
         '    if (pvKey) { pvKey.value = (provider && provider.apiKey) || ""; }'
         "\n    if (pvKeyHint) {",
@@ -1085,7 +1085,7 @@ _U11_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U11 #1 / 编辑弹窗把密钥回读到页面上（U11-S07 作废）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         "      if (err) { pvProbeFail(err, target || baseUrl); return; }",
         "      if (err) { pvProbeSuccess({ models: [], count: 0 }); return; }",
         _target_test(
@@ -1138,7 +1138,7 @@ def test_u11_injected_defect_turns_the_target_test_red(
 
 _U12_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         "    mpWrite({ defaultProvider: String(providerId), defaultModel: String(modelId) });",
         "    /* 注入：选择不再落盘 */\n    mpClose(true);",
         _target_test(
@@ -1148,7 +1148,7 @@ _U12_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U12 #1 / 选择不落盘（点完标签变了，下一跑仍是旧模型）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/settings.py",
         '          var id = String(model.modelId || "");\n          if (!id) { continue; }',
         '          var id = String(model.modelId || "default");',
         _target_test(

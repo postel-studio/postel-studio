@@ -45,7 +45,7 @@ def tree(tmp_path: Path) -> Path:
         "api/frames.py",
         "api/gateway.py",
         "api/repository.py",
-        "web/assets.py",
+        "web/assets/__init__.py",
     ):
         _write(package / rel, CLEAN)
     return root

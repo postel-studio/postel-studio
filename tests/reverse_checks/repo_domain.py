@@ -192,7 +192,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "D12 #4：解析 ref 去掉 ^{commit}（tree id 不再被拒）",
     ),
     (
-        "postel_studio/web/assets.py",
+        "postel_studio/web/assets/motion.py",
         "      row.textContent = lines[i];     // 不可信文本：只进 textContent\n",
         "      row.innerHTML = lines[i];\n",
         _target_test("test_page_never_uses_inner_html", file="test_diff"),

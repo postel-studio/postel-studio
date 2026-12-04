@@ -21,9 +21,9 @@ from postel_studio.domain.models import (
     review_transition_ok,
 )
 from postel_studio.storage.db import CandidateStore, RepoStore
-from postel_studio.web import assets as _assets_module
+from tests.page_source import page_source
 
-ASSETS = Path(_assets_module.__file__).read_text(encoding="utf-8")
+ASSETS = page_source()
 
 
 class RecordingHub:

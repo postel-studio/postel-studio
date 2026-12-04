@@ -570,7 +570,13 @@ def check_manifest(world: World) -> None:
         metadata = archive.read(f"{dist}/METADATA").decode("utf-8")
         entry = archive.read(f"{dist}/entry_points.txt").decode("utf-8")
         db_source = archive.read(f"{PACKAGE}/storage/db.py").decode("utf-8")
-        page_source = archive.read(f"{PACKAGE}/web/assets.py").decode("utf-8")
+        # C13：页面是 `web/assets/` 包（`sections.py` 拼回 `INDEX_HTML`），不是一个 .py。
+        page_files = sorted(
+            name
+            for name in names
+            if name.startswith(f"{PACKAGE}/web/assets/") and name.endswith(".py")
+        )
+        page_source = "".join(archive.read(name).decode("utf-8") for name in page_files)
 
     forbidden = [
         name
@@ -585,7 +591,9 @@ def check_manifest(world: World) -> None:
     ]
     if forbidden:
         raise CheckFailedError(f"wheel 里出现不该发布的条目：{forbidden[:8]}")
-    for required in (f"{PACKAGE}/web/assets.py", f"{PACKAGE}/storage/db.py", f"{dist}/RECORD"):
+    if not page_files:
+        raise CheckFailedError(f"wheel 缺运行期资产：{PACKAGE}/web/assets/*.py")
+    for required in (f"{PACKAGE}/storage/db.py", f"{dist}/RECORD"):
         if required not in names:
             raise CheckFailedError(f"wheel 缺运行期资产：{required}")
     if "%%VERSION%%" not in page_source:
