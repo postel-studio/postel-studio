@@ -170,4 +170,4 @@ if read_lock_pid(path) == os.getpid():
 
 > ⚠️ `test_overwrites_stale_lock_when_pid_is_dead` 在 S2 期间报过**一次**偶发失败
 > （`FileNotFoundError: server.json`），之后连跑 12 轮未复现。**未定位根因**，见
-> [06-pitfalls §已知未决](../06-pitfalls.md#已知未决问题)。
+> [06-pitfalls §已知未决](../06-pitfalls/era-4-sessions.md#已知未决问题)。

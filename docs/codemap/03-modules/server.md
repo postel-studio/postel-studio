@@ -136,7 +136,7 @@ INFO: 127.0.0.1:51234 - "WebSocket /gateway/xxx?ticket=d9f3b91abf...  [accepted]
    **让内核直接起不来**；
 2. 只能在 `dictConfig` 执行完之后对 logger 对象 `addFilter`。
 
-见 [06-pitfalls §安全](../06-pitfalls.md#安全)。
+见 [06-pitfalls §安全](../06-pitfalls/era-1-bootstrap.md#安全)。
 
 ### 建设期的 `InterruptedError`：`try` 必须盖住整段启动（S19 修）
 

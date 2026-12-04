@@ -92,9 +92,9 @@ runtime**（没有 agent 子进程，ACP 在 A01 已删除）、**85 个经 `dis
 |---|---|
 | 快速搞清「一个请求怎么走到头」 | [01-overview](01-overview.md) §2（**≤2 跳**，见 §0.1） |
 | 加一个新 API 方法 | [04 §加方法](04-capabilities.md#加一个新方法ws-帧) → [05 §改协议](05-change-impact.md) → [protocol](03-modules/protocol.md) |
-| 加一个新前端能力 | [03/assets](03-modules/assets.md) → [06 §前端](06-pitfalls.md#前端) → 跑 `check.sh parity` |
-| 修「内核起不来」类问题 | [03/server](03-modules/server.md) → [06 §启动](06-pitfalls.md#启动与退出) |
-| 碰安全相关（令牌/路径/日志） | [05 §安全红线](05-change-impact.md#安全红线改动涉及以下任一必须逐条过) → [06 §安全](06-pitfalls.md#安全) → [security](03-modules/security.md) |
+| 加一个新前端能力 | [03/assets](03-modules/assets.md) → [06 §前端](06-pitfalls/era-1-bootstrap.md#前端) → 跑 `check.sh parity` |
+| 修「内核起不来」类问题 | [03/server](03-modules/server.md) → [06 §启动](06-pitfalls/era-1-bootstrap.md#启动与退出) |
+| 碰安全相关（令牌/路径/日志） | [05 §安全红线](05-change-impact.md#安全红线改动涉及以下任一必须逐条过) → [06 §安全](06-pitfalls/era-1-bootstrap.md#安全) → [security](03-modules/security.md) |
 | 改 schema / 迁移 | [storage-db](03-modules/storage-db.md) → [18](../design/18-schema-v8.md) → [upgrade-guide](../upgrade-guide.md) |
 | 接手某个 Issue 前 | [04](04-capabilities.md) + 对应 `docs/design/issues/S<N>.md` / `R<N>.md` / `D<N>.md` / `U<N>.md` |
 | 做 U 开头的 UI 切片（U01a/U01b/U01c/U02…U10） | [22 UI 对等清单](../design/22-ui-parity-checklist.md) —— 先看自己切片那几行，每行都写了「必须成立什么」和「用什么证明」；D29 门禁按行判定 |
