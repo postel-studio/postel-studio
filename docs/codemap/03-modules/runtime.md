@@ -34,7 +34,8 @@ stub runtime 与确定性 fake provider 是它的参照物，`LoopRuntime` 是�
 **重试**与 **usage 记账** 也放进同一个 loop：每次 in-flight await 都与 run 的取消事件赛跑（取消的是
 调用本身，不只是置一个 flag），`runtime/retry.py` 是纯算术的重试策略（sleep/rand 注入），usage 按
 「完成的 model round」累计一次、并在 error/cancel 终态前补一张累计快照。持久化与调度（R06/R08）、
-conformance（R09）仍然不在本包。
+conformance（R09）仍然不在本包：**R09 是测试级的单一 runner**，见下面
+[§R09](#r09--runtime-一致性套件测试级)。
 
 **为什么先做 R01**：M1 的用户可见链路（Bot 流式回答 → 工具卡片 → 停止）在实现之前先需要一个
 「一次运行 = 一串带 id 的 typed event」的共同语言；没有它，store、UI 和一致性测试会各自发明
@@ -676,6 +677,31 @@ usage 在 round 边界提交一次（`turn.done.usage` = 本轮，`usage` = 累�
 - **`runtime/retry.py` 是纯算术**：只 import 标准库 `random` 与 provider 错误码；gate-layers 登记为
   `_RUNTIME_PURE_FORBIDDEN`，别把 asyncio/时钟/IO 拖进去（sleep 由 loop 注入）。
 
+## R09 · runtime 一致性套件（测试级）
+
+R09 不加生产代码，只加**一个 runner + 一张 case 表 + 一份报告**，回答「跨切片」的问题：把
+`tests/test_r09_runtime_conformance.py` 的 26 个 case 通过**同一个**参数化 provider 驱动
+`LoopRuntime`，断言各切片测试各自只检查一半的不变量（恰好一个终态、approval 恰好执行一次、
+中断、usage 只记一次、错误归一）。规格（含 case 表、排除项与发现）在
+[R09-runtime-conformance](../../design/issues/R09-runtime-conformance.md)。
+
+| 部件 | 是什么 |
+|---|---|
+| `ConformanceProvider` | 每轮一条 `FakeProvider` 脚本、记录每个 `ProviderRequest`、可选 hold 点（中断用），`closed` 由生成器 `finally` 置位（证明取消后流被释放） |
+| `RecordingExecutor` | 真的 `ToolExecutor` 接缝：数**执行体**次数（不是数事件），可抛异常/阻塞，用来证明「恰好一次」与「中断后不再执行」 |
+| `RunDriver` | 把 run 放到 task 里，让消费者在 run 停住时 `ask` 决策或 `abort`（普通 `async for` 表达不了这两件事） |
+| `CASES` / `run_cases` | 有限枚举的 case 表（7 个 family）；runner **不 fail-fast**，逐条记 verdict |
+| `Report.table()` | 模块结束时打印的 check list：一行一个 case + `passed/expected-failure/failed` 汇总（D06 式的报告） |
+
+两条纪律值得记住：
+
+1. **expected failure 是表里声明的**（`Case.expected_failure`），不是 pytest marker：一条预期失败
+   突然变绿同样是失败（「finding 过期了」），未声明的失败也必须红——与 D06 的 skip contract 同构。
+2. **只断言合同、不修实现**。本切片发现两处 named gap（F1 provider usage 的 `cached_tokens` 不校验；
+   F2 turn loop 没有 context/history 增长规则，压缩是调用方 R06 的规则），都写进规格 §5，
+   由 `usage/cached-exceeds-prompt`（XFAIL）与 `context/loop-has-no-compaction`（pins 现状）固定；
+   改 runtime 不是 R09 的写范围。
+
 ## 测试
 
 | 测试文件 | 守什么 |
@@ -699,6 +725,7 @@ usage 在 round 边界提交一次（`turn.done.usage` = 本轮，`usage` = 累�
 | [`tests/test_runtime_approvals_loop.py`](../../../tests/test_runtime_approvals_loop.py) | **R05 端到端**：真实临时 worktree + `LoopRuntime` + `ToolRegistry` + `RuleApprovalGate` + `InMemoryApprovalPark`：deny 永不执行（审计为空/文件不存在）、auto 只读放行、ask→allow 只执行一次、ask→deny 回灌并继续、`scope=run` 抑制第二次 ask、无 park 保持 R03 fail-closed、parked abort/timeout 各一个终态、parked 期间换符号链接被 TOCTOU 拦住、网络命令在自动模式被拒、决策落 store |
 | [`tests/runtime_tools_util.py`](../../../tests/runtime_tools_util.py) | R04 测试脚手架（非测试文件）：真实临时 worktree / `git init` 仓库、`RecordingSink`/`FailingSink`、脚本化 provider 序列 |
 | [`tests/test_runtime_purity.py`](../../../tests/test_runtime_purity.py) | 纯模块 AST 无 IO/网络/上层；唯一网络文件是 `openai_chat.py`；包导入不加载适配器；gate-layers 逐文件登记 |
+| [`tests/test_r09_runtime_conformance.py`](../../../tests/test_r09_runtime_conformance.py) | **R09 一致性套件**：一个参数化 fake provider + 一张 26 条的 case 表（turn / tool / approval / interrupt / context / usage / failure）+ 一个不 fail-fast 的 runner；断言跨切片不变量（恰好一个终态及其 15 分支矩阵、tool 结果回灌下一轮历史、approval 恰好执行一次与二次决策/跨 run 拒绝、中断一个 turn 内结束且不再执行工具、压缩无损/loop 无 context 规则、usage 按轮求和且重试不双计、五种 provider 错误归一 + 已流出文本保留）；模块结束打印 check-list 报告 |
 | [`tests/test_bind.py::test_git_subprocess_shell_is_disabled`](../../../tests/test_bind.py) | 全包文本扫描：runtime 里不能出现子进程字面量（R01 踩坑） |
 | [`tests/provider_util.py`](../../../tests/provider_util.py) | 共享 `ProviderRequest` / drain 辅助（非测试文件） |
 | [`tests/openai_stub.py`](../../../tests/openai_stub.py) | 真实 `http.server` stub（非测试文件）：记录请求、脚本化状态/body/流式 chunk/延迟 |

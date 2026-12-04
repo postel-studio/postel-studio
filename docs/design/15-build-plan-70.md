@@ -195,7 +195,7 @@ DoD (09); "acceptance" below is the user-visible proof.
 | R06 | Sessions/transcripts + compaction | R03, D01 | restart resumes a session; transcript reload matches |
 | R07 | Interrupt/cancel/retry/usage | R03 | stop ends within a turn; retry is idempotent; usage recorded |
 | R08 | Single-process run scheduler (claim, state, checkpoint) | R03, D01 | restart-safe run states; no double dispatch |
-| R09 | Runtime conformance suite | R02–R08 | **not done as a separate slice** (2026-12-02): the acceptance is distributed across the per-slice suites (`tests/test_runtime_*.py`: contracts, fake provider, loop, tools, approvals, sessions, interrupt, compaction); D06 is the only dedicated conformance *runner* in the tree. See §4.2 accounting. |
+| R09 | Runtime conformance suite | R02–R08 | **shipped as a test-only slice (M5)**: one parameterised fake provider, one runner, one case table and one printed report (`tests/test_r09_runtime_conformance.py`, 26 cases over seven families); spec + findings in [R09-runtime-conformance](issues/R09-runtime-conformance.md). No production behaviour changed. |
 
 ### E2 — ACP removal
 
@@ -357,8 +357,9 @@ D01–D06, **D07**, G01, G02, G04–G07, V01–V06, **V07, V08**, U00 (the check
 C01–C05, C07–C09, C11, C12. Q01 is shipped as the combined acceptance run (no spec; see above).
 
 **Absorbed**: **G03** (GitHub read of PRs/issues/reviews/comments) → G02; the ID stays reserved.
-**U00** has no issue doc because the checklist *is* the artefact. **R09** is not "absorbed" — it is
-not done as a slice (below).
+**U00** has no issue doc because the checklist *is* the artefact. **R09** was never absorbed: it
+shipped in M5 as a test-only slice (spec + findings below and in
+[R09-runtime-conformance](issues/R09-runtime-conformance.md)).
 
 **Added mid-flight** (the amendment that added it): G03 was absorbed (E4 note), D04 split into
 D04a/D04/D04b (E3 notes), U01 split into U01a/U01b and U00 added (E6 note), then D07, V07, V08,
@@ -378,7 +379,7 @@ this section against them.
 | Gitee/GitCode production adapters | the seam + conformance runner are documented; no production adapter is in scope | [21](21-prp-adapter-seam.md) |
 | E8 X01–X04 (routines, multi-space, adapters, always-on sessions) | stretch; each starts only after M5 and amends §1.1 | §11 |
 
-**Not done** (no artefact, no M5 plan):
+**Not done at M4** (C06 has no M5 plan; R09 was picked up by M5 and shipped there):
 
 - **C06 — split the append-only shared files.** Approved 2026-11-30, queued as the first process
   chore; it was never started. Reason: it touches exactly the three files every in-flight wave was
@@ -390,10 +391,13 @@ this section against them.
   `tests/test_reverse_checks.py`, **98** touching `docs/codemap/06-pitfalls.md`, **40** touching
   `scripts/gate-layers.py`. Re-measure, do not trust those numbers after another wave — they move.
   Owner: first M5 chore.
-- **R09 — runtime conformance suite.** It never got a spec. Its acceptance ("fake-provider suite
-  green incl. interrupt/approval/compaction") is met by the per-slice runtime tests, but there is no
-  single runtime conformance runner like D06's protocol suite. Recorded as "not done as a slice;
-  acceptance distributed" rather than claimed as shipped.
+- **R09 — runtime conformance suite.** Shipped in M5 as a **test-only** slice: it never had a spec
+  until then, and the M4 reading ("acceptance distributed across the per-slice suites") stays true
+  — what was missing was the single runner. `tests/test_r09_runtime_conformance.py` is that runner:
+  one parameterised fake provider, one finite case table (turn / tool / approval / interrupt /
+  context / usage / failure), one non-fail-fast report line per case. It found two named gaps
+  (provider usage not validated; the loop has no context/history rule) recorded in
+  [R09-runtime-conformance](issues/R09-runtime-conformance.md) §5; no runtime code was changed.
 - **C10** was never opened; the chore ledger goes C09 → C11.
 
 ---
