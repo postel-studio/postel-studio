@@ -39,15 +39,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `StoreStateError` | 76 | 写边界拒绝（带码；网关按已登记码转发） | `transition_run` |
-| `new_message_id` | 220 | 助手消息 id（流式 delta 与最终行共用） | `runs` |
-| `ProtocolStore` | 390 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler |
-| `ProtocolStore.insert_message` | 656 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs |
-| `ProtocolStore.insert_run` | 736 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs |
-| `ProtocolStore.transition_run` | 787 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs |
-| `ProtocolStore.append_event` | 937 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` |
-| `ProtocolStore.list_events` | 979 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 |
-| `ProtocolStore.update_bot_profile` | 1132 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1158 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `new_message_id` | 243 | 助手消息 id（流式 delta 与最终行共用） | `runs` || `ProtocolStore` | 484 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler || `ProtocolStore.insert_message` | 750 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs || `ProtocolStore.insert_run` | 830 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs || `ProtocolStore.transition_run` | 881 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs || `ProtocolStore.append_event` | 1219 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` || `ProtocolStore.list_events` | 1261 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 || `ProtocolStore.update_bot_profile` | 1273 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1303 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
 | `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |
@@ -89,18 +82,7 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `RunsService` | 204 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
-| `RunsService.approve` | 305 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
-| `RunsService._decide` | 368 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
-| `RunsService.session_get` | 408 | 最新 session 行；**未知 `threadId` → `INVALID_PARAMS`**（C11 / 07 §1.2），已知会话无 session 行仍回 `null` | 帧 |
-| `RunsService.send` | 424 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
-| `RunsService.execute` | 538 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
-| `RunsService._drive` | 589 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；`run.started.createdAt` 取**事件行**的时钟（C11：直播与重放同一个值，D06 F4）；恰好一个终态 | `execute` |
-| `RunsService._finish` | 773 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 847 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 864 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
-| `RunsService._spec_for` | 878 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
-| `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
+| `RunsService` | 209 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers || `RunsService.approve` | 315 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 || `RunsService._decide` | 378 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` || `RunsService.session_get` | 418 | 最新 session 行；**未知 `threadId` → `INVALID_PARAMS`**（C11 / 07 §1.2），已知会话无 session 行仍回 `null` | 帧 || `RunsService.send` | 434 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 || `RunsService.execute` | 548 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 || `RunsService._drive` | 599 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；`run.started.createdAt` 取**事件行**的时钟（C11：直播与重放同一个值，D06 F4）；恰好一个终态 | `execute` || `RunsService._finish` | 783 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` || `RunsService._fail_run` | 857 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` || `RunsService._cancel` | 874 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt || `RunsService._spec_for` | 888 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` || `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
 | `EventPublisher` / `NullPublisher` | 104/112 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
 | `RunSpec` / `RunFactory` | 133/152 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
 

@@ -34,17 +34,17 @@ listed first.
 | # | Constraint | Where |
 |---|---|---|
 | 1 | one worktree row per `(repo, bot)` | `src/postel_studio/storage/db.py::_V9_INDEX_DDL` (`worktrees_repo_bot`; **v13 drops it** — §11) |
-| 2 | one active lease per Bot, globally | `src/postel_studio/storage/db.py:684` (`worktrees_active_lease_per_bot`) |
+| 2 | one active lease per Bot, globally | `src/postel_studio/storage/db.py:692` (`worktrees_active_lease_per_bot`) |
 | 3 | V07's row follows the Bot's current workstream | [19](../19-repo-domain.md) §1; [V07](V07-worktree-wiring.md) D6 |
-| 4 | the workspace is fixed when the run is built | `src/postel_studio/runtime/contract.py:122` (`WorkspaceRef`); built at `src/postel_studio/api/native_runs.py:166` and `src/postel_studio/runner.py:513` |
+| 4 | the workspace is fixed when the run is built | `src/postel_studio/runtime/contract.py:122` (`WorkspaceRef`); built at `src/postel_studio/api/native_runs.py:177` and `src/postel_studio/runner.py:513` |
 | 5 | the tool registry binds one root at construction | `src/postel_studio/runtime/tools/registry.py:224` (`ToolRegistry`), `:241` (`root = Path(workspace).resolve()`) |
-| 6 | one active run per Bot | `src/postel_studio/storage/db.py:343` (`runs_active_per_bot`) — **do not touch it**; it is what makes "one workspace at a time" true |
+| 6 | one active run per Bot | `src/postel_studio/storage/db.py:356` (`runs_active_per_bot`) — **do not touch it**; it is what makes "one workspace at a time" true |
 
 ### 0.2 Four facts the issue did not state
 
 **(a) A chat run's root is not a worktree at all — it is the Bot's memory directory.**
 `RunsService._spec_for` builds the spec with `workspace = ensure_memory_space_for_id(...)` and
-`workspace_branch="memory"` (`src/postel_studio/api/runs.py:822`, `:836`); only the M3 *task* path
+`workspace_branch="memory"` (`src/postel_studio/api/runs.py:925`); only the M3 *task* path
 gets a checkout (`src/postel_studio/orchestrator.py:426`). Consequences:
 
 - the user's "avoid `cd`" cannot even be attempted today: tools are confined to the root
@@ -64,13 +64,13 @@ re-deriving exactly that path. Dropping the unique index alone would therefore c
 all want the same directory**. V09 changes the layout (§2 D7.3), not just the index.
 
 **(c) The `workspace.*` lifecycle events have no sink today.**
-`src/postel_studio/api/app.py:243` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
+`src/postel_studio/api/app.py:250` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
 without `emit=`, so `workspace.acquired` / `released` / `reset` / `dirty` are emitted into `None`.
 An audit of moves cannot be built on events that are currently discarded.
 
 **(d) There are two lease namespaces, and a chat run can overlap a task.**
 `worktrees.lease_run_id` (FK to `runs`) protects RPC-run workspaces; `worktree_leases` (FK to
-`tasks`, `db.py:1526`) protects M3 task workspaces. `runs_active_per_bot` and `tasks_active_per_bot`
+`tasks`, `db.py:1528`) protects M3 task workspaces. `runs_active_per_bot` and `tasks_active_per_bot`
 are separate indexes, so one Bot can have a live chat run **and** a live task. V09 keeps both
 namespaces and records the gap (§7, "not decided"); it does not pretend the lease covers a task.
 
@@ -82,7 +82,7 @@ namespaces and records the gap (§7, "not decided"); it does not pretend the lea
   `db.py::_V9_INDEX_DDL`) already gives every workstream its own branch, so N checkouts in one repo are legal
   by construction.
 - **One active run per Bot already gives us "one workspace at a time"** for free
-  (`db.py:343`). The pointer's single-valuedness does not need a new lock; the missing piece is that
+  (`db.py:345`). The pointer's single-valuedness does not need a new lock; the missing piece is that
   nothing *resolves* the pointer when a run starts.
 
 ---
@@ -304,7 +304,7 @@ direction; changing it is a separate decision (§7).
 - Why: the lease protects a *directory* (a checkout must not be reset, released, re-targeted or
   checked out under a live run). That is a property of the checkout, not of "where the Bot stands".
   Keeping it on the row means every checkout operation already asks the right question.
-- With one active run per Bot (`db.py:343`) plus one leased row per Bot (`db.py:679`), "the Bot is
+- With one active run per Bot (`db.py:345`) plus one leased row per Bot (`db.py:681`), "the Bot is
   working somewhere" is exactly **one** leased row. **N worktrees change nothing about that index.**
 - **`WORKTREE_BUSY` now means**: *the specific checkout you addressed is held by a live run* — its
   own run (idempotent re-entry), or another run of the same Bot (only reachable through the M3 task
@@ -517,13 +517,13 @@ point at.
 
 | # | Thing to check | Answer in this plan |
 |---|---|---|
-| 1 | every query that filters by `repo_id` assuming one Bot ↔ one repo | Only `BotStore.list_for_repo` (`db.py:1905`) treats `bots.origin_repo_id` as ownership — it is a *roster* (api/bots.py:148), and `origin_repo_id` is documented as a legacy hint. **No query change in V09.** `worktree.list {repoId}` now returns several rows for one Bot, which is correct. U04's repo view will not show a Bot that only *visits* the repo; that is a product follow-up, not a correctness bug (§7). |
+| 1 | every query that filters by `repo_id` assuming one Bot ↔ one repo | Only `BotStore.list_for_repo` (`db.py:2049`) treats `bots.origin_repo_id` as ownership — it is a *roster* (api/bots.py:148), and `origin_repo_id` is documented as a legacy hint. **No query change in V09.** `worktree.list {repoId}` now returns several rows for one Bot, which is correct. U04's repo view will not show a Bot that only *visits* the repo; that is a product follow-up, not a correctness bug (§7). |
 | 2 | the audit trail needs the worktree each tool call ran in | `RunAudit.record` writes `botId`+`permission` and no worktree (`runner.py:304`). V10 adds `worktreeId` to the registry's constructor state and to the audit row; because the registry is rebuilt on every move, the field changes exactly when the root does. V09 already stamps the run's start workspace on `runs.workspace_worktree_id`. |
 | 3 | `run` rows recording the workspace they actually used | `runs.workspace_worktree_id` (last checkpoint/start) + `workspace_moves` (the sequence) + `workspace.updated` events (what a subscriber saw). One column cannot express "two checkouts in one run"; that is why the sequence lives in an append-only table. |
 | 4 | `workspace.*` events gaining `worktreeId` | yes — additive on `workspace.updated` (`{threadId, runId, path, branch, worktreeId}`) and on the provider's `workspace.acquired/released/reset/dirty` payloads; plus the new bot-scoped `workspace.moved` (`{botId, fromWorktreeId, toWorktreeId, reason}`). The emit sink must be wired first (§0.2(c)). |
 | 5 | `WORKTREE_LIMIT` (2 per workstream) vs a global disk cap | **Keep the per-workstream cap as written; no global disk cap in V09.** Creation is human/caller-only (the model may move, not mint), and D6 bounds the common path at one main checkout per live workstream. A disk cap is a product decision (§7). |
 | 6 | U04 / U06 repo-scoped views | U06 (inbox) filters submissions, which carry `repo_id` — unaffected. U04's Bot roster is origin-based by design — unaffected, with the documented caveat above. The Workspace panel (U06/U09) gains a repo-less "this Bot's checkouts" mode (U13, §7). |
-| 7 | the charter/memory read must not follow the movable root | `_spec_for` reads `charter.md` from the memory dir (`api/runs.py:822`) — `RunSpec.memory_path` keeps that fixed while `workspace_path` moves. Without the split, moving the workspace would silently blank every Bot's charter. |
+| 7 | the charter/memory read must not follow the movable root | `_spec_for` reads `charter.md` from the memory dir (`api/runs.py:827`) — `RunSpec.memory_path` keeps that fixed while `workspace_path` moves. Without the split, moving the workspace would silently blank every Bot's charter. |
 | 8 | the two lease namespaces (§0.2(d)) | V09 keeps them and reclaims leaks; a unified lease needs the task path to mint a `runs` row — a separate slice (§7). |
 | 9 | `checkouts()`, `_recorded_path`, `layout_path` assume one leaf per Bot | rewritten in V09 (D7.3). The cross-check test that pins `provider.layout_path` to `storage.paths.worktree_dir_for_bot` must be retargeted to the primary leaf, or it will fail for the second checkout. |
 | 10 | `accept_m1` / `m2` / `m3` and the M3 dispatch path | `worktree.acquire` keeps its meaning (D8), so dispatch keeps working; but every dispatch that lands in a repo **without a grant** now fails `PERMISSION_DENIED` — the v13 backfill covers existing pairs, and the acceptance scripts create their repo/bot pairs through the same gestures, so they must be re-run (they are the proof, not an assumption). |

@@ -3245,3 +3245,59 @@ def test_g08_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# U21a · issue #145：轨迹快照的两条硬约束
+#
+# 这一刀的证据是"一次运行看到了什么"，所以两条约束的失效方式都是**静默**的：
+#   1. **端点脱敏被删**：`base_url_host` 直接返回原始 URL，query 里的临时 token / userinfo
+#      就跟着快照进库 —— 页面上一切正常，证据里却多了一把钥匙；
+#   2. **截断标记被删**：超长 system_prompt 仍被截断（体积对），但快照不再承认自己缺了后半段，
+#      分析者会把"模型没看到 charter 后半段"读成"charter 就这么多"。
+# 两条都由 `tests/test_u21a_trajectory.py` 的纯函数测试守着；这里证明它们真的会红。
+# ---------------------------------------------------------------------------
+
+_U21A_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/domain/trajectory.py",
+        "    cleaned = redact_url(raw.strip())",
+        "    return raw.strip()  # 注入：端点原样返回（不脱敏、丢 query）",
+        _target_test(
+            "test_snapshot_never_carries_a_secret",
+            file="test_u21a_trajectory",
+        ),
+        "U21a #1 / 端点脱敏被删（query/userinfo 里的凭据进入快照）",
+    ),
+    (
+        "postel_studio/domain/trajectory.py",
+        '    capped["truncated"] = truncated',
+        "    pass  # 注入：截断不再标记",
+        _target_test(
+            "test_an_oversized_system_prompt_is_truncated_and_marked",
+            file="test_u21a_trajectory",
+        ),
+        "U21a #2 / 截断标记被删（快照悄悄说自己完整）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U21A_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _U21A_INJECTIONS],
+)
+def test_u21a_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """脱敏与截断标记各有一条注入证明测试守得住（U21a §2/§3）。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

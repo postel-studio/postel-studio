@@ -121,7 +121,7 @@ $ grep -n "candidate.updated" docs/design/07-api-contract.md
 ```
 
 The v5 `candidates` table has no reason column, and `CandidateService._payload` has no
-`botId`/`permission` — measured against `storage/db.py:126-146` and `candidates.py:131-148`.
+`botId`/`permission` — measured against `storage/db.py:128-148` and `candidates.py:131-148`.
 Hence v6 and the UI hint described above.
 
 ## 9. Non-goals / open
