@@ -19,6 +19,14 @@ D11): pull requests / issues / reviews / comments are empty pages or ``not_found
 write operations raise ``forbidden`` because the adapter advertises ``read`` only. There is no fake
 data and no silent success.
 
+G08 adds the last two operations, and both are refused for the same reason rather than faked:
+
+- ``list_forks`` is the seam's one *optional read*, gated on ``forks_read``: a local git repository
+  has no fork relationship at all, so ``[]`` would claim "0 forks" — a fact this adapter cannot
+  know. It raises ``forbidden`` before touching git (G08 D5);
+- ``submit_review`` (U31's write) is ``forbidden`` like the other writes: there is no remote review
+  store here (G08 D7, 17 §4.1).
+
 Known, deliberate limits (documented in ``docs/design/issues/G06-local-adapter.md``):
 
 - a tag that points at a non-commit object (e.g. a blob) is **skipped** by :meth:`list_refs`: PRP's
@@ -60,6 +68,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -71,7 +80,7 @@ from postel_studio.remote.types import (
     RefKind,
     RepoRef,
     Review,
-    ReviewEvent,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -617,6 +626,21 @@ class LocalGitAdapter:
             RemoteErrorKind.PLATFORM, "a local repository has no writable remote store", op=op
         )
 
+    def _refuse_optional_read(self, capability: Capability, *, op: str) -> NoReturn:
+        """Refuse an optional read this adapter cannot answer (G08 D5).
+
+        Same gate as a write, different reason: the operation is a read, but its honest answer is
+        not "nothing found" — a local repository has no fork relationship, so an empty page would
+        be an invented "0 forks". ``forbidden`` (no request, no subprocess) is the only truthful
+        answer, and the page renders it as "this adapter does not expose a fork list".
+        """
+        require_capability(self.capabilities(), capability, op=op)
+        raise RemoteError(
+            RemoteErrorKind.PLATFORM,
+            "a local repository has no fork relationship to read",
+            op=op,
+        )
+
     # -- read operations (doc 17 §3) -------------------------------------------------------------
     def capabilities(self) -> Capabilities:
         # Static per adapter, so it never fails: a caller may ask before any read (G01 D11).
@@ -709,6 +733,9 @@ class LocalGitAdapter:
     def list_reviews(self, number: int) -> tuple[Review, ...]:
         raise self._missing_object("list_reviews", "pull request", number)
 
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]:
+        self._refuse_optional_read(Capability.FORKS_READ, op="list_forks")
+
     # -- write operations (doc 17 §3, capability-gated) -------------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
         self._refuse_write(Capability.COMMENT, op="post_comment")
@@ -716,8 +743,8 @@ class LocalGitAdapter:
     def create_pull_request(self, params: CreatePullRequestInput) -> PullRequest:
         self._refuse_write(Capability.PULL_REQUEST, op="create_pull_request")
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review:
-        self._refuse_write(Capability.REVIEW, op="submit_review")
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        self._refuse_write(Capability.REVIEW_WRITE, op="submit_review")
 
 
 __all__ = [

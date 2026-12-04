@@ -10,6 +10,12 @@ gated** (D11): an adapter that cannot do something does not get called and silen
 advertises fewer capabilities, and the call raises ``forbidden``. That is also how G04 expresses
 U31's deferred ``submitReview``: GitHub simply does not declare the ``review`` capability.
 
+G08 adds the one **optional read**: ``list_forks`` is capability gated on ``forks_read`` (D5 there).
+The 12 universal reads keep degrading honestly to an empty page / ``not_found``; forks are different
+because a local repository cannot observe a fork relationship at all, so ``[]`` would be a claim it
+cannot make. ``OPTIONAL_READ_OPS`` is the fact source for that class, mirroring
+``WRITE_OP_CAPABILITY``.
+
 Signature notes (all rulings are in ``docs/design/issues/G01-prp-adapter.md``):
 
 - ``listComments`` / ``listReviews`` take no cursor: doc 17 §3 gives them none, so they return
@@ -37,6 +43,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -47,7 +54,7 @@ from postel_studio.remote.types import (
     Ref,
     RepoRef,
     Review,
-    ReviewEvent,
+    ReviewSubmission,
     TreeEntry,
 )
 
@@ -66,6 +73,7 @@ READ_OPS: Final[tuple[str, ...]] = (
     "list_issues",
     "get_issue",
     "list_reviews",
+    "list_forks",
 )
 
 #: The write operations of doc 17 §3. All three are capability gated (D11).
@@ -81,8 +89,17 @@ WRITE_OP_CAPABILITY: Final[Mapping[str, Capability]] = MappingProxyType(
     {
         "post_comment": Capability.COMMENT,
         "create_pull_request": Capability.PULL_REQUEST,
-        "submit_review": Capability.REVIEW,
+        "submit_review": Capability.REVIEW_WRITE,
     }
+)
+
+#: Optional-read operation → the capability that unlocks it (G08 D5). The 12 universal reads are
+#: **not** in here: they degrade honestly (empty page / ``not_found``) on every adapter. An
+#: optional read is one whose empty answer would be a factual claim the adapter cannot make (a
+#: local repository has no fork relationship, so ``[]`` would be an invented "0 forks"), and the
+#: honest answer to a question you cannot answer is a typed refusal, not silence or zero.
+OPTIONAL_READ_OPS: Final[Mapping[str, Capability]] = MappingProxyType(
+    {"list_forks": Capability.FORKS_READ}
 )
 
 #: The bot header's idempotency prefix: the frozen ``<postel-b-ULID>`` plus V08's optional attempt
@@ -138,8 +155,10 @@ def require_capability(capabilities: Capabilities, needed: Capability, *, op: st
 
 
 class RemoteAdapter(Protocol):
-    """PRP adapter as declared by doc 17 §3 (12 read + 3 write operations).
+    """PRP adapter as declared by doc 17 §3 (13 read + 3 write operations).
 
+    ``list_forks`` is the one optional read (``forks_read``, G08 D5); the other 12 reads are
+    unconditional.
     Implementations must be safe to call repeatedly and must never render or normalise raw bodies
     (D3). Every failure is a :class:`postel_studio.remote.errors.RemoteError`.
     """
@@ -201,6 +220,15 @@ class RemoteAdapter(Protocol):
         """Every review on a pull request (D9)."""
         ...
 
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]:
+        """Forks of the bound repository, cursor-paginated (G08 D1/D2).
+
+        **Optional read**: requires the ``forks_read`` capability (G08 D5). An adapter that cannot
+        observe the fork relationship raises ``forbidden`` instead of returning an empty page —
+        "no forks" is a claim a local git repository cannot make.
+        """
+        ...
+
     # -- write operations (doc 17 §3, capability-gated) -------------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
         """Post ``body`` verbatim and return the created comment (17 §4: idempotent per marker)."""
@@ -210,13 +238,19 @@ class RemoteAdapter(Protocol):
         """Open a pull request; a duplicate head/base pair is ``conflict`` (D7)."""
         ...
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review:
-        """Submit a review; requires the ``review`` capability (D11, U31)."""
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        """Submit a review; requires the ``review`` (``review_write``) capability (D11, U31).
+
+        ``review.body`` is sent verbatim: the caller appended the Bot's marker, the adapter carries
+        the text and never edits it (G08 D6). A transport failure is ambiguous — GitHub has no
+        dedupe key for a review — so it is ``network`` and never retried automatically (G08 D7).
+        """
         ...
 
 
 __all__ = [
     "IDEMPOTENCY_PREFIX_RE",
+    "OPTIONAL_READ_OPS",
     "READ_OPS",
     "WRITE_OPS",
     "WRITE_OP_CAPABILITY",

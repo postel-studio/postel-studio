@@ -603,13 +603,23 @@ def test_transport_failure_then_success_is_one_retry(server: FakeGitHub) -> None
 
 # -- capability honesty (D8) ---------------------------------------------------------------------
 def test_platform_capabilities_match_doc17(adapter: GitHubReadAdapter) -> None:
+    """17 §4/§4.3: GitHub advertises the review write and the forks read; the read half does not."""
     assert (
-        frozenset({Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST})
+        frozenset(
+            {
+                Capability.READ,
+                Capability.COMMENT,
+                Capability.PULL_REQUEST,
+                Capability.REVIEW,
+                Capability.FORKS_READ,
+            }
+        )
         == GITHUB_PLATFORM_CAPABILITIES
     )
-    # U31: GitHub never declares the review capability in this milestone.
-    assert Capability.REVIEW not in GITHUB_PLATFORM_CAPABILITIES
+    assert Capability.REVIEW_WRITE in GITHUB_PLATFORM_CAPABILITIES
+    # The read-only half implements none of the writes, so it never declares their flags.
     assert Capability.REVIEW not in adapter.capabilities()
+    assert Capability.FORKS_READ not in adapter.capabilities()
 
 
 def test_effective_capabilities_are_read_only(adapter: GitHubReadAdapter) -> None:
@@ -631,7 +641,7 @@ def test_write_ops_are_forbidden_before_any_request(
         elif op == "create_pull_request":
             adapter.create_pull_request(cast(Any, None))
         else:
-            adapter.submit_review(1, cast(Any, None), "")
+            adapter.submit_review(1, cast(Any, None))
     assert excinfo.value.kind is RemoteErrorKind.FORBIDDEN
     assert len(server.requests()) == before
 

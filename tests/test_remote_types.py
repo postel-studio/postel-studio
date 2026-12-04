@@ -25,6 +25,7 @@ from postel_studio.remote import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -38,6 +39,7 @@ from postel_studio.remote import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -52,6 +54,7 @@ PRP_DOC_TYPES: dict[str, type] = {
     "TreeEntry": TreeEntry,
     "Commit": Commit,
     "Readme": Readme,
+    "ForkSummary": ForkSummary,
     "PullRequest": PullRequest,
     "Review": Review,
     "Issue": Issue,
@@ -66,6 +69,7 @@ EXTRA_TYPES: dict[str, tuple[type, set[str]]] = {
     "FileContent": (FileContent, {"path", "text"}),
     "MarkerEnvelope": (MarkerEnvelope, {"marker", "mentions"}),
     "CreatePullRequestInput": (CreatePullRequestInput, {"head", "base", "title", "body", "draft"}),
+    "ReviewSubmission": (ReviewSubmission, {"event", "body"}),
 }
 
 #: Enum → the exact value set the spec froze (D10).
@@ -117,7 +121,7 @@ def test_doc17_section_lists_the_expected_types() -> None:
     """The parser itself is the gate: if doc 17 changes shape, this fails loudly, not silently."""
     documented = _documented_fields()
     assert set(documented) == set(PRP_DOC_TYPES) - {"Capability"}
-    assert len(documented) == 11
+    assert len(documented) == 12
 
 
 def test_doc17_type_fields_match_the_dataclasses() -> None:

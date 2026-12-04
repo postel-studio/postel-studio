@@ -60,6 +60,7 @@ from postel_studio.remote import (
     RepoRef,
     Review,
     ReviewEvent,
+    ReviewSubmission,
     TreeEntry,
     require_capability,
 )
@@ -156,7 +157,7 @@ class _WriteSurface(Protocol):
 
     def create_pull_request(self, params: CreatePullRequestInput) -> PullRequest: ...
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review: ...
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review: ...
 
 
 #: Adapter factories are the service's seam for testing: the local one maps a checkout path, the
@@ -821,16 +822,21 @@ class RepoService:
             raise self._adapter_error(exc, op="repo.pr.create") from exc
 
     def submit_review(self, repo_id: str, number: int, event: ReviewEvent, body: str) -> Review:
-        """Submit a review; refused before any request without the ``review`` capability."""
+        """Submit a review; refused before any request without the ``review`` capability.
+
+        The app-facing signature stays ``(number, event, body)`` (the RPC shape U31 will wire); the
+        adapter takes a ``ReviewSubmission`` value object (G08 D3), so this seam builds it. ``body``
+        is the reviewer's text as typed: the marker is the caller's job (G08 D6).
+        """
         bound = self.get(repo_id)
         try:
             writer = self._write_surface(
                 bound,
                 op="repo.review.submit",
-                capability=Capability.REVIEW,
+                capability=Capability.REVIEW_WRITE,
                 method="submit_review",
             )
-            return writer.submit_review(number, event, body)
+            return writer.submit_review(number, ReviewSubmission(event=event, body=body))
         except RemoteError as exc:
             raise self._adapter_error(exc, op="repo.review.submit") from exc
 

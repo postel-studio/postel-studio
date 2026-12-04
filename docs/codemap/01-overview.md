@@ -20,7 +20,8 @@
 - **85 个经 `dispatch()` 的 WS 方法** + `subscribe` / `thread.subscribe` 两个连接级方法，
   **17 个事件 topic**（`api/frames.py::KNOWN_TOPICS`）；
 - 3 条 HTTP 路由（`/`、`/api/health`、`/api/where`）；
-- 远端适配器：GitHub（12 读 + 评论/PR 写）与离线本地 git 适配器；AES-256-GCM vault；
+- 远端适配器：GitHub（13 读，含可选读 fork 列表；+ 评论/PR/评审写）与离线本地 git 适配器（只读，
+  可选读与写一律 `forbidden`）；AES-256-GCM vault；
 - 仓库域：worktree 租约、workstream、submission/review 轮次、ff-only 集成、远端同步；
 - 备份/恢复、`.vN.bak` 迁移快照、只读 `doctor`、轮转日志。
 
@@ -277,7 +278,7 @@ schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会�
 | routines、第三方集成/消息/通话、多空间/组织/计费 | 明确不在 70–80%（15 §1.2），E8 stretch | 架构留了事件/适配器接缝，但**没有**实现 |
 | 移动/桌面壳、i18n、自动更新、跨重启常驻会话 | 同上 | 页面是单页内联 JS，无构建链 |
 | 外部 MCP 客户端的 OAuth（U32） | M5 | 只有本机 bearer token 的内置 loopback MCP |
-| `submitReview`（在远端 approve/request changes，U31） | M5 | 远端写只有 `postComment` + `createPullRequest` |
+| `submitReview`（在远端 approve/request changes，U31） | M5 · **G08 已落地** | 接口与 GitHub 实现已就绪（`submitReview(number, ReviewSubmission)` + `review` 能力）；M5 的 U31 只做页面与 RPC 接线 |
 | `listForks`（U04-S44） | M5（先扩 `RemoteAdapter` 接口） | Insights → Forks 只能如实说「这个适配器不暴露 fork 列表」 |
 | 聊天侧 `approval.requested` producer（U05-S20） | M5（U05 的后续） | 审批卡不能一键跳到提交页；页面本身已存在 |
 | 密度 / 语言 / 时区 / 聊天偏好设置（U07-S19） | M5 | 控件存在但禁用并带 `M5` 标签，**不是**静默 no-op |

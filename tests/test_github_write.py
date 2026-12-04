@@ -42,6 +42,7 @@ from postel_studio.remote import (
     RemoteError,
     RemoteErrorKind,
     ReviewEvent,
+    ReviewSubmission,
 )
 from postel_studio.remote.github.adapter import (
     GITHUB_PLATFORM_CAPABILITIES,
@@ -221,13 +222,21 @@ def test_write_adapter_implements_the_frozen_protocol(
     assert adapter.capabilities() == GITHUB_PLATFORM_CAPABILITIES
 
 
-def test_write_adapter_advertises_read_comment_pull_request_but_never_review(
+def test_write_adapter_advertises_the_whole_platform_set(
     server: FakeGitHub, recorder: Recorder
 ) -> None:
+    """G08: the write class declares every platform capability (review + forks_read included)."""
     capabilities = _adapter(server, recorder).capabilities()
-    assert capabilities == frozenset({Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST})
-    assert Capability.REVIEW not in capabilities
-    # The read-only class keeps its honest G02 set (D1: this slice does not change it).
+    assert capabilities == frozenset(
+        {
+            Capability.READ,
+            Capability.COMMENT,
+            Capability.PULL_REQUEST,
+            Capability.REVIEW,
+            Capability.FORKS_READ,
+        }
+    )
+    # The read-only class keeps its honest G02 set (D1: G08 does not change it).
     assert frozenset({Capability.READ}) == GITHUB_READ_CAPABILITIES
     assert frozenset({Capability.READ}) == READ_ONLY_CAPABILITIES
 
@@ -261,11 +270,13 @@ def test_create_pull_request_requires_the_pull_request_capability_before_any_req
     assert server.requests() == ()
 
 
-def test_submit_review_is_forbidden_on_github_and_sends_nothing(
+def test_submit_review_is_forbidden_without_the_review_capability(
     server: FakeGitHub, recorder: Recorder
 ) -> None:
+    """G08: the gate, not the platform, decides — a reduced instance refuses before any request."""
+    adapter = _adapter(server, recorder, capabilities=frozenset({Capability.READ}))
     with pytest.raises(RemoteError) as excinfo:
-        _adapter(server, recorder).submit_review(1, ReviewEvent.APPROVE, "lgtm")
+        adapter.submit_review(1, ReviewSubmission(event=ReviewEvent.APPROVE, body="lgtm"))
     assert excinfo.value.kind is RemoteErrorKind.FORBIDDEN
     assert server.requests() == ()
 

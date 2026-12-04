@@ -944,19 +944,21 @@ def test_github_read_after_the_remote_breaks_degrades_honestly(
     assert _row(store, bound.repo_id) is not None
 
 
-def test_github_review_write_is_forbidden_without_the_review_capability(
+def test_github_review_write_is_forwarded_since_g08(
     store: RepoBindingStore, github_env: GitHubEnv, tmp_path: Path
 ) -> None:
-    """U31: GitHub never declares ``review``; the gate is the adapter's fact source, not ours."""
+    """G08 resolved U31: the service forwards the review write it can now declare.
+
+    The seam still consults the adapter's capability set (that is the only fact source); what
+    changed is the platform truth. The fake server therefore *does* receive the POST.
+    """
     github_env.connect()
     repo = _github_checkout(tmp_path)
     service = _github_service(store, github_env)
     bound = service.bind(repo, remote_kind=RemoteKind.GITHUB).repo
-    with pytest.raises(RepoServiceError) as caught:
-        service.submit_review(bound.repo_id, 1, ReviewEvent.APPROVE, "lgtm")
-    assert caught.value.code == PERMISSION_DENIED
-    assert caught.value.kind is RemoteErrorKind.FORBIDDEN
-    assert not github_env.server.requests_for("POST", "/api/")
+    review = service.submit_review(bound.repo_id, 1, ReviewEvent.APPROVE, "lgtm")
+    assert review.body == "lgtm"
+    assert github_env.server.requests_for("POST", "/api/repos/octo/demo/pulls/1/reviews")
 
 
 def test_github_comment_write_forwards_through_the_capability_gate(

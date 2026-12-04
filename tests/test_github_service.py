@@ -468,13 +468,21 @@ def test_service_write_surface_exposes_comment_and_pull_request(service: GitHubS
         assert callable(getattr(service, name)), name
 
 
-def test_service_capabilities_advertise_read_comment_pull_request(
+def test_service_capabilities_advertise_the_platform_set(
     service: GitHubService,
 ) -> None:
+    """G08: the service mirrors the adapter's platform truth, review + forks_read included."""
     capabilities = service.capabilities()
     assert capabilities == GITHUB_PLATFORM_CAPABILITIES
-    assert capabilities == frozenset({Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST})
-    assert Capability.REVIEW not in capabilities
+    assert capabilities == frozenset(
+        {
+            Capability.READ,
+            Capability.COMMENT,
+            Capability.PULL_REQUEST,
+            Capability.REVIEW,
+            Capability.FORKS_READ,
+        }
+    )
 
 
 def test_service_post_comment_end_to_end(service: GitHubService, github: FakeGitHub) -> None:

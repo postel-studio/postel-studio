@@ -6,7 +6,7 @@ The app core talks PRP, never a platform API. This package is the executable for
 - :mod:`postel_studio.remote.errors` — the closed 7-kind error taxonomy of doc 17 §3 and its
   (deliberately lossy) projection onto the app's frame error codes;
 - :mod:`postel_studio.remote.pagination` — ``Page`` cursors and their query binding;
-- :mod:`postel_studio.remote.adapter` — the ``RemoteAdapter`` Protocol (12 read + 3 write ops);
+- :mod:`postel_studio.remote.adapter` — the ``RemoteAdapter`` Protocol (13 read + 3 write ops);
 - :mod:`postel_studio.remote.local` — the offline local git adapter (G06): the one file in this
   package allowed to spawn a process, and only read-only, local-only git subcommands;
 - :mod:`postel_studio.remote.fake` — the deterministic in-memory adapter the contract suite runs
@@ -21,6 +21,7 @@ adapter and V01 consumes the local one. Rulings and the acceptance→test maps l
 from __future__ import annotations
 
 from postel_studio.remote.adapter import (
+    OPTIONAL_READ_OPS,
     READ_OPS,
     WRITE_OP_CAPABILITY,
     WRITE_OPS,
@@ -56,6 +57,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -69,6 +71,7 @@ from postel_studio.remote.types import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -77,6 +80,7 @@ __all__ = [
     "APP_ERROR_CODE",
     "CURSOR_VERSION",
     "ERROR_KINDS",
+    "OPTIONAL_READ_OPS",
     "READ_ONLY_CAPABILITIES",
     "READ_OPS",
     "RETRYABLE_KINDS",
@@ -90,6 +94,7 @@ __all__ = [
     "CreatePullRequestInput",
     "Cursor",
     "FileContent",
+    "ForkSummary",
     "Issue",
     "IssueState",
     "LocalGitAdapter",
@@ -107,6 +112,7 @@ __all__ = [
     "Review",
     "ReviewEvent",
     "ReviewState",
+    "ReviewSubmission",
     "TreeEntry",
     "TreeEntryType",
     "app_code_for",

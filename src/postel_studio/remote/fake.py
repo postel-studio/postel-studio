@@ -38,6 +38,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -51,6 +52,7 @@ from postel_studio.remote.types import (
     Review,
     ReviewEvent,
     ReviewState,
+    ReviewSubmission,
     TreeEntry,
     TreeEntryType,
 )
@@ -58,10 +60,16 @@ from postel_studio.remote.types import (
 #: A valid Crockford-base32 ULID (doc 14 §2), reused by the demo markers.
 BOT_ULID: Final = "01J8Z3K4M5N6P7Q8R9S0T1V2W3"
 
-#: All four capability flags — the demo adapters start fully capable so every write path is testable
-#: by default; the suite narrows this to produce ``forbidden`` (D11).
+#: Every capability flag — the demo adapters start fully capable so every write path (and the one
+#: optional read, G08) is testable; the suite narrows this to produce ``forbidden`` (D11).
 ALL_CAPABILITIES: Final[Capabilities] = frozenset(
-    {Capability.READ, Capability.COMMENT, Capability.PULL_REQUEST, Capability.REVIEW}
+    {
+        Capability.READ,
+        Capability.COMMENT,
+        Capability.PULL_REQUEST,
+        Capability.REVIEW_WRITE,
+        Capability.FORKS_READ,
+    }
 )
 
 #: README fixture: an untrusted document whose fenced code contains marker-shaped text. It is raw
@@ -126,6 +134,7 @@ class FakeDataset:
     issues: dict[int, Issue] = field(default_factory=dict)
     comments: dict[int, list[Comment]] = field(default_factory=dict)
     reviews: dict[int, list[Review]] = field(default_factory=dict)
+    forks: tuple[ForkSummary, ...] = ()
     clock_start: datetime = field(
         default_factory=lambda: datetime(2026, 11, 29, 12, 0, 0, tzinfo=UTC)
     )
@@ -199,6 +208,32 @@ class FakeDataset:
                 author=_DEMO_ACCOUNT,
             ),
         }
+        # G08: three forks (more than the default page size of two, so a cursor walk is real),
+        # newest first — the order ``list_forks`` documents. Ids, urls and timestamps are fixtures,
+        # not clock-derived, so two fresh adapters return field-for-field identical pages.
+        forks = (
+            ForkSummary(
+                id="7001",
+                owner="mallory",
+                name="example",
+                url="https://example.invalid/mallory/example",
+                created_at=_isoformat(datetime(2026, 11, 28, 15, 0, 0, tzinfo=UTC)),
+            ),
+            ForkSummary(
+                id="7002",
+                owner="ada",
+                name="example",
+                url="https://example.invalid/ada/example",
+                created_at=_isoformat(datetime(2026, 11, 27, 9, 30, 0, tzinfo=UTC)),
+            ),
+            ForkSummary(
+                id="7003",
+                owner="grace",
+                name="example-fork",
+                url="https://example.invalid/grace/example-fork",
+                created_at=_isoformat(datetime(2026, 11, 24, 8, 0, 0, tzinfo=UTC)),
+            ),
+        )
         return cls(
             repo=RepoRef(
                 id="postel/example",
@@ -282,6 +317,7 @@ class FakeDataset:
                     )
                 ]
             },
+            forks=forks,
         )
 
     @classmethod
@@ -523,6 +559,19 @@ class FakeRemoteAdapter:
         self._pull(number, op="list_reviews")
         return tuple(self._dataset.reviews.get(number, ()))
 
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]:
+        """The demo dataset's forks, newest first, cursor-paginated (G08 D1/D5).
+
+        The reference adapter is fully capable, so this must be a real list: the conformance runner
+        uses it to prove that a declared ``forks_read`` produces an observable effect instead of an
+        invented empty page.
+        """
+        self._guard("list_forks")
+        require_capability(self.capabilities(), Capability.FORKS_READ, op="list_forks")
+        query = query_fingerprint("list_forks")
+        offset = resolve_offset(page, query=query)
+        return page_of(self._dataset.forks, query=query, offset=offset, page_size=self._page_size)
+
     # -- write operations (doc 17 §3, capability-gated) --------------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
         """Post a comment; a retry of the same attempt returns the existing one (17 §4).
@@ -585,25 +634,31 @@ class FakeRemoteAdapter:
         self._dataset.pulls[number] = pull
         return pull
 
-    def submit_review(self, number: int, event: ReviewEvent, body: str) -> Review:
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        """Append a review and return it; the body is echoed, never normalised (G08 D6).
+
+        ``ReviewSubmission.body`` is what the caller sent (markers and all): the fake is the
+        reference for the raw-text rule, so a submitted body that comes back changed is a bug in a
+        double, not a licence for the real adapter to differ.
+        """
         self._guard("submit_review")
-        require_capability(self.capabilities(), Capability.REVIEW, op="submit_review")
+        require_capability(self.capabilities(), Capability.REVIEW_WRITE, op="submit_review")
         self._pull(number, op="submit_review")
         state = {
             ReviewEvent.APPROVE: ReviewState.APPROVED,
             ReviewEvent.REQUEST_CHANGES: ReviewState.CHANGES_REQUESTED,
             ReviewEvent.COMMENT: ReviewState.COMMENTED,
-        }[event]
+        }[review.event]
         self._review_seq += 1
-        review = Review(
+        created = Review(
             id=str(self._review_seq),
             state=state,
-            body=body,
+            body=review.body,
             author=self._dataset.account,
             submitted_at=self._now(),
         )
-        self._dataset.reviews.setdefault(number, []).append(review)
-        return review
+        self._dataset.reviews.setdefault(number, []).append(created)
+        return created
 
 
 __all__ = [

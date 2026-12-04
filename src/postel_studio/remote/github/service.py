@@ -77,6 +77,7 @@ from postel_studio.remote.types import (
     Commit,
     CreatePullRequestInput,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     MarkerEnvelope,
@@ -87,6 +88,7 @@ from postel_studio.remote.types import (
     Ref,
     RepoRef,
     Review,
+    ReviewSubmission,
     TreeEntry,
 )
 from postel_studio.security.redact import redact_url
@@ -288,7 +290,8 @@ class GitHubService:
         """The effective capability set of the GitHub adapter (G04 D6/17 §4).
 
         A later UI slice can hide an action it cannot perform instead of discovering ``forbidden``
-        at the first click. GitHub is ``read + comment + pull_request`` and never ``review`` (U31).
+        at the first click. Since G08 the platform set is ``read + comment + pull_request + review +
+        forks_read`` (U31 landed); a reduced instance can still advertise less.
         """
         return self.adapter().capabilities()
 
@@ -578,6 +581,10 @@ class GitHubService:
     def list_reviews(self, number: int) -> tuple[Review, ...]:
         return self._call("list_reviews", lambda adapter: adapter.list_reviews(number))
 
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]:
+        """Forks of the bound repository (G08, optional read: requires ``forks_read``)."""
+        return self._call("list_forks", lambda adapter: adapter.list_forks(page))
+
     # -- write surface (the two PRP write operations, G04 D6) ------------------------------------
     def post_comment(self, number: int, body: str, marker_envelope: MarkerEnvelope) -> Comment:
         """Post a comment (body verbatim, idempotent by marker) through the 401-refresh wrapper."""
@@ -590,6 +597,10 @@ class GitHubService:
         return self._call(
             "create_pull_request", lambda adapter: adapter.create_pull_request(params)
         )
+
+    def submit_review(self, number: int, review: ReviewSubmission) -> Review:
+        """Submit a review (G08/U31); the body is the reviewer's text, carried verbatim."""
+        return self._call("submit_review", lambda adapter: adapter.submit_review(number, review))
 
     # -- internals -------------------------------------------------------------------------------
     def adapter(self) -> GitHubAdapter:
