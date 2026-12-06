@@ -225,12 +225,17 @@ $ uv run pytest tests/test_reverse_checks.py -q -k "U07"
 
 $ bash scripts/check.sh fast
 lint / format / types / docs / layers / codemap / secrets 全绿
+
+$ bash scripts/check.sh parity
+✅ U09 门禁全绿：9 项检查（no-todo 322 行：320 done / 0 todo / 2 n/a；
+   artefact-proof 320 行全部可解析；shots 最差 0.253% ≤ 0.5%）
 ```
 
 关键数字（命令输出里抄的）：紧凑行 `51px → 45px`（`getBoundingClientRect().height`，两行仓库都一样）；
 时区下拉 `419` 个选项（常用 9 个在前 + `Intl.supportedValuesOf("timeZone")`，`UTC` 这个别名不在浏览器
 列表里，所以由常用表补上）；语言两档；`data-density` 在**关掉 JS 的页面**里仍是 `compact`，
 证明它来自服务端渲染而不是脚本补写；`Europe/Berlin` 与 `UTC` 的预览相差 8 小时（同一秒）。
+全量 pytest 在合并 `origin/main`（U05-S20）之后：**3,261 passed, 1 skipped**。
 
 ## 6. Reverse injections
 
