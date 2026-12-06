@@ -82,6 +82,10 @@
 | 只有 `repoId` | `.rkb-pillbtn` | `查看提交列表` | `repo:<id>` | 选中该仓库 → `applyRepoTab("pulls")`（Pull requests 列表） |
 | 两者都没有 | **不渲染任何按钮** | — | 属性不存在 | —（`rkb-approval` 卡照常可批准/拒绝） |
 
+生产者保证 `submissionId` 必有 `repoId`（同一个 run 的同一个检出，§1）。万一载荷只有 id 没有
+repo（旧数据、手工帧），卡片同样**不画按钮**：导航的第一步是「选中仓库」，没有 repo 就无从
+选中——画一个点了只能 toast 的按钮，就是死按钮。
+
 按钮的位置是 `.acts` 的第一个（`允许` 仍是 primary，`拒绝` 仍被 spacer 推到右边）；**决策
 之后它不消失**——`settleApproval` 只收走三颗决策按钮，入口仍然可点（否则「已允许」的卡就再也
 进不去它说的那一单）。
@@ -136,6 +140,10 @@ Bot）、另一个动作。卡片不能把两者画成同一件事，所以带�
 | 卡片三态：`submission:` 入口 / `repo:` 入口 / **没有按钮**；`submissionId: null` 永不渲染提交链接 | 同上（`web/assets/chat.py` 的文本契约，与 U02 的页面契约同一套办法） |
 | 真实浏览器：真实审批卡（真 provider stub）→ 点「查看提交」→ 提交页 `data-tab=submission` 且 `#sub-no` 的 `title` **等于** run 对应的 `submissionId`；`已允许` 之后入口仍在；仓库级入口进 Pull requests 列表；只有 `repoId` 时不出现 `submission:` 链接 | `tools/acceptance/u05_submission.mjs` 的 `from-chat` 段（清单 proof `run:u05_submission.mjs#from-chat`） |
 | 提交页仍按 `?submission=<id>` 冷启动、按 id 渲染 | 既有的 U05-S01…S19 段（不动） |
+
+证据截图：`docs/design/shots/u05/10-from-chat-card.png`（真审批卡上的 `查看提交` 与那句「这是
+工具调用的审批」）、`docs/design/shots/u05/11-from-chat-submission.png`（点进去落在
+`chat entry #01M96M`，页面仍显示它自己的 `待审`）。
 
 ## 5. 已知边界（如实写，不吸收）
 
