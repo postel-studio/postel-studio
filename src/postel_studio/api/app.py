@@ -531,6 +531,7 @@ def create_app(
             repo_commits=d04_repos.commits,
             repo_file=d04_repos.file,  # D07: one file as a view
             repo_stats=d04_repos.stats,  # D07: bounded numbers from local git
+            repo_forks=d04_repos.forks,  # U04-S44: G08's optional fork read
             repo_update=d04_repos.update,
             repo_unbind=d04_repos.unbind,
             remote_account_list=remote_accounts.list,
