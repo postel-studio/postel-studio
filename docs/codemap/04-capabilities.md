@@ -247,8 +247,7 @@
 |---|---|
 | 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
 | 前端 | `web/assets/motion.py:1292` `loadRail()` → `:4783` `setRailState()` → `:4962` `renderRailBots()` / `:4995` `renderRailGroups()` / `:4683` `renderRailRepos()` |
-| 选择 | `web/assets/chat.py:2868` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
-| 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2815` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
+| 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2822` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
 | 方法表 | `api/gateway.py:268` `repo.list` / `:274` `bot.list` / `:322` `folder.list` / `:330` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
@@ -462,7 +461,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:172` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:386`、`api/protocol_store.py:1190` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:521` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
-| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:39`、`domain/protocol.py:481` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
+| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:42`、`domain/protocol.py:518` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
 | C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:506`、`api/protocol_store.py:915` | 反向注入 D04 #2 + 顺序用例 |
 | C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:315`、`api/runs.py:588`、`api/app.py:162` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 
@@ -511,15 +510,9 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets/chat.py:207`（`chatSurfaces`）、`:8195`（`openChat`）、`:9057`（`renderMessage`）、`:9184`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
 | C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets/chat.py:1460`（`sendChatMessage`）、`:9439`（`onAssistantDelta`）、`:9513`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |
 | C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets/repo.py:1834`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |
-<<<<<<< HEAD
-| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets/chat.py:1806`、`:9625` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
-| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets/chat.py:1708`、`:9793`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
-| C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets/chat.py:2804`（`applyRepoTab`）、`:9331` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
-=======
 | C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets/chat.py:1814`、`:9625` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
 | C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets/chat.py:1092`、`:9793`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
 | C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets/chat.py:2812`、`:9331`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
->>>>>>> origin/main
 | C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets/chat.py:1031`（`loadHistory`）、`:10233`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
 | C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets/chat.py:2159` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
 | C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:89`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |

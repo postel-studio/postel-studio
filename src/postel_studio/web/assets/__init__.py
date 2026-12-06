@@ -41,8 +41,19 @@ from __future__ import annotations
 
 import html
 import json
+import time
 from collections.abc import Mapping
 from typing import Final
+
+from postel_studio.domain.protocol import (
+    DEFAULT_DENSITY,
+    DEFAULT_LOCALE,
+    DEFAULT_TIMEZONE,
+    DENSITIES,
+    LOCALES,
+    valid_timezone,
+)
+from postel_studio.web import walltime
 
 from .sections import INDEX_HTML, SECTIONS
 
@@ -55,6 +66,7 @@ __all__ = (
     "SECTIONS",
     "error_text_json",
     "render_index",
+    "ui_prefs_attrs",
 )
 
 # 前端行为参数：测试断言 `HEARTBEAT_INTERVAL_MS + RECONNECT_DELAY_MS < 3000`。
@@ -74,6 +86,9 @@ REQUIRED_PARAMS: Final = (
     "%%ERROR_TEXT%%",
     "%%ERROR_TEXT_FALLBACK%%",
     "%%UNKNOWN_CODE_TEXT%%",
+    "%%UI_PREFS%%",
+    "%%WALL_CLOCK_PREVIEW%%",
+    "%%TIME_PATTERNS%%",
 )
 
 # 07 §1.3 的错误码 → 用户可读文案由 `api/errors.py` 唯一持有，`render_index(error_text=...)`
@@ -91,6 +106,32 @@ def error_text_json(error_text: Mapping[str, str]) -> str:
     return json.dumps(error_text, ensure_ascii=False).replace("</", "<\\/")
 
 
+def ui_prefs_attrs(
+    density: str,
+    timezone: str,
+    locale: str,
+    *,
+    enter_to_send: bool = True,
+    show_tool_activity: bool = True,
+) -> str:
+    """The `<html>` attributes for the four U07-S19 keys (server-rendered, so first paint is right).
+
+    Escaped even though every value is a closed-set/enum name: "external input is escaped" is a
+    habit, and the defaults keep a hand-edited `settings.json` from ever putting an unknown value on
+    the document element (the read path already degrades; this is the second belt).
+    """
+    chosen_density = density if density in DENSITIES else DEFAULT_DENSITY
+    chosen_locale = locale if locale in LOCALES else DEFAULT_LOCALE
+    chosen_timezone = timezone if valid_timezone(timezone) else DEFAULT_TIMEZONE
+    return (
+        f'data-density="{html.escape(chosen_density)}"'
+        f' data-timezone="{html.escape(chosen_timezone)}"'
+        f' data-locale="{html.escape(chosen_locale)}"'
+        f' data-chat-enter="{"send" if enter_to_send else "newline"}"'
+        f' data-tool-activity="{"on" if show_tool_activity else "off"}"'
+    )
+
+
 def render_index(
     version: str,
     api_version: str,
@@ -99,12 +140,27 @@ def render_index(
     ws_path: str,
     error_text: Mapping[str, str],
     unknown_code_text: str,
+    *,
+    density: str = DEFAULT_DENSITY,
+    timezone: str = DEFAULT_TIMEZONE,
+    locale: str = DEFAULT_LOCALE,
+    enter_to_send: bool = True,
+    show_tool_activity: bool = True,
+    now: float | None = None,
 ) -> str:
     """填占位符。除两个数值外都 `html.escape`，避免路径里的 `&` / `<>` 破坏页面。
 
     `handshake_ticket` 是内核自生成的 32 字节 hex（一次性、60 秒失效），仍然转义：
     成本为零，而且「外部输入一律转义」这个习惯不该有例外。
+
+    U07-S19: the four settings keys the page hard-disabled in M4 are rendered **here**, on
+    `<html>`, because a stored enum can be applied by the server before first paint (the theme needs
+    a script only because `system` resolves against the OS). `now` exists for deterministic tests
+    of the timezone preview; callers pass nothing and get the real clock.
     """
+    instant = time.time() if now is None else now
+    chosen_timezone = timezone if valid_timezone(timezone) else DEFAULT_TIMEZONE
+    chosen_locale = locale if locale in LOCALES else DEFAULT_LOCALE
     values: dict[str, str] = {
         "%%VERSION%%": html.escape(version),
         "%%API_VERSION%%": html.escape(api_version),
@@ -117,6 +173,23 @@ def render_index(
         # 静态文案（本模块常量），不来自服务端；仍按「外部输入一律转义」的习惯转义
         "%%ERROR_TEXT_FALLBACK%%": html.escape(ERROR_TEXT_FALLBACK),
         "%%UNKNOWN_CODE_TEXT%%": html.escape(unknown_code_text),
+        "%%UI_PREFS%%": ui_prefs_attrs(
+            density,
+            chosen_timezone,
+            chosen_locale,
+            enter_to_send=enter_to_send,
+            show_tool_activity=show_tool_activity,
+        ),
+        "%%WALL_CLOCK_PREVIEW%%": html.escape(
+            f"现在：{walltime.format_wall_time(instant, chosen_timezone, chosen_locale)}"
+            f"（{chosen_timezone}）"
+        ),
+        # U07-S19: the two date patterns go to the page **once** (a meta tag). The page's live
+        # preview assembles `Intl` parts with the same pattern, so the format has one source and
+        # changing the timezone can repaint in place without reloading the page.
+        "%%TIME_PATTERNS%%": html.escape(
+            json.dumps(walltime.TIME_PATTERNS, ensure_ascii=False, sort_keys=True)
+        ),
     }
     assert set(values) == set(REQUIRED_PARAMS), "占位符清单与替换表不一致"
     page = INDEX_HTML

@@ -566,6 +566,7 @@ gateway.install(app, ws_path, tickets, gateway.Providers(health=health))
 | `markers/{tokens,serializer,parser,trust,render}.py`（G05，L0 纯） | **任何**其它 `postel_studio` 包 + 框架 + `subprocess`/`sqlite3` + 网络模块 + `pathlib`——composer 与渲染器都要 import 它，拉起 IO 就把纯契约变重 |
 | `markers/store.py`（G05，L1） | `api`/`web`/`gitops`/`domain`/`agent`/`remote`/`runtime`/… + 框架 + 网络模块 + `subprocess`——只允许 D03 的两张表（`remote_comment_refs` / `bots`） |
 | `web/assets.py`（L4） | `api`（被 app import，反向即环） |
+| `web/assets/`、`web/walltime.py`（L4，C13/U07-S19） | `api`（反向即环）。允许：标准库、同包、**向下**的 `domain` 纯词汇——`assets/__init__.py` 读 `domain.protocol` 的四个偏好常量/闭集，让默认值与校验只有一份（U07-S19） |
 
 两条比旧片段更严的地方：
 

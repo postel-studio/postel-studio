@@ -322,6 +322,10 @@ Tab skipping, no toast), the injections prove the tests cannot stay green once t
    own `localStorage` theme, plus `settings.set` for the three keys that exist. Proposed (for a
    D-slice): `appearance`, `density`, `locale`, `timezone`, `chatPrefs` as additional keys, or a
    dedicated `ui.prefs` method.
+   — **Landed in M5** by [`U07s19-settings-keys.md`](U07s19-settings-keys.md): `density`, `locale`,
+   `timezone`, `chatPreferences` are real keys, the page renders them on `<html>` before first
+   paint, and the two chat switches with a consumer are wired. The theme half had already landed as
+   `settings.theme` (D04b D11).
 2. **`defaultApprovalMode` has no run-level consumer.** `runs.py::_spec_for` reads
    `bot.approval_mode`; nothing reads `settings.default_approval_mode` except `settings.get`. The
    dialog persists and re-reads it, and says so; wiring it (e.g. as the default for `bot.create`, or

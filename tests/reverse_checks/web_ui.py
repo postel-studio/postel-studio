@@ -151,17 +151,35 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_saves_through_settings_set", file="test_u07_settings"),
         "U07 #1：保存不再走 settings.set（本地赋值冒充持久化）",
     ),
-    # ---- U07 #2：M5 项必须**真 disabled**，不是"看着像能点"（spec §6；清单 U07-S18/S22）----
-    # 注入把侧栏密度两个按钮的 `disabled` 摘掉、只留 M5 标签：控件仍然"长得像能选"，
-    # 但点了没有任何效果——这正是 D29 / Q13 明令禁止的"沉默无效"。
+    # ---- U07 #2：M5 项必须**真 disabled**，不是"看着像能点"（spec §6；清单 U07-S18）----
+    # U07-S19 把侧栏密度接成真控件了，所以靶子换成仍禁用的聊天开关「流式回复」：
+    # 注入把它的 `disabled` 摘掉、只留 M5 标签——控件仍然"长得像能开"，但没有任何效果，
+    # 这正是 D29 / Q13 明令禁止的"沉默无效"。
     (
         "postel_studio/web/assets/settings.py",
-        '                  <button type="button" disabled aria-disabled="true"\n'
-        '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
-        '                  <button type="button" aria-disabled="true"\n'
-        '                          title="侧栏密度属于 M5（Q13）">舒适</button>',
+        '                <label class="st-switch disabled"\n'
+        '                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">\n'
+        '                  <input type="checkbox" checked disabled aria-disabled="true"><i></i>'
+        "</label>",
+        '                <label class="st-switch"\n'
+        '                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">\n'
+        '                  <input type="checkbox" checked aria-disabled="true"><i></i>'
+        "</label>",
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
         "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
+    ),
+    # ---- U07s19 #1：密度必须**真的改变文档**，不能只是把一个值存起来 ----
+    # 注入把写 `data-density` 的那一行删掉：控件仍会写 settings.set，服务端也存了，
+    # 但页面不变——"密度"变成一个存了不用的值。目标测试断言这一行存在。
+    (
+        "postel_studio/web/assets/settings.py",
+        '    document.documentElement.setAttribute("data-density", chosen);\n',
+        "    // 注入：密度只存不应用\n",
+        _target_test(
+            "test_page_density_is_wired_and_first_paint_is_server_rendered",
+            file="test_u07s19_settings_keys",
+        ),
+        "U07s19 #1：密度不再写 data-density（存了不用的偏好）",
     ),
     # ---- U04 #1：本地仓库不许出现任何「远程 PR」面（Q16 / 规格 §2 D4）----
     # 注入把 PR 页的**数据源**从本地候选换成远程 PR（原型那三条 mock 行的来处）。页面会立刻

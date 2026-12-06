@@ -9,7 +9,10 @@ from typing import Final
 
 HEAD: Final = """\
 <!doctype html>
-<html lang="zh-CN">
+<!-- U07-S19：四个偏好键由服务端直接写进根元素（密度/时区/语言/两个聊天开关）。
+     存的是枚举，不需要脚本解析，所以首帧就是对的——reload 不会先闪一下舒适密度再跳。
+     值由 render_index 的 UI 偏好占位符填，全部 html.escape。 -->
+<html lang="zh-CN" %%UI_PREFS%%>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,6 +22,10 @@ HEAD: Final = """\
 <!-- U07 · 版本的唯一边界：设置弹窗的「当前版本」与页脚版本号都读这一份
      （页面里不写死第二个版本）。 -->
 <meta name="postel-version" content="%%VERSION%%">
+<!-- U07-S19：时区/语言行的日期写法只在这里定义一次（`web/walltime.py` 的 TIME_PATTERNS）。
+     服务端用 Python 按它渲染预览，页面用 Intl 的分段结果按同一个 pattern 组装——改时区
+     可以就地重画，不用整页 reload。JSON 经 html.escape 进属性，浏览器读 .content 时还原。 -->
+<meta name="postel-time-patterns" content="%%TIME_PATTERNS%%">
 <title>Postel Studio · 连接状态</title>
 <!-- U07 · 主题引导（U07-S10「首帧就是存的那个主题，没有闪错」）。必须待在 <head> 里、主脚本
      之前：主脚本在 </body> 前，等它跑起来第一帧已经画过了。

@@ -222,4 +222,19 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "C11 #5：`run.started` 直播帧用 run 行的时钟（重放与直播差 ~1 ms，D06 F4 回来）",
     ),
+    # ---- U07-S19：`timezone` 必须按内核的 zoneinfo 库校验，不是随便一个字符串 ----
+    # 注入拆掉 `ZoneInfo` 校验：任意字符串都会被存进 settings.json，页面拿去格式化时才会炸
+    # （或者更糟：一个"看起来存成功了"的时区，实际上是另一个时区）。
+    (
+        "postel_studio/domain/protocol.py",
+        "        if not valid_timezone(raw):\n"
+        '            raise invalid("timezone 必须是内核时区库里的 IANA 名称")\n'
+        "        timezone = cast(str, raw)",
+        "        timezone = str(raw)  # U07s19 注入：时区不再过 zoneinfo",
+        _target_test(
+            "test_bad_values_are_refused_and_nothing_is_written",
+            file="test_u07s19_settings_keys",
+        ),
+        "U07s19 #2：`timezone` 不再按 zoneinfo 校验（任意字符串都能存）",
+    ),
 )
