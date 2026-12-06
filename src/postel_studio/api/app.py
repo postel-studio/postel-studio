@@ -534,6 +534,7 @@ def create_app(
             repo_forks=d04_repos.forks,  # U04-S44: G08's optional fork read
             repo_update=d04_repos.update,
             repo_unbind=d04_repos.unbind,
+            repo_review_submit=d04_repos.submit_review,  # U31: remote PR review (capability-gated)
             remote_account_list=remote_accounts.list,
             remote_account_connect=remote_accounts.connect,
             remote_account_disconnect=remote_accounts.disconnect,

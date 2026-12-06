@@ -32,7 +32,16 @@ from postel_studio.domain.repos import (
     UnbindOutcome,
 )
 from postel_studio.native_dialog import PickResult
-from postel_studio.remote import Commit, ForkSummary, Page, Readme, TreeEntry
+from postel_studio.remote import (
+    Commit,
+    ForkSummary,
+    Page,
+    Readme,
+    Review,
+    ReviewEvent,
+    TreeEntry,
+)
+from postel_studio.remote.errors import RemoteErrorKind
 from postel_studio.remote.github.adapter import GITHUB_PLATFORM_CAPABILITIES
 from postel_studio.remote.types import READ_ONLY_CAPABILITIES, Capabilities, Capability
 from postel_studio.repo_service import RepoFileView, RepoServiceError, RepoStats
@@ -44,6 +53,7 @@ INTERNAL: Final = frames.INTERNAL
 REPO_NOT_BOUND: Final = "REPO_NOT_BOUND"
 BAD_REF: Final = "BAD_REF"
 WORKTREE_CONFLICT: Final = "WORKTREE_CONFLICT"
+REMOTE_AUTH: Final = protocol.REMOTE_AUTH
 
 MSG_INVALID_REPO_ID: Final = "repoId 参数缺失或不是字符串"
 MSG_REPO_NOT_BOUND: Final = "仓库未绑定"
@@ -51,6 +61,10 @@ MSG_INVALID_REF: Final = "ref 参数不合法"
 MSG_INVALID_KIND: Final = "remoteKind 必须是 local 或 github"
 MSG_INVALID_POLICY: Final = "reviewPolicy 必须是 auto、assisted 或 manual"
 MSG_ADAPTER: Final = "仓库读取失败"
+MSG_INVALID_NUMBER: Final = "number 参数必须是正整数"
+MSG_INVALID_EVENT: Final = "event 必须是 approve、request_changes 或 comment"
+MSG_BODY_REQUIRED: Final = "request_changes / comment 必须写评审正文"
+MSG_REMOTE_AUTH: Final = "远程账号需要重新授权"
 
 
 def _fail(code: str, message: str) -> frames.FrameError:
@@ -60,6 +74,19 @@ def _fail(code: str, message: str) -> frames.FrameError:
 def project_service_error(exc: RepoServiceError) -> frames.FrameError:
     """V01's typed error → the frame's registered code (verbatim; no new code is invented)."""
     return _fail(exc.code, exc.message)
+
+
+def project_review_error(exc: RepoServiceError) -> frames.FrameError:
+    """U31's projection for the **remote write**: a bad credential says "re-connect", not "no
+    rights".
+
+    `remote.pr.create` / `remote.comment.post` already split `auth` out as `REMOTE_AUTH`
+    (`remote_rpc.project_service_error`); a review is the same kind of remote write, so it gets the
+    same sentence. Everything else keeps V01's verbatim code — no new vocabulary (G08 D7).
+    """
+    if exc.kind is RemoteErrorKind.AUTH:
+        return _fail(REMOTE_AUTH, MSG_REMOTE_AUTH)
+    return project_service_error(exc)
 
 
 def declared_capabilities(bound: BoundRepo) -> tuple[str, ...]:
@@ -330,6 +357,38 @@ class RepoRpc:
             raise project_service_error(exc) from None
         return {"removed": outcome.removed, "repoId": repo_id}
 
+    # -- U31: the remote PR review write -------------------------------------------------------
+    def submit_review(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.review.submit {repoId, number, event, body?}` — approve / request changes (U31).
+
+        The plan calls it `repo.submit-review`; a hyphen is not a legal method token (07 §1.4's
+        shape), and `repo.review.submit` is already this operation's name inside the service
+        (`RepoService.submit_review` passes `op="repo.review.submit"`), beside its shipped siblings
+        `repo.comment.post` and `repo.pr.create`.
+
+        **The body is the reviewer's text, carried verbatim.** The Bot marker is the caller's to
+        append (G08 D6) and this caller appends **none**: a remote review is a human judgement, not
+        a Bot act, so no marker may claim it. Marker-shaped text a human types is passed through
+        unchanged — the read side only honours markers on `trusted = 1` rows (G05), which this write
+        does not create.
+
+        `request_changes` / `comment` require a body (U31 D2): an unactionable change request is
+        refused here, before the adapter, so no request is spent. `approve` may be empty.
+        """
+        bound = self._require(params)
+        number = _require_number(params)
+        event = _require_review_event(params)
+        body = protocol.optional_text(params, "body", max_chars=protocol.MESSAGE_MAX_CHARS)
+        if event is not ReviewEvent.APPROVE and body is None:
+            raise _fail(INVALID_PARAMS, MSG_BODY_REQUIRED)
+        try:
+            review = self._service.submit_review(
+                bound.repo_id, number, event, body if body is not None else ""
+            )
+        except RepoServiceError as exc:
+            raise project_review_error(exc) from None
+        return _review_payload(bound.repo_id, number, review)
+
     def _require(self, params: dict[str, object]) -> BoundRepo:
         repo_id = protocol.require_id(params, "repoId")
         try:
@@ -368,6 +427,8 @@ class RepoServiceLike(Protocol):
     ) -> RepoFileView: ...
 
     def stats(self, repo_id: str, ref: str | None = None, *, window: int = ...) -> RepoStats: ...
+
+    def submit_review(self, repo_id: str, number: int, event: ReviewEvent, body: str) -> Review: ...
 
     def update(
         self,
@@ -422,9 +483,47 @@ def _fork_payload(fork: ForkSummary) -> dict[str, object]:
     }
 
 
+def _review_payload(repo_id: str, number: int, review: Review) -> dict[str, object]:
+    """U31 D3: the normalised ``Review`` + the request key; **no** invented ``url``.
+
+    PRP's ``Review`` has no url field (17 §2, G08 D3), and a field no adapter can fill honestly is
+    worse than its absence. The page reports ``state`` + ``reviewId``; a later read slice that adds
+    ``Review.url`` extends this payload additively.
+    """
+    return {
+        "repoId": repo_id,
+        "number": number,
+        "reviewId": review.id,
+        "state": review.state.value,
+        "author": review.author.login,
+        "body": review.body,
+        "submittedAt": review.submitted_at,
+    }
+
+
+def _require_number(params: dict[str, object]) -> int:
+    """A positive integer PR number; ``bool`` is not an int here (``True`` is not PR #1)."""
+    value = params.get("number")
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise _fail(INVALID_PARAMS, MSG_INVALID_NUMBER)
+    return value
+
+
+def _require_review_event(params: dict[str, object]) -> ReviewEvent:
+    """The closed ``ReviewEvent`` set; anything else is refused, never forwarded to the adapter."""
+    value = params.get("event")
+    if not isinstance(value, str):
+        raise _fail(INVALID_PARAMS, MSG_INVALID_EVENT)
+    try:
+        return ReviewEvent(value)
+    except ValueError:
+        raise _fail(INVALID_PARAMS, MSG_INVALID_EVENT) from None
+
+
 __all__ = [
     "LegacyRepoApi",
     "RepoRpc",
     "declared_capabilities",
+    "project_review_error",
     "project_service_error",
 ]
