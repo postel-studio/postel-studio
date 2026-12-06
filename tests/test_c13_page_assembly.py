@@ -40,8 +40,8 @@ from postel_studio.web.assets import (
 #: 真正改页面字节的切片（Insights → Forks 的三种状态），**U21b** 是第二刀（第六个右栏页签 +
 #: 它自己的 `<style>`）。哈希随每一刀一起更新；它们守的是「页面 = 这些段，且今天渲染出来的就是
 #: 这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "7cdda98a12c3d9cb08f617ae4df7046ab36f023514ce55665fcd69f550b6cb3e"
-RENDERED_SHA256 = "3a180f46dff17ff423b037312683ba5dabf89efb60bf5480c8d8d72865c38e6e"
+INDEX_SHA256 = "9bbd45dbd3d7da1ed4edfe99204acf149b1fe5cc65f72c23a32952643f9fd411"
+RENDERED_SHA256 = "76df0c555799cf36380ac6b5565a1eaf317b846b641c36ebeef797c0afd9181e"
 
 EXPECTED = (
     (shell, "HEAD"),

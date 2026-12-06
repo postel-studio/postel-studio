@@ -1,6 +1,6 @@
 # 03 · assets-trace — `web/assets/trace.py`
 
-> 层 L4 · 796 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[1]`（`STYLE`）、`SECTIONS[14]`（`SCRIPT`）
+> 层 L4 · 798 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[1]`（`STYLE`）、`SECTIONS[14]`（`SCRIPT`）
 > 规格：[U21b](../../design/issues/U21b-trajectory-ui.md) · 契约：[07 §4.16](../../design/07-api-contract.md)
 
 ## 1. 职责
@@ -32,7 +32,7 @@ Bot 右栏第六个页签 `轨迹` 的全部内容：一个 Bot 的**回合列�
 | `trAnswerRow(buffer)` | 537 | `text.delta` 连续段 → 一行「回答」：收起时前 200 字，展开看全文 |
 | `trThinkingRow(buffer)` | 566 | `thinking.delta` 连续段 → 一行「思考」：**默认收起**，第一次让推理可见 |
 | `trExport(bot, button)` | 727 | `trajectory.export {botId}` → 校验有正文 → 下载；`truncated` 时 toast 说省略了多少 |
-| `trDownload(text, filename)` | 765 | Blob + 临时 `<a download>` + `revokeObjectURL`；`href` 走 `setAttribute`（全页数据驱动的 `.href` 只有 C05 的 allowlist 一处） |
+| `trDownload(text, filename)` | 767 | Blob + 临时 `<a download>` + `revokeObjectURL`；`href` 走 `setAttribute`（全页数据驱动的 `.href` 只有 C05 的 allowlist 一处） |
 
 ## 3. 改这里的纪律
 

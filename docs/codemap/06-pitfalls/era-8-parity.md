@@ -588,3 +588,32 @@ enum 形状，给人读的）。提交被 pre-commit 拦下：`ruff format --che
 
 **别再踩**：拆分数据文件时，先问「谁按**路径**读它」——门禁、脚本、文档引用、测试里的
 `__file__` 都算。页面可拆，但**引用面**要一起改，否则绿的是代码、红的是门禁。
+
+### T132 ⚠️ 新模块的样式要进页面：`</head>` 之后的 `<style>` 会被浏览器收进 head（U21b）
+
+**现象**：U21b 要给 Bot 右栏加一个页签，需要一小段自己的 CSS，而全页 CSS 在 `shell.HEAD` 里
+（一个 2300 行的常量，所有 UI 切片都撞它）。把 `<style>` 放进 `shell.py` 会制造冲突；放进
+`sections.py` 的拼装列表里又要回答"它算不算页面的一段"。
+
+**正解**：`trace.STYLE` 作为 `SECTIONS[1]` 紧跟 `shell.HEAD`。HTML 解析器的 **"after head"**
+插入模式对 `base/basefont/bgsound/link/meta/noframes/script/style/template/title` 这些标签会
+按 "in head" 规则处理——元素照样成为 `head` 的子节点，样式生效。代价是源码里它"看起来"在
+`</head>` 后面，所以测试要显式钉住这条（`SECTIONS[0] is shell.HEAD`、`SECTIONS[1] is
+trace.STYLE`、`"<body" not in trace.STYLE`）。
+
+**别再踩**：拆样式时先看**谁在保真页面字节**。`tests/test_c13_page_assembly.py` 的
+`INDEX_SHA256` / `RENDERED_SHA256` 是按「拆分前后一字未变」写的；任何真实改页面的切片都必须
+重算两个哈希，并在测试注释里写清楚"哈希变了是因为页面该变"，否则下一个人会以为拆分被破坏。
+
+### T133 ⚠️ 模块级缓存用 `id(obj)` 当键，会在下一个用例里拿到死对象的 id（U21b）
+
+**现象**：导出用例集里有一个 `_BOTS: dict[int, str]` 按 `id(world)` 缓存"这个世界的默认 Bot"。
+**单文件跑全绿**，`check.sh all` 跑全仓时 `test_the_ask_step_carries_the_recorded_decision`
+红了：前一个 `_World` 被回收后 CPython 把同一个地址分给了新的 `_World`，缓存于是把一个已经
+不存在的 `botId` 交出去，帧回 `INVALID_PARAMS`。
+
+**正解**：状态放在**它所属的对象**上（`world.default_bot`），不要用对象身份做全局表的键。
+`id()` 的生命周期比任何"同一个文件里的下一个用例"都短。
+
+**别再踩**：`-n auto --dist loadfile` 让同一个文件落在同一个 worker 上，这类顺序/身份依赖
+只会在**并行全量**里露头。写完 fixture 先跑一次 `check.sh all`，别只跑单个文件。

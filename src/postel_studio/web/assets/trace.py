@@ -756,7 +756,9 @@ SCRIPT: Final = """\
         } else if (Number(omitted.runs) > 0) {
           message += "；" + String(omitted.runs) + " 个回合没进去";
         }
-        message += "（上限 " + Math.round(Number(data.bytes || 0) / 1024) + " KiB 之外的部分）";
+        // 只报**帧给的**数：不在这里写死上限（那是第二份真相，契约在服务端；`omitted` 是它算的，
+        // 文件末尾那行 `truncated` 里也有一份同样的账）。
+        message += "（单次导出有上限，文件末尾的 truncated 行记着同一笔账）";
         toast(message);
       }
     });
