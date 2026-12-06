@@ -1148,6 +1148,53 @@ GitHub 绑定不发 HTTP），`forks: []` 因此不是「该仓库没有 fork」
 | `repo.forks`：声明了 `forks_read` 但适配器拒绝 / 远端 403 | `PERMISSION_DENIED` |
 | `repo.forks`：远端 404 / 凭据失效 / 限流 / 网络 / 载荷坏 | `REPO_NOT_BOUND` / `REMOTE_AUTH` / `BUSY` / `ADAPTER_UNAVAILABLE` / `INTERNAL`（G01 既有投影） |
 
+### 4.14.6 U31 追加：远端 PR 评审（全部为新增行）
+
+> 本节的正文由 U31 追加；§1–§4、§4.14.1–§4.14.4 与 §4.14.5 的原文未改动。命名与包络沿用 §1，
+> 字段 `camelCase`。**没有新错误码**：只用 §1.3 表内的 `INVALID_PARAMS` / `REPO_NOT_BOUND` /
+> `PERMISSION_DENIED` / `REMOTE_AUTH` / `ALREADY_EXISTS` / `BUSY` / `ADAPTER_UNAVAILABLE` /
+> `INTERNAL`。规格与逐条决议见 [`U31-submit-review.md`](issues/U31-submit-review.md)。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| repos | `repo.review.submit` | `repoId`, `number`, `event`(`approve`/`request_changes`/`comment`), `body?` | `review` |
+
+`review`：`repoId, number, reviewId, state, author, body, submittedAt`（**恰好七个字段**）。
+`state` 是 PRP 的归一化值（`approved` / `changes_requested` / `commented` / `pending` /
+`dismissed`），不是平台的 `APPROVED` 字面量；`author` 是登录名（与 `pr.author` 同口径）；
+`body` 是适配器返回的**归一化正文**（对 fake 就是逐字回显）。**没有 `url` 字段**：PRP 的 `Review`
+没有 url（17 §2），页面只报 `state` + `reviewId`；将来给 `Review` 加 url 时这里是**新增**字段。
+
+正文是**用户文本**：`body` 逐字上送（不 trim、不转义、不加 marker）；Bot 的隐形 marker 由**调用方**
+决定（G08 D6），而这是一个**人的**远端评审，调用方不加任何 marker（不是 Bot 的动作，U31 D4）。
+`request_changes` / `comment` 必须带非空 `body`（不可执行的评审在帧边界就被拒）；`approve` 的
+`body` 可省（缺省按空串上送）。**本地绑定没有 `review` 能力** → `PERMISSION_DENIED`，任何请求都
+不会发出（G08 D7）。
+
+#### caps（U31 追加）
+
+`body` ≤ 200 000 字符（`MESSAGE_MAX_CHARS`，与 `remote.comment.post` 同一上限；超出报错不截断）。
+`number` 是正整数；`event` 是闭集。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `repo.review.submit`：`repoId` 未绑定 | `REPO_NOT_BOUND` |
+| `repo.review.submit`：`number` 不是正整数、`event` 不在闭集、`body` 空/超长/不是文本 | `INVALID_PARAMS` |
+| `repo.review.submit`：`request_changes` / `comment` 没有正文 | `INVALID_PARAMS` |
+| `repo.review.submit`：适配器不声明 `review`（本地绑定，或未实现该写的适配器） | `PERMISSION_DENIED`（**在任何请求之前**） |
+| `repo.review.submit`：凭据被拒（401） | `REMOTE_AUTH`（下一步是「重新授权」） |
+| `repo.review.submit`：PR 不存在（404） | `REPO_NOT_BOUND` |
+| `repo.review.submit`：重复/非法评审（409/422） | `ALREADY_EXISTS` |
+| `repo.review.submit`：限流（429） | `BUSY`（适配器已按既有预算重试） |
+| `repo.review.submit`：没有应答 | `ADAPTER_UNAVAILABLE`（评审**可能已经落库**：刷新评审列表，不自动重试） |
+| `repo.review.submit`：平台载荷不合法 | `INTERNAL` |
+
+
+
 ### 4.15 D08 追加：模型提供商 / 模型（schema v11，issue #124）
 
 > 本节的正文由 D08 追加；§1–§4、§4.14 的原文未改动（§1.3 只**新增**一行 `PROVIDER_AUTH`）。

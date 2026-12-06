@@ -199,6 +199,9 @@ class Providers:
     repo_commits: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_update: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_unbind: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- U31 (issue #145): the remote PR review write. Repo-scoped like `repo.comment.post`;
+    # capability-gated inside the service (`review`), refused before any request otherwise. ----
+    repo_review_submit: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_account_list: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_account_connect: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_account_disconnect: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -414,6 +417,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.repo_update(params)
     if method == "repo.unbind":
         return providers.repo_unbind(params)
+    if method == "repo.review.submit":  # U31: approve / request changes on a GitHub-bound PR
+        return providers.repo_review_submit(params)
     if method == "remote.account.list":
         return providers.remote_account_list(params)
     if method == "remote.account.connect":

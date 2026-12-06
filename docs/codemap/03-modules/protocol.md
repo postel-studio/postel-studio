@@ -90,13 +90,17 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `project_service_error` | 60 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
-| `declared_capabilities` | 65 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
-| `RepoRpc` | 94 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
-| `RepoRpc.bind` | 153 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
-| `RepoRpc.update` | 301 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
-| `RepoRpc.unbind` | 319 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
-| `RepoRpc.tree` / `RepoRpc.commits` | 116/136 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
+| `project_service_error` | 74 | V01 的类型化错误 → 帧码（**不新增码**；auth 保留给 remote 层） | 全部方法 |
+| `project_review_error` | 79 | **U31**：远端写的投影——`auth` → `REMOTE_AUTH`，其余原样 | `RepoRpc.submit_review` |
+| `declared_capabilities` | 92 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
+| `RepoRpc` | 121 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
+| `RepoRpc.bind` | 180 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
+| `RepoRpc.forks` | 241 | **U04-S44**：`repo.forks {{repoId, cursor?}}`——G08 的第一个可选读；`capability` 可空，`null` = 这次读没有发生 | 帧 |
+| `RepoRpc.update` | 328 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
+| `RepoRpc.unbind` | 346 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
+| `RepoRpc.submit_review` | 361 | **U31**：`repo.review.submit`——人写的远端评审，正文逐字上送、不加 marker；能力门在 service 里 | 帧 |
+| `RepoRpc.tree` / `RepoRpc.commits` | 208/228 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
+| `RepoRpc.file` / `RepoRpc.stats` | 267/296 | D07 的读帧：一个文件（文本/二进制/截断）与 Insights 的有界数字 | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）
 

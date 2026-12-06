@@ -41,8 +41,8 @@ from postel_studio.web.assets import (
 #: 页面改动：**U04-S44**（Insights → Forks 的三种状态）、**U23**（仓库会话的路由文案改成分播）、
 #: **U21b**（第六个右栏页签 + 它自己的 `<style>`）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "9c3d0c07619543355b15645f1a81b82c40f6196091ecbabb479f62f27e12be99"
-RENDERED_SHA256 = "4aae1692d0a3d7d2b876702a2150f84038f6d028f478fd35c7442e75cdd5e507"
+INDEX_SHA256 = "22ab1e166bb385e3877614e8e1f6629e17968ea9b1ead4c9e3de554a70cc2db5"
+RENDERED_SHA256 = "da2b7de685b249c5e344231276d70b807757bfea6fbf5947d7a1bf4327c8f154"
 
 EXPECTED = (
     (shell, "HEAD"),

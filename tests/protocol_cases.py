@@ -644,6 +644,11 @@ ACCOUNT = Payload(
     exact=True,
 )
 REMOTE_COMMENT = Payload(("commentId", "number", "author", "body", "createdAt"), exact=True)
+# U31 §4.14.5: `review` — the normalised Review plus the request key, exactly seven fields (no
+# `url`: PRP's Review has none and U31 does not invent one).
+REVIEW_SUBMITTED = Payload(
+    ("repoId", "number", "reviewId", "state", "author", "body", "submittedAt"), exact=True
+)
 REMOVED = Payload(("removed",), optional=("repoId", "botId", "folderId", "groupId", "path"))
 DELETED_BOT = Payload(("removed", "botId", "deletedAt", "cancelledTaskIds"), exact=True)
 SUBSCRIBE_RESULT = Payload(("topics",), exact=True)
@@ -1421,6 +1426,13 @@ AFTER_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         "§4.14.1",
         REMOTE_COMMENT,
     ),
+    # U31: the real review write over the loopback server; the body is echoed unchanged (G08 D6).
+    Case(
+        "repo.review.submit",
+        {"repoId": "$remoteRepoId", "number": 1, "event": "approve", "body": "ship it"},
+        "§4.14.5",
+        REVIEW_SUBMITTED,
+    ),
     Case("remote.account.disconnect", {}, "§4.14.1", REMOTE_DISCONNECT),
     Refusal(
         "remote.pr.list",
@@ -1635,6 +1647,37 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         {"repoId": "$repoId", "head": "x", "base": "main", "title": "t"},
         "PERMISSION_DENIED",
         "§4.14.1 caps: a local repository has no PR write",
+    ),
+    # -- U31 (§4.14.5): the review write's documented refusals -------------------
+    Refusal(
+        "repo.review.submit",
+        {"repoId": "$repoId", "number": 1, "event": "approve"},
+        "PERMISSION_DENIED",
+        "§4.14.5 caps: a local repository has no remote review",
+    ),
+    Refusal(
+        "repo.review.submit",
+        {"repoId": "$repoId", "number": 1, "event": "request_changes"},
+        "INVALID_PARAMS",
+        "§4.14.5: request_changes needs a body",
+    ),
+    Refusal(
+        "repo.review.submit",
+        {"repoId": "$repoId", "number": 1, "event": "comment", "body": "   "},
+        "INVALID_PARAMS",
+        "§4.14.5 caps: a whitespace-only body is not text",
+    ),
+    Refusal(
+        "repo.review.submit",
+        {"repoId": "$repoId", "number": 0, "event": "approve"},
+        "INVALID_PARAMS",
+        "§4.14.5 caps: number is a positive integer",
+    ),
+    Refusal(
+        "repo.review.submit",
+        {"repoId": "$repoId", "number": 1, "event": "banana"},
+        "INVALID_PARAMS",
+        "§4.14.5 caps: event is a closed set",
     ),
     # -- M3 method rules (§4.1–§4.13) --------------------------------------
     Refusal("repo.bind", {"path": "relative/path"}, "BAD_CWD", "§4.1 / §1.3"),
