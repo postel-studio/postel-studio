@@ -1,6 +1,6 @@
 # 03 · assets — `src/postel_studio/web/assets/`（页面资产包）
 
-> 层 L4 · 10 个文件 / 18,242 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
+> 层 L4 · 10 个文件 / 18,268 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
 > 历史：C13 之前这是**一个** `assets.py`（18,097 行、一个字符串常量），见
 > [M5 发布波次](../../design/issues/M5-release.md) §1 与 issue #145。
 
@@ -14,8 +14,8 @@ C13 把这个字符串按**原有截面**切成内容模块，再由 `sections.p
 `INDEX_HTML = "".join(SECTIONS)` 拼回去。**页面字节没有变**——这是这次重构唯一的验收硬指标：
 
 ```text
-INDEX_HTML          len 788,115  sha256 b7b26c359e550a285a381563c5d580dc137ebcaed22ea7f71b3efd7613078744
-render_index(固定参数) len 788,010  sha256 925dc222962a18a9f7e0fc0f5b6730cccc4e13c9d81dbce5d78adc04d69d3d91
+INDEX_HTML          len 788,521  sha256 855e08afaf17cfaa33060f4d5d87eb093b4f2afa3d58a3c805e7b6d0f6643b4f
+render_index(固定参数) len 788,416  sha256 3b1927ea8a47ad2ad680b4237373c19c2fe3e7f31c924fcea102299f9e5f8250
 ```
 
 复现（同一条命令在拆分前后必须打印同一个值）：

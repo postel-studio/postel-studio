@@ -305,6 +305,10 @@ def test_page_repo_and_group_address_a_real_bot() -> None:
 
     U18 改了这条规则本身：不 @ 任何人时群里**每个**成员各答一条（Rakazo 语义），@ 了谁就只答
     谁。断言因此从"取第一个成员"变成"取哪一组"，而"不写死一个人"这一点没变。
+
+    U23 把同一份语义写清楚了：**仓库会话也是广播**（不 @ → 该仓库每个 Bot 各答一条，
+    M5 §3 的裁决）。U18 的 PR 描述与页面注释曾写"仓库一次一个人"，那是错的——代码从来是广播；
+    这里同时钉住仓库的路由文案「仓库的 N 个 Bot」，以及提及候选只列该仓库的 Bot。
     """
     js = _js(_page())
     assert "function addressedBots(surface, mentions) {" in js
@@ -314,7 +318,16 @@ def test_page_repo_and_group_address_a_real_bot() -> None:
     # 多人的两种情况：@ 过 → 「@ N 个」；没 @ → 「全员 N 个」。两种都必须看得出来。
     fanout_label = 'surface.route.textContent = (viaMentions ? "@ " : "全员 ")'
     assert fanout_label in js
+    # U23：仓库会话不 @ 时的文案是「仓库的 N 个 Bot」——不是「全员」，也不是「发给 X」。
+    assert 'surface.kind === "repo" && !(surface.mentions || []).length' in js
+    assert 'surface.route.textContent = "仓库的 " + targets.length + " 个 Bot";' in js
+    # 提及候选在仓库面上只取 `repoBots`（按 `originRepoId` 过滤），不列别的仓库的 Bot。
     assert "function repoBots(repoId) {" in js
+    assert "var bots = repoBots(surface.targetId);" in js
+    assert (
+        'if (String(railBots[i].originRepoId || "") === String(repoId)) { out.push(railBots[i]); }'
+        in js
+    )
 
 
 def test_page_history_and_panel_contract() -> None:

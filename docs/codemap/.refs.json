@@ -1020,7 +1020,7 @@
       "anchor": "document.getElementById(\"gi-name\").textContent = name;",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2750
+      "last_line": 2758
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1245,7 +1245,7 @@
       "anchor": "\"scope\": decided.scope,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 368
+      "last_line": 373
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1260,7 +1260,7 @@
       "anchor": "member list and the mention chips — while this method only validates the count/shape so",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 501
+      "last_line": 506
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1275,7 +1275,7 @@
       "anchor": "def cancel(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 270
+      "last_line": 275
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1290,7 +1290,7 @@
       "anchor": "def retry(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 278
+      "last_line": 283
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1305,7 +1305,7 @@
       "anchor": "def interrupt_thread(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 518
+      "last_line": 566
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1320,7 +1320,7 @@
       "anchor": "def send(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 429
+      "last_line": 434
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1485,7 +1485,7 @@
       "anchor": "member list and the mention chips — while this method only validates the count/shape so",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 501
+      "last_line": 506
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1515,7 +1515,7 @@
       "anchor": "def approve(self, params: dict[str, object]) -> dict[str, object]:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 310
+      "last_line": 315
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1530,7 +1530,7 @@
       "anchor": "return",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 583
+      "last_line": 588
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1740,7 +1740,7 @@
       "anchor": "return",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 583
+      "last_line": 588
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1935,7 +1935,7 @@
       "anchor": "function appendRichText(host, body) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1453
+      "last_line": 1460
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1965,7 +1965,7 @@
       "anchor": "if (frame.topic === \"run.started\") {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1806
+      "last_line": 1814
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1980,7 +1980,7 @@
       "anchor": "if (kill[i].parentNode) { kill[i].parentNode.removeChild(kill[i]); }",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1085
+      "last_line": 1092
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1995,7 +1995,7 @@
       "anchor": "function applyRepoTab(tab) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2797
+      "last_line": 2805
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2025,7 +2025,7 @@
       "anchor": "deny.textContent = \"拒绝\";",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2151
+      "last_line": 2159
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2175,7 +2175,7 @@
       "anchor": "function renderBodyModel(host, model, raw, options) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 842
+      "last_line": 849
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-1-bootstrap.md",
@@ -2355,7 +2355,7 @@
       "anchor": "def session_get(self, params: dict[str, object]) -> dict[str, object] | None:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 413
+      "last_line": 418
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2460,7 +2460,7 @@
       "anchor": "def session_get(self, params: dict[str, object]) -> dict[str, object] | None:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 413
+      "last_line": 418
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2730,7 +2730,7 @@
       "anchor": "workspace_branch = selection.branch",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 925
+      "last_line": 973
     },
     {
       "doc": "docs/design/issues/V09-workspace-plan.md",
@@ -2985,7 +2985,7 @@
       "anchor": "prompt_tokens=usage.prompt_tokens,",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 827
+      "last_line": 875
     }
   ]
 }

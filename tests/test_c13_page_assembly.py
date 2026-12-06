@@ -33,9 +33,15 @@ from postel_studio.web.assets import (
     submission,
 )
 
-#: 拆分前后由 `render_index` 用同一组固定参数算出的两个哈希（PR 里也贴了）。
-INDEX_SHA256 = "b7b26c359e550a285a381563c5d580dc137ebcaed22ea7f71b3efd7613078744"
-RENDERED_SHA256 = "925dc222962a18a9f7e0fc0f5b6730cccc4e13c9d81dbce5d78adc04d69d3d91"
+#: 由 `render_index` 用下面那组固定参数算出的当前页面指纹。
+#:
+#: C13 的验收证据是"拆分前后两个哈希相同"，那一对值记在
+#: `docs/codemap/03-modules/assets.md` 的历史里（git 也留着）。**页面内容会变**：U23 改了仓库
+#: 会话的路由文案，所以这两个常量随页面一起更新——这是有意的内容改动，不是装配漂移。
+#: 反向适用：装配被打散 / 段顺序变了 / 序列化变了，哈希同样会变，而那时没有任何文案改动可
+#: 以拿来说明——见到这种失败先查 `sections.py`，不要习惯性地改这里。
+INDEX_SHA256 = "855e08afaf17cfaa33060f4d5d87eb093b4f2afa3d58a3c805e7b6d0f6643b4f"
+RENDERED_SHA256 = "3b1927ea8a47ad2ad680b4237373c19c2fe3e7f31c924fcea102299f9e5f8250"
 
 EXPECTED = (
     (shell, "HEAD"),

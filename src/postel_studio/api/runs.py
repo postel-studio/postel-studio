@@ -108,6 +108,11 @@ MSG_APPROVAL_INVALID: Final = "decision 必须是 allow 或 deny"
 MSG_APPROVAL_SCOPE_INVALID: Final = "scope 必须是 once 或 run"
 MSG_APPROVAL_UNKNOWN: Final = "找不到这个审批请求（未知、已过期或已处理）"
 MSG_APPROVAL_WRONG_RUN: Final = "这个审批请求不属于该运行"
+MSG_NO_BROADCAST: Final = "这个会话只能点一个 Bot（广播只用在群聊和仓库会话）"
+MSG_FOREIGN_TARGET: Final = "点名的 Bot 不属于这个会话"
+
+#: U23（M5 §3 的裁决）：`botIds` 里多于一个 id 只允许出现在这两种"房间"线程上。
+_BROADCAST_KINDS: Final = frozenset({"group", "repo"})
 
 #: Defaults for one run (doc 16 §1/§3). R08's scheduler will override per Bot; D04 uses the M1
 #: numbers so a run cannot loop or spend forever.
@@ -443,18 +448,16 @@ class RunsService:
         thread = self._store.get_thread(thread_id)
         if thread is None:
             raise _fail(INVALID_PARAMS, "找不到这个会话")
-        # U18：群聊里**不 @ 任何人**就是 broadcast —— 一个回答不够，成员各自答一条；
+        # U18：群聊/仓库会话里**不 @ 任何人**就是 broadcast —— 一个回答不够，成员各自答一条；
         # @ 了谁就只答那一个。`botIds` 是这条规则的载体（`bot` 线程忽略它：那是私聊）。
+        # U23：上面这条"规则"过去只写在页面里；现在 `_fanout_targets` 拒绝房间之外的广播，
+        # `_owned_targets` 再证明每个 id 都属于这个会话——全部通过才写。
         targets = self._fanout_targets(params, thread)
-        bots = []
-        for target in targets:
-            bot = self._bots.get_global(target)
-            if bot is None or bot.deleted:
-                raise _fail(INVALID_PARAMS, "找不到这个 Bot")
+        bots = self._owned_targets(targets, thread)
+        for bot in bots:
             # 全部先查完再写：一个已经被占用的 Bot 不该让半条消息落库（要么都派，要么都不派）。
-            if self._store.active_run_for_bot(target) is not None:
+            if self._store.active_run_for_bot(bot.bot_id) is not None:
                 raise _fail(RUN_BUSY, MSG_RUN_BUSY)
-            bots.append(bot)
         message = self._store.insert_message(
             thread_id,
             role="user",
@@ -493,27 +496,72 @@ class RunsService:
         }
 
     def _fanout_targets(self, params: Mapping[str, object], thread: object) -> list[str]:
-        """Who answers this message (U18).
+        """Who answers this message (U18, narrowed by U23).
 
         - a `bot` thread: its own Bot, always one (a private chat has one participant);
         - a `group`/`repo` thread: the explicit `botIds` when the page sent one, else the single
-          `botId` it always sent. The *rule* (how many, and which) is the page's — it knows the
-          member list and the mention chips — while this method only validates the count/shape so
-          the kernel cannot be asked to fan out to a thousand Bots.
+          `botId` it always sent.
+
+        The page still decides *how many* (the member list, the mention chips), but it is only one
+        client: U23 (the 2026-12-05 ruling, M5 §3) puts the two rules a frame must not be able to
+        skip **here**, where the message is written:
+
+        - more than one target is a broadcast, and a broadcast exists only in a room
+          (`group`/`repo`) — a PR/issue/bot surface must name exactly one Bot;
+        - every id must belong to this conversation — checked by `_owned_targets` below.
         """
         kind = getattr(thread, "kind", "")
-        if kind == "bot":
+        if params.get("botIds") is None:
             return [self._responding_bot(params, thread)]
-        if params.get("botIds") is not None:
-            raw = protocol.require_list_of_ids(
-                params, "botIds", max_items=protocol.GROUP_FANOUT_MAX
+        raw = protocol.require_list_of_ids(params, "botIds", max_items=protocol.GROUP_FANOUT_MAX)
+        # 去重但保持顺序：同一个人答两次没有意义——所以重复 id 不会被当成广播。
+        seen: dict[str, None] = {}
+        for item in raw:
+            seen.setdefault(item, None)
+        targets = list(seen)
+        if len(targets) > 1 and kind not in _BROADCAST_KINDS:
+            raise _fail(protocol.PERMISSION_DENIED, MSG_NO_BROADCAST)
+        if kind == "bot":
+            # 私聊只有一个参与者：单 id 的 `botIds` 是旧调用方的写法，忽略它。
+            return [self._responding_bot(params, thread)]
+        return targets
+
+    def _owned_targets(self, targets: Sequence[str], thread: object) -> list[BotIdentity]:
+        """Prove every target exists **and belongs to this conversation** (U23).
+
+        Runs before `send` writes anything: one foreign id refuses the whole send, exactly like a
+        busy member does (all-or-nothing). Existence keeps its old code (`INVALID_PARAMS`); a Bot
+        that exists but is not in the room is `PERMISSION_DENIED` (the ruling's code).
+
+        Ownership is a **data fact**, not page state: group membership for a `group` thread, and
+        the `bot.list {repoId}` set (`origin_repo_id`, tombstones excluded) for a `repo` thread.
+        The check covers the legacy single `botId` too — `targets` is who this send really reaches,
+        whichever field named it, so a crafted frame cannot use the old field as a back door.
+        """
+        bots: list[BotIdentity] = []
+        for target in targets:
+            bot = self._bots.get_global(target)
+            if bot is None or bot.deleted:
+                raise _fail(INVALID_PARAMS, "找不到这个 Bot")
+            bots.append(bot)
+        kind = getattr(thread, "kind", "")
+        if kind == "group":
+            group_id = getattr(thread, "group_id", None)
+            group = self._store.get_group(group_id) if isinstance(group_id, str) else None
+            members: set[str] = set() if group is None else set(group.member_ids)
+            if any(bot.bot_id not in members for bot in bots):
+                raise _fail(protocol.PERMISSION_DENIED, MSG_FOREIGN_TARGET)
+        elif kind == "repo":
+            repo_id = getattr(thread, "repo_id", None)
+            owned: set[str] = (
+                {candidate.bot_id for candidate in self._bots.list_for_repo(repo_id)}
+                if isinstance(repo_id, str)
+                else set()
             )
-            # 去重但保持顺序：同一个人答两次没有意义。
-            seen: dict[str, None] = {}
-            for item in raw:
-                seen.setdefault(item, None)
-            return list(seen)
-        return [self._responding_bot(params, thread)]
+            if any(bot.bot_id not in owned for bot in bots):
+                raise _fail(protocol.PERMISSION_DENIED, MSG_FOREIGN_TARGET)
+        # A `bot` thread has exactly one participant and `_fanout_targets` already collapsed it.
+        return bots
 
     def interrupt_thread(self, params: dict[str, object]) -> dict[str, object]:
         """`thread.interrupt {threadId}`: cancel the thread's active run (idempotent)."""
