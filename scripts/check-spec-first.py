@@ -31,8 +31,11 @@ from pathlib import Path
 # Slice prefixes: the legacy S slices, wave-1's R/G/D/V/A/U/Q (doc 15 §7) and wave-2's C (chore).
 # Case-insensitive on purpose: repo files are named `R01-runtime-contracts.md` while the
 # commit subject stays lowercase (`docs(r01): …`), and reviewers write either.
-SPEC_SUBJECT = re.compile(r"^docs\([srgdvuaqc]\d+[a-z]?\):", re.IGNORECASE)
-SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUAQC]\d+[a-z]?-.+\.md$", re.IGNORECASE)
+# 切片 ID 的尾巴不止一个字母：`U04s44` / `U04-S44` / `U10` 都是真实存在的写法。
+# 之前只允许 `[a-z]?`，于是 U04s44 的规格被误报成"第一个提交不是规格"——
+# 误报的门禁会被绕过（见 06-pitfalls T5x 的同一条教训）。
+SPEC_SUBJECT = re.compile(r"^docs\([srgdvuaqc]\d+[a-z0-9]*\):", re.IGNORECASE)
+SPEC_PATH = re.compile(r"^docs/design/issues/[SRGDVUAQC]\d+[a-z0-9]*-.+\.md$", re.IGNORECASE)
 
 
 def git(repo: Path, *args: str) -> str:
