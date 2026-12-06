@@ -193,7 +193,7 @@ The card is the only place the result appears (no toast for the substance):
 | idle | three buttons enabled (capability allowing), body placeholder per event |
 | in flight | **all** remote buttons disabled, status `正在提交…`; a second click cannot send |
 | success | `已提交「请求修改」· changes_requested · #4242` (state + review id; no url, D3); the body field is cleared only **after** success |
-| failure | the mapped Chinese error on the card (`remote.review.failed` style reason line, `errorText(code)`), and **the textarea keeps the typed text** |
+| failure | `远端评审没有提交（<errorText(code)>；正文已保留）` on the card, and **the textarea keeps the typed text** |
 
 No optimistic state: nothing is cleared or relabelled until the frame answers `ok`. The body field
 is required for `request_changes` / `comment` **on the page too** — clicking with an empty body
@@ -243,10 +243,10 @@ mapping. The one addition is `auth → REMOTE_AUTH`, which `remote.*` writes alr
 
 | # | Evidence |
 |---|---|
-| 1 | `tests/test_u31_submit_review.py::test_frame_*` (real `RepoService` + `remote/fake.py`'s review echo: all three events, payload fields, `body` round trip); `tests/protocol_cases.py` (valid case + three refusals); `tests/test_protocol_conformance.py` (registry ↔ routing ↔ doc coverage, run in `check.sh all`) |
-| 2 | `tests/fixtures/u31_remote_probe.mjs` driven by `test_u31_submit_review.py::test_page_*` (the **real** `web/assets/submission.py` source under a stub DOM): three actions, capability gating, one request per double-click, draft kept on failure |
-| 3 | `tests/test_u31_submit_review.py::test_the_page_adds_nothing_for_a_local_binding` + `test_the_local_flow_is_untouched` (source contracts on `submission.py`) |
-| 4 | `test_the_hostile_body_reaches_the_service_byte_for_byte` (fake dataset body equals the input, markers and all) |
+| 1 | `tests/test_u31_submit_review.py::test_the_payload_…` / `test_each_event_…` / `test_the_hostile_body_…` (real `RepoService` + `remote/fake.py`'s review echo: all three events, payload fields, `body` round trip); `tests/protocol_cases.py` (valid case + five refusals); `tests/test_protocol_conformance.py` (registry ↔ routing ↔ doc coverage, run in `check.sh all`) |
+| 2 | `tests/fixtures/u31_remote_probe.mjs` driven by `test_u31_submit_review.py::test_the_remote_block_…` / `test_a_capability_less_…` / `test_a_double_click_…` / `test_a_failure_keeps_…` (the **real** `web/assets/submission.py` source under a stub DOM): three actions, capability gating, one request per double-click, draft kept on failure |
+| 3 | `tests/test_u31_submit_review.py::test_the_page_adds_nothing_for_a_local_binding` + `test_a_local_binding_is_refused_by_the_same_capability` + `tools/acceptance/u05_submission.mjs` (a local page gains no remote block) |
+| 4 | `test_the_hostile_body_reaches_the_service_byte_for_byte` (the fake dataset's body equals the input, markers and all) + the page probe's `body` equal to the typed text |
 | 5 | `docs/design/07-api-contract.md` §4.14.1 row + `docs/design/07-api-contract.md` §4.14.5 error rows; `bash scripts/check.sh fast` (docs/layers/codemap) |
 
 ## 6. Deviation
@@ -278,3 +278,15 @@ mapping. The one addition is `auth → REMOTE_AUTH`, which `remote.*` writes alr
 | Q2 | Should a local submission carry the remote PR number once G04's "push" exists? | yes, in that slice: a `remoteNumber` on the submission row removes this page's number field |
 | Q3 | Should the page read the remote review list after submitting (`list_reviews` has no RPC row)? | not in U31; the success line reports the created review, and a remote-thread read is its own slice |
 | Q4 | Should `approve` require a body when the PR touches a protected path? | no: protection is about **integration**, and the remote approve is an opinion, not the merge gate |
+## 9. Observed evidence (2026-12-07, `feat/u31-submit-review`)
+
+| Artefact | Result |
+|---|---|
+| `tests/test_u31_submit_review.py` | **26 passed** (frame over the real service + the reference fake; the page source under the stub DOM) |
+| `tests/test_protocol_conformance.py` | **22 passed** — the registry ↔ routing ↔ doc check includes the new case and its five refusals, run through the real loopback GitHub server |
+| `node tools/acceptance/u05_submission.mjs` | **45/45 CHECK** standalone, including 「U31 本地绑定不出现远端评审块」 |
+| `node tools/acceptance/u02_chat.mjs` | **57/57** standalone (untouched surface; re-run to separate a load flake from a regression) |
+| `bash scripts/check.sh fast` | green (lint / format / types / docs / layers / codemap / secrets) |
+| `bash scripts/check.sh all` | **3183 passed, 1 skipped** |
+| `bash scripts/check.sh parity` | static / no-placeholders / screenshots (32, worst 0.253%) / reduced motion / keyboard **green**; the parallel slice pass timed out on `u02_chat` (a 25 s wait) and `u05_submission` (`worktree.acquire` TIMEOUT) while a sibling worktree's parity run held the machine. Both scripts pass standalone on this tree (57/57, 45/45 above), so the red is contention, not a regression — re-run on an idle box |
+| `python scripts/check-spec-first.py --base origin/main` | ✅ (first commit is this file) |
