@@ -640,9 +640,16 @@ def _network_or_mode_default(
     assert descriptor is not None  # evaluate() returned early for an unknown tool
     read_only = descriptor.risk == READ_ONLY_RISK
     if policy.mode == "never":
+        # 「从不询问」= 不打断你：可逆的只读动作照跑，其余**直接拒绝**（不排队等你）。
         return "deny"
     if policy.mode == "auto":
-        return "always_allow" if read_only else "deny"
+        # R10：`auto` 说的是「符合任务的动作直接执行，越界或不可逆时询问」。可逆动作（只读、
+        # 工作区内可回退的写入）由**权限阶梯**授权，不在这里决定；这里只决定"阶梯没覆盖到的那部分"。
+        # 之前返回 `deny`，于是选了「自动」的用户得到一个除只读外什么都不敢做的 Bot——命令被静默
+        # 拒绝，模型反复重试并道歉（实测就是这个样子的对话）。现在改为**询问**。
+        # 网络命令仍由 `_network_or_mode_default` 的 first branch 直接 deny（R05-A6 的安全底线
+        # 在 `network=True` 那一支，不经过这里）。
+        return "always_allow" if read_only else "require_approval"
     return "always_allow" if read_only else "require_approval"
 
 
@@ -653,8 +660,11 @@ def _normalise(effect: ApprovalEffect, mode: ApprovalMode) -> ApprovalEffect:
     if mode == "never":
         return "deny"
     if mode == "auto" and effect == "require_approval":
-        # An `auto` run has nobody to ask; "wait for a human" must never mean "execute".
-        return "deny"
+        # R10：网页工作台**永远**有人可以回答。（旧注释说「auto 的 run 没人可问」，那是把
+        # 无人值守的调度场景当成了全部；而这个模式是用户在设置里选的，而设置里写着
+        # 「越界或不可逆时询问」。）所以询问就是询问——不降级成拒绝。
+        # 无人值守的场景用 `never`（明确拒绝）表达，而不是借用 `auto` 的名字。
+        return "require_approval"
     return effect if effect in ("require_approval", "deny") else "deny"
 
 

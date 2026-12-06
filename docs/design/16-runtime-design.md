@@ -54,7 +54,9 @@ without a payload change.
 1. Load bot config + thread history + workspace facts; build provider-neutral message list.
 2. Call `ModelProvider.stream()` with tool schemas; relay `text`/`thinking` deltas as they arrive.
 3. Accumulate tool calls; on tool call:
-   - run `ApprovalGate.check()` → `never` refuses, `auto` executes, `ask` emits `ask` and parks the run;
+   - run `ApprovalGate.check()` → `never` refuses anything the permission ladder did not grant,
+     `auto` executes what fits the task and **asks** for what is out of scope or irreversible
+     (R10), `ask` asks for everything the ladder did not grant; an `ask` parks the run;
    - execute through `ToolRegistry`, stream `tool.updated` for long-running tools;
      **the shipped loop's one mid-flight state change is a retried attempt** (C11): the tool seam is
      one `await execute(call) -> ToolResult` with no progress callback, so a tool call is
