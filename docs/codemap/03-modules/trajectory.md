@@ -40,13 +40,13 @@ Bot 身份——在 `RunsService._spec_for` 与 `NativeRunFactory.build` 里算�
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `_CURSOR_HEAD` | 59 | cursor 的命名空间 + 版本（`u21a/1`），格式变了旧 cursor 自然失效 | 编解码 |
+| `_export_header(…)` | 215 | 唯一一行 header（bot / 时间窗 / `schema` / `dbSchema` / run 数）；在正文被切之后序列化，因为那个数是被切出来的 | `TrajectoryService.export` |
 | `build_steps(snapshot, events, *, started_at, created_at, approvals=())` | 292 | 有序 `steps`：`model.request`（有快照才出现）+ 持久化事件原样回放 + 每个 `turn.done` 后的 `model.response`；`thinking.delta` 就是自己的 kind；U21b：带 `approval_id` 的 `ask` 附一个**步骤级** `approval`（决定来自 `approvals` 行） | `TrajectoryService.get/export`、测试 |
 | `TrajectoryService` | 360 | 三个只读 handler（注入 `ProtocolStore` + `BotStore`） | `api/app.py` 的 providers |
 | `TrajectoryService.list()` | 367 | `trajectory.list`：`BotStore.get` 存在性（含墓碑）→ keyset 一页 → `nextCursor` | 帧 |
 | `TrajectoryService.get()` | 384 | `trajectory.get`：快照（或 `null`）+ 事件 + 决定 → `build_steps` | 帧 |
 | `TrajectoryService.export()` | 408 | `trajectory.export`：闭区间时间窗 → 每个 run 的快照与步骤 → **5 MiB 有界的 JSONL 正文** + `omitted` 记账；不写盘 | 帧（U21b 的页面把它变成 Blob 下载） |
 | `EXPORT_SCHEMA` / `EXPORT_MAX_BYTES` / `EXPORT_DEFAULT_RUNS` | 63/66/69 | 文件格式串 `postel.trajectory/1` / 5 MiB 上限 / 缺省 20 个 run | `TrajectoryService.export`、页面文案 |
-| `_export_header(…)` | 215 | 唯一一行 header（bot / 时间窗 / `schema` / `dbSchema` / run 数）；在正文被切之后序列化，因为那个数是被切出来的 | `TrajectoryService.export` |
 | `_jsonl_line(…)` / `_run_line(…)` / `_step_line(…)` | 162/168/193 | 一行 = 一个 JSON 对象（`kind` 是 `header`/`run`/`step`/`truncated`） | `TrajectoryService.export` |
 | `MSG_BOT_NOT_FOUND` / `MSG_RUN_NOT_FOUND` / `MSG_INVALID_CURSOR` / `MSG_INVALID_TIME` | 51/52/55/54 | 四句静态文案（不含用户输入，`05 §4.2`） | `TrajectoryService` |
 | `_encode_cursor(bot_id, row)` / `_decode_cursor(cursor, bot_id)` | 61/67 | 不透明 base64url：`(created_at, run_id)` 绑定 `botId`；非法/异主 → `None` → `INVALID_PARAMS` | `TrajectoryService.list` |

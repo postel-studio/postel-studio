@@ -434,6 +434,13 @@ SCRIPT: Final = """\
       return;
     }
     // 群聊里 @ 了谁就只答谁；没 @ 就是全员（Rakazo 语义）——两种都要看得出来。
+    // U23：仓库会话的"没 @"是「这个仓库的每个 Bot 各答一条」（M5 §3 的裁决），文案照实说，
+    // 不能写成「全员 N 个」（那是群聊的词）或「发给 X」（那是一个人的词）。
+    if (surface.kind === "repo" && !(surface.mentions || []).length) {
+      surface.route.textContent = "仓库的 " + targets.length + " 个 Bot";
+      surface.route.title = "这个仓库的每个 Bot 各答一条：" + names.join("、");
+      return;
+    }
     var viaMentions = (surface.mentions || []).length > 0;
     surface.route.textContent = (viaMentions ? "@ " : "全员 ") + targets.length + " 个";
     surface.route.title = (viaMentions ? "这条消息只发给：" : "群里的每个人都答一条：")
@@ -1615,7 +1622,7 @@ SCRIPT: Final = """\
     }
     if (surface.kind !== "bot") {
       // U18：`botIds` 是"这一条派给谁"的完整答案。一个成员时它就是老的那个 `botId`
-      // （内核仍然接受），多个时就是群聊的广播。
+      // （内核仍然接受），多个时就是群聊/仓库会话的广播（U23：内核会核对每个 id 的归属）。
       var targetIds = [];
       for (var t = 0; t < targets.length; t++) { targetIds.push(String(targets[t].botId)); }
       params.botIds = targetIds;
@@ -1676,9 +1683,10 @@ SCRIPT: Final = """\
 
   /** U18：这条消息该由谁回答。
    *
-   * **@ 了谁 → 只有他们答；一个都没 @ → 群里所有人都答**（Rakazo 的群聊语义）。
+   * **@ 了谁 → 只有他们答；一个都没 @ → 群聊/仓库里所有人都答**（Rakazo 的群聊语义）。
    * 之前不管有没有 @ 都只交给第一个成员：一条「你们好」换来一个回答，看起来像私聊。
-   * 仓库会话保持"点名一个"——那里的每个 Bot 都有自己的检出，一次四条会同时开四个工作区。
+   * 仓库会话同样是广播（M5 §3 的裁决）：不 @ 时该仓库的每个 Bot 各答一条。U18 的 PR 描述
+   * 曾把这里写成"一次一个人"——代码从来不是那样，那句描述是错的。
    */
   function addressedBots(surface, mentions) {
     if (surface.kind === "bot") {
