@@ -42,11 +42,24 @@ SCRIPT: Final = """\
     human_review: "需要人工评审（受保护路径 / 自审）",
     none: "这一单不能再集成（状态不允许）"
   };
+  // U31：远端评审的动作名与状态名（规格 docs/design/issues/U31-submit-review.md）。
+  var U05_REMOTE_ACTIONS = [
+    { event: "approve", label: "批准" },
+    { event: "request_changes", label: "请求修改" },
+    { event: "comment", label: "评论" }
+  ];
+  var U05_REMOTE_STATE = {
+    approved: "已批准", changes_requested: "已要求修改", commented: "已评论",
+    pending: "待定", dismissed: "已撤销"
+  };
+  var U05_REMOTE_NO_CAPABILITY = "这个适配器不暴露远端评审";
   var u05 = {
     id: "", detail: null, diff: null, mode: "delta", round: 1, diffMode: "delta",
     bots: {}, botsLoaded: false, workstream: null, worktree: null, audit: [],
     outcome: null, reply: null, token: 0, diffToken: 0, busy: false, active: false
   };
+  // U31：远端评审块的 DOM（懒建，只在 GitHub 绑定时出现）与在途标记。
+  var u05Remote = { nodes: null, busy: false };
 
   function u05El(id) { return document.getElementById(id); }
   function u05PullStateOf(submission) {
@@ -404,6 +417,8 @@ SCRIPT: Final = """\
     if (u05El("sub-policy-protected")) {
       u05El("sub-policy-protected").style.color = protectedText ? "var(--warn)" : "";
     }
+    // U31：repo.get 可能晚于提交页第一帧到达；到了就补画远端评审块（不重建、不动草稿）。
+    u05RenderRemote();
   }
 
   // ---- 渲染：diff ----------------------------------------------------------
@@ -842,6 +857,8 @@ SCRIPT: Final = """\
     }
     // S18 §4：禁用不能只是灰掉，原因必须同屏。集成按钮的原因就是这里的唯一来源。
     u05Reason(reason);
+    // U31：本地动作在途时远端按钮同样禁用（两个写面不能交错）。
+    u05RenderRemote();
   }
 
   function u05ClearOutcome() {
@@ -893,6 +910,167 @@ SCRIPT: Final = """\
     var step = String(outcome.nextStep || "none");
     next.textContent = "下一步：" + (U05_NEXT_STEP[step] || step);
     node.appendChild(next);
+  }
+
+  // ---- U31：远端评审（只在 GitHub 绑定时出现；本地提交的既有流程一个字节不动）---------
+  // 三条纪律（规格 U31 D4–D8）：
+  //   1. 远端 / 本地由 `repo.get.remoteKind` 区分，能力由 `repo.get.capabilities` 回答；
+  //      按钮在**点击之前**就禁用并同屏给出原因，绝不「点了才失败」。
+  //   2. 正文是用户打的字，页面原样发出：不 trim、不转义、不加 marker（marker 是调用方的）。
+  //   3. 在途时全部远端按钮禁用（评审在 GitHub 上没有幂等键），成功后清空草稿，
+  //      失败后**保留**草稿并把映射后的错误写在卡片上。
+  function u05RemoteRepo() {
+    var repo = u04Repo || {};
+    return String(repo.remoteKind || "") === "github" ? repo : null;
+  }
+  function u05RemoteCaps() {
+    var repo = u04Repo || {};
+    var caps = Array.isArray(repo.capabilities) ? repo.capabilities : [];
+    for (var i = 0; i < caps.length; i++) {
+      if (String(caps[i]) === "review") { return true; }
+    }
+    return false;
+  }
+  function u05RemoteNodes() {
+    if (u05Remote.nodes) { return u05Remote.nodes; }
+    var anchor = u05El("sub-refusal");
+    if (!anchor || !anchor.parentNode) { return null; }
+    var box = document.createElement("div");
+    box.className = "remote-review";
+    box.setAttribute("data-source", "repo.get · repo.review.submit");
+    var head = document.createElement("p");
+    head.className = "hint";
+    head.textContent = "远端评审（GitHub）· 只写远端 PR，不改本地提交状态";
+    box.appendChild(head);
+    var number = document.createElement("input");
+    number.className = "grp-inp";
+    number.type = "number";
+    number.min = "1";
+    number.step = "1";
+    number.placeholder = "远端 PR 编号";
+    number.setAttribute("aria-label", "远端 PR 编号");
+    number.title = "本地提交里没有远端 PR 编号（没有映射帧），按远端 PR 手填";
+    box.appendChild(number);
+    var numberHint = document.createElement("p");
+    numberHint.className = "hint";
+    numberHint.textContent = "远端 PR 编号不在本地提交里（没有映射帧），手填。";
+    box.appendChild(numberHint);
+    var buttons = [];
+    for (var i = 0; i < U05_REMOTE_ACTIONS.length; i++) {
+      (function (action) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn" + (action.event === "approve" ? " primary" : "");
+        button.textContent = action.label;
+        button.addEventListener("click", function () { u05RemoteSubmit(action.event); });
+        box.appendChild(button);
+        buttons.push(button);
+      }(U05_REMOTE_ACTIONS[i]));
+    }
+    var body = document.createElement("textarea");
+    body.className = "rv-inp";
+    body.rows = 2;
+    body.placeholder = "评审正文（请求修改 / 评论必填）";
+    body.setAttribute("aria-label", "远端评审正文");
+    box.appendChild(body);
+    var reason = document.createElement("p");
+    reason.className = "reason";
+    reason.hidden = true;
+    box.appendChild(reason);
+    var status = document.createElement("p");
+    status.className = "hint";
+    status.setAttribute("data-source", "repo.review.submit");
+    box.appendChild(status);
+    anchor.parentNode.insertBefore(box, anchor);
+    u05Remote.nodes = {
+      box: box, number: number, buttons: buttons, body: body,
+      reason: reason, status: status
+    };
+    return u05Remote.nodes;
+  }
+  function u05RemoteStatus(text) {
+    if (u05Remote.nodes) { u05Remote.nodes.status.textContent = text || ""; }
+  }
+  function u05RemoteReason(text) {
+    if (!u05Remote.nodes) { return; }
+    u05Remote.nodes.reason.textContent = text || "";
+    u05Remote.nodes.reason.hidden = !text;
+  }
+  function u05RenderRemote() {
+    if (!u05RemoteRepo()) {
+      if (u05Remote.nodes && u05Remote.nodes.box.parentNode) {
+        u05Remote.nodes.box.parentNode.removeChild(u05Remote.nodes.box);
+      }
+      u05Remote.nodes = null;
+      u05Remote.busy = false;
+      return;
+    }
+    var nodes = u05RemoteNodes();
+    if (!nodes) { return; }
+    var canReview = u05RemoteCaps();
+    u05RemoteReason(canReview ? "" : U05_REMOTE_NO_CAPABILITY);
+    var blocked = !canReview || u05Remote.busy || u05.busy;
+    var titles = {
+      approve: "在远端 PR 上批准（正文可选）",
+      request_changes: "在远端 PR 上要求修改（正文必填）",
+      comment: "只在远端 PR 上留一条评审意见（正文必填）"
+    };
+    for (var i = 0; i < nodes.buttons.length; i++) {
+      var event = U05_REMOTE_ACTIONS[i].event;
+      nodes.buttons[i].disabled = blocked;
+      nodes.buttons[i].title = !canReview ? U05_REMOTE_NO_CAPABILITY
+        : (u05Remote.busy ? "正在提交上一帧…" : titles[event]);
+    }
+    nodes.number.disabled = blocked;
+    nodes.body.disabled = blocked;
+  }
+  function u05RemoteNumber() {
+    if (!u05Remote.nodes) { return 0; }
+    var raw = u05Remote.nodes.number.value;
+    var value = parseInt(String(raw === undefined || raw === null ? "" : raw), 10);
+    return isFinite(value) && value > 0 ? value : 0;
+  }
+  function u05RemoteSubmit(event) {
+    if (!u05RemoteRepo() || u05Remote.busy) { return; }
+    if (!u05RemoteCaps()) { u05RemoteReason(U05_REMOTE_NO_CAPABILITY); return; }
+    var nodes = u05RemoteNodes();
+    if (!nodes) { return; }
+    var number = u05RemoteNumber();
+    if (!number) { u05RemoteStatus("先填远端 PR 编号（正整数）再提交"); return; }
+    // 页面的必填规则与内核一致：要求修改 / 评论没有正文就不发帧（内核也会拒绝）。
+    var body = String(nodes.body.value === undefined || nodes.body.value === null
+      ? "" : nodes.body.value);
+    if ((event === "request_changes" || event === "comment") && !body.trim()) {
+      u05RemoteStatus("要求修改 / 评论必须写正文：这句话就是评审本身");
+      return;
+    }
+    u05Remote.busy = true;
+    u05RemoteReason("");
+    u05RemoteStatus("正在提交远端评审…");
+    u05RenderRemote();
+    var params = { repoId: selectedRepoId, number: number, event: event };
+    if (body.trim()) { params.body = body; }   // 原样发送：不 trim、不转义、不加 marker
+    request("repo.review.submit", params, function (err, data) {
+      u05Remote.busy = false;
+      if (err) {
+        // 失败不丢草稿：用户打的字还在 textarea 里，错误写在同一张卡片上。
+        u05RemoteStatus("远端评审没有提交（" + errorText(err) + "；正文已保留）");
+        u05RenderRemote();
+        return;
+      }
+      var created = data || {};
+      var state = String(created.state || "");
+      var stateText = U05_REMOTE_STATE[state] ? U05_REMOTE_STATE[state] + "（" + state + "）"
+        : state || "已创建";
+      var label = "评审";
+      for (var i = 0; i < U05_REMOTE_ACTIONS.length; i++) {
+        if (U05_REMOTE_ACTIONS[i].event === event) { label = U05_REMOTE_ACTIONS[i].label; }
+      }
+      u05RemoteStatus("已提交「" + label + "」· " + stateText
+        + " · #" + String(created.reviewId || "—"));
+      nodes.body.value = "";   // 成功之后才清；失败路径不碰它
+      u05RenderRemote();
+    });
   }
 
   // ---- 动作 ----------------------------------------------------------------
@@ -1035,6 +1213,11 @@ SCRIPT: Final = """\
     u05.outcome = null;
     u05.reply = null;
     u05.active = false;
+    if (u05Remote.nodes && u05Remote.nodes.box.parentNode) {
+      u05Remote.nodes.box.parentNode.removeChild(u05Remote.nodes.box);
+    }
+    u05Remote.nodes = null;
+    u05Remote.busy = false;
     u05PageState("idle");
     u05ClearOutcome();
     u05ClearError();

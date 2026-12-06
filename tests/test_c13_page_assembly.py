@@ -3,7 +3,7 @@
 背景：`web/assets.py` 曾是一个 18,097 行的字符串常量，任何 UI 切片都要改同一个文件（57 个提交，
 M5 还有五个切片排队）。C13 按原有截面把它切成 `web/assets/` 包，页面字节**一个都没变**：
 `INDEX_HTML` 的 sha256 在拆分前后都是
-`b7b26c359e550a285a381563c5d580dc137ebcaed22ea7f71b3efd7613078744`。
+`f310ca0ea8533e00d01bcf0789ac27098a9dd939d604f4dde4f60cc9159720c3`。
 
 这里的断言守的是**装配**，不是页面内容（内容是各模块页的既有契约测试在守）：
 
@@ -38,8 +38,8 @@ from postel_studio.web.assets import (
 #: 真正改页面字节的切片（Insights → Forks 的三种状态），哈希随这一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
 #: **U23** 是第二刀（仓库会话的路由文案），哈希同样随这一刀的页面一起更新。
-INDEX_SHA256 = "ad4f9a6d1d17eca9102568b2bf02f9aac0777b6133e6ae1c93552491c4d99dfc"
-RENDERED_SHA256 = "db182252972bb1fcf0b134873bd3936449ba06ec38692659624942f4f56c255d"
+INDEX_SHA256 = "29ca423f2e46e3063fe71c752fdbe7cd520a8edb2803f58de381ea23ec02093b"
+RENDERED_SHA256 = "92b8f07dd8ad45fc69ad77b3deeaf39b0a8fc10b172580ba72a33820ea52ddda"
 
 EXPECTED = (
     (shell, "HEAD"),
