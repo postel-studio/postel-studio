@@ -230,6 +230,7 @@ D04/D04b 的**表面**由 D06 守住，它不重写上面那些按组用例：�
 | 发一个 07 表外的错误码 | `test_observed_error_codes_are_all_registered` | 先改 07 §1.3 + `api/errors.ERROR_TEXT`（S3 D6） |
 | 改一个载荷字段 | `test_method_cases_return_the_documented_payload`（字段集/嵌套对象） | 改 07 的字段表（`exact=True` 的载荷多一个键也算破坏契约） |
 | 改 `thread.events` 的重放投影 | `test_thread_events_replay_matches_the_live_subscriber`（泛型比对，不按事件类型分支） | `api/protocol_events.py` 的投影必须仍等于 live 帧 |
+| 审批卡载荷加提交上下文（**U05-S20**） | `test_u05s20_approval_link.py`（三态 / 持久化 / 旧行 nulls）+ `u05_submission.mjs#from-chat` | 持久化 `ask` 行多 `repo_id` / `submission_id` 两键，`live_frame` 从行里读回同值；07 §4.14.2 的 topic 表同步 |
 
 契约来源与例外表都在 `tests/protocol_contract.py`（派生 + `NO_PRODUCER` / `NO_PRODUCER_TOPICS`
 / `ROUTED_OUTSIDE_07` / `REPLAY_FRAME_EXCEPTIONS` 四张声明表）。**声明表是负债：被声明的东西一旦
