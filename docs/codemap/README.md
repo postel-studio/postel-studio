@@ -140,7 +140,7 @@ runtime**（没有 agent 子进程，ACP 在 A01 已删除）、**85 个经 `dis
 | `web/assets.py` | ⚠️ 部分 | JS 状态机有注释索引；**DOM 行为无单元测试**，由 `check.sh parity`（27 个浏览器脚本 + 260 行清单）证明，见 06 §前端 |
 | `tests/` | ⚠️ 部分 | 只索引「哪个测试守哪条约束」，不复述用例；conformance 与 reverse-check 各自有入口 |
 | `scripts/`（门禁/证据/docfix） | ✅ 简短 | 每条规则都有失败路径；`evidence.py` 摘要可复跑、`docfix` 生成行号 |
-| **尚未存在**（M5 / 延伸） | ⛔ 无 | routines、第三方集成/消息/通话、多空间/组织/计费、移动/桌面壳、生产级 Gitee/GitCode、云沙箱、插件市场、i18n、自动更新、跨重启常驻会话；`submitReview`（U31）、`listForks`（U04-S44）、聊天侧 `approval.requested` producer（U05-S20）、密度/语言/时区设置（U07-S19）——都已在 [15 §4.2](../design/15-build-plan-70.md) 记账 |
+| **尚未存在**（M5 / 延伸） | ⛔ 无 | routines、第三方集成/消息/通话、多空间/组织/计费、移动/桌面壳、生产级 Gitee/GitCode、云沙箱、插件市场、i18n、自动更新、跨重启常驻会话；`submitReview`（U31）、聊天侧 `approval.requested` producer（U05-S20）、密度/语言/时区设置（U07-S19）——都已在 [15 §4.2](../design/15-build-plan-70.md) 记账 |
 
 ## 维护规则（合并前的硬要求）
 

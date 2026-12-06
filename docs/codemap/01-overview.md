@@ -2,14 +2,14 @@
 
 > 上游：[README.md](README.md) · 相关：[02-layers](02-layers.md) · [03/server](03-modules/server.md) · [03/protocol](03-modules/protocol.md)
 >
-> 本页按 **M4 / `0.4.3`**（schema v13）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
+> 本页按 **M4 / `0.4.4`**（schema v14）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
 > runtime 的接线、真实审批、topic 与调度都列成了「还没有」。
 
 ---
 
 ## 1. 现在系统里有什么
 
-`0.4.3` 的 Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里已经有：
+`0.4.4` 的 Postel Studio 仍然是**一个进程、一个页面、一条 WebSocket**，但进程里已经有：
 
 - `src/postel_studio/` 下 **121 个源模块**（`find src/postel_studio -name '*.py' | wc -l`）；
 - `state.db`（**schema v11**：repos/bots/providers/provider_models/threads/runs/events/tool_calls/approvals/sessions/
@@ -253,7 +253,7 @@ v1 = S3 只有 `repos`，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 =
   "port": 43813,          // 内核自行分配，每次启动可能不同
   "pid": 12345,
   "apiVersion": "1",      // 破坏性协议变更时递增
-  "version": "0.4.3",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
+  "version": "0.4.4",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
   "stateRoot": "/home/u/.postel",
   "wsPath": "/gateway/aeddb9231080161f",   // 状态根 sha256 前 16 位，重启不变
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体
@@ -279,7 +279,7 @@ schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会�
 | 移动/桌面壳、i18n、自动更新、跨重启常驻会话 | 同上 | 页面是单页内联 JS，无构建链 |
 | 外部 MCP 客户端的 OAuth（U32） | M5 | 只有本机 bearer token 的内置 loopback MCP |
 | `submitReview`（在远端 approve/request changes，U31） | M5 · **G08 已落地** | 接口与 GitHub 实现已就绪（`submitReview(number, ReviewSubmission)` + `review` 能力）；M5 的 U31 只做页面与 RPC 接线 |
-| `listForks`（U04-S44） | M5（先扩 `RemoteAdapter` 接口） | Insights → Forks 只能如实说「这个适配器不暴露 fork 列表」 |
+| `listForks`（U04-S44） | M5 · **G08 + U04-S44 已落地** | 接口、GitHub 实现与 `repo.forks` 帧都就绪；Insights → Forks 画真实列表，本地绑定如实说「这个适配器不暴露 fork 列表」 |
 | 聊天侧 `approval.requested` producer（U05-S20） | M5（U05 的后续） | 审批卡不能一键跳到提交页；页面本身已存在 |
 | 密度 / 语言 / 时区 / 聊天偏好设置（U07-S19） | M5 | 控件存在但禁用并带 `M5` 标签，**不是**静默 no-op |
 | 生产级 Gitee/GitCode 适配器 | 新适配器 = 实现 15 个操作 + 过 conformance（[21](../design/21-prp-adapter-seam.md)） | seam 在，只有 GitHub + 本地两个实现 |

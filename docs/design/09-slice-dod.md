@@ -33,7 +33,7 @@
 | F5 | §3.1「交付 = `bash scripts/check.sh all` 全绿」 | 仍成立，但 C07 把门禁拆成 `fast` / `test` / `all`，CI 跑 `fast` + `test` + wheel 构建；U09 增加了 **opt-in** 的 `parity` / `parity-assert`（需要 Chrome，**不进** `all`）。 | 迭代用 `fast`；收尾在最终树上跑一次 `all`；前端改动另跑 `parity`（或由 CI 的 `parity-assert` 证明）。 |
 | F6 | §3.2「改了前端 → 手工跑**全部** `tools/acceptance/*.mjs`」 | U09 把它变成一条命令：`bash scripts/check.sh parity`（27 个在用脚本 + 从 artefact 反推 260 行状态 + 截图 + reduced motion + 键盘）。四个被取代的脚本移进 `tools/acceptance/retired/`。 | 前端改动跑 `check.sh parity`；缺 Chrome 时 `SKIP` 要写进 PR，**跳过不是通过**。 |
 | F7 | 本文没有 D29 / 对等清单 | D29（冻结修订 A1）把原型变成 100% 验收基线；`22-ui-parity-checklist.md` 260 行；U09 的门禁从 artefact 反推每一行状态，只允许两个具名缺口。 | **§3.5**：UI 切片必须翻自己那几行并给出能解析的证明 artefact；`u00_coverage.mjs` 绿；门禁必须能失败。 |
-| F8 | §1.4「U 项到期切片」只覆盖 `06-pitfalls` 的未决项 | 还有一类「清单缺口」：`U04-S44`（冻结的 `RemoteAdapter` 没有 `listForks`）与 `U05-S20`（缺聊天侧 `approval.requested` producer）。它们不是 U 项，而是对等门禁每次都打印的 allowed `todo+gap`。 | 未做必须**同时**写进计划（15 §4）与对等清单的 Flag 格；门禁打印 allowed 列表，列表不能悄悄变长。 |
+| F8 | §1.4「U 项到期切片」只覆盖 `06-pitfalls` 的未决项 | 还有一类「清单缺口」：`U05-S20`（缺聊天侧 `approval.requested` producer）。它不是 U 项，而是对等门禁每次都打印的 allowed `todo+gap`。`U04-S44` 曾有同样的形状，U04s44 接上 `repo.forks` 后已翻 `done` 并从允许清单退出。 | 未做必须**同时**写进计划（15 §4）与对等清单的 Flag 格；门禁打印 allowed 列表，列表不能悄悄变长。 |
 | F9 | 行号由人维护（S4.5 的门禁只查「落在非空行」） | C12 之后行号/行数/符号表都是**生成物**：`docfix refs` / `docfix tables`；新引用写 `path.py::symbol`（AST 校验，没有数字可漂）。 | **§3.6**：不手改行号、模块行数表、符号表「行」列；新引用符号优先；改名/移位跑 `docfix`，不猜数字。 |
 | F10 | §4 PR 体「证据：`check.sh` 尾部、覆盖率、验收脚本计数」 | 与 F4 冲突；agent 仍会手抄，然后产生「刷新证据」提交（C07 之前最近 300 个提交里 58 个是这一类）。 | §4 证据行改为：`evidence.py <slice>` + digest + `spec.py render` 的块；diffstat 仍是全量，但由 `spec.py render` 取。 |
 
@@ -173,8 +173,8 @@ D29（[`20-design-freeze.md`](20-design-freeze.md) 修订 A1）把原型定为 1
 
 **反例即失败条件**：把一行改成 `done` 但 artefact 不存在、删掉一个被引用的 screenshot、
 把原型 mock 文案写进页面——三者都必须让门禁红（U09 的 `--selftest` 用种子缺陷证明）。
-「清单写满了」不是证明；只有**会红的门禁**才是证明。两个允许的缺口（`U04-S44`、`U05-S20`）
-由门禁每次打印，**不允许增长**。
+「清单写满了」不是证明；只有**会红的门禁**才是证明。允许的缺口（今天只剩 `U05-S20`；
+`U04-S44` 已随 `repo.forks` 翻 `done` 退出）由门禁每次打印，**不允许增长**。
 
 ### 3.6 数字是生成的，不是人写的（C12）
 

@@ -18,7 +18,8 @@ Insights 子页，以及它们的读帧与诚实空态。
 | 符号 | 行 | 内容 |
 |---|---|---|
 | `VIEW` | 8 | 仓库 chrome 与七个页面的 HTML（801 行） |
-| `SCRIPT` | 810 | U04 脚本（2,089 行） |
+| `SCRIPT` | 823 | U04 脚本（2,089 行） |
+| `u04LoadForks` / `u04RenderForks` / `u04LoadMoreForks` | 2655 / 2636 / 2691 | U04-S44：`repo.forks` 的三种状态（不支持 / 0 条 / N 条）+ 续页；`capability` 是唯一判据 |
 
 ## 3. 改这里的纪律
 

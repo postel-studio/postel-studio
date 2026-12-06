@@ -16,7 +16,7 @@ are stopped <i>before</i> they run.</p>
 
 </div>
 
-> Status: **M4 shipped** (`v0.4.3` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7
+> Status: **M4 shipped** (`v0.4.4` — schema v13, upgrading in place from `v0.3.0`/v10 and `v0.2.0`/v7
 > with `.vN.bak` snapshots; see [the upgrade guide](docs/upgrade-guide.md)).
 
 ---
@@ -88,7 +88,7 @@ uv tool install postel-studio && postel-studio serve
 The kernel listens on `127.0.0.1` only and picks a free port by default:
 
 ```text
-Postel Studio 内核 v0.4.3 已启动
+Postel Studio 内核 v0.4.4 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel

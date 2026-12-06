@@ -45,6 +45,7 @@ from postel_studio.remote import (
     CreatePullRequestInput,
     Cursor,
     FileContent,
+    ForkSummary,
     Issue,
     IssueState,
     LocalGitAdapter,
@@ -127,6 +128,11 @@ class RepoReadAdapter(Protocol):
     def list_issues(
         self, state: IssueState | None = None, page: Cursor | None = None
     ) -> Page[Issue]: ...
+
+    # U04-S44 addition: G08 D1's optional read. The *capability* question is answered by the frame
+    # from the declared platform set (G08 D4: without calling), so this protocol only declares the
+    # call a capability-declaring binding is allowed to make. The adapter still gates itself.
+    def list_forks(self, page: Cursor | None = None) -> Page[ForkSummary]: ...
 
     # D04 addition: one PRP read op = one method (`remote.pr.get`); declared here so the service
     # never calls an adapter method it has not documented.
@@ -780,6 +786,23 @@ class RepoService:
             raise self._adapter_error(
                 exc, op="repo.pull_requests", cursor=cursor is not None
             ) from exc
+
+    def forks(self, repo_id: str, cursor: str | None = None) -> Page[ForkSummary]:
+        """One page of forks (G08 D1's optional read) — only when the capability is declared.
+
+        The capability question is **not** answered here: `repo.forks` reads G02 D6's declared
+        platform set through `declared_capabilities` and never calls this method for a binding that
+        does not advertise ``forks_read`` (a local checkout therefore runs no git command and makes
+        no request, G08 D4). What remains is the plain read, shaped exactly like ``commits`` /
+        ``issues``: the adapter gates itself again (G08 D5) and every PRP failure is projected onto
+        an existing 07 §1.3 code.
+        """
+        bound = self.get(repo_id)
+        adapter = self._read_adapter(bound)
+        try:
+            return adapter.list_forks(cursor)
+        except RemoteError as exc:
+            raise self._adapter_error(exc, op="repo.forks", cursor=cursor is not None) from exc
 
     def issues(
         self,
