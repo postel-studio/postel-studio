@@ -1,20 +1,24 @@
 """页面装配点：`INDEX_HTML = "".join(SECTIONS)`。
 
 `assets.py` 曾是一个 18k 行的字符串常量（C13）。现在按原有截面切成 `shell` / `chat` /
-`repo` / `inbox` / `settings` / `submission` / `motion` / `boot` 八个模块，本文件是**唯一**
-的拼装点：`SECTIONS` 的顺序就是页面的字节顺序，`INDEX_HTML` 由它拼出来，不再存在第二份长
-度来源。`tests/test_c13_page_assembly.py` 钉住「拼出来的等于页面」以及「SECTIONS 至少有 5 段」——
-防止有人把页面又收回去变成一个字符串。
+`repo` / `inbox` / `settings` / `submission` / `motion` / `boot` 八个模块；U21b 加第九个
+`trace`（轨迹面板的样式 + 脚本）。本文件是**唯一**的拼装点：`SECTIONS` 的顺序就是页面的
+字节顺序，`INDEX_HTML` 由它拼出来，不再存在第二份长度来源。`tests/test_c13_page_assembly.py`
+钉住「拼出来的等于页面」以及「SECTIONS 至少有 5 段」——防止有人把页面又收回去变成一个字符串。
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-from . import boot, chat, inbox, motion, repo, settings, shell, submission
+from . import boot, chat, inbox, motion, repo, settings, shell, submission, trace
 
 SECTIONS: Final[tuple[str, ...]] = (
     shell.HEAD,
+    # U21b：轨迹面板的样式。放在 `</head>` 之后、`<body>` 之前——HTML 的 "after head" 插入模式
+    # 会把这里的 `<style>` 按 "in head" 规则收进 head，所以样式不必回到 `shell.py` 里去加
+    # （那一段是全页 CSS，一切就撞车）。
+    trace.STYLE,
     shell.BODY_OPEN,
     chat.VIEWS,
     repo.VIEW,
@@ -27,6 +31,7 @@ SECTIONS: Final[tuple[str, ...]] = (
     repo.SCRIPT,
     submission.SCRIPT,
     chat.SCRIPT,
+    trace.SCRIPT,
     motion.SCRIPT,
     inbox.SCRIPT,
     boot.TRANSPORT,

@@ -238,6 +238,8 @@ class Providers:
     # default as every other group. ----
     trajectory_list: Callable[[dict[str, object]], object] = _unregistered_provider
     trajectory_get: Callable[[dict[str, object]], object] = _unregistered_provider
+    # ---- U21b: the same steps as **bounded JSONL text**. Still read-only; still no topic.
+    trajectory_export: Callable[[dict[str, object]], object] = _unregistered_provider
 
 
 class EventHubLike(Protocol):
@@ -481,6 +483,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.trajectory_list(params)
     if method == "trajectory.get":
         return providers.trajectory_get(params)
+    # ---- U21b (issue #145): the export is the same steps as JSONL **text** — one bounded answer,
+    # no file written and no new permission asked for (U21b §6). ----
+    if method == "trajectory.export":
+        return providers.trajectory_export(params)
     raise frames.FrameError(frames.UNKNOWN_METHOD, f"未知方法：{method}")
 
 

@@ -82,6 +82,9 @@ VIEWS: Final = """\
           <button class="rkb-tab" type="button" data-rtab="routines">例程</button>
           <button class="rkb-tab" type="button" data-rtab="apps">应用</button>
           <button class="rkb-tab" type="button" data-rtab="settings">设置</button>
+          <!-- U21b：轨迹是第六个页签，内容在 `web/assets/trace.py`（本文件只留一个空 pane）。 -->
+          <button class="rkb-tab" type="button" data-rtab="trace"
+                  title="这个 Bot 的回合：看到了什么、想了什么、做了多少">轨迹</button>
         </div>
         <div class="rkb-pane on" role="region" data-rpane="ws" id="rp-ws"></div>
         <div class="rkb-pane" role="region" data-rpane="subs" id="rp-subs"></div>
@@ -89,6 +92,7 @@ VIEWS: Final = """\
         <div class="rkb-pane" role="region" data-rpane="routines" id="rp-routines"></div>
         <div class="rkb-pane" role="region" data-rpane="apps" id="rp-apps"></div>
         <div class="rkb-pane" role="region" data-rpane="settings" id="rp-settings"></div>
+        <div class="rkb-pane" role="region" data-rpane="trace" id="rp-trace"></div>
       </aside>
     </div>
   </section>
@@ -2508,6 +2512,9 @@ SCRIPT: Final = """\
     if (which === "ws") { renderWsPane(surface, bot, pane); return; }
     if (which === "mem") { renderMemPane(surface, bot, pane); return; }
     if (which === "settings") { renderSettingsPane(surface, bot, pane); return; }
+    // U21b：轨迹面板整个在 `web/assets/trace.py` 里；这里只有这一个分支（别把渲染器搬进来，
+    // 这个文件正被 U23 改）。
+    if (which === "trace") { renderTracePane(surface, bot, pane); return; }
     // 提交 / 例程 / 应用：没有帧的就说没有，不编行
     var copy = {
       subs: ["提交", "提交属于 U05：内核还没有 submission.list 帧",

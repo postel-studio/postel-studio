@@ -17,4 +17,7 @@ LAYERS_L4: dict[str, tuple[str, ...]] = {
     "web/assets/submission.py": ("postel_studio.api",),
     "web/assets/motion.py": ("postel_studio.api",),
     "web/assets/boot.py": ("postel_studio.api",),
+    # U21b：轨迹面板（第六个右栏页签 + JSONL 导出的页面一侧）。同一条 L4 纪律：只用标准库
+    # 与同包模块，不反向 import `api`（数据只走帧）。
+    "web/assets/trace.py": ("postel_studio.api",),
 }

@@ -2,13 +2,15 @@
 
 背景：`web/assets.py` 曾是一个 18,097 行的字符串常量，任何 UI 切片都要改同一个文件（57 个提交，
 M5 还有五个切片排队）。C13 按原有截面把它切成 `web/assets/` 包，页面字节**一个都没变**：
-`INDEX_HTML` 的 sha256 在拆分前后都是
-`7f7b9bfe9146054a515489dd3dcc6d40abcca6e0eda5252b2f3b66ce35f6f4a7`。
+拆分前后 `INDEX_HTML` 的 sha256 都是
+`b7b26c359e550a285a381563c5d580dc137ebcaed22ea7f71b3efd7613078744`。U21b 之后页面**该变**
+（第六个右页签 + 它的样式），所以下面两个哈希换成了 U21b 的值；C13 守的性质没变——
+「两个常量来自同一个装配点、且每段都是模块里的那个对象」。
 
 这里的断言守的是**装配**，不是页面内容（内容是各模块页的既有契约测试在守）：
 
 1. 拼出来的就是页面（装配点诚实）；
-2. 18 段与 8 个内容模块的常量是**同一对象**——防止有人把页面又抄成一份字面量塞回
+2. 20 段与 9 个内容模块的常量是**同一对象**——防止有人把页面又抄成一份字面量塞回
    `sections.py`，让 `SECTIONS` 变成装饰品；
 3. 每段在页面上恰好占一次、顺序不变（换顺序 = 换执行顺序，脚本里是有副作用的 IIFE）；
 4. 段数下限（≥5）：把页面"简化"回一个字符串会让这条立刻变红。
@@ -31,19 +33,21 @@ from postel_studio.web.assets import (
     settings,
     shell,
     submission,
+    trace,
 )
 
-#: 拆分前后由 `render_index` 用同一组固定参数算出的两个哈希（PR 里也贴了）。
 #: C13 的基线是 `b7b26c3…` / `925dc22…`（纯搬移，一个字节没动）。**U04-S44** 是拆分后第一刀
-#: 真正改页面字节的切片（Insights → Forks 的三种状态），哈希随这一刀一起更新；它们守的是
+#: C13 的基线是 `b7b26c3…` / `925dc22…`（纯搬移，一个字节没动）。拆分之后有过几次**有意的**
+#: 页面改动：**U04-S44**（Insights → Forks 的三种状态）、**U23**（仓库会话的路由文案改成分播）、
+#: **U21b**（第六个右栏页签 + 它自己的 `<style>`）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-#: **U23** 是第二刀（仓库会话的路由文案），**U31** 是第三刀（提交页的远端评审块）；哈希随每一刀
-#: 一起更新。
-INDEX_SHA256 = "1a46ff51bbd1628a39c62da1a09811f4cc9b01a27e8a8292a12427d1146e37ef"
-RENDERED_SHA256 = "1fdffe6e98e65b2b7b383eff72db3d69f7dca4cd7c71ae2431b6d1740e522c23"
+INDEX_SHA256 = "22ab1e166bb385e3877614e8e1f6629e17968ea9b1ead4c9e3de554a70cc2db5"
+RENDERED_SHA256 = "da2b7de685b249c5e344231276d70b807757bfea6fbf5947d7a1bf4327c8f154"
 
 EXPECTED = (
     (shell, "HEAD"),
+    # U21b 追加：轨迹面板的样式（紧跟在 head 之后，浏览器按 "in head" 规则收进 head）。
+    (trace, "STYLE"),
     (shell, "BODY_OPEN"),
     (chat, "VIEWS"),
     (repo, "VIEW"),
@@ -56,6 +60,7 @@ EXPECTED = (
     (repo, "SCRIPT"),
     (submission, "SCRIPT"),
     (chat, "SCRIPT"),
+    (trace, "SCRIPT"),
     (motion, "SCRIPT"),
     (inbox, "SCRIPT"),
     (boot, "TRANSPORT"),

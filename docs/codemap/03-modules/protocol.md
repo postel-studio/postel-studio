@@ -39,8 +39,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `StoreStateError` | 76 | 写边界拒绝（带码；网关按已登记码转发） | `transition_run` |
-| `new_message_id` | 243 | 助手消息 id（流式 delta 与最终行共用） | `runs` || `ProtocolStore` | 484 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler || `ProtocolStore.insert_message` | 750 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs || `ProtocolStore.insert_run` | 830 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs || `ProtocolStore.transition_run` | 881 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs || `ProtocolStore.append_event` | 1219 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` || `ProtocolStore.list_events` | 1261 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 || `ProtocolStore.update_bot_profile` | 1273 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1303 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `new_message_id` | 263 | 助手消息 id（流式 delta 与最终行共用） | `runs` || `ProtocolStore` | 484 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler || `ProtocolStore.insert_message` | 750 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs || `ProtocolStore.insert_run` | 830 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs || `ProtocolStore.transition_run` | 881 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs || `ProtocolStore.append_event` | 1219 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` || `ProtocolStore.list_events` | 1261 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 || `ProtocolStore.update_bot_profile` | 1273 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1363 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
 | `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |
@@ -95,12 +95,12 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `declared_capabilities` | 92 | 声明的适配器能力位（GitHub = read+comment+pull_request；本地 = read） | `repo.get` |
 | `RepoRpc` | 121 | `repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 | providers |
 | `RepoRpc.bind` | 180 | 缺省 `remoteKind` 走 M3（原样）；`local` 可带 policy；`github` 走 V01 validate-first | 帧 |
+| `RepoRpc.forks` | 241 | **U04-S44**：`repo.forks {{repoId, cursor?}}`——G08 的第一个可选读；`capability` 可空，`null` = 这次读没有发生 | 帧 |
 | `RepoRpc.update` | 328 | 只写显式给的 policy/paths（rebind 不重置用户配置） | 帧 |
 | `RepoRpc.unbind` | 346 | 先 `_require` 判存在：**未知 id → `REPO_NOT_BOUND`**（C11 / 07 §1.2；service 的 `removed=false` 幂等仍是 V01 D6 的 service 契约） | 帧 |
-| `RepoRpc.tree` / `RepoRpc.commits` | 208/228 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
-| `RepoRpc.forks` | 241 | **U04-S44**：`repo.forks {{repoId, cursor?}}`——G08 的第一个可选读；`capability` 可空，`null` = 这次读没有发生 | 帧 |
-| `RepoRpc.file` / `RepoRpc.stats` | 267/296 | D07 的读帧：一个文件（文本/二进制/截断）与 Insights 的有界数字 | 帧 |
 | `RepoRpc.submit_review` | 361 | **U31**：`repo.review.submit`——人写的远端评审，正文逐字上送、不加 marker；能力门在 service 里 | 帧 |
+| `RepoRpc.tree` / `RepoRpc.commits` | 208/228 | 经 V01 读，tree 截 1000 项、commits 用 G01 cursor | 帧 |
+| `RepoRpc.file` / `RepoRpc.stats` | 267/296 | D07 的读帧：一个文件（文本/二进制/截断）与 Insights 的有界数字 | 帧 |
 
 ## 符号表（`api/remote_rpc.py`）
 

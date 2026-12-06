@@ -253,15 +253,30 @@ TRAJECTORY_PAGE = Payload(
 )
 # A step is either a persisted event (`seq` is an int) or one of the two synthetic kinds
 # (`synthetic: true`, `seq: null`). `payload` is the row's own JSON object — not frozen here.
+# U21b §4: an `ask` step with an `approval_id` also carries the recorded decision as a step-level
+# `approval` (absent when the ask predates R05, hence `optional`).
+TRAJECTORY_APPROVAL = Payload(
+    ("approvalId", "decision", "decidedAt", "decidedBy"),
+    exact=True,
+)
 TRAJECTORY_STEP = Payload(
     ("seq", "at", "type", "payload"),
-    optional=("synthetic",),
+    optional=("synthetic", "approval"),
     exact=True,
+    nested={"approval": TRAJECTORY_APPROVAL},
 )
 TRAJECTORY_DETAIL = Payload(
     ("runId", "botId", "threadId", "state", "input", "steps"),
     exact=True,
     nested={"steps": Array(TRAJECTORY_STEP)},
+)
+# U21b §5.1: the export is JSONL **text** plus its accounting. `omitted.runs` is `null` when more
+# runs exist but were not counted, so it is documented as a nullable int — the shape checker only
+# asserts presence and the absence of extra keys.
+TRAJECTORY_EXPORT_PAYLOAD = Payload(
+    ("jsonl", "runs", "bytes", "truncated", "omitted"),
+    exact=True,
+    nested={"omitted": Payload(("runs", "steps"), exact=True)},
 )
 SESSION = Payload(
     (
@@ -1232,6 +1247,15 @@ TRAJECTORY_LIST_PAGE = Case(
     TRAJECTORY_PAGE,
 )
 TRAJECTORY_GET = Case("trajectory.get", {"runId": "$runId"}, "§4.16", TRAJECTORY_DETAIL)
+# U21b (§4.16): the same steps as bounded JSONL text. `limit: 2` keeps the answer small while
+# still exercising the accounting fields; the body is checked for parseability by
+# `tests/test_u21b_trajectory.py` (this suite owns the frame shape).
+TRAJECTORY_EXPORT = Case(
+    "trajectory.export",
+    {"botId": "$botId", "limit": 2},
+    "§4.16",
+    TRAJECTORY_EXPORT_PAYLOAD,
+)
 
 #: V07's `WORKTREE_BUSY`, produced by a **real** lease: while the gated second run is live, it
 #: leases the worker Bot's workspace (`worktree.acquire {runId}`); the two calls after it must
@@ -1279,6 +1303,7 @@ RUN_CASES: Final[tuple[Case | Refusal, ...]] = (
     TRAJECTORY_LIST,
     TRAJECTORY_LIST_PAGE,
     TRAJECTORY_GET,
+    TRAJECTORY_EXPORT,
 )
 
 
