@@ -16,7 +16,7 @@
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
 | 渲染页面 | web/assets/inbox.py:1222 `render_index()` |
-| 路由 | `api/app.py:419` `GET /` |
+| 路由 | `api/app.py:459` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
 ### C2 · 单实例保护（不重复启动）
@@ -93,7 +93,7 @@
 
 | 项 | 位置 |
 |---|---|
-| 路由 | `api/app.py:419` |
+| 路由 | `api/app.py:459` |
 | 数据来源 | `create_app(ws_path, host=, port=)` 注入的**本进程真实绑定** |
 | 由谁守住 | `test_gateway_inprocess.py::test_where_reports_this_kernels_real_binding`（删掉 server.json 后仍答同样值） |
 
@@ -247,7 +247,7 @@
 |---|---|
 | 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
 | 前端 | `web/assets/motion.py:1292` `loadRail()` → `:4783` `setRailState()` → `:4962` `renderRailBots()` / `:4995` `renderRailGroups()` / `:4683` `renderRailRepos()` |
-| 选择 | `web/assets/chat.py:2758` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
+| 选择 | `web/assets/chat.py:2868` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
 | 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2815` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
 | 方法表 | `api/gateway.py:268` `repo.list` / `:274` `bot.list` / `:322` `folder.list` / `:330` `group.list` |

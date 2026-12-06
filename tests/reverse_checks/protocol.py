@@ -37,7 +37,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
                     run.thread_id,
                     run_id=run.run_id,
                     event_type=event.type,
-                    payload=event_to_dict(event),
+                    payload=payload,
                 )""",
         # C11 起 `append_event` 的返回值被 `run.started.createdAt` 用到（事件行的时钟），所以注入
         # 不能只是 `pass`：顶一条假行进去，缺陷仍是"门铃先响、事件行不存在"。

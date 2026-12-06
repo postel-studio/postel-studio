@@ -22,7 +22,7 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 | （局部）`bot_store = BotStore()` / `bots = BotService(bot_store, store, protocol_store)` | 118/123 | S6：`bot.list` / `memory.charter.get` 的实现（charter 在状态根的文件里）。S7 起这一个 `BotStore` 同时给 `WorktreeService` 用；S8 的 `bot.create` / `bot.set_permission` 也在同一个 service 上。U10 起第三个参数是 D04a 的分组 store：`bot.create {folderId}` 用它判分组存在并写入（additive 入参） | `gateway.Providers` |
 | （局部）`worktrees = WorktreeService(store, bot_store)` | 72 | S7：`worktree.acquire` / `list` / `release` 的实现（**不落库**，事实源是 git） | `gateway.Providers` |
 | （局部）`close_stores()` | 86 | **S15/U10**：`app.state.close_stores`——先 `orchestrator.wait_idle()` 再逐个关闭 5 个 store；`server._run` 的 `finally` 调用（lifespan=off，不能用 on_event） | `server._run` |
-| `gateway.Providers(…)`（66 个注入字段；D04 加了 40 个 RPC provider） | 454 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
+| `gateway.Providers(…)`（66 个注入字段；D04 加了 40 个 RPC provider） | 480 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
 
 ### D04 追加的构造（RPC 核心）
 
@@ -34,6 +34,12 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 （启动时跑 D04a 的账户镜像迁移）/ 八个 D04 service，全部经 `gateway.Providers` 注入；
 `cancel_bot_work()` 是 `bot.delete` 的「停止在飞工作」组合（M3 task + 原生 run）。
 `close_stores()` 的清单同步加上 D04 的三个新 store。
+
+**U05-S20**：`RunsService` 多一个 `submission_link`（`(repoId, botId) → 活跃提交 id`），用与
+`workspace_runtime` 同一套**晚绑定闭包**注入（`resolve_submission`）；真正实现
+`find_active_submission`（`workstream_service.active_for` + `submission_service.active_for_workstream`）
+在 M4 段装配完之后才赋值。审批卡的提交上下文因此来自 `submission.create` 会用的同一条工作流，
+不预分配 id（没有活跃提交就是 `null`）。
 
 ### 三个路由
 

@@ -228,6 +228,16 @@ def create_app(
             return None
         return workspace_runtime.release_for_run(worktree_id)
 
+    # U05-S20：审批卡的「查看提交」要知道 (repo, bot) 当前活跃工作流上的活跃提交。两个服务
+    # 都在下面 M4 段才装配出来，所以和 `workspace_runtime` 一样用**晚绑定**的闭包——调用发生
+    # 在一次 run 真的停在审批门时，绝不在构造期。
+    submission_link: Callable[[str, str], str | None] | None = None
+
+    def resolve_submission(repo_id: str, bot_id: str) -> str | None:
+        if submission_link is None:
+            return None
+        return submission_link(repo_id, bot_id)
+
     runs = RunsService(
         protocol_store,
         bot_store,
@@ -238,6 +248,7 @@ def create_app(
         park=approval_park,
         workspace_resolver=resolve_workspace,
         workspace_release=release_workspace,
+        submission_link=resolve_submission,
     )
     # U21a (issue #145): the trajectory read frames. Read-only over the v14 `run_inputs` row and
     # the persisted `events`; it never writes and publishes nothing. `BotStore` is injected for the
@@ -346,6 +357,21 @@ def create_app(
         bindings=binding_store,
         reviewers=NoMaintainerRoster(),
     )
+
+    def find_active_submission(repo_id: str, bot_id: str) -> str | None:
+        """U05-S20：这个 Bot 在这个仓库的**活跃工作流**上的活跃提交，没有就是 `None`。
+
+        与 `submission.create` 用的是同一条工作流（`(repo, bot)` 的 `active` 行是 V03 的单行
+        不变量）；不预分配 id、不猜「这次 run 将来会创建的那一单」。
+        """
+        workstream = workstream_service.active_for(repo_id, bot_id)
+        if workstream is None:
+            return None
+        record = submission_service.active_for_workstream(workstream.workstream_id)
+        return None if record is None else record.submission_id
+
+    submission_link = find_active_submission
+
     integration_service = IntegrationService(
         integration_store,
         submissions=submission_store,

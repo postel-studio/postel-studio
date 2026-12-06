@@ -55,6 +55,15 @@ def _text(value: object, default: str = "") -> str:
     return value if isinstance(value, str) else default
 
 
+def _optional_text(value: object) -> str | None:
+    """A payload value that is genuinely nullable (U05-S20): absent/non-string → `None`.
+
+    Not `""`: the approval card's entry is null-or-id, and an empty string would be a third state
+    the wire never intends (U05s20 §1).
+    """
+    return value if isinstance(value, str) and value else None
+
+
 def _capped(output: str) -> tuple[str, bool]:
     """The frame's `output` and its truncation flag — the same function the live path uses."""
     return protocol.frame_output(output)
@@ -116,6 +125,11 @@ def live_frame(row: EventRow) -> dict[str, object] | None:
             "question": _text(payload.get("question")),
             "tool": _text(payload.get("tool")),
             "risk": _text(payload.get("risk"), "low"),
+            # U05-S20: read back from the row, so a replayed card keeps its submission entry.
+            # Rows written before this slice have no such keys → `None` → the card shows no entry
+            # (never a guessed id, U05s20 §5 #4).
+            "repoId": _optional_text(payload.get("repo_id")),
+            "submissionId": _optional_text(payload.get("submission_id")),
         }
     # The three terminals: one `run.updated`, exactly like the executor publishes.
     frame = {

@@ -84,10 +84,43 @@ function skip(reason) {
 // 真内核 + 独立状态根（绝不碰真实 ~/.postel，T18）
 // ---------------------------------------------------------------------------
 
-async function startKernel(stateHome, port = "0") {
+async function startProviderStub() {
+  // U05-S20：一张**真实**的审批卡需要一次真的 run，而真的 run 需要一个真的 OpenAI 兼容端点。
+  // 复用 U02 的脚本化 provider（同样的 SSE 字节，内核用生产 `openai_chat` 适配器解析）。
+  const proc = spawn(PYTHON, [join(HERE, "u02_provider_stub.py"), "--port", "0",
+    "--chunk-delay", "0.02"], {
+    cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  proc.stdout.on("data", (chunk) => (output += chunk));
+  proc.stderr.on("data", (chunk) => (output += chunk));
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    const match = output.match(/^(\d{4,5})\s*$/m);
+    if (match) return { proc, port: Number(match[1]) };
+    if (proc.exitCode !== null) throw new Error(`provider stub 启动失败：\n${output}`);
+    await sleep(50);
+  }
+  proc.kill("SIGKILL");
+  throw new Error(`provider stub 20s 内没打印端口：\n${output}`);
+}
+
+async function startKernel(stateHome, port = "0", providerPort = null) {
   const proc = spawn(CLI, ["serve", "--port", port], {
     cwd: REPO_ROOT,
-    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome },
+    env: {
+      ...process.env,
+      POSTEL_HOME: stateHome,
+      HOME: stateHome,
+      // U05-S20 的 from-chat 段要一次真 run：与 U02 同一套注入（占位凭据 + 本机 stub）。
+      ...(providerPort === null ? {} : {
+        POSTEL_API_KEY: "sk-u05s20-acceptance",
+        POSTEL_BASE_URL: `http://127.0.0.1:${providerPort}/v1`,
+        POSTEL_PROVIDER: "openai_chat",
+        POSTEL_MODEL: "u05-stub",
+        POSTEL_ACCEPT_PLAN: "",
+      }),
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -273,6 +306,31 @@ async function subState(page) {
   }));
 }
 
+/** U05-S20：点左栏的一行（Bot 或仓库）——与用户同一条入口，不调内部函数。 */
+async function pickRail(page, kind, name) {
+  const selector = kind === "bot" ? "#rail-bots-list .cbot" : "#rail-repos-list .crepo";
+  return page.evaluate((sel, wanted) => {
+    const rows = Array.from(document.querySelectorAll(sel));
+    const row = rows.find((r) => ((r.querySelector(".nm") || {}).textContent || "").trim() === wanted)
+      || null;
+    if (!row) return false;
+    row.click();
+    return true;
+  }, selector, name);
+}
+
+async function typeAndSend(page, inputId, text) {
+  await page.focus(`#${inputId}`);
+  await page.evaluate((id, value) => {
+    const input = document.getElementById(id);
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, inputId, text);
+  await sleep(80);
+  await page.keyboard.press("Enter");
+  await sleep(60);
+}
+
 // ---------------------------------------------------------------------------
 // Worker 侧场景：一个 Bot 一条工作流（提交是 per-workstream 的，同一 Bot 第二次会 BUSY）
 // ---------------------------------------------------------------------------
@@ -328,13 +386,16 @@ async function main() {
   process.stdout.write(`浏览器：${chrome.version}（${chrome.path}）\n`);
   process.stdout.write(`工作目录：${work}（截图与内核日志都在这）\n`);
 
-  let kernel = await startKernel(stateHome);
+  // U05-S20：from-chat 段要一次真的 run（真的审批卡）→ 先起本机 provider stub，内核用它。
+  const provider = await startProviderStub();
+  let kernel = await startKernel(stateHome, "0", provider.port);
   const port = new URL(kernel.url).port;
   let browser = null;
   let frames = null;
   const strip = async () => {
     if (frames) frames.close();
     await stopProcess(kernel?.proc);
+    await stopProcess(provider.proc);
     if (browser) await browser.close();
   };
   try {
@@ -347,7 +408,7 @@ async function main() {
     const bots = seeded.bots;
     const repoPath = join(repoRoot, "proj");
     process.stdout.write(`种子：repo=${repoId} bots=${Object.keys(bots).join(",")}\n`);
-    kernel = await startKernel(stateHome, port);
+    kernel = await startKernel(stateHome, port, provider.port);
     frames = await Frames.connect(kernel.url);
 
     // =====================================================================
@@ -1032,7 +1093,7 @@ async function main() {
       offline.banner === true && offline.text >= beforeDisconnect.text, offline);
     await snap("09-disconnected", shots);
     // 同端口重启：页面点「重连」能拿到新 ticket 并重读提交页
-    kernel = await startKernel(stateHome, port);
+    kernel = await startKernel(stateHome, port, provider.port);
     await page.evaluate(() => document.getElementById("repo-offline-retry").click());
     await page.waitForFunction(
       () => document.getElementById("status")?.dataset.state === "connected", { timeout: 30000 });
@@ -1045,6 +1106,131 @@ async function main() {
     check("B7 重连后重读提交页（merged 还在，横幅收起）",
       reconnected.state === "ready" && reconnected.label === "已集成"
       && reconnected.banner === true, reconnected);
+
+    // =====================================================================
+    // U05-S20 · from-chat：真审批卡 →「查看提交」→ 这一单
+    //
+    // 为什么在这里：上面所有提交场景都跑完了（多数已经被 accepted/merged），maintainer 这一单
+    // 是**新**的、还活着；它先建好，于是 maintainer 的 run 停在审批门时，「这个 Bot 的活跃
+    // 工作流上已有活跃提交」是**真的**——卡片上的 id 来自载荷，不是脚本硬塞的。
+    // =====================================================================
+    frames = await Frames.connect(kernel.url);   // B7 重启过内核，旧连接已断
+    const chatSub = await submitAs(frames, repoId, bots.maintainer, {
+      files: [["chat-entry.txt", "chat entry\n"]], title: "chat entry",
+    });
+    await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
+    await waitConnected(page);
+    check("U05-S20 from-chat 前置：左栏能选中 maintainer 的 Bot 线程（与用户同一条入口）",
+      await pickRail(page, "bot", "maintainer"), "rail");
+    await sleep(700);
+    await typeAndSend(page, "rkc-input", "请用工具写个文件");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#bot-thread .rkb-approval").length > 0, { timeout: 30000 });
+    const card0 = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      const nav = card.querySelector("[data-approval-nav]");
+      const note = card.querySelector("[data-approval-scope]");
+      return {
+        navText: nav ? nav.textContent : "",
+        navKind: nav ? nav.dataset.approvalNav : "",
+        navSubmission: nav ? (nav.dataset.submissionId || "") : "",
+        navRepo: nav ? (nav.dataset.repoId || "") : "",
+        note: note ? note.textContent : "",
+        buttons: Array.from(card.querySelectorAll(".rkb-pillbtn")).map((b) => b.textContent),
+        hasSpacer: Boolean(card.querySelector(".spacer")),
+      };
+    });
+    check("U05-S20 from-chat：审批卡带「查看提交」，id 来自载荷且是这一单",
+      card0.navText === "查看提交" && card0.navKind === "submission"
+      && card0.navSubmission === chatSub.submissionId
+      && card0.note.includes("这是工具调用的审批")
+      && card0.note.includes(chatSub.submissionId.replace(/^sub_/i, "").slice(0, 6))
+      && card0.buttons[0] === "查看提交",
+      card0);
+    await snap("10-from-chat-card", shots);
+    // 允许：标签变「已允许」，三颗决策按钮收走；**入口留下**（用户刚批完，正要去看这一单）。
+    await page.evaluate(() => {
+      const allow = Array.from(document.querySelectorAll("#bot-thread .rkb-approval .rkb-pillbtn"))
+        .find((b) => b.textContent === "允许");
+      allow.click();
+    });
+    await page.waitForFunction(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      return card && card.classList.contains("settled");
+    }, { timeout: 15000 });
+    const settled = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      const nav = card.querySelector("[data-approval-nav]");
+      const decide = Array.from(card.querySelectorAll(".rkb-pillbtn"))
+        .filter((b) => !b.dataset.approvalNav);
+      return {
+        tag: (card.querySelector(".rkb-tag") || {}).textContent,
+        navText: nav ? nav.textContent : "",
+        decides: decide.map((b) => b.textContent),
+        note: (card.querySelector("[data-approval-scope]") || {}).textContent || "",
+      };
+    });
+    check("U05-S20 from-chat：允许后标签变「已允许」，决策按钮收走而入口与说明留下",
+      settled.tag === "已允许" && settled.navText === "查看提交"
+      && settled.decides.length === 0 && settled.note.includes("评审结论在提交页"), settled);
+    // 点入口 → 提交页，落在**这一单**上；卡片说「已允许」，提交页仍说它自己的真话（待审）。
+    await page.evaluate(() => {
+      document.querySelector("#bot-thread .rkb-approval [data-approval-nav]").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("view-repo")?.dataset.tab === "submission",
+      { timeout: 20000 });
+    await waitPage(page, "submission", ["ready", "error"]);
+    const landed = await page.evaluate(() => ({
+      tab: document.getElementById("view-repo")?.dataset.tab,
+      id: document.getElementById("sub-no")?.title || "",
+      short: document.getElementById("sub-no")?.textContent || "",
+      state: document.getElementById("sub-state")?.textContent || "",
+      cardTag: (document.querySelector("#bot-thread .rkb-approval .rkb-tag") || {}).textContent,
+    }));
+    check("U05-S20 from-chat：「查看提交」落在**这一单**上（卡片 id = 页面 id = 不是相邻一单）",
+      landed.tab === "submission" && landed.id === chatSub.submissionId
+      && landed.short === "#" + chatSub.submissionId.replace(/^sub_/i, "").slice(0, 6),
+      landed);
+    check("U05-S20 from-chat：两个决定不互相冒充——卡片「已允许」是工具审批，提交页仍报真实评审状态",
+      landed.cardTag === "已允许" && landed.state === "待审", landed);
+    await snap("11-from-chat-submission", shots);
+
+    // 第二种状态：仓库在、但这次 run 没有活跃提交 →「查看提交列表」，**没有**提交链接。
+    // `second` 的场景在 A1 被 accepted（不在 open|in_review|changes_requested 里），所以
+    // lookup 答 null——这条载荷下卡片不得画一个 `submission:` 入口。
+    await pickRail(page, "bot", "second");
+    await sleep(700);
+    await typeAndSend(page, "rkc-input", "请用工具写个文件");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#bot-thread .rkb-approval").length > 0, { timeout: 30000 });
+    const repoOnly = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      const nav = card.querySelector("[data-approval-nav]");
+      return {
+        cards: document.querySelectorAll("#bot-thread .rkb-approval").length,
+        navText: nav ? nav.textContent : "",
+        navKind: nav ? nav.dataset.approvalNav : "",
+        submissionLinks: card.querySelectorAll("[data-submission-id]").length,
+        note: (card.querySelector("[data-approval-scope]") || {}).textContent || "",
+      };
+    });
+    check("U05-S20 from-chat：submissionId 为 null 时**没有**提交链接，只有仓库级入口（不是死按钮）",
+      repoOnly.cards === 1 && repoOnly.navText === "查看提交列表"
+      && repoOnly.navKind === "repo" && repoOnly.submissionLinks === 0
+      && repoOnly.note.includes("Pull requests"), repoOnly);
+    await page.evaluate(() => {
+      document.querySelector("#bot-thread .rkb-approval [data-approval-nav]").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("view-repo")?.dataset.tab === "pulls", { timeout: 20000 });
+    const repoLanding = await page.evaluate(() => ({
+      tab: document.getElementById("view-repo")?.dataset.tab,
+      activeTab: (document.querySelector("#repo-tabs .repo-tab.on") || {}).dataset?.tab || "",
+      submissionState: document.getElementById("pg-submission")?.dataset.state || "",
+    }));
+    check("U05-S20 from-chat：仓库级入口进 Pull requests 列表（提交行的列表），不是提交页",
+      repoLanding.tab === "pulls" && repoLanding.activeTab === "pulls", repoLanding);
 
     // =====================================================================
     // 收尾：无未捕获异常

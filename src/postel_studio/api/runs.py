@@ -197,6 +197,19 @@ class WorkspaceResolver(Protocol):
     def __call__(self, bot_id: str, ladder: str, run_id: str) -> WorkspaceSelection | None: ...
 
 
+class SubmissionLink(Protocol):
+    """U05-S20: the submission context one run can honestly carry into `approval.requested`.
+
+    The composition root owns it because the answer is two V02/V03 reads (the Bot's active
+    workstream in the repo, then that workstream's active submission) that this handler must not
+    reach into. It returns the submission id that already exists **at the moment of the ask**, or
+    ``None`` when there is none — this module never invents an id for a submission the run has not
+    created yet (U05s20 §1).
+    """
+
+    def __call__(self, repo_id: str, bot_id: str) -> str | None: ...
+
+
 class _RunFailureError(Exception):
     """A run that cannot start; `code` is a stable code for `runs.error_code`."""
 
@@ -226,6 +239,7 @@ class RunsService:
         park: InMemoryApprovalPark | None = None,
         workspace_resolver: WorkspaceResolver | None = None,
         workspace_release: Callable[[str], object] | None = None,
+        submission_link: SubmissionLink | None = None,
     ) -> None:
         self._store = store
         self._bots = bots
@@ -241,6 +255,10 @@ class RunsService:
         # keeps the pre-V09 behaviour exactly (a run rooted in the Bot's memory directory).
         self._workspace_resolver = workspace_resolver
         self._workspace_release = workspace_release
+        # U05-S20: the approval card's way into the submission page. `None` keeps the pre-U05s20
+        # payload exactly (`submissionId` is then always null, which is the truth when nothing is
+        # wired — it never guesses an id).
+        self._submission_link = submission_link
         # run_id -> the checkout it leased, so the terminal path can give it back (B19). The pointer
         # does NOT move back: the Bot keeps standing where it was moved to.
         self._run_workspaces: dict[str, str] = {}
@@ -634,12 +652,25 @@ class RunsService:
             self._fail_run(running, ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)
             return
         try:
-            asyncio.run(self._drive(running, runtime, request))
+            asyncio.run(self._drive(running, runtime, request, repo_id=spec.workspace_repo_id))
         except Exception:
             logger.exception("run %s: the executor crashed", run_id)
             self._fail_run(running, INTERNAL, "运行失败，请查看启动内核的终端")
 
-    async def _drive(self, run: RunRow, runtime: AgentRuntime, request: RunRequest) -> None:
+    async def _drive(
+        self,
+        run: RunRow,
+        runtime: AgentRuntime,
+        request: RunRequest,
+        *,
+        repo_id: str | None = None,
+    ) -> None:
+        """Drive one runtime and map every event. `repo_id` is the checkout the run resolved.
+
+        U05-S20: `repo_id` travels in only so an `ask` can carry the submission context it can
+        honestly know (and persist it, so a replay frame keeps the card's entry). Nothing else in
+        this loop reads it.
+        """
         loop = asyncio.get_running_loop()
         with self._lock:
             self._active[run.run_id] = (loop, runtime)
@@ -651,11 +682,24 @@ class RunsService:
         try:
             async for event in runtime.run(request):
                 # D19 rule 1: the event row exists before the topic is published (reverse D04 #2).
+                # U05-S20: an `ask` is the one event whose frame carries the run's submission
+                # context. It is computed **here**, at the ask, not at run start (a submission may
+                # already exist or not — the answer is "what is true right now"), and written into
+                # the persisted payload so `protocol_events.live_frame` replays the same values
+                # instead of re-deriving them from today's database.
+                payload = event_to_dict(event)
+                approval_repo_id: str | None = None
+                approval_submission_id: str | None = None
+                if isinstance(event, AskEvent):
+                    approval_repo_id = repo_id
+                    approval_submission_id = self._submission_id_for(repo_id, run.bot_id)
+                    payload["repo_id"] = approval_repo_id
+                    payload["submission_id"] = approval_submission_id
                 persisted = self._store.append_event(
                     run.thread_id,
                     run_id=run.run_id,
                     event_type=event.type,
-                    payload=event_to_dict(event),
+                    payload=payload,
                 )
                 if isinstance(event, TextDeltaEvent):
                     accumulated.append(event.delta)
@@ -790,6 +834,13 @@ class RunsService:
                             "question": event.question,
                             "tool": event.tool,
                             "risk": event.risk,
+                            # U05-S20 (U05s20 §1): the submission context this run can know.
+                            # `repoId` is the checkout it stands in (`null` for a memory root);
+                            # `submissionId` is the Bot's active submission on that repo's active
+                            # workstream, and is `null` when the run has not created one yet. The
+                            # card never renders a link for a null id.
+                            "repoId": approval_repo_id,
+                            "submissionId": approval_submission_id,
                         },
                     )
                 elif isinstance(event, UsageEvent):
@@ -823,6 +874,23 @@ class RunsService:
             )
 
     # -- internals -----------------------------------------------------------------------------
+    def _submission_id_for(self, repo_id: str | None, bot_id: str) -> str | None:
+        """U05-S20 §1: the submission that exists **now** for this run, or `None`.
+
+        The lookup is injected (`SubmissionLink`) because it is two V02/V03 reads the composition
+        root owns; this method's only jobs are to skip it when the run has no repo and to keep a
+        store hiccup from killing a live run over a card link (a failed lookup means "no id", never
+        an invented one, and the run continues — the approval itself does not depend on it).
+        """
+        if self._submission_link is None or not repo_id:
+            return None
+        try:
+            found = self._submission_link(repo_id, bot_id)
+        except Exception:
+            logger.warning("run approval: submission link lookup failed", exc_info=True)
+            return None
+        return found if isinstance(found, str) and found else None
+
     def _finish(
         self,
         run: RunRow,

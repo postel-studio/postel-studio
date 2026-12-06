@@ -891,7 +891,7 @@ mentions ≤ 10、单次 tool 输出 ≤ 1 MiB（超出带标记截断）、`rep
 | `thread.message.delta` | 助手流式文本 | `{threadId, runId, messageId, delta}` |
 | `thread.message.done` | 助手消息完成并落库 | `{threadId, runId, message}` |
 | `agent.tool.started` / `agent.tool.updated` / `agent.tool.done` | 运行时 tool 事件（updated 在**重试**时发一次：C11；方法表的解析器把本表第 2 列当方法名，所以这一格不加反引号） | `{threadId, runId, callId, name, state, input/output/result?}` |
-| `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk}` |
+| `approval.requested` | 运行时 `ask` | `{threadId, runId, approvalId, callId, question, tool, risk, repoId, submissionId}`（后两个字段 **U05-S20**：run 所在的仓库与**审批发生时**已存在的活跃提交；记忆目录的 run 或还没提交过东西的 run 是 `null`） |
 | `approval.resolved` | 一个 parked ask 被决策 | `{threadId, runId, approvalId, decision, scope}` |
 | `workspace.updated` | run 解析出自己的工作区 | `{threadId, runId, path, branch, worktreeId, repoId}`（后两个字段 **V09**；`worktreeId:null` = 记忆目录） |
 | `workspace.acquired` | 一次取得/铸造/重选检出（V02 起就有的事件，**V09** 才有 sink） | `{worktreeId, repoId, botId, branch, state, runId, reused, created, dirty}` |

@@ -51,7 +51,7 @@ Not in scope:
 | Creating a submission from the page | `submission.create` is the **Bot's** frame (it has `workstreamId` + a real checkout). The human side reviews/integrates; the page never fabricates a submission. |
 | Opening a new round after `changes_requested` | `submission.resubmit` exists in V04 (`SubmissionService.resubmit`) but **no RPC row** exists in D04b's method table. The worker drives it; the page re-reads and shows round *k+1* (§5 frame gap 1). |
 | Per-round diff stats in the thread | No frame returns a per-round stat; the page shows the round's recorded `headSha` instead of inventing `+N −M`. |
-| Chat-side `查看提交` card (U05-S20) | The chat surfaces have no submission card: `approval.requested` carries `{tool, question, risk}` and nothing produces a `submission.*` approval. The deep link `/?submission=<id>` is implemented and is the entry the card will use (§5 frame gap 2; U06/M5). |
+| Chat-side `查看提交` card (U05-S20) | **Delivered by the next slice**: [U05s20](U05s20-approval-link.md) adds `repoId` / `submissionId` to `approval.requested` and the card's entry, which uses the deep link's `u05Open(id)` in-page. This slice still ships the page and the deep link it needs. |
 | A CI verdict in the checks card | No CI frame exists in this kernel. The row renders `—` with the missing-frame sentence, never `success` (§2 D7). |
 | Human identity / per-viewer capability | M4 has no human account frame. The acting label is the literal `human:web-ui`; capability gating therefore keys off `policy.effective` and the submission state, not a viewer record (§4 deviation 3). |
 
@@ -150,7 +150,7 @@ when Chrome/puppeteer/kernel are absent). `test:` = `tests/test_u05_submission_p
 | U05-S17 | `dom:#U05-S17` | A submission touching `.github/workflows/**` → policy line names the path; auto integration unavailable; a human attempt renders `PROTECTED_PATH_TOUCHED` + `human_review` |
 | U05-S18 | `dom:#U05-S18` | Round 2's delta excludes round-1 files; comment anchors keep their round's recorded sha after the branch moved on |
 | U05-S19 | `dom:#U05-S19` | 0 comments → `还没有评论` + decision buttons; an unavailable diff shows the kernel `reason` |
-| U05-S20 | — | **Not done**: no chat-side submission card exists (§5 gap 2); the deep link it will use is implemented and asserted under S06 |
+| U05-S20 | `dom:u05_submission.mjs#from-chat` | Delivered by [U05s20](U05s20-approval-link.md): the real approval card's `查看提交` lands on the run's submission, `查看提交列表` on the repo's Pull requests, and no button when there is no repo |
 
 ## 4. Deviations (and why they are not silently absorbed)
 
@@ -171,7 +171,7 @@ when Chrome/puppeteer/kernel are absent). `test:` = `tests/test_u05_submission_p
 | `submission.resubmit {submissionId}` | service method exists (`submission_service.resubmit`), **no RPC row** in 07 §4.14.3 | the worker side is driven by the service in acceptance; the page only ever *reads* the new round (§4 deviation 7) |
 | a submission-scoped audit read (`submission.audit` / `audit.list {submissionId}`) | none | the audit card lists the submitter Bot's rows and says so (§4 deviation 2) |
 | a CI status frame (`submission.checks` / `run.checks`) | none | the CI row renders `—`（无 CI 帧） (§4 deviation 5) |
-| a chat-side submission card (`查看提交`) | `approval.requested` has no submission producer | U05-S20 stays `todo`; the deep link is the entry point |
+| a chat-side submission card (`查看提交`) | this slice: `approval.requested` has no submission producer | [U05s20](U05s20-approval-link.md) adds `repoId` / `submissionId` and the card's entry; the deep link stays the entry point |
 | per-round diff stat | none (`submission.diff` has a stat for the whole submission / one round, but no list endpoint) | the thread shows the round's recorded `headSha`, not an invented `+N −M` |
 
 ## 6. Boundary matrix
@@ -241,11 +241,12 @@ REVIEWER_IS_WORKER     → 「the submitting Bot accepted its own submission」 
 
 ## 8. Row results
 
-See §10 of [`22-ui-parity-checklist.md`](../22-ui-parity-checklist.md) — 19 rows are `done`
-(the artefact is in the browser run and/or the pytest file above); **U05-S20 stays `todo`**: the
-chat-side `查看提交` card does not exist in this kernel (§5 gap 4), although the deep link that card
-will use (`/?submission=<id>`) is implemented and asserted by `U05-S06`'s scenario. The summary
-counts are recomputed there and asserted by `tools/acceptance/u00_coverage.mjs#counts`.
+See §10 of [`22-ui-parity-checklist.md`](../22-ui-parity-checklist.md) — all 20 rows are `done`
+(the artefact is in the browser run and/or the pytest file above). `U05-S20` — the chat-side
+`查看提交` card — is delivered by [U05s20](U05s20-approval-link.md) and proved by the
+`from-chat` section of `tools/acceptance/u05_submission.mjs`; the deep link this slice implemented
+(`/?submission=<id>`) is what that card's navigation reuses. The summary counts are recomputed
+there and asserted by `tools/acceptance/u00_coverage.mjs#counts`.
 
 Reverse injections (§8 of `tests/test_reverse_checks.py`, appended at the end):
 
