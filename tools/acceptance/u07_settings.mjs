@@ -913,9 +913,17 @@ async function main() {
     }));
     await page.click('#st-nav .st-nav-item[data-st="approval"]');
     await sleepMs(120);
-    const reloadedApproval = await page.evaluate(() => ({
-      on: document.querySelector("#st-approval button.on")?.dataset.approval,
-    }));
+    // 刷新之后这三处都是**帧往返**的结果：等一下再读，而且读在页面里面一次完成——
+    // 先 wait 再 evaluate 会在两次往返之间被下一帧重渲染，读回 `{}`（CI 上实测过一次红）。
+    const reloadedApproval = await page
+      .waitForFunction(
+        () => {
+          const button = document.querySelector("#st-approval button.on");
+          return button ? { on: button.dataset.approval } : false;
+        },
+        { timeout: 15000 },
+      )
+      .then((handle) => handle.jsonValue());
     await page.click('#st-nav .st-nav-item[data-st="repo"]');
     await page.waitForFunction(
       () => document.querySelectorAll("#st-repo-policies [data-st-repo-row]").length >= 2,
@@ -927,9 +935,16 @@ async function main() {
       { timeout: 15000 },
       firstRowId,
     );
-    const reloadedPolicy = await page.evaluate((rowId) => ({
-      on: document.querySelector(`[data-st-repo-row="${rowId}"] button.on`)?.dataset.repoPolicy,
-    }), firstRowId);
+    const reloadedPolicy = await page
+      .waitForFunction(
+        (rowId) => {
+          const button = document.querySelector(`[data-st-repo-row="${rowId}"] button.on`);
+          return button ? { on: button.dataset.repoPolicy } : false;
+        },
+        { timeout: 15000 },
+        firstRowId,
+      )
+      .then((handle) => handle.jsonValue());
     check("S19 刷新后：审批模式与评审策略还是刚才存的那个（服务端真值）；模型面板重新读帧",
       reloadedApproval.on === "never" && reloadedPolicy.on === "manual"
         && reloadedModel.pane === true,
