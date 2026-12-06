@@ -62,6 +62,10 @@ def _snapshot() -> dict[str, object]:
 class _World:
     def __init__(self, path: Path) -> None:
         self.path = path
+        #: The default Bot of **this** world, created on first use. It lives on the instance on
+        #: purpose: a module-level cache keyed by `id(world)` hands a dead object's id to the next
+        #: test after CPython reuses it, and the export then asks for a Bot this store never had.
+        self.default_bot = ""
         self.store = ProtocolStore(path)
         self.bots = BotStore()
         self.service = TrajectoryService(self.store, self.bots)
@@ -167,14 +171,10 @@ def _seed(world: _World, *, created_at: float, answer: str = "hello world") -> t
     return bot_id, thread_id, run_id
 
 
-_BOTS: dict[int, str] = {}
-
-
 def _bot_if_missing(world: _World) -> str:
-    key = id(world)
-    if key not in _BOTS:
-        _BOTS[key] = _bot(world)
-    return _BOTS[key]
+    if not world.default_bot:
+        world.default_bot = _bot(world)
+    return world.default_bot
 
 
 def _lines(payload: dict[str, object]) -> list[dict[str, object]]:
