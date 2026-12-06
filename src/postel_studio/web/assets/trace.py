@@ -29,8 +29,8 @@ STYLE: Final = """\
     border: 0; border-top: 1px solid var(--rk-border); background: none; color: var(--rk-fg);
     font: inherit; font-size: 12px; line-height: 17px; text-align: left; cursor: pointer; }
   .tr-run:first-child { border-top: 0; }
-  .tr-run:hover { background: var(--row-hover, rgb(255 255 255 / 4%)); }
-  .tr-run[aria-pressed="true"] { background: var(--sel, rgb(255 255 255 / 8%)); }
+  .tr-run:hover { background: var(--field); }
+  .tr-run[aria-pressed="true"] { background: var(--field-alt); }
   .tr-run .nm { flex: none; font-weight: 500; }
   .tr-run .meta { min-width: 0; flex: 1; color: var(--rk-muted-fg); font-size: 10.5px;
     font-family: var(--rk-mono, var(--mono)); overflow: hidden; text-overflow: ellipsis;

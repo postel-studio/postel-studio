@@ -124,3 +124,53 @@ def test_the_pane_is_wired_into_the_bot_panel() -> None:
     assert SECTIONS[1] is trace.STYLE
     assert "<body" not in trace.STYLE and "</head>" not in trace.STYLE
     assert SECTIONS.index(trace.SCRIPT) > SECTIONS.index(shell.SCRIPT)
+
+
+def test_the_thinking_row_is_its_own_collapsed_row() -> None:
+    """Spec §2: reasoning is a *different* row and it starts closed — the first time it is shown.
+
+    1 304 `thinking.delta` rows existed in one real thread and the product never displayed a
+    single one; the row must therefore be visible in the timeline (not folded into the answer)
+    and closed by default (reasoning is long, and the answer is what the reader came for).
+    """
+    text = trace.SCRIPT
+    # The answer row starts closed too, but with a peek: the first TRACE_ANSWER_CHARS characters.
+    assert "var TRACE_ANSWER_CHARS = 200;" in text
+    answer_start = text.index("function trAnswerRow(buffer) {")
+    answer_body = text[answer_start : text.index("\n  }", answer_start)]
+    assert 'text.slice(0, TRACE_ANSWER_CHARS) + "…"' in answer_body
+    # Thinking: its own renderer, and it is created **closed** (`false` is the `open` argument).
+    thinking_start = text.index("function trThinkingRow(buffer) {")
+    thinking_body = text[thinking_start : text.index("\n  }", thinking_start)]
+    assert 'trDetailRow("thinking.delta", "思考"' in thinking_body
+    assert "text, false)" in thinking_body
+    # …and it looks different on purpose: its own selector, not a colour on a shared row.
+    assert '.tr-step[data-step-type="thinking.delta"]' in trace.STYLE
+
+
+def test_the_pane_style_uses_tokens_not_hardcoded_colours() -> None:
+    """Parity §20/§21's rule: colours come from `:root` tokens, in both themes."""
+    import re
+
+    literals = re.findall(r"#[0-9a-fA-F]{3,8}\b|rgb\([^)]*\)|hsl\([^)]*\)", trace.STYLE)
+    assert literals == [], f"样式里出现了硬编码色值：{literals}"
+    for line in trace.STYLE.split("\n"):
+        stripped = line.strip()
+        if not stripped.startswith((".tr-", "}", "/*")):
+            continue
+        for declaration in (
+            "color:",
+            "background:",
+            "border-color:",
+            "border-top:",
+            "border-left:",
+            "border-right:",
+            "border-bottom:",
+        ):
+            if declaration not in stripped or "var(--" in stripped:
+                continue
+            # `border-top: 0` / `border-top: 1px solid var(--…)` — a bare width is not a colour.
+            value = stripped.split(declaration, 1)[1].strip()
+            if not re.search(r"(?:solid|dashed|dotted|double)", value):
+                continue
+            raise AssertionError(f"没有取 token 的声明：{stripped}")
