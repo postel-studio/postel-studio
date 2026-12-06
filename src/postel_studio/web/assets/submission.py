@@ -1048,7 +1048,10 @@ SCRIPT: Final = """\
     u05RemoteReason("");
     u05RemoteStatus("正在提交远端评审…");
     u05RenderRemote();
-    var params = { repoId: selectedRepoId, number: number, event: event };
+    // 用提交自己的 repoId（深链接打开时 selectedRepoId 可能还没跟上）；缺省退回当前仓库。
+    var repoId = (u05.detail && u05.detail.submission && u05.detail.submission.repoId)
+      || selectedRepoId;
+    var params = { repoId: repoId, number: number, event: event };
     if (body.trim()) { params.body = body; }   // 原样发送：不 trim、不转义、不加 marker
     request("repo.review.submit", params, function (err, data) {
       u05Remote.busy = false;

@@ -112,7 +112,7 @@
 | L4 | [assets-repo](assets-repo.md) | `src/postel_studio/web/assets/repo.py` | 3059 | C13：仓库视图——chrome、八页 + Insights 的 HTML + U04 `u04*` 脚本 |
 | L4 | [assets-inbox](assets-inbox.md) | `src/postel_studio/web/assets/inbox.py` | 1274 | C13：U06 变更收件箱——HTML + `ix*` 脚本（计数只来自服务端） |
 | L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3082 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
-| L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1297 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
+| L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1300 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
 | L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3153 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |
 | L4 | [assets-boot](assets-boot.md) | `src/postel_studio/web/assets/boot.py` | 477 | C13：主脚本引导段 + 传输层（`send`/`request`/`connect`/`fail`）+ 收尾；三段在页面上不相邻 |
 

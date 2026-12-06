@@ -1,6 +1,6 @@
 # 03 · assets-submission — `web/assets/submission.py`
 
-> 层 L4 · 1,297 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[11]`
+> 层 L4 · 1,300 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[11]`
 > 规格：[U05](../../design/issues/U05-submission-page.md)
 
 ## 1. 职责
@@ -15,7 +15,7 @@
 
 | 符号 | 行 | 内容 |
 |---|---|---|
-| `SCRIPT` | 7 | U05 脚本（1,290 行）+ U31 远端评审块 |
+| `SCRIPT` | 7 | U05 脚本（1,293 行）+ U31 远端评审块 |
 
 ## 3. 改这里的纪律
 

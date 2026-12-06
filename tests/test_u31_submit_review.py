@@ -306,8 +306,14 @@ def test_a_local_binding_is_refused_by_the_same_capability(
 
 
 def _probe(scenario: dict[str, object], tmp_path: Path) -> dict[str, Any]:
-    """Run `tests/fixtures/u31_remote_probe.mjs` over the real page source."""
-    assert NODE is not None, "the page probe needs node"
+    """Run `tests/fixtures/u31_remote_probe.mjs` over the real page source.
+
+    `node` is the same dependency the acceptance lane has: with no node on PATH the page tests
+    **skip with a reason** (the repo's rule for browser-side tooling, `test_u09_parity_gate.py`),
+    never pretend the page was exercised.
+    """
+    if NODE is None:  # pragma: no cover - environment guard
+        pytest.skip("node 不在 PATH 上；远端评审页的探针需要 node≥18")
     probe = Path(__file__).parent / "fixtures" / "u31_remote_probe.mjs"
     script = tmp_path / "_u31_script.js"
     script.write_text(SCRIPT, encoding="utf-8")

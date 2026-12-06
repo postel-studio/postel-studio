@@ -144,7 +144,7 @@ context.u04Repo = {
 };
 context.selectedRepoId = "repo_1";
 context.u05.detail = {
-  submission: { submissionId: "sub_1", botId: "bot_1", state: "in_review" },
+  submission: { submissionId: "sub_1", repoId: "repo_1", botId: "bot_1", state: "in_review" },
   rounds: [], comments: [], policy: {},
 };
 
