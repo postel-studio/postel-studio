@@ -121,6 +121,22 @@ def test_guard_passes_for_wave1_slice_names(tmp_path: Path, prefix: str, spec_pa
     assert "spec-first OK" in result.stdout
 
 
+def test_guard_accepts_a_multi_character_slice_suffix(tmp_path: Path) -> None:
+    """`U04s44` / `U04-S44` 也是真实切片名：尾巴不止一个字母（U04-S44 实测被误报过）。
+
+    旧正则只允许 `[a-z]?`，于是这一刀的规格**是**第一个提交、门禁却说不是。误报的门禁
+    会被绕过，所以这里钉住它：subject 与规格文件名两处都要放宽。
+    """
+    repo, base = _make_repo(
+        tmp_path,
+        "docs(u04s44): the Insights Forks subpage",
+        "docs/design/issues/U04s44-forks.md",
+    )
+    result = _run_guard(repo, base)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "spec-first OK" in result.stdout
+
+
 def test_guard_slice_prefixes_are_case_insensitive(tmp_path: Path) -> None:
     """文件用大写、subject 用大写也要过（同一份历史里两种写法都出现过）。"""
     repo, base = _make_repo(
