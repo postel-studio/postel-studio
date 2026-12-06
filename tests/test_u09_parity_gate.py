@@ -104,23 +104,26 @@ def test_static_gate_is_green_on_the_tree(tmp_path: Path) -> None:
         "no-mock-leak": True,
         "reaudit": True,
     }, result.stdout
-    # U04-S44 在 U04s44 翻成 done 后退出允许清单（`no-todo` 两边都拦：不在清单里的 todo 红，
-    # 已 done 却还挂着允许槽也红）。剩下的唯一 gap 是聊天侧的 approval producer。
+    # U04s44 / U05s20 各翻一行之后允许清单是**空的**（`no-todo` 两边都拦：不在清单里的 todo
+    # 红，已 done 却还挂着允许槽也红）。清单现在没有 `todo`。
     assert "ALLOWED-GAPS U04-S44" not in result.stdout
-    assert "ALLOWED-GAPS U05-S20" in result.stdout
+    assert "ALLOWED-GAPS U05-S20" not in result.stdout
+    assert "ALLOWED-GAPS" not in result.stdout
 
 
-def test_row_flipped_to_done_without_a_resolvable_artefact_is_red(tmp_path: Path) -> None:
-    """种子 G1：把 `U05-S20` 翻成 done，但它的 `#from-chat` 标签并不存在 → artefact-proof 红。"""
+def test_row_whose_artefact_does_not_resolve_is_red(tmp_path: Path) -> None:
+    """种子 G1：`done` 行的 proof 指向一个不存在的标签 → artefact-proof 红。
+
+    U05s20 之前这条种子用的是「把最后一格 todo 翻成 done」；清单现在没有 todo，所以改成
+    同样的**性质**：一行声称 `done`，但它引用的 `#label` 在脚本里不存在。门禁的可证伪性不变。
+    """
     checklist = tmp_path / "checklist.md"
     text = CHECKLIST.read_text(encoding="utf-8")
-    old = (
-        "| `run:u05_submission.mjs#from-chat` | todo | "
-        "gap：缺聊天侧 `approval.requested` producer（U05 的后续刀） |"
-    )
+    old = "`run:u05_submission.mjs#from-chat`"
     assert old in text
-    flipped = old.replace("| todo |", "| done |", 1)
-    checklist.write_text(text.replace(old, flipped), encoding="utf-8")
+    checklist.write_text(
+        text.replace(old, "`run:u05_submission.mjs#no-such-label`", 1), encoding="utf-8"
+    )
     result = _run_gate(tmp_path, checklist=checklist)
     assert result.returncode != 0
     report = _report(tmp_path)

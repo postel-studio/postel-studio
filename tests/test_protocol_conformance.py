@@ -1317,7 +1317,18 @@ TOPIC_FIELDS: Final[dict[str, tuple[str, ...]]] = {
         "output",
         "outputTruncated",
     ),
-    "approval.requested": ("threadId", "runId", "approvalId", "callId", "question", "tool", "risk"),
+    # U05-S20: the two submission-context fields are always on the frame (`null` is a value).
+    "approval.requested": (
+        "threadId",
+        "runId",
+        "approvalId",
+        "callId",
+        "question",
+        "tool",
+        "risk",
+        "repoId",
+        "submissionId",
+    ),
     "approval.resolved": ("threadId", "runId", "approvalId", "decision", "scope"),
     "workspace.updated": ("threadId", "runId", "path", "branch", "worktreeId", "repoId"),
     # V09: the provider's lifecycle events, now that they have a registered sink.

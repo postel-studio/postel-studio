@@ -1,6 +1,6 @@
 # 03 · assets-chat — `web/assets/chat.py`
 
-> 层 L4 · 2,839 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[2]`、`[12]`
+> 层 L4 · 2,941 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[2]`、`[12]`
 > 规格：[U02](../../design/issues/U02-chat.md) · [U03](../../design/issues/U03-mentions.md)
 
 ## 1. 职责
@@ -18,7 +18,7 @@
 | 符号 | 行 | 内容 |
 |---|---|---|
 | `VIEWS` | 9 | Bot 对话页与群聊页的 HTML |
-| `SCRIPT` | 165 | U02 + U03 的脚本（2,677 行） |
+| `SCRIPT` | 165 | U02 + U03 的脚本（2,776 行）+ **U05-S20** 的 `approvalNavTarget` / `chatOpenSubmissionTarget` / `clearApprovalDecisions`（审批卡的提交入口与导航，复用 `u05Open` / `applyRepoTab`） |
 
 ## 3. 改这里的纪律
 

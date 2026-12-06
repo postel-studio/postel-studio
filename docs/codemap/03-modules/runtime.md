@@ -334,7 +334,7 @@ conformance（R09）仍然不在本包：**R09 是测试级的单一 runner**，
 | `_path_argument` | 613 | 按 category 取路径参数 | `evaluate`、`approval_subject` |
 | `_explicit_command_allow` | 624 | 显式命令级 allow（带 `command_pattern`）才能放行网络类 | `evaluate` |
 | `_network_or_mode_default` | 633 | 网络类兜底 + 模式默认 | `evaluate` |
-| `_normalise` | 649 | fail-closed 模式归一（never→deny、auto 的 ask→deny） | `evaluate` |
+| `_normalise` | 656 | fail-closed 模式归一（never→deny、auto 的 ask→deny） | `evaluate` |
 
 ### `stub.py`（217 行）
 

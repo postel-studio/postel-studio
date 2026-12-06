@@ -41,7 +41,7 @@ threads/settings/models 的**兼容铰链**（带 `repoId` 走 M3、不带走 v1
 
 | File | Lines | Content |
 |---|---|---|
-| `api/protocol_events.py` | 145 | `event_entry` / `live_frame` / `live_topic` + `_TERMINAL_STATES` / `_TOPICS`（事件类型 → live topic 的唯一映射）；`_capped` 复用 `domain.protocol.frame_output` |
+| `api/protocol_events.py` | 159 | `event_entry` / `live_frame` / `live_topic` + `_TERMINAL_STATES` / `_TOPICS`（事件类型 → live topic 的唯一映射）；`_capped` 复用 `domain.protocol.frame_output` |
 | `api/worktree_rpc.py` | 413 | `WorktreeRpc`（get / acquire / reset / release / list）、`WorkstreamRpc`（list / get / allocate / abandon）、`LegacyWorktreeApi` Protocol、`_is_dirty` / `_checkout_payload` / `_freshness_payload`、`WORKTREE_BUSY/DIRTY/LIMIT` 常量 |
 | `api/submission_rpc.py` | 445 | `SubmissionRpc`（list / get / diff / create / start / comment / decide）、`IntegrationRpc`（integrate）、`NoMaintainerRoster`（M4 的生产 reviewer 接缝）、8 个载荷构造函数 |
 

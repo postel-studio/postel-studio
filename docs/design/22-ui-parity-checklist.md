@@ -104,7 +104,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 0 | 40 | 29 | 11 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 0 | 47 | 38 | 9 |
-| U05 | submission page: rounds, comments, decision, integrate | 20 | 1 | 19 | 15 | 5 |
+| U05 | submission page: rounds, comments, decision, integrate | 20 | 0 | 20 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 21 | 3 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
@@ -113,7 +113,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U12 | model picker in the composer and the Bot panel (issue #124 follow-up) | 12 | 0 | 12 | 0 | 12 |
 | U15 | add-repo dialog: system folder picker, path probe, block width | 18 | 0 | 18 | 0 | 18 |
 | U21b | trajectory pane: run list, step timeline (`thinking` visible), JSONL export | 12 | 0 | 12 | 0 | 12 |
-| **Total** | | **322** | **1** | **319** | **176** | **137** |
+| **Total** | | **322** | **0** | **320** | **176** | **137** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -127,7 +127,7 @@ Row counts are asserted against the tables in this file by `tools/acceptance/u00
 view, ruled `U01a-S21`/`S23` to the shipped semantics, split `U07-S19`, closed `U02-S08`/`U04-S31`,
 and fixed Q02's **G2** href sink. Row texts amended there are listed in
 [`issues/U10-closing-sweep.md`](issues/U10-closing-sweep.md) §2. After it: **260 rows, 2 `todo`
-(`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.** **U04s44 then flipped `U04-S44` to `done`** (the `repo.forks` frame exists, so its `dom:`/`test:` proofs resolve), which also retires its slot in the gate's `ALLOWED_GAPS`: the table is now 310 rows, **1 `todo`** (`U05-S20`), 307 `done`, 2 `n/a`.
+(`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.** **U04s44 then flipped `U04-S44` to `done`** (the `repo.forks` frame exists, so its `dom:`/`test:` proofs resolve), which also retires its slot in the gate's `ALLOWED_GAPS`.** **U05s20 closed the last one:** `U05-S20` is `done` — `approval.requested` carries `repoId`/`submissionId`, the card's entry is proved by `u05_submission.mjs#from-chat` — so §1 now reads **322 rows, 0 `todo`, 320 `done`, 2 `n/a`** and the gate's `ALLOWED_GAPS` is empty.
 
 ---
 
@@ -638,7 +638,7 @@ decision/checks/audit sidebar (`P:1539–1564`).
 | U05-S17 | state | Protected paths: when the submission touches `.github/workflows/**`, `LICENSE*`, `NOTICE`, `release/**`, `migrations/**`, `**/*.pem`, `**/*.key`, `**/secrets/**`, `.env*` (doc 20 §1), the policy line says `受保护路径：<paths>` and `集成到 main` is unavailable in every mode. | `dom:u05_submission.mjs#protected` | done | spec-derived |
 | U05-S18 | state | Round semantics: round *k* shows the delta against the last reviewed snapshot; the full diff is still reachable (doc 11 §4.3). Reviewed comments stay anchored to their commit sha + path + line; a force-push of the branch must not silently re-anchor them. | `run:u05_submission.mjs#U05-S18` | done | spec-derived |
 | U05-S19 | state | Empty/edge states: a submission with 0 comments shows `还没有评论` and the decision buttons; a submission whose branch is gone shows a terminal state with the reason, not a broken page. | `dom:u05_submission.mjs#U05-S19` | done | spec-derived |
-| U05-S20 | state | One-click entry from chat: the approval card in the Bot thread (`查看提交`, `P:1125`) opens this page with the same submission id — the two surfaces never disagree about state. | `run:u05_submission.mjs#from-chat` | todo | gap：缺聊天侧 `approval.requested` producer（U05 的后续刀） |
+| U05-S20 | state | One-click entry from chat: the approval card in a Bot thread (`查看提交`, `P:1125`) opens this page with the **run's** submission id. The producer adds the two facts it can honestly know to `approval.requested` — `repoId` (the run's checkout) and `submissionId` (the active submission of the Bot's active workstream, when one already exists; `null` otherwise, never invented). The card therefore has exactly three states: `查看提交` → that submission; `查看提交列表` → the repo's Pull requests when only `repoId` is present; **no action** when neither is (a memory-root Bot thread) — no dead button. After a decision the entry stays, and the card says which fact its `已允许 / 已拒绝` reports (the tool call's approval), never the submission's review verdict. The two surfaces cannot disagree about the same fact because each reports its own — proved by landing on the same id while the submission page still shows its real review state. | `run:u05_submission.mjs#from-chat`; `test:tests/test_u05s20_approval_link.py#test_approval_nav_target_is_the_single_three_state_decision` | done |  |
 
 ---
 

@@ -47,7 +47,8 @@ const REPO_ROOT = resolve(HERE, "..", "..");
 
 /** 唯一允许未完成的两行；键是理由（打印出来，不许静默长胖）。 */
 export const ALLOWED_GAPS = {
-  "U05-S20": "聊天侧 approval.requested producer 缺失（聊天里的「查看提交」进不了提交页）",
+  // U05s20 之后为空：清单里最后一行 `todo`（U05-S20）已由 `tools/acceptance/u05_submission.mjs`
+  // 的 `from-chat` 段翻成 `done`。这不是"允许清单被关掉"——`no-todo` 仍然对任何新 `todo` 变红。
 };
 
 /** `shot:` 的旧式文件名 → gate 的 parity surface。 */
@@ -693,7 +694,8 @@ function checkReaudit(doc, artefact) {
     name: "reaudit",
     ok: problems.length === 0,
     summary: `${actual.rows} 行 = ${actual.done} done / ${actual.todo} todo / ${actual.na} n/a；`
-      + `两个 gap 仍是 todo；${demoted.length} 行需要降级`,
+      + `允许清单 ${Object.keys(ALLOWED_GAPS).length} 条（均须仍是 todo）；`
+      + `${demoted.length} 行需要降级`,
     problems,
     actual,
     claimed,

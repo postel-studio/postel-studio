@@ -2119,6 +2119,49 @@ SCRIPT: Final = """\
   }
 
   // ---- 审批卡（规格 §7 D-b）：真实的 approval.requested → run.approve ----
+  /** U05-S20 §2：卡片的入口只由载荷里两个**真实**字段决定。
+   *
+   * 纯函数（不碰 DOM），所以「三种状态选哪个入口」可以被单独钉住：`submissionId` → 那一单；
+   * 只有 `repoId` → 仓库的提交列表；两者都没有 → `null`（**不画按钮**，一张带死链接的审批卡
+   * 比没有链接更糟）。只有 id 没有 repo 的载荷也不给入口——导航必须先选中仓库，而它不在
+   * 载荷里出现时，页面无从知道该选哪个（生产者保证 id 必有 repo，见 U05s20 §1）。
+   */
+  function approvalNavTarget(data) {
+    var submissionId = data && data.submissionId ? String(data.submissionId) : "";
+    var repoId = data && data.repoId ? String(data.repoId) : "";
+    if (submissionId && repoId) {
+      return { kind: "submission", submissionId: submissionId, repoId: repoId };
+    }
+    if (repoId) { return { kind: "repo", submissionId: "", repoId: repoId }; }
+    return null;
+  }
+
+  /** U05-S20 §3：从聊天进提交页——只复用页面**已有**的入口，不新增第二套路由。
+   *
+   * 1) 左栏仓库行 click → `selectRail("repo", id)`：选中仓库、主区切到 `view-repo` 的唯一入口
+   *    （`data-rail-repo-id` 是行自己的 id，按值找而不是拼选择器，id 里出现引号也不会拐到别处）；
+   * 2) `u05Open(submissionId)`：提交页自己的打开函数（冷启动深链 `?submission=` 用的也是它）；
+   * 3) 仓库级入口 = `applyRepoTab("pulls")`：提交行的列表（U05 §2 D1 的 Pull requests 子页）。
+   */
+  function chatOpenSubmissionTarget(repoId, submissionId) {
+    var rows = document.querySelectorAll("#rail-repos-list .crepo");
+    var row = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i].dataset.railRepoId || "") === String(repoId || "")) {
+        row = rows[i];
+        break;
+      }
+    }
+    if (!row) {
+      toast("这个仓库不在左栏名册里，提交页打不开");
+      return false;
+    }
+    row.click();               // 选中仓库 = 切到 view-repo；不做整页跳转，线程状态留在原地
+    if (submissionId) { u05Open(String(submissionId)); }
+    else { applyRepoTab("pulls"); }
+    return true;
+  }
+
   function renderApproval(surface, data) {
     var id = String(data.approvalId || "");
     if (!id) { return; }
@@ -2151,6 +2194,26 @@ SCRIPT: Final = """\
     }
     var acts = document.createElement("div");
     acts.className = "acts";
+    var navTarget = approvalNavTarget(data);
+    if (navTarget) {
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "rkb-pillbtn";
+      link.dataset.approvalNav = navTarget.kind;
+      if (navTarget.kind === "submission") {
+        link.dataset.submissionId = navTarget.submissionId;
+      } else {
+        link.dataset.repoId = navTarget.repoId;
+      }
+      link.textContent = navTarget.kind === "submission" ? "查看提交" : "查看提交列表";
+      link.title = navTarget.kind === "submission"
+        ? "打开提交 " + navTarget.submissionId + " 的评审页"
+        : "打开这个仓库的提交列表（Pull requests）";
+      link.addEventListener("click", function () {
+        chatOpenSubmissionTarget(navTarget.repoId, navTarget.submissionId);
+      });
+      acts.appendChild(link);
+    }
     var allow = document.createElement("button");
     allow.type = "button";
     allow.className = "rkb-pillbtn primary";
@@ -2195,9 +2258,35 @@ SCRIPT: Final = """\
     wrap.appendChild(top);
     wrap.appendChild(title);
     wrap.appendChild(meta);
+    if (navTarget) {
+      // U05-S20 §2.1：审批批的是**这次工具调用**；提交的评审结论是另一张表、另一个动作。
+      // 卡片必须说清自己说的是哪件事，不能把两个决定画成同一个。
+      var scope = document.createElement("div");
+      scope.className = "meta";
+      scope.dataset.approvalScope = navTarget.kind;
+      scope.textContent = navTarget.kind === "submission"
+        ? "这是工具调用的审批；提交 #"
+          + navTarget.submissionId.replace(/^sub_/i, "").slice(0, 6)
+          + " 的评审结论在提交页。"
+        : "这是工具调用的审批；这个仓库的提交列表在 Pull requests。";
+      wrap.appendChild(scope);
+    }
     wrap.appendChild(acts);
     surface.thread.appendChild(wrap);
     scrollToBottomIfPinned(surface, false);
+  }
+
+  /** U05-S20：收走三颗**决策**按钮，保留「查看提交」入口。
+   *
+   * 决策之后卡片的入口仍然有意义（用户刚批完，正要看这一单的评审），所以结算与「已失效」
+   * 都只清决策按钮，不清导航。 */
+  function clearApprovalDecisions(card) {
+    var acts = card.querySelector(".acts");
+    if (!acts) { return; }
+    var buttons = acts.querySelectorAll(".rkb-pillbtn");
+    for (var i = 0; i < buttons.length; i++) {
+      if (!buttons[i].dataset.approvalNav) { buttons[i].parentNode.removeChild(buttons[i]); }
+    }
   }
 
   function settleApproval(surface, data) {
@@ -2210,8 +2299,7 @@ SCRIPT: Final = """\
       tag.className = "rkb-tag " + (data.decision === "allow" ? "ok" : "mut");
       tag.textContent = data.decision === "allow" ? "已允许" : "已拒绝";
     }
-    var acts = card.querySelector(".acts");
-    if (acts) { acts.textContent = ""; }
+    clearApprovalDecisions(card);
     var meta = card.querySelector(".meta");
     if (meta) {
       meta.textContent = "决定：" + (data.decision === "allow" ? "允许" : "拒绝")
@@ -2233,8 +2321,7 @@ SCRIPT: Final = """\
       card.classList.add("settled");
       var tag = card.querySelector(".rkb-tag");
       if (tag) { tag.className = "rkb-tag mut"; tag.textContent = "已失效"; }
-      var acts = card.querySelector(".acts");
-      if (acts) { acts.textContent = ""; }
+      clearApprovalDecisions(card);
       var meta = card.querySelector(".meta");
       if (meta) { meta.textContent = reason || "这个回合已经结束，这条审批不再有效"; }
     }

@@ -142,6 +142,7 @@ def new_env(
     park: InMemoryApprovalPark | None = None,
     workspace_resolver: object | None = None,
     workspace_release: object | None = None,
+    submission_link: object | None = None,
 ) -> D04Env:
     """Construct the D04 services over the current `POSTEL_HOME` (real state.db)."""
     protocol_store = store or ProtocolStore()
@@ -165,6 +166,8 @@ def new_env(
         # V09 (issue #127): the pointer read at run construction + the terminal lease release.
         workspace_resolver=workspace_resolver,  # type: ignore[arg-type]
         workspace_release=workspace_release,  # type: ignore[arg-type]
+        # U05-S20：审批卡载荷里的提交上下文（组合根在 app.py 里注入；测试注入固定答案）。
+        submission_link=submission_link,  # type: ignore[arg-type]
     )
     threads = ThreadsService(protocol_store, bots, repos)
     legacy = BotService(bots, repos)
