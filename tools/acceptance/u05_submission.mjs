@@ -523,6 +523,13 @@ async function main() {
       && shell.hint.includes("集成是人的动作"), {
         buttons: shell.sidebar.map((b) => b.text), hint: shell.hint,
       });
+    // U31 D6：这个仓库是本地绑定 —— 决策侧栏**不**出现远端评审块（远端动作只给 GitHub 绑定）。
+    // 真正的远端写路径由 tests/test_u31_submit_review.py 的真源码探针与帧用例覆盖。
+    const remoteReview = await page.evaluate(
+      () => document.querySelectorAll("#pg-submission .decide .remote-review").length,
+    );
+    check("U31 本地绑定不出现远端评审块（远端动作只给 GitHub 绑定）",
+      remoteReview === 0, { remoteReview });
     await snap("01-submission", shots);
 
     // =====================================================================
