@@ -642,3 +642,23 @@ trace.STYLE`、`"<body" not in trace.STYLE`）。
 
 **别再踩**：`-n auto --dist loadfile` 让同一个文件落在同一个 worker 上，这类顺序/身份依赖
 只会在**并行全量**里露头。写完 fixture 先跑一次 `check.sh all`，别只跑单个文件。
+
+### T136 ❌ 「自动」是拒绝而不是询问：选了它，Bot 就什么都不敢做（R10 已修）
+
+**现象**（用户实测，也是这些天"对话很怪异"的一半原因）：Bot 在 `auto` 模式下想 `ls`，被**静默拒绝**；
+它换个写法重试，又被拒绝；最后给出「我并没有真的运行命令」这类道歉，或者半截结论。页面上看起来
+就是"模型傻了"。而设置页写着「自动：符合任务的动作直接执行，**越界或不可逆时询问**」。
+
+**根因**：`runtime/approvals.py::_normalise` 把 `auto` 下的 `require_approval` 降级成 `deny`，
+理由是一句注释：「An `auto` run has nobody to ask」。那句话把**无人值守的调度场景**当成了全部，
+可是 `auto` 是用户在设置页选的模式，而网页工作台**永远**有人可以回答。
+
+**正解（R10）**：
+- `auto` = 阶梯没覆盖到的动作**停下来问**（`require_approval`），网络命令仍由安全底线直接拒绝；
+- `never` = 「不要打断我」：不询问，直接拒绝——**无人值守用 `never` 表达**，不要借用 `auto` 的名字；
+- 人写的 `always_require_approval` 规则在 `auto` 里也保持"问"，不降级成拒绝（规则作者以为自己在
+  设一个问题，实际设了一个禁区）。
+
+**别再踩**：一个模式的行为必须能被它的**名字和说明**解释；解释不通的时候，先怀疑实现。这条的
+验收是两条用例：`test_auto_allows_read_only_tools_and_asks_for_writes_and_exec` 与
+`test_never_still_refuses_instead_of_asking`。

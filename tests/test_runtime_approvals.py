@@ -226,21 +226,54 @@ def test_never_allows_only_what_an_explicit_rule_allows() -> None:
     assert gate.evaluate(fs_write_call(path="out.txt", content="x"), never) == "deny"
 
 
-def test_auto_allows_read_only_tools_and_denies_writes() -> None:
-    """`auto` allows the read-only trio and refuses writes / exec (nobody can answer an ask)."""
+def test_auto_allows_read_only_tools_and_asks_for_writes_and_exec() -> None:
+    """`auto` = 符合任务的动作直接执行，越界或不可逆时**询问**（R10）。
+
+    原来这里断言 `deny`，理由写在旧注释里：「auto 的 run 没人可问」。那句注释把无人值守的
+    调度场景当成了全部，可是 `auto` 是**用户在设置里选的**模式，而设置页写着「越界或不可逆时
+    询问」。实测后果是：选了「自动」的 Bot 除只读外什么都做不了，命令被静默拒绝、模型反复重试
+    并道歉——用户看到的是"Bot 坏了"。无人值守请用 `never`（明确拒绝），不要借用 `auto` 的名字。
+    """
     gate = RuleApprovalGate()
     auto = policy("auto")
     assert gate.evaluate(fs_read_call(path="README.md"), auto) == "always_allow"
     assert gate.evaluate(call_for(GIT_STATUS), auto) == "always_allow"
-    assert gate.evaluate(fs_write_call(path="out.txt", content="x"), auto) == "deny"
-    assert gate.evaluate(exec_call("echo", "hi"), auto) == "deny"
+    assert gate.evaluate(fs_write_call(path="out.txt", content="x"), auto) == "require_approval"
+    assert gate.evaluate(exec_call("echo", "hi"), auto) == "require_approval"
 
 
-def test_auto_never_asks() -> None:
-    """A `require_approval` rule is normalised to deny outside `ask` (R05 D2 step 7)."""
+def test_auto_keeps_an_explicit_require_approval_rule_as_an_ask() -> None:
+    """A `require_approval` rule stays an ask in `auto` too (R10; was deny under R05 D2 step 7).
+
+    规则是**人写的**：它说「问我」，那就在 `auto` 里也要问。把人的规则悄悄降级成拒绝，
+    等于让规则作者以为自己在设一个问题、实际设了一个禁区。
+    """
     gate = RuleApprovalGate()
     auto = policy("auto", require(tool="fs.write"))
-    assert gate.evaluate(fs_write_call(path="out.txt", content="x"), auto) == "deny"
+    assert gate.evaluate(fs_write_call(path="out.txt", content="x"), auto) == "require_approval"
+
+
+def test_auto_is_not_a_secret_deny_list(tmp_path: Path) -> None:
+    """R10 的回归：`auto` 模式下越界动作必须**停下来问**，而不是被拒绝。
+
+    这条用例是从真实体验反推出来的：用户的 Bot 在 `auto` 里想 `ls`，被静默拒绝，于是它反复换
+    写法重试、最后给出"我并没有真的运行命令"这类道歉。页面上看起来就是"Bot 傻了"。
+    """
+    gate = RuleApprovalGate()
+    auto = policy("auto", allow(tool="fs.read"))
+    effects = {
+        "fs.write": gate.evaluate(fs_write_call(path="out.txt", content="x"), auto),
+        "exec.run": gate.evaluate(exec_call("echo", "hi"), auto),
+    }
+    assert effects == {"fs.write": "require_approval", "exec.run": "require_approval"}, effects
+
+
+def test_never_still_refuses_instead_of_asking() -> None:
+    """`never` 是「不要打断我」的表达：它必须仍然拒绝，不能变成"停下来问"。"""
+    gate = RuleApprovalGate()
+    never = policy("never")
+    assert gate.evaluate(fs_write_call(path="out.txt", content="x"), never) == "deny"
+    assert gate.evaluate(exec_call("echo", "hi"), never) == "deny"
 
 
 def test_ask_requires_approval_for_writes_and_exec() -> None:
@@ -282,7 +315,7 @@ def test_no_rules_falls_back_to_the_mode_default() -> None:
     assert gate.evaluate(fs_write_call(path="out.txt", content="x"), policy("ask")) == (
         "require_approval"
     )
-    assert gate.evaluate(exec_call("echo", "hi"), policy("auto")) == "deny"
+    assert gate.evaluate(exec_call("echo", "hi"), policy("auto")) == "require_approval"
 
 
 def test_first_matching_rule_wins_not_the_most_specific() -> None:
