@@ -79,9 +79,9 @@
 | L0 | [sessions](sessions.md) | `src/postel_studio/storage/run_store.py` | 1016 | R06：运行时持久化的唯一 IO 实现（`state.db` 索引：事务内分配 `seq` + 确定 id 幂等；JSONL 追加/撕裂修复/与索引对账） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
-| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 564 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
+| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 565 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
 | L3 | [native-runs](native-runs.md) | `src/postel_studio/api/native_runs.py` | 324 | U02：D04 `RunFactory` 的生产接线（`RunSpec` → 真 `LoopRuntime` + R04 工具 + R05 门/park + A01 provider；**只装配，不落库、不发布**） |
-| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 678 | WS 认证与帧分派（66 个业务方法 + 2 个系统口 = 68 个 `if method ==`；D04 加 42 个；U21a 加 2 个轨迹读帧）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
+| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 683 | WS 认证与帧分派（103 个业务方法 + 2 个系统口 = 105 个 `if method ==`；U31 加 `repo.review.submit`）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 383 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
 | L3 | [roles](roles.md) | `src/postel_studio/api/roles.py` | 61 | D09：`require_manager(actor)` 接缝——本地人=manager，Bot actor 的 `role` 决定；拒绝用 `PERMISSION_DENIED`，失败即收紧 |
 | L3 | [bots](bots.md) | `src/postel_studio/api/bots.py` | 404 | `bot.list` / `bot.create` / `bot.set_permission` / `memory.charter.get` 的业务编排（判完再写 + charter 摘要/rev，**不碰 fastapi**） |
@@ -112,7 +112,7 @@
 | L4 | [assets-repo](assets-repo.md) | `src/postel_studio/web/assets/repo.py` | 3059 | C13：仓库视图——chrome、八页 + Insights 的 HTML + U04 `u04*` 脚本 |
 | L4 | [assets-inbox](assets-inbox.md) | `src/postel_studio/web/assets/inbox.py` | 1274 | C13：U06 变更收件箱——HTML + `ix*` 脚本（计数只来自服务端） |
 | L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3082 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
-| L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1114 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
+| L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1297 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
 | L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3153 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |
 | L4 | [assets-boot](assets-boot.md) | `src/postel_studio/web/assets/boot.py` | 477 | C13：主脚本引导段 + 传输层（`send`/`request`/`connect`/`fail`）+ 收尾；三段在页面上不相邻 |
 
@@ -122,7 +122,7 @@
 | L1 | [protocol](protocol.md) | `src/postel_studio/api/protocol_errors.py` | 57 | D04：`ProtocolError` → 帧错误的类装饰器（纯层拒绝统一翻译） |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/protocol_rpc.py` | 634 | D04：bots/folders/groups/threads/settings/models 的 handler（bot 兼容铰链） |
 | L3 | [protocol](protocol.md) | `src/postel_studio/api/runs.py` | 1112 | D04：run 编排 + 事件桥——先落库再发布、恰好一个终态、协作式取消 |
-| L3 | [protocol](protocol.md) | `src/postel_studio/api/repo_rpc.py` | 430 | D04：`repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 |
+| L3 | [protocol](protocol.md) | `src/postel_studio/api/repo_rpc.py` | 529 | D04：`repo.get/tree/readme/commits/update/unbind` + `repo.bind` 的 `remoteKind` 分支 |
 | L3 | [task-rpc](task-rpc.md) | `src/postel_studio/api/task_rpc.py` | 161 | D07：`task.list`——`repoId`/`botId` 二选一作用域 + 键集分页 + 与 `task.status` 同形的载荷（多 `repoId`/`durationMs`） |
 | L3 | [audit-rpc](audit-rpc.md) | `src/postel_studio/api/audit_rpc.py` | 147 | D07：`audit.list` 的 `repoId` 作用域与 `afterSeq` 行号游标，存储行原样返回（只加 `seq`） |
 | L3 | [trajectory](trajectory.md) | `src/postel_studio/api/trajectory_rpc.py` | 270 | U21a：`trajectory.list/get`（keyset 分页、合成 `model.request`/`model.response` 步骤；只读，不发布） |

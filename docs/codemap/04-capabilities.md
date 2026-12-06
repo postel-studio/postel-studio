@@ -273,7 +273,7 @@
 |---|---|
 | 用户路径 | 左栏页脚齿轮 → 居中 7 面板设置；改提供商/模型、审批模式、每个仓库的评审策略、看记忆与工作区事实、切外观；刷新后仍在 |
 | 入口 | `web/assets/shell.py:1892` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
-| 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:386`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:94`，`repos` 列） |
+| 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:386`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:328`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
 | 主题 | `web/assets/settings.py:697` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 侧栏密度 / 语言 / 时区 / 四个聊天开关 / 编辑 / 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 连接应用：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24） |
@@ -458,7 +458,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:373`、`api/runs.py:506` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |
 | C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:275`、`api/runs.py:283`、`api/runs.py:566` | 同上（含真 R03 协作式取消） |
 | C46 | 查看会话 session、已配置模型表 | `api/runs.py:434`、`api/protocol_rpc.py:420` | 同上 |
-| C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:94` | `tests/test_rpc_repo_remote.py` |
+| C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:121` | `tests/test_rpc_repo_remote.py` |
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:172` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:386`、`api/protocol_store.py:1190` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:521` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
@@ -473,8 +473,8 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 
 | # | 用户能做什么（通过帧） | 位置 | 由谁守住 |
 |---|---|---|---|
-| C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:199`、`repo_service.py:517` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |
-| C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:236`、`repo_service.py:693` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |
+| C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:233`、`repo_service.py:517` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |
+| C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:262`、`repo_service.py:693` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |
 | C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:186`、`repo_service.py:466` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |
 | C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:70`、`storage/db.py:2641` | 同上（真 orchestrator 产出的 task 行） |
 | C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调）；**流式读、凑够 `limit` 就停**（C11：442 ms → 0.7 ms p95，Q03-U1） | `api/audit_rpc.py:111` | 同上 + 反向注入 D07 #3、C11 #1 |

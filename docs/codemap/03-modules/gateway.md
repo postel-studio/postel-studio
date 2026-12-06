@@ -16,14 +16,14 @@ WebSocket 网关：**认证 → 接受 → 分派 → 回帧**。
 | `SUBSCRIBE_METHOD` | 51 | **S10**：`"subscribe"`——连接级方法，**不进 `dispatch()`**（特判在 `handler` 里，D11） | `handler` |
 | `TicketRegistry` | 57 | 一次性 ticket 签发/消费 | `app.create_app` |
 | `ConnectionState` | 90 | 每连接的 `seq` 计数器（D4） | `handler` |
-| `Providers` | 104 | frozen dataclass，注入依赖（S3~S9 逐刀加的字段 + S10 的 `task_dispatch` / `task_status` / `task_cancel`，共 23 个注入字段（含 `health`）；S15 加 `task_latest`，S16 加 `audit_list`，S17 加 `memory_context_preview`） | `app.create_app` |
-| `EventHubLike` | 240 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
-| `active_connection_count()` | 255 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
-| `dispatch(method, params, providers)` | 261 | 方法表（**23 个分支**（不含 `system.echo` 自检；含则为 24，可用 `grep -c '    if method == '` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
-| `_topics_of(params)` | 482 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
-| `install(app, path, tickets, providers, hub=None)` | 515 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
-| `handler` 内的 `pump()` | 513 | **S10**：每连接的事件泵 task——从队列取 evt、经 `send_lock` 发出 | `handler` |
-| `handler` 内的 `send_frame()` | 513 | **S10**：经 `send_lock` 发一帧（res 与 evt 串行化，两个协程并发写同一条 WS 不保证原子） | `handler` |
+| `Providers` | 104 | frozen dataclass，注入依赖（S3~S9 逐刀加的字段 + S10 的 `task_dispatch` / `task_status` / `task_cancel`，共 105 个注入字段（含 `health`）；S15 加 `task_latest`，S16 加 `audit_list`，S17 加 `memory_context_preview`） | `app.create_app` |
+| `EventHubLike` | 243 | **S10**：编排器 `EventHub` 的形状（Protocol）；网关不反向 import 编排器，T14 的同一纪律 | `install(..., hub=…)` |
+| `active_connection_count()` | 258 | 活动连接数（**仅供测试观测**） | `test_gateway_inprocess.py` |
+| `dispatch(method, params, providers)` | 264 | 方法表（**105 个分支**（含 `system.echo` 自检；可用 `grep -c 'if method == ' api/gateway.py` 核对）：S10 加了 `task.dispatch` / `task.status` / `task.cancel`，S15 加 `task.latest`，S16 加 `audit.list`，S17 加 `memory.context.preview`） | `handler` |
+| `_topics_of(params)` | 487 | **S10**：解析 `subscribe` 的 `topics`（白名单 = `frames.KNOWN_TOPICS`，非空；不合法回 `None`） | `handler` 的 subscribe 分支 |
+| `install(app, path, tickets, providers, hub=None)` | 520 | 把 WS 路由挂到 app；**S10 加了 `hub` 参数**（缺省 `None` 时 `subscribe` 回 `UNKNOWN_METHOD`，S2~S9 行为不变） | `app.create_app` |
+| `handler` 内的 `pump()` | 554 | **S10**：每连接的事件泵 task——从队列取 evt、经 `send_lock` 发出 | `handler` |
+| `handler` 内的 `send_frame()` | 560 | **S10**：经 `send_lock` 发一帧（res 与 evt 串行化，两个协程并发写同一条 WS 不保证原子） | `handler` |
 | `_ACTIVE` / `_ACTIVE_LOCK` | 80/81 | 活动连接表（模块级） | 内部 |
 
 ### D04 追加（RPC 核心）
@@ -149,7 +149,7 @@ finally:
 本连接的请求仍按序（这里 `await`），其它协程照常转。回归测试：
 `test_gateway_inprocess.py::test_slow_handler_does_not_freeze_the_event_loop`（修前红、修后绿）。
 
-### `dispatch()` 现在有 23 个分支（不含 `system.echo`；含则为 24），但每一行都是**转手**（S10/S15/S16）
+### `dispatch()` 现在有 105 个分支（含 `system.echo` 自检），但每一行都是**转手**（S10/S15/S16）
 
 ```python
 # api/gateway.py:152-202（真实代码的形状，别把业务写进来）
