@@ -15,7 +15,7 @@
 
 </div>
 
-> 状态：**M4 已交付**（`v0.4.3` — schema v13，从 `v0.3.0`/v10 与 `v0.2.0`/v7 原地升级并留下
+> 状态：**M4 已交付**（`v0.4.4` — schema v13，从 `v0.3.0`/v10 与 `v0.2.0`/v7 原地升级并留下
 > `.vN.bak` 快照，口径见[升级指南](docs/upgrade-guide.md)）。
 
 ---
@@ -84,7 +84,7 @@ uv tool install postel-studio && postel-studio serve
 内核只监听 `127.0.0.1`，默认挑一个空闲端口：
 
 ```text
-Postel Studio 内核 v0.4.3 已启动
+Postel Studio 内核 v0.4.4 已启动
   地址     http://127.0.0.1:40905
   健康检查 http://127.0.0.1:40905/api/health
   状态根   /home/you/.postel
