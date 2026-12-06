@@ -42,8 +42,8 @@ from postel_studio.web.assets import (
 #: **U21b**（第六个右栏页签 + 它自己的 `<style>`）、**U07-S19**（服务端写在 `<html>` 上的
 #: 四个偏好键 + 设置面板的两条全局规则 + 时区预览）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "2fce1d9f8994596fda491fcced18d1b934a60ac989939d1fa2bd91805e6d7808"
-RENDERED_SHA256 = "761f549ca9cd78fea891cc7b19dc85367604ed4e5d93dbdb6fc5a4c6d5e8376c"
+INDEX_SHA256 = "d11ec5e45d27dbb8347100e7eae61b5ecdb43ff90703b70d7786436aac252377"
+RENDERED_SHA256 = "f7c99709688b36799d60958a41b062883508b8c538e2c2bba640a48041adcd92"
 
 EXPECTED = (
     (shell, "HEAD"),

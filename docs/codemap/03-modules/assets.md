@@ -14,8 +14,8 @@ C13 把这个字符串按**原有截面**切成内容模块，再由 `sections.p
 `INDEX_HTML = "".join(SECTIONS)` 拼回去。**页面字节没有变**——这是这次重构唯一的验收硬指标：
 
 ```text
-INDEX_HTML          len 844,890  sha256 2fce1d9f8994596fda491fcced18d1b934a60ac989939d1fa2bd91805e6d7808
-render_index(固定参数, now=1700000000) len 845,145  sha256 761f549ca9cd78fea891cc7b19dc85367604ed4e5d93dbdb6fc5a4c6d5e8376c
+INDEX_HTML          len 845,267  sha256 d11ec5e45d27dbb8347100e7eae61b5ecdb43ff90703b70d7786436aac252377
+render_index(固定参数, now=1700000000) len 845,522  sha256 f7c99709688b36799d60958a41b062883508b8c538e2c2bba640a48041adcd92
 ```
 
 复现（同一条命令在拆分前后必须打印同一个值）：

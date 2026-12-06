@@ -1042,8 +1042,18 @@ SCRIPT: Final = """\
     }
     if (stLocale) { stLocale.disabled = !ok; }
     if (stTimezone) { stTimezone.disabled = !ok; }
-    if (stEnterToSend) { stEnterToSend.disabled = !ok; }
-    if (stShowToolActivity) { stShowToolActivity.disabled = !ok; }
+    // 开关的禁用态在 `.st-switch.disabled`（opacity/cursor）上；只改 input.disabled 会让它
+    // 看起来还能点。
+    if (stEnterToSend) {
+      stEnterToSend.disabled = !ok;
+      var enterLabel = stEnterToSend.closest(".st-switch");
+      if (enterLabel) { enterLabel.classList.toggle("disabled", !ok); }
+    }
+    if (stShowToolActivity) {
+      stShowToolActivity.disabled = !ok;
+      var toolLabel = stShowToolActivity.closest(".st-switch");
+      if (toolLabel) { toolLabel.classList.toggle("disabled", !ok); }
+    }
     if (stRepoPolicies) {
       var rows = stRepoPolicies.querySelectorAll("button");
       for (var j = 0; j < rows.length; j++) {
