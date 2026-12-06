@@ -39,8 +39,8 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `StoreStateError` | 76 | 写边界拒绝（带码；网关按已登记码转发） | `transition_run` |
-| `new_message_id` | 243 | 助手消息 id（流式 delta 与最终行共用） | `runs` || `ProtocolStore` | 484 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler || `ProtocolStore.insert_message` | 750 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs || `ProtocolStore.insert_run` | 830 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs || `ProtocolStore.transition_run` | 881 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs || `ProtocolStore.append_event` | 1219 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` || `ProtocolStore.list_events` | 1261 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 || `ProtocolStore.update_bot_profile` | 1273 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
-| `ProtocolStore.delete_remote_account` | 1303 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
+| `new_message_id` | 263 | 助手消息 id（流式 delta 与最终行共用） | `runs` || `ProtocolStore` | 484 | 锁 + 一条 SQLite 连接；**只写** D04 拥有的表 | 全部 D04 handler || `ProtocolStore.insert_message` | 750 | 线程内 `MAX(seq)+1` 落消息（唯一索引兜底） | threads / runs || `ProtocolStore.insert_run` | 830 | 插 `queued` run；`runs_active_per_bot` 撞上 → `RUN_BUSY` | runs || `ProtocolStore.transition_run` | 881 | 唯一迁移入口：表里没有的边直接拒绝（终态封死） | runs || `ProtocolStore.append_event` | 1219 | 运行时事件在线程内下一个 `seq` 落库（**发布之前**） | runs `_drive` || `ProtocolStore.list_events` | 1261 | 按线程读回（测试的事件顺序证据 / R06 重放） | 测试、R06 || `ProtocolStore.update_bot_profile` | 1273 | 只写 `bots` 的 7 个可变列（改名走 `BotStore.rename`） | bots handler |
+| `ProtocolStore.delete_remote_account` | 1363 | 断开连接时删账户镜像行（不删 `remote_accounts` 以外任何东西） | `remote_rpc` |
 | `FolderRow` / `GroupRow` / `ThreadRow` / `MessageRow` | 91/99/108/122 | 四张表的行视图 | payload / handler |
 | `RunRow` / `EventRow` / `SessionRow` / `UsageRow` | 135/150/161/173 | 运行时行视图 | runs / session |
 | `ProtocolStore.insert_approval` / `decide_approval` | 911/931 | parked ask 的落库（id 用 R05 的确定性 id）与决策回写（`decision`/`decided_at`/`decided_by`） | runs |

@@ -470,6 +470,7 @@ def create_app(
             workspace_grant=workspace_rpc.grant,  # V09 D5: per-repo ceiling (human only)
             trajectory_list=trajectory.list,  # U21a: a Bot's runs, newest first, keyset-paged
             trajectory_get=trajectory.get,  # U21a: one run's snapshot + ordered steps
+            trajectory_export=trajectory.export,  # U21b: the same steps as bounded JSONL text
             worktree_list=worktrees.list,  # S7 (frozen 07 §2.8 payload)
             worktree_release=worktree_rpc.release,  # V07: lease first, then S7's removal
             agent_list=agents.list,  # S9

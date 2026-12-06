@@ -1251,6 +1251,7 @@ level 唯一）。`contextWindow` / `maxOutputTokens` 是正整数或 `null`。
 |---|---|---|---|
 | runtime | `trajectory.list` | `botId`, `limit?`, `cursor?` | `{runs, nextCursor}`（最新在前） |
 | | `trajectory.get` | `runId` | `{runId, botId, threadId, state, input, steps}` |
+| | `trajectory.export` | `botId`, `from?`, `to?`, `limit?` | `{jsonl, runs, bytes, truncated, omitted}` |
 
 `trajectoryRun`：`runId, threadId, threadKind, state, startedAt, provider, model, promptTokens,
 completionTokens, cachedTokens, stepCount`——十二个字段**恒在**（`startedAt` 可为 `null`：排队中
@@ -1272,6 +1273,25 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
 `thread_id`），**`thinking.delta` 就是它自己的 `type`**，`payload.delta` 是那段推理——页面不需要
 第二个读帧。
 
+**U21b 追加**：带 `approval_id` 的 `ask` 步骤多一个**步骤级**（不是 `payload` 级）的
+`approval`：`{approvalId, decision, decidedAt, decidedBy}`。决定不在 `events` 里（`run.approve`
+写 `approvals` 行并发布 `approval.resolved`），所以它是**附在事件旁边的一条库行**，而不是一个
+合成的步骤；没有人答过时三个字段是 `null`。R05 之前没有 `approval_id` 的老 `ask` 不加这个键。
+
+#### `trajectory.export`（U21b 追加，只读）
+
+把同一条时间线导出成 **JSONL 正文**（不是文件路径：不落盘、不开新写面、不要新权限）。
+一行一个 JSON 对象，`kind` 只有四种：`header`（恰好一行，最前：`schema` / `dbSchema` / `botId` /
+`botName` / `from` / `to` / `exportedAt` / `runs`）、`run`（每个 run 一行，带该 run 的 `input`
+快照）、`step`（**一步一行**，带 `runId` + `seq`/`at`/`type`/`payload`，合成步骤带 `synthetic`）、
+`truncated`（只在被截断时出现，写在最后，带 `omitted`）。
+
+`from`/`to` 是**闭区间**、按 `runs.created_at` 比较，缺省无界；`limit` 是**run** 的上限，
+缺省 20、1–100（与上面的 `page_size` 同一套 cap）。`bytes` 是 `jsonl` 的 UTF-8 字节数，
+**上限 5 242 880**（5 MiB）：按整行累加，触顶就停在那一行之前（绝不写半行），并回
+`truncated: true` + `omitted: {runs, steps}`——`omitted.steps` 是能数出来的缺少数，
+`omitted.runs` 在"还有下一页但没数"时是 **`null`**（不是 0），不截断时两者都是 0。
+
 #### cursor 与 caps
 
 `cursor` 与 `repo.commits` 同形：**不透明** base64url 字符串，响应带 `nextCursor`（`null` = 末页）；
@@ -1284,6 +1304,7 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
 |---|---|
 | `trajectory.list`：未知 `botId`；`limit` 越界/非整数；cursor 不是本帧产出的（或属于另一个 Bot） | `INVALID_PARAMS` |
 | `trajectory.get`：未知 `runId` | `INVALID_PARAMS` |
+| `trajectory.export`：未知 `botId`；`from`/`to` 不是有限数值或 `from > to`；`limit` 越界 | `INVALID_PARAMS` |
 
 一个**存在但没有快照**的 run 是 `ok` + `input: null`——那是状态，不是未知 id。
 

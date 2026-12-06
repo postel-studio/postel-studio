@@ -200,6 +200,26 @@ class TrajectoryRow:
     step_count: int
 
 
+@dataclass(frozen=True, slots=True)
+class ApprovalRow:
+    """One `approvals` row, read side (U21b §4).
+
+    The decision of a parked `ask` lives **here**, not in `events`: ``run.approve`` writes this
+    row and publishes `approval.resolved`, so a replayed event stream carries the question but
+    never the answer. `trajectory.get` attaches it to the `ask` step instead of inventing a
+    second step kind — the row is evidence, a synthesised `approval.resolved` step would not be.
+
+    ``decision`` / ``decided_at`` / ``decided_by`` are `None` while nobody has answered; the frame
+    says `null` and the page says 「还没有决定」 rather than guessing.
+    """
+
+    approval_id: str
+    run_id: str
+    decision: str | None
+    decided_at: float | None
+    decided_by: str | None
+
+
 _FOLDER_COLUMNS: Final = "bot_folder_id, name, position, created_at"
 _GROUP_COLUMNS: Final = "chat_group_id, name, created_at, updated_at"
 _THREAD_COLUMNS: Final = (
@@ -1029,7 +1049,13 @@ class ProtocolStore:
         return [_row_event(row) for row in rows]
 
     def list_trajectory_page(
-        self, bot_id: str, *, before: tuple[float, str] | None = None, limit: int
+        self,
+        bot_id: str,
+        *,
+        before: tuple[float, str] | None = None,
+        limit: int,
+        since: float | None = None,
+        until: float | None = None,
     ) -> tuple[list[TrajectoryRow], bool]:
         """One newest-first page of a Bot's runs (U21a §4.1), keyset-paged.
 
@@ -1037,6 +1063,12 @@ class ProtocolStore:
         offset: the trajectory table grows at the **head** (every new run), so an offset window
         would repeat rows on page two. Ordering is `created_at` because `started_at` is NULL for a
         queued run and a paging key must never be NULL.
+
+        ``since`` / ``until`` are U21b's additive **time window** (closed interval on
+        `created_at`, so `null` on either side means "no bound"): the export frame needs "the runs
+        between these two instants", and expressing that as a filter here keeps the SQL in one
+        place instead of making the RPC re-implement the keyset walk. Both default to `None`, so
+        `trajectory.list` is byte-for-byte the pre-U21b query.
         """
         created_before, run_before = before if before is not None else (None, None)
         with self._lock:
@@ -1064,7 +1096,7 @@ class ProtocolStore:
                 " LEFT JOIN run_inputs AS ri ON ri.run_id = r.run_id"
                 " WHERE r.bot_id = ? AND ("
                 "   ? IS NULL OR r.created_at < ? OR (r.created_at = ? AND r.run_id < ?)"
-                " )"
+                " ) AND (? IS NULL OR r.created_at >= ?) AND (? IS NULL OR r.created_at <= ?)"
                 " ORDER BY r.created_at DESC, r.run_id DESC LIMIT ?",
                 (
                     bot_id,
@@ -1072,6 +1104,10 @@ class ProtocolStore:
                     created_before,
                     created_before,
                     run_before,
+                    since,
+                    since,
+                    until,
+                    until,
                     limit + 1,
                 ),
             ).fetchall()
@@ -1181,6 +1217,30 @@ class ProtocolStore:
                 (decision, decided_at, decided_by, approval_id),
             ).rowcount
         return updated > 0
+
+    def approvals_for_run(self, run_id: str) -> list[ApprovalRow]:
+        """Every parked ask of one run, in request order (U21b §4: the `ask` step's decision).
+
+        Read-only and additive: the `ask` event keeps the question (and `approval_id`), this row
+        keeps the answer. A run that parked nothing answers `[]`; an ask whose row was deleted
+        simply finds no match, which the frame renders as `decision: null` — never as "allowed".
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT approval_id, run_id, decision, decided_at, decided_by"
+                " FROM approvals WHERE run_id = ? ORDER BY requested_at, approval_id",
+                (run_id,),
+            ).fetchall()
+        return [
+            ApprovalRow(
+                approval_id=str(row["approval_id"]),
+                run_id=str(row["run_id"]),
+                decision=None if row["decision"] is None else str(row["decision"]),
+                decided_at=None if row["decided_at"] is None else float(row["decided_at"]),
+                decided_by=None if row["decided_by"] is None else str(row["decided_by"]),
+            )
+            for row in rows
+        ]
 
     def record_tool_call(
         self,
