@@ -248,7 +248,7 @@
 | 用户路径 | 打开页面：左栏三段（Bots 按分组折叠 / 群聊 / 仓库）显示真实数据；点行驱动主区；分组折叠状态跨刷新保留 |
 | 前端 | `web/assets/motion.py:1292` `loadRail()` → `:4783` `setRailState()` → `:4962` `renderRailBots()` / `:4995` `renderRailGroups()` / `:4683` `renderRailRepos()` |
 | 选择 | `web/assets/chat.py:2758` `selectRail()` 写 `#main-pane[data-view]`；仓库行额外调 `:4639` `selectRepo()`（M3 面板跟同一个仓库） |
-| 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2815` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
+| 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2822` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
 | 方法表 | `api/gateway.py:268` `repo.list` / `:274` `bot.list` / `:322` `folder.list` / `:330` `group.list` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
@@ -462,7 +462,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:92`、`api/remote_rpc.py:172` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |
 | C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:386`、`api/protocol_store.py:1190` | `tests/test_rpc_caps_errors.py` |
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:521` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
-| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:39`、`domain/protocol.py:481` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
+| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:42`、`domain/protocol.py:518` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
 | C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:506`、`api/protocol_store.py:915` | 反向注入 D04 #2 + 顺序用例 |
 | C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:315`、`api/runs.py:588`、`api/app.py:162` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 

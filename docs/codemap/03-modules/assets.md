@@ -1,12 +1,12 @@
 # 03 · assets — `src/postel_studio/web/assets/`（页面资产包）
 
-> 层 L4 · 10 个文件 / 18,268 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
+> 层 L4 · 10 个文件 / 19,771 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
 > 历史：C13 之前这是**一个** `assets.py`（18,097 行、一个字符串常量），见
 > [M5 发布波次](../../design/issues/M5-release.md) §1 与 issue #145。
 
 ## 1. 这是什么
 
-整个 Web UI 就是**一个 HTML 字符串**：`render_index()` 填 10 个 `%%NAME%%` 占位符
+整个 Web UI 就是**一个 HTML 字符串**：`render_index()` 填 13 个 `%%NAME%%` 占位符
 （版本 / 握手票 / WS 路径 / 错误码表 / 两个断线预算常量），内核在 `GET /` 返回它；
 页面里没有前端构建链（S1 的禁止事项，D6 不变）。
 
@@ -14,11 +14,14 @@ C13 把这个字符串按**原有截面**切成内容模块，再由 `sections.p
 `INDEX_HTML = "".join(SECTIONS)` 拼回去。**页面字节没有变**——这是这次重构唯一的验收硬指标：
 
 ```text
-INDEX_HTML          len 795,306  sha256 ad4f9a6d1d17eca9102568b2bf02f9aac0777b6133e6ae1c93552491c4d99dfc
-render_index(固定参数) len 795,201  sha256 db182252972bb1fcf0b134873bd3936449ba06ec38692659624942f4f56c255d
+INDEX_HTML          len 844,890  sha256 2fce1d9f8994596fda491fcced18d1b934a60ac989939d1fa2bd91805e6d7808
+render_index(固定参数, now=1700000000) len 845,145  sha256 761f549ca9cd78fea891cc7b19dc85367604ed4e5d93dbdb6fc5a4c6d5e8376c
 ```
 
 复现（同一条命令在拆分前后必须打印同一个值）：
+
+U07-S19 起页面里有一个**时钟预览**（时区/语言行的「现在：…」），所以复现 `render_index` 的
+哈希时必须把 `now` 固定成一个显式 epoch；`INDEX_HTML` 的哈希不依赖它。
 
 ```bash
 uv run python -c "import hashlib; from postel_studio.web.assets import INDEX_HTML; \
@@ -45,7 +48,7 @@ print(hashlib.sha256(INDEX_HTML.encode()).hexdigest())"
 | 13 | [motion](assets-motion.md) | `SCRIPT` | 8 | 11046–14189 | U01b 壳动效 + U01c 左栏元数据 |
 | 14 | [inbox](assets-inbox.md) | `SCRIPT` | 78 | 14190–15384 | U06 收件箱（`ix*`） |
 | 15 | [boot](assets-boot.md) | `TRANSPORT` | 244 | 15385–15607 | `send()` / `request()` / `onMessage()` / `connect()` / `fail()` |
-| 16 | [settings](assets-settings.md) | `SCRIPT` | 640 | 15608–18048 | U07 设置 + U11 模型面板 + U12 模型选择 |
+| 16 | [settings](assets-settings.md) | `SCRIPT` | 669 | 15608–18048 | U07 设置（含 U07-S19 四个偏好键） + U11 模型面板 + U12 模型选择 |
 | 17 | [boot](assets-boot.md) | `TAIL` | 471 | 18049–18053 | `connect(...)` 调用、`</script></body></html>` |
 
 `sections.py:16` 是 `SECTIONS`，`sections.py:37` 是 `INDEX_HTML`；`__init__.py` 只保留
@@ -68,7 +71,7 @@ from postel_studio.web.assets import render_index
 4. **内容模块是数据不是代码**：`shell.py` 等文件里只有 `NAME: Final = """…"""`（首行用
    `"""\` 续行，是为了让长内容行不触发 E501，且**不向页面加字节**）。不要在内容模块里加
    import 或逻辑——装配只在 `sections.py`。
-5. **占位符仍在 `__init__.py`**：`REQUIRED_PARAMS`、`error_text_json`、`render_index` 是
+5. **占位符仍在 `__init__.py`**：`REQUIRED_PARAMS`、`error_text_json`、`ui_prefs_attrs`、`render_index` 是
    唯一替换入口，页面片段里只出现 `%%NAME%%` 字面量。
 
 ## 4. 为什么是 8 个内容模块（而不是 PR 里最初写的 6 个）

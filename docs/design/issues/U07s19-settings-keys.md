@@ -124,11 +124,12 @@ hardcoded list that would drift from it. The 时区 row renders a live preview
 it is unit-tested without the wall clock. The preview is server-rendered into the pane for first
 paint (no frame round-trip before the value is visible).
 
-A change writes `settings.set {timezone}` / `{locale}` and then **reloads the page**: the preview is
-a page-level derivation of two stored values, and reloading repaints *every* server-rendered time
-with the new convention — no half-updated format. This is recorded as a deliberate choice; the
-alternative (a client-side copy of the formatter) would put the format in two places, and the
-`Intl` output and the `zoneinfo` output do not agree character-for-character.
+A change writes `settings.set {timezone}` / `{locale}` and repaints the preview **in place**: the
+pattern is injected once (`<meta name="postel-time-patterns">`, from `walltime.TIME_PATTERNS`) and
+the page assembles `Intl.DateTimeFormat(...).formatToParts()` with that *same* pattern. The server
+(`zoneinfo` + `str.format`) and the page (`Intl` + `str.replace`) share one pattern table and two
+small assemblers — no reload (which would drop the open dialog and the scroll position, and the
+transport already has a rule against reloading itself) and no second format definition.
 
 **Gap, stated in the pane and here:** the chat and trajectory panes format times in their own
 scripts (`Date#getHours`, `toLocaleString`) and are outside this slice's write scope. The row
@@ -200,8 +201,36 @@ to the same files.
 Filled in by the implementation commits; numbers are pasted from the command that produced them.
 
 ```text
-（见 PR；本文件在实现提交里回填）
+$ uv run pytest tests/test_u07s19_settings_keys.py tests/test_u07_settings.py -q
+46 passed                                        # M4 契约 24 + 新契约 22
+
+$ node tools/acceptance/u07_settings.mjs
+CHECK ✓ S22 侧栏密度：真控件 —— 紧凑改 html[data-density]、左栏行高变小、写进 settings.json
+    {"before":{"attr":"comfortable","rows":[51,51],"on":"comfortable"},
+     "after":{"attr":"compact","rows":[45,45],"on":"compact"},"file":"compact"}
+CHECK ✓ S22 首帧：关掉 JS 也读到 data-density=compact  {"noJs":"compact","firstPaintAttr":"comfortable"}
+CHECK ✓ S23 语言/时区是真控件 … {"locale":["SELECT",["zh-CN","en"],false],
+    "tz":["SELECT","Asia/Shanghai",419],"preview":"现在：2026年12月7日 05:42（Asia/Shanghai）"}
+CHECK ✓ S19 时区：存 UTC 后整页重画 … {"before":…Asia/Shanghai…,"after":…2026年12月6日 21:42（UTC）…}
+CHECK ✓ S19 语言：存 en 后预览改成英文日期写法（只改时间/日期，界面文案仍是中文）
+CHECK ✓ S19 按 Enter 发送：关掉后 composer 的发送处理器收不到 Enter（不再 preventDefault），且落盘
+CHECK ✓ S19 显示工具活动：关掉后 .rkb-act 工具卡不显示（节点还留着），且落盘
+✅ U07 浏览器验收全部通过（39 项 CHECK）
+
+$ node tools/acceptance/u00_coverage.mjs
+u00_coverage: 8/8 checks passed            # §1 计数不变：322 行 / 1 todo / 319 done
+
+$ uv run pytest tests/test_reverse_checks.py -q -k "U07"
+4 passed                                   # U07 #1/#2 + U07s19 #1/#2
+
+$ bash scripts/check.sh fast
+lint / format / types / docs / layers / codemap / secrets 全绿
 ```
+
+关键数字（命令输出里抄的）：紧凑行 `51px → 45px`（`getBoundingClientRect().height`，两行仓库都一样）；
+时区下拉 `419` 个选项（常用 9 个在前 + `Intl.supportedValuesOf("timeZone")`，`UTC` 这个别名不在浏览器
+列表里，所以由常用表补上）；语言两档；`data-density` 在**关掉 JS 的页面**里仍是 `compact`，
+证明它来自服务端渲染而不是脚本补写；`Europe/Berlin` 与 `UTC` 的预览相差 8 小时（同一秒）。
 
 ## 6. Reverse injections
 

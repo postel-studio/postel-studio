@@ -10,7 +10,7 @@ M5 还有五个切片排队）。C13 按原有截面把它切成 `web/assets/` �
 这里的断言守的是**装配**，不是页面内容（内容是各模块页的既有契约测试在守）：
 
 1. 拼出来的就是页面（装配点诚实）；
-2. 20 段与 9 个内容模块的常量是**同一对象**——防止有人把页面又抄成一份字面量塞回
+2. 21 段与 9 个内容模块的常量是**同一对象**——防止有人把页面又抄成一份字面量塞回
    `sections.py`，让 `SECTIONS` 变成装饰品；
 3. 每段在页面上恰好占一次、顺序不变（换顺序 = 换执行顺序，脚本里是有副作用的 IIFE）；
 4. 段数下限（≥5）：把页面"简化"回一个字符串会让这条立刻变红。
@@ -39,15 +39,18 @@ from postel_studio.web.assets import (
 #: C13 的基线是 `b7b26c3…` / `925dc22…`（纯搬移，一个字节没动）。**U04-S44** 是拆分后第一刀
 #: C13 的基线是 `b7b26c3…` / `925dc22…`（纯搬移，一个字节没动）。拆分之后有过几次**有意的**
 #: 页面改动：**U04-S44**（Insights → Forks 的三种状态）、**U23**（仓库会话的路由文案改成分播）、
-#: **U21b**（第六个右栏页签 + 它自己的 `<style>`）。哈希随每一刀一起更新；它们守的是
+#: **U21b**（第六个右栏页签 + 它自己的 `<style>`）、**U07-S19**（服务端写在 `<html>` 上的
+#: 四个偏好键 + 设置面板的两条全局规则 + 时区预览）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "22ab1e166bb385e3877614e8e1f6629e17968ea9b1ead4c9e3de554a70cc2db5"
-RENDERED_SHA256 = "da2b7de685b249c5e344231276d70b807757bfea6fbf5947d7a1bf4327c8f154"
+INDEX_SHA256 = "2fce1d9f8994596fda491fcced18d1b934a60ac989939d1fa2bd91805e6d7808"
+RENDERED_SHA256 = "761f549ca9cd78fea891cc7b19dc85367604ed4e5d93dbdb6fc5a4c6d5e8376c"
 
 EXPECTED = (
     (shell, "HEAD"),
     # U21b 追加：轨迹面板的样式（紧跟在 head 之后，浏览器按 "in head" 规则收进 head）。
     (trace, "STYLE"),
+    # U07-S19 追加：密度 / 工具活动的两条全局规则（同一套 "after head" 收进 head）。
+    (settings, "STYLE"),
     (shell, "BODY_OPEN"),
     (chat, "VIEWS"),
     (repo, "VIEW"),
@@ -130,5 +133,8 @@ def test_split_did_not_move_a_byte() -> None:
         ws_path="/gateway/X",
         error_text={"NOT_A_REPO": "不是 git 仓库", "OFFLINE": "内核不可达"},
         unknown_code_text="未知错误码",
+        # U07-S19: the served page carries a wall-clock preview, so the hash needs a fixed
+        # epoch — otherwise it would change every second and pin nothing.
+        now=1_700_000_000,
     )
     assert hashlib.sha256(page.encode()).hexdigest() == RENDERED_SHA256

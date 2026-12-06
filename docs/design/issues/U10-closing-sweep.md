@@ -102,7 +102,9 @@ rows still navigate (no frame).
 ### D6 · Settings appearance is server-side
 `settings.get` returns `theme` (`system|light|dark|null`). The dialog reads it on load, applies
 it, and `settings.set {theme}` writes it; `null` means "never chose" and keeps the local default.
-Density/language/timezone/chat prefs stay M5 (Q13): no key, controls disabled with the M5 tag.
+Density/language/timezone/chat prefs stay M5 (Q13) in M4: no key, controls disabled with the M5 tag.
+**M5 finished them** in [`U07s19-settings-keys.md`](U07s19-settings-keys.md) — four new keys, two
+real chat switches, the other two still M5 with the owner named.
 
 ### D7 · Chat replay (U02-S08)
 `thread.events` is paged (≤ 100 × 3 pages) on first history load; each entry's `frame` is

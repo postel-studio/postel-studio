@@ -23,7 +23,9 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Final
+from types import MappingProxyType
+from typing import Final, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from postel_studio.domain.models import BOT_PRESETS, Permission, bot_role_parse, ref_name_ok
 from postel_studio.domain.providers import REASONING_LEVEL_RE
@@ -128,18 +130,54 @@ RUN_TERMINAL: Final[frozenset[str]] = frozenset({"done", "failed", "cancelled", 
 APPROVAL_MODES: Final[frozenset[str]] = frozenset({"never", "auto", "ask"})
 APPROVAL_DECISIONS: Final[frozenset[str]] = frozenset({"allow", "deny"})
 
-#: Settings vocabulary (D04 spec D17; D04b D11 adds `theme`; D08 adds `defaultReasoning`). Every key
-#: ships with a consumer: `defaultApprovalMode` seeds `bot.create`, `theme` drives the page,
-#: `defaultProvider`/`defaultModel` are the middle level of the D08 resolution order (D5), and
-#: `defaultReasoning` is what D08 maps to the outbound `reasoning_effort` (D7). Density/language/
-#: timezone stay M5-only because no frame owns them.
+#: Settings vocabulary (D04 spec D17; D04b D11 adds `theme`; D08 adds `defaultReasoning`; U07-S19
+#: adds `density` / `locale` / `timezone` / `chatPreferences`). Every key ships with a consumer:
+#: `defaultApprovalMode` seeds `bot.create`, `theme` drives the page, `defaultProvider`/
+#: `defaultModel` are the middle level of the D08 resolution order (D5), `defaultReasoning` is what
+#: D08 maps to the outbound `reasoning_effort` (D7), and the four U07-S19 keys drive the settings
+#: page itself (rail density, date/time convention, chat switches) — see
+#: `docs/design/issues/U07s19-settings-keys.md`.
 SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
-    {"defaultProvider", "defaultModel", "defaultApprovalMode", "theme", "defaultReasoning"}
+    {
+        "defaultProvider",
+        "defaultModel",
+        "defaultApprovalMode",
+        "theme",
+        "defaultReasoning",
+        "density",
+        "locale",
+        "timezone",
+        "chatPreferences",
+    }
 )
 
 #: The closed set of `theme` values (D04b D11). `None` is "not configured" — a user who never chose
 #: stays distinguishable from a user who chose "follow the OS".
 THEMES: Final[frozenset[str]] = frozenset({"system", "light", "dark"})
+
+#: The closed set of `density` values (U07-S19 D1). `comfortable` is the prototype's rail
+#: (`P:867–880`); `compact` is the opt-in 42px row.
+DENSITIES: Final[frozenset[str]] = frozenset({"comfortable", "compact"})
+DEFAULT_DENSITY: Final = "comfortable"
+
+#: The closed set of `locale` values (U07-S19 D3). It **only** changes date/time formatting — the
+#: UI ships one language (doc 15 §1.2) — and the control says so.
+LOCALES: Final[frozenset[str]] = frozenset({"zh-CN", "en"})
+DEFAULT_LOCALE: Final = "zh-CN"
+
+#: The `timezone` default (U07-S19 D1): a real zone, not `UTC` pretending to be local.
+DEFAULT_TIMEZONE: Final = "Asia/Shanghai"
+#: `timezone` is not a literal set: the closed set is "what the kernel's `zoneinfo` can resolve".
+#: The cap keeps a frame from carrying a novel and the read path from keeping one.
+TIMEZONE_MAX_CHARS: Final = 64
+
+#: `chatPreferences` is **one object** (U07-S19 D1) with exactly the two switches that have a
+#: consumer. Misspelling or adding a key on the write path is a client bug (`INVALID_PARAMS`), never
+#: a silently dropped preference.
+CHAT_PREFERENCE_KEYS: Final[tuple[str, ...]] = ("enterToSend", "showToolActivity")
+DEFAULT_CHAT_PREFERENCES: Final[Mapping[str, bool]] = MappingProxyType(
+    {"enterToSend": True, "showToolActivity": True}
+)
 
 #: ID fields are opaque strings; a frame id is already capped at 128, business ids are shorter.
 ID_MAX_CHARS: Final = 200
@@ -655,6 +693,11 @@ class Settings:
 
     `theme` (D04b D11) is the one appearance key with a real consumer; `None` is "the user never
     chose", which the settings dialog distinguishes from an explicit `system`.
+
+    U07-S19 adds the four keys the M4 dialog hard-disabled: `density` (rail row height), `locale`
+    (date/time convention only), `timezone` (an IANA name) and the two real chat switches. They all
+    have a non-`None` default — unlike theme/provider, "never chosen" and "chose the default" are
+    the same thing for these, so a sentinel would be a distinction nobody consumes.
     """
 
     default_provider: str | None = None
@@ -663,6 +706,15 @@ class Settings:
     theme: str | None = None
     #: D08 D7: the level selected from a model's `reasoning` mapping. `None` = never selected.
     default_reasoning: str | None = None
+    #: U07-S19: the rail row height (`comfortable` / `compact`).
+    density: str = DEFAULT_DENSITY
+    #: U07-S19: date/time convention only (`zh-CN` / `en`) — the UI language is fixed.
+    locale: str = DEFAULT_LOCALE
+    #: U07-S19: IANA zone name, validated against the kernel's `zoneinfo` database.
+    timezone: str = DEFAULT_TIMEZONE
+    #: U07-S19: the two chat switches that have a consumer (see `CHAT_PREFERENCE_KEYS`).
+    chat_enter_to_send: bool = True
+    chat_show_tool_activity: bool = True
 
     def to_payload(self) -> dict[str, object]:
         """camelCase frame payload."""
@@ -672,10 +724,47 @@ class Settings:
             "defaultApprovalMode": self.default_approval_mode,
             "theme": self.theme,
             "defaultReasoning": self.default_reasoning,
+            "density": self.density,
+            "locale": self.locale,
+            "timezone": self.timezone,
+            "chatPreferences": {
+                "enterToSend": self.chat_enter_to_send,
+                "showToolActivity": self.chat_show_tool_activity,
+            },
         }
 
 
 DEFAULT_SETTINGS: Final = Settings()
+
+
+def valid_timezone(name: object) -> bool:
+    """Is `name` a zone the kernel's own `zoneinfo` database can resolve?
+
+    The closed set for `timezone` is the tz database, not a hand-written list: a list copied into
+    this module would drift from the system the kernel actually formats with. `ZoneInfo` is a
+    read-only lookup into the platform's tz data (a stdlib concern, not our IO surface — no db, no
+    file we own, no process).
+    """
+    if not isinstance(name, str) or not name or len(name) > TIMEZONE_MAX_CHARS:
+        return False
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in name):
+        return False
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return False
+    return True
+
+
+def _chat_preference(raw: Mapping[str, object], key: str) -> bool:
+    """Read-path helper: only a real `bool` counts, anything else falls back to the default."""
+    value = raw.get(key)
+    return value if isinstance(value, bool) else DEFAULT_CHAT_PREFERENCES[key]
+
+
+def _read_timezone(raw: object) -> str:
+    """Read-path helper: a resolvable name survives, anything else degrades to the default."""
+    return raw if valid_timezone(raw) and isinstance(raw, str) else DEFAULT_TIMEZONE
 
 
 def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
@@ -687,6 +776,11 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     mode = raw.get("defaultApprovalMode")
     theme = raw.get("theme")
     reasoning = raw.get("defaultReasoning")
+    density = raw.get("density")
+    locale = raw.get("locale")
+    timezone = raw.get("timezone")
+    chat = raw.get("chatPreferences")
+    chat_map: Mapping[str, object] = chat if isinstance(chat, Mapping) else {}
     return Settings(
         default_provider=provider if isinstance(provider, str) and provider.strip() else None,
         default_model=model if isinstance(model, str) and model.strip() else None,
@@ -703,6 +797,11 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
             if isinstance(reasoning, str) and REASONING_LEVEL_RE.fullmatch(reasoning)
             else DEFAULT_SETTINGS.default_reasoning
         ),
+        density=density if isinstance(density, str) and density in DENSITIES else DEFAULT_DENSITY,
+        locale=locale if isinstance(locale, str) and locale in LOCALES else DEFAULT_LOCALE,
+        timezone=_read_timezone(timezone),
+        chat_enter_to_send=_chat_preference(chat_map, "enterToSend"),
+        chat_show_tool_activity=_chat_preference(chat_map, "showToolActivity"),
     )
 
 
@@ -721,6 +820,11 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
     mode = current.default_approval_mode
     theme = current.theme
     reasoning = current.default_reasoning
+    density = current.density
+    locale = current.locale
+    timezone = current.timezone
+    enter_to_send = current.chat_enter_to_send
+    show_tool_activity = current.chat_show_tool_activity
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -758,12 +862,42 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
             reasoning = raw
         else:
             raise invalid("defaultReasoning 必须是档位名（小写开头）或 null")
+    if "density" in patch:
+        raw = patch["density"]
+        if not isinstance(raw, str) or raw not in DENSITIES:
+            raise invalid("density 必须是 comfortable 或 compact")
+        density = raw
+    if "locale" in patch:
+        raw = patch["locale"]
+        if not isinstance(raw, str) or raw not in LOCALES:
+            raise invalid("locale 必须是 zh-CN 或 en")
+        locale = raw
+    if "timezone" in patch:
+        raw = patch["timezone"]
+        if not valid_timezone(raw):
+            raise invalid("timezone 必须是内核时区库里的 IANA 名称")
+        timezone = cast(str, raw)
+    if "chatPreferences" in patch:
+        raw = patch["chatPreferences"]
+        if not isinstance(raw, Mapping):
+            raise invalid("chatPreferences 必须是一个对象")
+        if set(raw) != set(CHAT_PREFERENCE_KEYS):
+            raise invalid("chatPreferences 必须恰好包含 enterToSend 与 showToolActivity 两个键")
+        if not all(isinstance(raw[key], bool) for key in CHAT_PREFERENCE_KEYS):
+            raise invalid("chatPreferences 的每个值都必须是布尔值")
+        enter_to_send = cast(bool, raw["enterToSend"])
+        show_tool_activity = cast(bool, raw["showToolActivity"])
     return Settings(
         default_provider=provider,
         default_model=model,
         default_approval_mode=mode,
         theme=theme,
         default_reasoning=reasoning,
+        density=density,
+        locale=locale,
+        timezone=timezone,
+        chat_enter_to_send=enter_to_send,
+        chat_show_tool_activity=show_tool_activity,
     )
 
 
@@ -772,9 +906,15 @@ __all__ = [
     "APPROVAL_MODES",
     "BOT_PAYLOAD_FIELDS",
     "BOT_PRESET_FIELDS",
+    "CHAT_PREFERENCE_KEYS",
     "COMMITS_PAGE_MAX",
     "CURSOR_MAX_CHARS",
+    "DEFAULT_CHAT_PREFERENCES",
+    "DEFAULT_DENSITY",
+    "DEFAULT_LOCALE",
     "DEFAULT_SETTINGS",
+    "DEFAULT_TIMEZONE",
+    "DENSITIES",
     "FILE_MAX_BYTES",
     "FILE_PATH_MAX_CHARS",
     "FILE_TEXT_ESCAPED_MAX_BYTES",
@@ -784,6 +924,7 @@ __all__ = [
     "ISSUES_LABELS_MAX",
     "ISSUE_BODY_MAX_BYTES",
     "ISSUE_STATES",
+    "LOCALES",
     "MENTIONS_MAX",
     "MESSAGE_MAX_CHARS",
     "NOT_SUPPORTED",
@@ -807,6 +948,7 @@ __all__ = [
     "TASK_STATES",
     "THEMES",
     "THREAD_KINDS",
+    "TIMEZONE_MAX_CHARS",
     "TOOL_OUTPUT_FRAME_MAX_BYTES",
     "TOOL_OUTPUT_MAX_BYTES",
     "TREE_MAX_ENTRIES",
@@ -843,4 +985,5 @@ __all__ = [
     "settings_from_mapping",
     "thread_target",
     "unsupported",
+    "valid_timezone",
 ]

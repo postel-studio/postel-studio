@@ -18,9 +18,9 @@
 | 符号 | 行 | 内容 |
 |---|---|---|
 | `HEAD` | 10 | 文档头 + CSS（2,335 行页面字节） |
-| `BODY_OPEN` | 2349 | `body` / 左栏 / 主区网格 / `#view-empty` |
-| `WORKBENCH` | 2496 | 内核工作台 + `.main` 收尾 |
-| `SCRIPT` | 2722 | 左栏渲染脚本（`readRailCollapsed` / `makeBotAvatar` / `renderRail*` / `applyRailSelection`） |
+| `BODY_OPEN` | 2356 | `body` / 左栏 / 主区网格 / `#view-empty` |
+| `WORKBENCH` | 2503 | 内核工作台 + `.main` 收尾 |
+| `SCRIPT` | 2729 | 左栏渲染脚本（`readRailCollapsed` / `makeBotAvatar` / `renderRail*` / `applyRailSelection`） |
 
 ## 3. 改这里的纪律
 

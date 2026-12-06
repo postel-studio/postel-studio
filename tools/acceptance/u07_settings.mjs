@@ -18,7 +18,8 @@
  *   S15 charter 在面板里打开 + 真预算 · S16 状态根/工作区真事实 · S17 更新面板
  *   S18 每个像控件的要么接线要么真 disabled · S19 刷新后仍在（服务端真值） + 断连=设置未知
  *   S20 遮罩/✕/Escape 关 + 焦点回齿轮 · S21 只有页脚一个入口 · S22 密度 M5
- *   S23 语言/时区是只读值 · S24 导出/导入是 M5 标签 + 逐字文案
+ *   S22 密度真控件（行高变 + 首帧服务端写） · S23 语言/时区真控件（页面按它渲染时间）
+ *   S24 导出/导入是 M5 标签 + 逐字文案 · U07-S19 四键：密度/时区/语言真存真用
  *
  * 用法：node tools/acceptance/u07_settings.mjs
  * 退出码：0 = 全过或环境不具备而跳过；1 = 有断言失败（输出 `CHECK ✗`）。
@@ -508,15 +509,20 @@ async function main() {
       return {
         text,
         density: density.map((b) => ({ disabled: b.disabled, label: b.textContent,
-          title: b.title })),
+          title: b.title, on: b.classList.contains("on") })),
         densityTag: Boolean(document.getElementById("st-density").parentElement
           .querySelector(".st-tag.m5")),
+        densityAttr: document.documentElement.getAttribute("data-density"),
         switches: switches.map((i) => ({ disabled: i.disabled, checked: i.checked })),
-        locale: (document.getElementById("st-locale") || {}).textContent,
-        timezone: (document.getElementById("st-timezone") || {}).textContent,
-        localeTag: Boolean(document.getElementById("st-locale").parentElement
+        localeTag: document.getElementById("st-locale").tagName,
+        localeOptions: Array.from(document.getElementById("st-locale").options)
+          .map((o) => o.value),
+        localeM5: Boolean(document.getElementById("st-locale").closest(".st-row")
           .querySelector(".st-tag.m5")),
-        selects: pane.querySelectorAll("select").length,
+        timezoneTag: document.getElementById("st-timezone").tagName,
+        timezoneValue: document.getElementById("st-timezone").value,
+        timezoneOptions: document.getElementById("st-timezone").options.length,
+        preview: (document.getElementById("st-tz-preview") || {}).textContent,
         m5TagInData: (pane.textContent.match(/M5/g) || []).length,
         loopbackTag: Array.from(pane.querySelectorAll(".st-tag"))
           .some((t) => t.textContent.trim() === "已启用"),
@@ -526,18 +532,63 @@ async function main() {
       ["本机账户", "偏好设置", "外观", "侧栏密度", "语言", "时区", "聊天", "安全", "数据",
         "仅本地回环", "已启用", "导出 / 导入"].every((t) => general.text.includes(t)),
       general.text.slice(0, 60));
-    check("S22 侧栏密度：两个按钮都真 disabled + 行内 M5 标签（Q13），不是静默无效",
-      general.density.length === 2 && general.density.every((b) => b.disabled)
-        && general.densityTag && general.density.every((b) => /M5/.test(b.title)),
-      general.density);
-    check("S23 语言/时区是只读值（.st-mono + M5），不是一个只有一项的 select",
-      general.locale === "简体中文" && general.timezone === "Asia/Shanghai"
-        && general.localeTag && general.selects === 0,
-      { locale: general.locale, tz: general.timezone, selects: general.selects });
+    check("S23 语言/时区是真控件：语言两档、时区 IANA 下拉、预览按存的值渲染（不是只读值 + M5）",
+      general.localeTag === "SELECT" && general.localeOptions.join(",") === "zh-CN,en"
+        && !general.localeM5 && general.timezoneTag === "SELECT"
+        && general.timezoneOptions > 5 && general.timezoneValue === "Asia/Shanghai"
+        && general.preview.includes("Asia/Shanghai") && /年/.test(general.preview),
+      { locale: [general.localeTag, general.localeOptions, general.localeM5],
+        tz: [general.timezoneTag, general.timezoneValue, general.timezoneOptions],
+        preview: general.preview });
     check("S24 导出/导入是 M5 标签 + 诚实文案，没有假按钮",
       general.text.includes("本地数据打包与恢复，M5 落地。")
         && general.text.includes("导出 / 导入"),
       general.text.match(/导出 \/ 导入[^]{0,80}/)?.[0]);
+
+    // U07-S19 / S22：侧栏密度是**真控件** —— 点「紧凑」后 <html data-density> 变、左栏行高
+    // 跟着变、值写进 settings.json；再关掉 JS 取一次页面，证明首帧就是服务端写的这一档。
+    const densityBefore = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-density"),
+      rows: Array.from(document.querySelectorAll(".crepo")).map(
+        (row) => Math.round(row.getBoundingClientRect().height)),
+      on: document.querySelector("#st-density button.on")?.dataset.densityChoice,
+    }));
+    await clickIn(page, '#st-density button[data-density-choice="compact"]');
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-density") === "compact"
+        && !document.querySelector('#st-density button[data-density-choice="compact"]').disabled,
+      { timeout: 10000 });
+    await sleepMs(200);
+    const densityAfter = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-density"),
+      rows: Array.from(document.querySelectorAll(".crepo")).map(
+        (row) => Math.round(row.getBoundingClientRect().height)),
+      on: document.querySelector("#st-density button.on")?.dataset.densityChoice,
+    }));
+    const densityFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("S22 侧栏密度：真控件 —— 紧凑改 html[data-density]、左栏行高变小、写进 settings.json",
+      densityBefore.attr === "comfortable" && densityBefore.on === "comfortable"
+        && general.density.length === 2 && general.density.every((b) => !b.disabled)
+        && !general.densityTag
+        && densityAfter.attr === "compact" && densityAfter.on === "compact"
+        && densityBefore.rows.length > 0
+        && densityBefore.rows[0] > densityAfter.rows[0]
+        && densityFile.density === "compact",
+      { before: densityBefore, after: densityAfter, file: densityFile.density });
+
+    // 首帧证据：JS 关掉也能看到 compact —— 属性在服务端渲染的 HTML 里，不是脚本补的。
+    await page.setJavaScriptEnabled(false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const noJsDensity = await page.evaluate(() =>
+      document.documentElement.getAttribute("data-density"));
+    await page.setJavaScriptEnabled(true);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openSettings(page);
+    await page.click('#st-nav .st-nav-item[data-st="general"]');
+    await sleepMs(150);
+    check("S22 首帧：关掉 JS 也读到 data-density=compact（服务端写在 <html>，reload 不闪回舒适）",
+      noJsDensity === "compact" && general.densityAttr === "comfortable",
+      { noJs: noJsDensity, firstPaintAttr: general.densityAttr });
 
     // U07-S18：每个看起来能点的控件要么接线，要么真 disabled（面板范围内的机械枚举）
     const wired = await page.evaluate(() => {
@@ -561,7 +612,7 @@ async function main() {
       };
     });
     check("S18 面板里每个控件要么接线要么真 disabled（0 个静默无效）",
-      wired.offenders.length === 0 && wired.wired >= 5 && wired.disabled >= 10,
+      wired.offenders.length === 0 && wired.wired >= 5 && wired.disabled >= 5,
       wired);
 
     // =====================================================================
@@ -1113,6 +1164,135 @@ async function main() {
     await sleepMs(260);
 
     // =====================================================================
+    // U07-S19：时区 / 语言是**页面真的用了**的值 —— 改一次，预览按新时区/新写法**就地**重画
+    // （日期写法只有一份：内核注入 pattern，页面用 Intl 的分段结果组装它；不整页 reload）
+    // =====================================================================
+    await openSettings(page);
+    await page.click('#st-nav .st-nav-item[data-st="general"]');
+    await sleepMs(150);
+    const beforeTz = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-timezone"),
+      preview: document.getElementById("st-tz-preview").textContent,
+    }));
+    await page.select("#st-timezone", "UTC");
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-timezone") === "UTC"
+        && document.getElementById("st-tz-preview").textContent.includes("（UTC）")
+        && document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 15000 },
+    );
+    await sleepMs(300);
+    const afterTz = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-timezone"),
+      preview: document.getElementById("st-tz-preview").textContent,
+      panelOpen: !document.getElementById("settings-modal").hidden,
+    }));
+    const tzFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    const hourOf = (text) => Number((String(text).match(/ (\d{2}):(\d{2})/) || [])[1]);
+    const shHour = hourOf(beforeTz.preview);
+    const utcHour = hourOf(afterTz.preview);
+    check("S19 时区：存 UTC 后整页重画 —— html[data-timezone]=UTC、预览按 UTC 渲染（比原时区早 8 小时）",
+      beforeTz.attr === "Asia/Shanghai" && /Asia\/Shanghai/.test(beforeTz.preview)
+        && afterTz.attr === "UTC" && /（UTC）/.test(afterTz.preview)
+        && beforeTz.preview !== afterTz.preview
+        && Number.isFinite(shHour) && Number.isFinite(utcHour)
+        && ((shHour - utcHour + 24) % 24) === 8
+        && afterTz.panelOpen && tzFile.timezone === "UTC",
+      { before: beforeTz, after: afterTz, file: tzFile.timezone });
+
+    await page.select("#st-locale", "en");
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-locale") === "en"
+        && /^现在：[A-Z][a-z]{2} /.test(document.getElementById("st-tz-preview").textContent),
+      { timeout: 15000 },
+    );
+    await sleepMs(300);
+    const afterLocale = await page.evaluate(() => ({
+      attr: document.documentElement.getAttribute("data-locale"),
+      preview: document.getElementById("st-tz-preview").textContent,
+      value: document.getElementById("st-locale").value,
+      panelOpen: !document.getElementById("settings-modal").hidden,
+    }));
+    const localeFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("S19 语言：存 en 后预览改成英文日期写法（只改时间/日期，界面文案仍是中文）",
+      afterLocale.attr === "en" && afterLocale.value === "en"
+        && /^现在：[A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2}（UTC）$/.test(afterLocale.preview)
+        && afterLocale.panelOpen && localeFile.locale === "en",
+      { ...afterLocale, file: localeFile.locale });
+
+    // =====================================================================
+    // U07-S19：两个聊天开关是**真行为**（关掉后 Enter 不再走 composer 的发送处理器；
+    // 关掉工具活动后 `.rkb-act` 工具卡不再显示）。另外两个开关仍是 M5，没有 handler。
+    // =====================================================================
+    await page.evaluate(() => {
+      const box = document.getElementById("st-enter-to-send");
+      if (box.checked) { box.click(); }
+    });
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-chat-enter") === "newline",
+      { timeout: 8000 });
+    const enterOff = await page.evaluate(() => {
+      const input = document.getElementById("rkc-input");
+      const saved = input.value;
+      input.value = "";
+      const ev = new KeyboardEvent("keydown",
+        { key: "Enter", bubbles: true, cancelable: true });
+      input.dispatchEvent(ev);
+      const out = { prevented: ev.defaultPrevented, value: input.value };
+      input.value = saved;
+      return out;
+    });
+    await sleepMs(400);
+    const chatFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("S19 按 Enter 发送：关掉后 composer 的发送处理器收不到 Enter（不再 preventDefault），且落盘",
+      enterOff.prevented === false && chatFile.chatPreferences.enterToSend === false,
+      { enter: enterOff, file: chatFile.chatPreferences });
+
+    await page.evaluate(() => {
+      const box = document.getElementById("st-show-tool-activity");
+      if (box.checked) { box.click(); }
+    });
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-tool-activity") === "off",
+      { timeout: 8000 });
+    const toolDisplay = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.className = "rkb-act";
+      document.body.appendChild(probe);
+      const display = getComputedStyle(probe).display;
+      probe.remove();
+      return display;
+    });
+    await sleepMs(400);
+    const toolFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("S19 显示工具活动：关掉后 .rkb-act 工具卡不显示（节点还留着），且落盘",
+      toolDisplay === "none" && toolFile.chatPreferences.showToolActivity === false,
+      { display: toolDisplay, file: toolFile.chatPreferences });
+
+    // 两个仍 M5 的开关没有 handler：点了也不会发帧、不会改变任何属性。
+    const m5Chat = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll(
+        '[data-stpane="general"] .st-switch input'));
+      return rows.map((input) => ({
+        id: input.id || "", disabled: input.disabled,
+      }));
+    });
+    check("S19 流式回复 / 自动加载网络图片仍是真 disabled（消费方在 chat.py，不在本切片）",
+      m5Chat.filter((row) => row.disabled).length === 2
+        && m5Chat.filter((row) => !row.disabled).map((row) => row.id).sort().join(",")
+          === "st-enter-to-send,st-show-tool-activity",
+      m5Chat);
+
+    // 收尾：把两个开关恢复成开启（默认值），页面行为回到出厂。
+    await page.evaluate(() => {
+      const enter = document.getElementById("st-enter-to-send");
+      const tool = document.getElementById("st-show-tool-activity");
+      if (!enter.checked) { enter.click(); }
+      if (!tool.checked) { tool.click(); }
+    });
+    await sleepMs(500);
+
+    // =====================================================================
     // 收尾：没有 console 错误 / 未捕获异常
     // =====================================================================
     check("页面没有 console 错误、没有未捕获异常",
@@ -1148,12 +1328,13 @@ async function main() {
     process.stdout.write(`\n❌ ${failures} 项失败（共 ${checks} 项）\n`);
     process.exit(1);
   }
-  process.stdout.write(
-    `\n✅ U07 浏览器验收全部通过（${checks} 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / `
-    + "控件度量 / 四个真设置（外观·审批·评审策略·记忆工作区）+ 归 U11 的模型面板 / "
-    + "system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
-    + "刷新后仍在 / 断连=设置未知 / 三条关闭路径 / 纯键盘）\n",
-  );
+    process.stdout.write(
+      `\n✅ U07 浏览器验收全部通过（${checks} 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / `
+      + "控件度量 / 真设置（外观·审批·评审策略·记忆工作区·密度·语言·时区·两个聊天开关）"
+      + "+ 归 U11 的模型面板 / "
+      + "system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
+      + "刷新后仍在 / 断连=设置未知 / 三条关闭路径 / 纯键盘）\n",
+    );
 }
 
 main().catch((error) => {

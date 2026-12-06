@@ -196,7 +196,7 @@ def test_page_settings_seg_and_switch_metrics() -> None:
 
 
 def test_page_general_pane_copy_and_m5_rows() -> None:
-    """**U07-S08/S24**：通用面板的五段卡片、原型的文案、数据行的诚实 M5。"""
+    """**U07-S08/S22/S23/S24（U07-S19 修订）**：通用面板的五段卡片、原型的文案、谁真谁 M5。"""
     markup = _settings_markup(_page())
     general = markup[markup.index('data-stpane="general"') : markup.index('data-stpane="model"')]
     for text in (
@@ -207,8 +207,6 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
         "侧栏密度",
         "语言",
         "时区",
-        "简体中文",
-        "Asia/Shanghai",
         "按 Enter 发送",
         "流式回复",
         "显示工具活动",
@@ -219,15 +217,29 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
         "本地数据打包与恢复，M5 落地。",
     ):
         assert text in general, text
-    # 外观是**真控件**（三段，无 disabled）；其余偏好是 M5
+    # 外观是**真控件**（三段，无 disabled）
     theme = general[general.index('id="st-theme"') : general.index('id="st-density"')]
     assert theme.count("<button") == 3
     assert "disabled" not in theme
-    density = general[general.index('id="st-density"') : general.index("聊天")]
-    assert len(re.findall(r"<button[^>]*\bdisabled\b", density)) == 2
-    # 语言 / 时区是只读值，不是单选项 select（U07-S23）
-    assert 'id="st-locale"' in general and 'id="st-timezone"' in general
-    assert "<select" not in general[general.index("偏好设置") : general.index("聊天")]
+    # U07-S19：密度是**真控件**（两个按钮都接线，没有 disabled / M5）
+    density = general[general.index('id="st-density"') : general.index("语言")]
+    assert len(re.findall(r"data-density-choice=\"(?:comfortable|compact)\"", density)) == 2
+    assert "disabled" not in density
+    assert "M5" not in density
+    # 语言 / 时区是真下拉（两个选项 / 选项由页面按 IANA 列表铺），不是只读值也不是单选项
+    locale_row = general[general.index('id="st-locale"') - 200 : general.index('id="st-timezone"')]
+    assert re.search(r'<select[^>]*id="st-locale"[^>]*data-wired="settings"', locale_row)
+    assert '<option value="zh-CN">' in locale_row and '<option value="en">' in locale_row
+    assert "只影响时间与日期的写法" in general
+    timezone_row = general[general.index('id="st-timezone"') - 200 : general.index("聊天")]
+    assert re.search(r'<select[^>]*id="st-timezone"[^>]*data-wired="settings"', timezone_row)
+    assert 'id="st-tz-preview"' in timezone_row
+    # 聊天：两个真开关（Enter / 工具活动），两个仍 M5 且 title 说清楚归属
+    assert 'id="st-enter-to-send"' in general and 'id="st-show-tool-activity"' in general
+    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in general
+    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in general
+    # 通用面板仍有的 M5 标签：本机账户 编辑、两个聊天开关、导出/导入
+    assert general.count('class="st-tag m5"') == 4
 
 
 def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
@@ -340,11 +352,13 @@ def test_page_update_pane_is_the_prototype_disabled_state() -> None:
 
 
 def test_page_m5_controls_are_really_disabled() -> None:
-    """**U07-S18/S22/S23（反向注入 U07 #2 的靶子）**：每个看着像控件的 M5 项都是真 `disabled`。
+    """**U07-S18（反向注入 U07 #2 的靶子；U07-S19 修订）**：剩下的 M5 项都是真 `disabled`。
 
     这条断言的**机制**（不是"页面里有个 disabled"）：设置面板里除 `data-wired` 之外，
     所有 `<button>` / `<input>` / `<select>` 都必须带 `disabled`，且它所在的行必须有一个
     `.st-tag` 的 `M5`（或原型自己的禁用态文案）。把任一 `disabled` 摘掉，这条就红。
+    U07-S19 之后接线的是密度 / 语言 / 时区 / 两个聊天开关；仍禁用的只有
+    流式回复与自动加载网络图片，它们的 title 要说出消费方在哪个文件。
     """
     markup = _settings_markup(_page())
     panes = markup[markup.index('id="st-panes"') : markup.index('id="st-note"')]
@@ -361,14 +375,20 @@ def test_page_m5_controls_are_really_disabled() -> None:
     assert offenders == [], offenders
     # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签
     assert markup.count('class="st-tag m5"') >= 6
-    assert 'title="侧栏密度属于 M5（Q13）"' in markup
+    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
+    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
     assert 'title="连接应用属于 M5"' in _page()
     js = _js(_page())
-    # 没有 handler 的控件不许有 handler：M5 项一个都不在接线清单里
+    # 没有 handler 的控件不许有 handler：仍 M5 的两项不在接线清单里；四个 U07-S19 真控件在。
     wired_ids = re.findall(r'getElementById\("(st-[a-z-]+)"\)', js)
-    assert "st-density" not in wired_ids
-    assert "st-locale" not in wired_ids
-    assert "st-timezone" not in wired_ids
+    for wired in (
+        "st-density",
+        "st-locale",
+        "st-timezone",
+        "st-enter-to-send",
+        "st-show-tool-activity",
+    ):
+        assert wired in wired_ids, wired
 
 
 def test_page_no_placeholder_toast_for_m5() -> None:
@@ -578,6 +598,11 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "theme": None,
                     # D08: the reasoning level selected from a model's 档位 mapping.
                     "defaultReasoning": None,
+                    # U07-S19: the four keys the M4 dialog hard-disabled, with their defaults.
+                    "density": "comfortable",
+                    "locale": "zh-CN",
+                    "timezone": "Asia/Shanghai",
+                    "chatPreferences": {"enterToSend": True, "showToolActivity": True},
                 }
                 written = frame_result(
                     await _call(
@@ -609,9 +634,14 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "theme": None,
         # D08: the fifth key exists and keeps its "never chosen" value through the round trip.
         "defaultReasoning": None,
+        # U07-S19: untouched keys keep their defaults through a partial patch.
+        "density": "comfortable",
+        "locale": "zh-CN",
+        "timezone": "Asia/Shanghai",
+        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
     }
-    # 落盘：一个 JSON 文件，键就是契约里的五个（D04b 加 `theme`，D08 加 `defaultReasoning`；
-    # 没有发明第六个）
+    # 落盘：一个 JSON 文件，键就是契约里的九个（D04b 加 `theme`，D08 加 `defaultReasoning`，
+    # U07-S19 加四个；没有发明第十个）
     payload = json.loads(clean_settings.read_text(encoding="utf-8"))
     assert set(payload) == {
         "defaultProvider",
@@ -619,6 +649,10 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "defaultApprovalMode",
         "theme",
         "defaultReasoning",
+        "density",
+        "locale",
+        "timezone",
+        "chatPreferences",
     }
     assert payload["defaultApprovalMode"] == "never"
     assert clean_settings.stat().st_mode & 0o777 == 0o600

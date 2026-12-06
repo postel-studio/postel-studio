@@ -146,6 +146,11 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
         "theme": None,
         # D08: the fifth key (the reasoning 档位 selected by the user).
         "defaultReasoning": None,
+        # U07-S19: the four keys the M4 dialog hard-disabled, with their documented defaults.
+        "density": "comfortable",
+        "locale": "zh-CN",
+        "timezone": "Asia/Shanghai",
+        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
     }
     assert protocol.settings_from_mapping({"theme": "purple"}).theme is None
     assert protocol.settings_from_mapping({"theme": "light"}).theme == "light"

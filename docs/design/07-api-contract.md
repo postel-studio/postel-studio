@@ -867,7 +867,8 @@ title, body, state, draft, head, base, author, createdAt, updatedAt`（PRP 无�
 G01 D10/Q2，故不发明该字段）。`account`：`accountId, platform, login, displayName, avatarUrl,
 scopes, connected, connectedAt, lastUsedAt`（绝不含 `token_ref`）。`model`：`provider, modelId,
 maxContext, tools, parallelToolCalls, reasoning, images, streaming, cost?`。`settings`：
-`defaultProvider, defaultModel, defaultApprovalMode`。
+`defaultProvider, defaultModel, defaultApprovalMode, theme, defaultReasoning, density, locale,
+timezone, chatPreferences`。
 
 `message.bodyModel`（U08 追加，additive）：服务端合成的渲染模型 ——
 `{trusted, bot, parts}`，`bot` 是 `{botId, name, state}`（或 `null`），`parts[]` 是

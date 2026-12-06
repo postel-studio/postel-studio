@@ -148,6 +148,11 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "theme": None,
         # D08: the fifth key, "never chosen" on a fresh install.
         "defaultReasoning": None,
+        # U07-S19: the four M5 keys, with their documented defaults.
+        "density": "comfortable",
+        "locale": "zh-CN",
+        "timezone": "Asia/Shanghai",
+        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
     }
     assert service.set({"defaultProvider": "openai_chat", "defaultModel": "m1"}) == {
         "defaultProvider": "openai_chat",
@@ -155,6 +160,10 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "defaultApprovalMode": "ask",
         "theme": None,
         "defaultReasoning": None,
+        "density": "comfortable",
+        "locale": "zh-CN",
+        "timezone": "Asia/Shanghai",
+        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
     }
     # D04b D11: the one appearance key the kernel owns; `null` clears it, the set is closed.
     assert service.set({"theme": "light"})["theme"] == "light"

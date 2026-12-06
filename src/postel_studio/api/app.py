@@ -417,6 +417,10 @@ def create_app(
     app.state.close_stores = close_stores  # server.py 的 finally 调用（lifespan=off）
 
     def index() -> HTMLResponse:
+        # U07-S19：四个偏好键（密度/语言/时区/两个聊天开关）在页面 **首帧** 就要正确，
+        # 所以每次渲染读一次 settings.json 并交给 render_index（客户端偏好不走帧也能生效）。
+        # 读的是同一个 SettingsStore（D17 的 fail-soft 读），不是第二份状态。
+        stored = settings_store.read()
         page = render_index(
             version=__version__,
             api_version=API_VERSION,
@@ -425,6 +429,11 @@ def create_app(
             ws_path=ws_path,
             error_text=errors.ERROR_TEXT,
             unknown_code_text=errors.UNKNOWN_CODE_TEXT,
+            density=stored.density,
+            timezone=stored.timezone,
+            locale=stored.locale,
+            enter_to_send=stored.chat_enter_to_send,
+            show_tool_activity=stored.chat_show_tool_activity,
         )
         return HTMLResponse(
             page, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}

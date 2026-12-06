@@ -5,6 +5,22 @@ from __future__ import annotations
 
 from typing import Final
 
+STYLE: Final = """\
+<style>
+  /* U07-S19 · 侧栏密度（服务端把 `data-density` 写在 <html> 上，见 shell.HEAD）。
+     舒适是 shell.py 里的出厂行（`padding: 8px; gap: 10px`），这里**不重声明**；
+     紧凑只覆盖那四个行类，32px 头像 + 2×5px = 42px 行高（舒适是 48px）。
+     选择器比 shell 的 `.cbot` 多一个属性，靠 specificity 赢，不靠加载顺序。 */
+  html[data-density="compact"] .cbot,
+  html[data-density="compact"] .cgroup,
+  html[data-density="compact"] .crepo,
+  html[data-density="compact"] .folder-h { padding: 5px 8px; gap: 8px; }
+  /* U07-S19 · 显示工具活动。关掉只隐藏工具卡（`.rkb-act`，chat.py 的工具卡类），
+     节点仍在 DOM 里、数据不丢——这是一个显示偏好，不是删除行为。 */
+  html[data-tool-activity="off"] .rkb-act { display: none; }
+</style>
+"""
+
 DIALOGS: Final = """\
 <!-- =====================================================================
      U01b · 四个居中创建弹窗（原型 P:1848–1945 的同一套语言：.modal > .modal-mask +
@@ -312,38 +328,51 @@ MODALS: Final = """\
                 </div>
               </div>
               <div class="st-row"><div class="st-lab">侧栏密度
-                  <div class="st-sub">密度会改变左栏行高（Q13：属于 M5）。</div></div>
+                  <div class="st-sub">紧凑把左栏行高压低 6px；存服务端，刷新后仍是这一档。
+                  </div></div>
                 <div class="st-seg" id="st-density" role="group" aria-label="侧栏密度">
-                  <button type="button" disabled aria-disabled="true"
-                          title="侧栏密度属于 M5（Q13）">舒适</button>
-                  <button type="button" disabled aria-disabled="true"
-                          title="侧栏密度属于 M5（Q13）">紧凑</button>
-                </div><span class="st-tag m5">M5</span>
+                  <button type="button" data-density-choice="comfortable"
+                          data-wired="settings">舒适</button>
+                  <button type="button" data-density-choice="compact"
+                          data-wired="settings">紧凑</button>
+                </div>
               </div>
-              <div class="st-row"><div class="st-lab">语言</div>
-                <span class="st-mono" id="st-locale">简体中文</span><span
-                  class="st-tag m5">M5</span></div>
-              <div class="st-row"><div class="st-lab">时区</div>
-                <span class="st-mono" id="st-timezone">Asia/Shanghai</span><span
-                  class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">语言
+                  <div class="st-sub">只影响时间与日期的写法；界面文案仍是简体中文（i18n
+                    不在这一版）。</div></div>
+                <select class="st-select" id="st-locale" data-wired="settings"
+                        aria-label="语言">
+                  <option value="zh-CN">简体中文</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div class="st-row"><div class="st-lab">时区
+                  <div class="st-sub" id="st-tz-preview">%%WALL_CLOCK_PREVIEW%%</div></div>
+                <select class="st-select" id="st-timezone" data-wired="settings"
+                        aria-label="时区"></select>
+              </div>
             </div>
           </div>
           <div class="st-sec"><div class="st-sec-h">聊天</div>
             <div class="st-card">
-              <div class="st-row"><div class="st-lab">按 Enter 发送</div>
-                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
-                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
-                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">按 Enter 发送
+                  <div class="st-sub">关掉后 Enter 换行，发送用右侧按钮。</div></div>
+                <label class="st-switch">
+                  <input type="checkbox" id="st-enter-to-send" data-wired="settings"
+                         checked><i></i></label></div>
               <div class="st-row"><div class="st-lab">流式回复</div>
-                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                <label class="st-switch disabled"
+                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">
                   <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
                 <span class="st-tag m5">M5</span></div>
-              <div class="st-row"><div class="st-lab">显示工具活动</div>
-                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
-                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
-                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">显示工具活动
+                  <div class="st-sub">关掉只隐藏工具卡，数据还在。</div></div>
+                <label class="st-switch">
+                  <input type="checkbox" id="st-show-tool-activity" data-wired="settings"
+                         checked><i></i></label></div>
               <div class="st-row"><div class="st-lab">自动加载网络图片</div>
-                <label class="st-switch disabled" title="聊天偏好属于 M5（U02 之后由会话层决定）">
+                <label class="st-switch disabled"
+                       title="会话目前不渲染网络图片，没有可切换的行为（U02）">
                   <input type="checkbox" disabled aria-disabled="true"><i></i></label>
                 <span class="st-tag m5">M5</span></div>
             </div>
@@ -665,6 +694,31 @@ SCRIPT: Final = """\
   var stNote = document.getElementById("st-note");
   var stTheme = document.getElementById("st-theme");
   var stApproval = document.getElementById("st-approval");
+  // U07-S19：四个偏好键的控件。属性名（data-density / data-locale / data-timezone /
+  // data-chat-enter / data-tool-activity）是页面与设置面板之间的唯一接口，
+  // 首帧的值由服务端写（render_index 的 %%UI_PREFS%%），这里只负责改。
+  var stDensity = document.getElementById("st-density");
+  var stLocale = document.getElementById("st-locale");
+  var stTimezone = document.getElementById("st-timezone");
+  var stTzPreview = document.getElementById("st-tz-preview");
+  var stEnterToSend = document.getElementById("st-enter-to-send");
+  var stShowToolActivity = document.getElementById("st-show-tool-activity");
+  // 常用时区排在下拉最前面（`Intl.supportedValuesOf` 从 Africa/Abidjan 开始，而且**不含**
+  // `UTC` 这个别名——用户想选 UTC 时不该找不到它）。老浏览器没有那个 API 时，这份就是全部选项。
+  var TZ_COMMON = ["UTC", "Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Europe/London",
+    "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
+  // U07-S19：日期写法由内核注入（<meta name="postel-time-patterns">，源头是
+  // web/walltime.py 的 TIME_PATTERNS）。服务端用 Python 渲染首帧预览，这里用 Intl 的分段
+  // 结果按**同一个 pattern** 组装——所以改时区/语言可以就地重画，格式不会两套。
+  var timePatterns = null;
+  (function readTimePatterns() {
+    var el = document.querySelector('meta[name="postel-time-patterns"]');
+    if (!el || !el.content) { return; }
+    try {
+      var parsed = JSON.parse(el.content);
+      if (parsed && typeof parsed === "object") { timePatterns = parsed; }
+    } catch (e) { timePatterns = null; }
+  }());
   // U11：模型面板的控件（提供商列表 / 默认模型 / 推理档位 / 添加按钮）。
   var stProviders = document.getElementById("st-providers");
   var stProviderAdd = document.getElementById("st-provider-add");
@@ -768,6 +822,191 @@ SCRIPT: Final = """\
     });
   }
 
+  // ---- U07-S19：密度 / 语言 / 时区 / 聊天偏好 ----
+  //
+  // 三条纪律：
+  //   1. **首帧由服务端写**：`<html data-density data-locale data-timezone data-chat-enter
+  //      data-tool-activity>` 是 render_index 填的（存的是枚举，不需要脚本解析），所以
+  //      reload 不会先闪一下舒适密度再跳。这里的函数只负责**改**，不改初值来源。
+  //   2. **写穿服务端**：每个控件都走 `saveSettings`（settings.set），应答是唯一真值；
+  //      失败时 `renderSettings()` 按服务端值回滚。
+  //   3. **语言/时区改完 reload**：时间显示是页面级派生物（服务端 `walltime.format_wall_time`
+  //      渲染的预览），重画一次比在客户端再实现一份格式化更诚实（规格 §2 D4）。
+  function applyDensity(mode) {
+    var chosen = mode === "compact" ? "compact" : "comfortable";
+    document.documentElement.setAttribute("data-density", chosen);
+    if (stDensity) {
+      var buttons = stDensity.querySelectorAll("[data-density-choice]");
+      for (var i = 0; i < buttons.length; i++) {
+        var on = buttons[i].dataset.densityChoice === chosen;
+        buttons[i].classList.toggle("on", on);
+        buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+    }
+  }
+
+  function currentChatPreferences() {
+    var prefs = (currentSettings && currentSettings.chatPreferences) || {};
+    return {
+      enterToSend: prefs.enterToSend !== false,
+      showToolActivity: prefs.showToolActivity !== false
+    };
+  }
+
+  function applyChatPreferences(prefs) {
+    var enterToSend = !(prefs && prefs.enterToSend === false);
+    var showToolActivity = !(prefs && prefs.showToolActivity === false);
+    document.documentElement.setAttribute("data-chat-enter", enterToSend ? "send" : "newline");
+    document.documentElement.setAttribute("data-tool-activity",
+      showToolActivity ? "on" : "off");
+    if (stEnterToSend) { stEnterToSend.checked = enterToSend; }
+    if (stShowToolActivity) { stShowToolActivity.checked = showToolActivity; }
+  }
+
+  // 时区下拉的选项来自浏览器自己的 IANA 列表（与内核 `zoneinfo` 同名）；存的值不在列表里
+  // 就补一条——下拉不能因为浏览器列表旧一点就显示不出服务端的值。
+  function timezoneNames() {
+    var names = TZ_COMMON.slice();
+    try {
+      if (typeof Intl.supportedValuesOf === "function") {
+        var list = Intl.supportedValuesOf("timeZone") || [];
+        for (var i = 0; i < list.length; i++) {
+          if (names.indexOf(list[i]) < 0) { names.push(list[i]); }
+        }
+        return names;
+      }
+    } catch (e) { /* 老浏览器：落到短名单 */ }
+    return names;
+  }
+
+  function fillTimezoneOptions(selected) {
+    if (!stTimezone) { return; }
+    var names = timezoneNames();
+    if (selected && names.indexOf(selected) < 0) { names = [selected].concat(names); }
+    stTimezone.textContent = "";
+    for (var i = 0; i < names.length; i++) {
+      var option = document.createElement("option");
+      option.value = names[i];
+      option.textContent = names[i];
+      stTimezone.appendChild(option);
+    }
+    if (selected) { stTimezone.value = selected; }
+  }
+
+  // 页面侧的 date/time 组装：Intl 只负责"这一秒在目标时区是哪一年哪一月哪一日几点"，
+  // 拼给用户看的**写法**来自内核对同一个 pattern 的定义。
+  function formatWallTime(epochSeconds) {
+    if (!timePatterns) { return ""; }
+    var zone = document.documentElement.getAttribute("data-timezone") || "";
+    var locale = document.documentElement.getAttribute("data-locale") || "zh-CN";
+    var pattern = timePatterns[locale] || timePatterns["zh-CN"];
+    if (!zone || !pattern) { return ""; }
+    var parts = {};
+    try {
+      var moment = new Date(Number(epochSeconds) * 1000);
+      var base = { timeZone: zone, year: "numeric", month: "numeric", day: "numeric",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+      var list = new Intl.DateTimeFormat("en-US", base).formatToParts(moment);
+      for (var i = 0; i < list.length; i++) { parts[list[i].type] = list[i].value; }
+      parts.month_name = new Intl.DateTimeFormat("en-US", { timeZone: zone, month: "short" })
+        .format(moment);
+    } catch (e) {
+      return "";   // 时区/Intl 不可用：保留服务端渲染的那一行，不写半句
+    }
+    var out = pattern;
+    var names = ["year", "month_name", "month", "day", "hour", "minute"];
+    for (var k = 0; k < names.length; k++) {
+      out = out.split("{" + names[k] + "}").join(parts[names[k]] || "");
+    }
+    return out;
+  }
+
+  function renderTimePreview() {
+    if (!stTzPreview) { return; }
+    var formatted = formatWallTime(Date.now() / 1000);
+    if (!formatted) { return; }
+    var zone = document.documentElement.getAttribute("data-timezone") || "";
+    stTzPreview.textContent = "现在：" + formatted + "（" + zone + "）";
+  }
+
+  // 按 Enter 发送：**捕获阶段**的 seam。chat.py 的 composer 把 keydown 绑在输入框自己身上，
+  // 关掉这个偏好时在 document 的捕获阶段截住 Enter（Shift/输入法组字不拦），
+  // 于是那个 handler 收不到，textarea 的默认行为——换行——发生。开启时这里什么也不做。
+  // 这是本切片唯一一处"跨模块"的接线：偏好属于设置面板，消费点只有一次按键。
+  // **chat.py 哪天自己读这个偏好，就删掉这段**（两个实现比一个 seam 更糟）。
+  (function bindEnterPreference() {
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) { return; }
+      var target = ev.target;
+      if (!target || (target.id !== "rkc-input" && target.id !== "grp-input")) { return; }
+      if (document.documentElement.getAttribute("data-chat-enter") === "newline") {
+        ev.stopPropagation();
+      }
+    }, true);
+  }());
+
+  if (stDensity) {
+    stDensity.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest
+        ? ev.target.closest("[data-density-choice]") : null;
+      if (!btn || btn.disabled) { return; }
+      if (!settingsWritable) {
+        setSettingsNote("连接未就绪：密度只在本页生效，没有保存到服务端。", "error");
+        return;
+      }
+      var chosen = btn.dataset.densityChoice === "compact" ? "compact" : "comfortable";
+      var previous = document.documentElement.getAttribute("data-density");
+      applyDensity(chosen);
+      saveSettings({ density: chosen }, function (ok) {
+        if (!ok) { applyDensity(previous); }
+      });
+    });
+  }
+
+  function saveDisplayPreference(patch) {
+    if (!settingsWritable || settingsSaving) { return; }
+    // 成功时 `saveSettings` 会用应答调 `renderSettings()`：属性与预览都在那里按服务端值重画；
+    // 失败也已回滚。这里不需要再跳一次页面（也就不会把用户的滚动位置/面板状态丢掉）。
+    saveSettings(patch);
+  }
+
+  if (stLocale) {
+    stLocale.addEventListener("change", function () {
+      saveDisplayPreference({ locale: stLocale.value === "en" ? "en" : "zh-CN" });
+    });
+  }
+
+  if (stTimezone) {
+    stTimezone.addEventListener("change", function () {
+      var chosen = String(stTimezone.value || "");
+      if (!chosen) { return; }
+      saveDisplayPreference({ timezone: chosen });
+    });
+  }
+
+  function toggleChatPreference(key, checked) {
+    if (!settingsWritable || settingsSaving) { return; }
+    var prefs = currentChatPreferences();
+    prefs[key] = !!checked;
+    var previous = currentChatPreferences();
+    applyChatPreferences(prefs);
+    saveSettings({ chatPreferences: prefs }, function (ok) {
+      if (!ok) { applyChatPreferences(previous); }
+    });
+  }
+
+  if (stEnterToSend) {
+    stEnterToSend.addEventListener("change", function () {
+      toggleChatPreference("enterToSend", stEnterToSend.checked);
+    });
+  }
+
+  if (stShowToolActivity) {
+    stShowToolActivity.addEventListener("change", function () {
+      toggleChatPreference("showToolActivity", stShowToolActivity.checked);
+    });
+  }
+
   // ---- 提示行（成功 / 保存中 / 失败 / 断连）----
   function setSettingsNote(text, tone) {
     if (!stNote) { return; }
@@ -796,6 +1035,15 @@ SCRIPT: Final = """\
       var segs = stApproval.querySelectorAll("button");
       for (var i = 0; i < segs.length; i++) { segs[i].disabled = !ok; }
     }
+    // U07-S19：密度 / 语言 / 时区 / 两个聊天开关与其余真控件同一把闸。
+    if (stDensity) {
+      var densityButtons = stDensity.querySelectorAll("button");
+      for (var d = 0; d < densityButtons.length; d++) { densityButtons[d].disabled = !ok; }
+    }
+    if (stLocale) { stLocale.disabled = !ok; }
+    if (stTimezone) { stTimezone.disabled = !ok; }
+    if (stEnterToSend) { stEnterToSend.disabled = !ok; }
+    if (stShowToolActivity) { stShowToolActivity.disabled = !ok; }
     if (stRepoPolicies) {
       var rows = stRepoPolicies.querySelectorAll("button");
       for (var j = 0; j < rows.length; j++) {
@@ -822,6 +1070,27 @@ SCRIPT: Final = """\
     // `provider.list` 之后用「提供商 × 模型」的下拉摊出来（`provider`/`model` 仍从这里读，
     // 那是 settings 的真值，不是页面的猜测）。
     renderModelPane();
+    // U07-S19：四个偏好键的服务端真值。密度/聊天偏好是 `<html>` 属性（首帧已由服务端写，
+    // 这里只是把它和控件对齐），语言/时区是下拉的取值。
+    applyDensity(settings.density === "compact" ? "compact" : "comfortable");
+    applyChatPreferences(currentChatPreferences());
+    var chosenLocale = settings.locale === "en" ? "en" : "zh-CN";
+    document.documentElement.setAttribute("data-locale", chosenLocale);
+    if (stLocale) { stLocale.value = chosenLocale; }
+    if (stTimezone) {
+      if (!stTimezone.options.length) { fillTimezoneOptions(null); }
+      var zone = typeof settings.timezone === "string" ? settings.timezone : "";
+      if (zone && stTimezone.querySelector('option[value="' + zone.replace(/"/g, '\\"') + '"]')
+          === null) {
+        var extra = document.createElement("option");
+        extra.value = zone;
+        extra.textContent = zone;
+        stTimezone.appendChild(extra);
+      }
+      stTimezone.value = zone;
+      if (zone) { document.documentElement.setAttribute("data-timezone", zone); }
+    }
+    renderTimePreview();
     if (stApproval) {
       var segs = stApproval.querySelectorAll("[data-approval]");
       for (var i = 0; i < segs.length; i++) {

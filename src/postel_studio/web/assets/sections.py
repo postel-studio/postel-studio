@@ -19,6 +19,10 @@ SECTIONS: Final[tuple[str, ...]] = (
     # 会把这里的 `<style>` 按 "in head" 规则收进 head，所以样式不必回到 `shell.py` 里去加
     # （那一段是全页 CSS，一切就撞车）。
     trace.STYLE,
+    # U07-S19：密度与聊天偏好的两条全局规则（`html[data-density]` / `html[data-tool-activity]`）。
+    # 同一条 "after head" 规则收进 head；偏好归设置面板所有，所以样式跟着它，
+    # 不挤进 shell 的全页 CSS。
+    settings.STYLE,
     shell.BODY_OPEN,
     chat.VIEWS,
     repo.VIEW,

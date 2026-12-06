@@ -292,8 +292,20 @@ SESSION = Payload(
     exact=True,
 )
 # D08 adds `defaultReasoning`: the fifth settings key, consumed as `reasoning_effort`.
+# U07-S19 adds the four keys the M4 dialog hard-disabled (`density`, `locale`, `timezone`, and the
+# nested `chatPreferences` object with its two real switches).
 SETTINGS = Payload(
-    ("defaultProvider", "defaultModel", "defaultApprovalMode", "theme", "defaultReasoning"),
+    (
+        "defaultProvider",
+        "defaultModel",
+        "defaultApprovalMode",
+        "theme",
+        "defaultReasoning",
+        "density",
+        "locale",
+        "timezone",
+        "chatPreferences",
+    ),
     exact=True,
 )
 # D08 §4.15: the provider/model payloads. `models` is inline, so the whole list is one frame.
