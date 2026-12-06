@@ -104,7 +104,9 @@ def test_static_gate_is_green_on_the_tree(tmp_path: Path) -> None:
         "no-mock-leak": True,
         "reaudit": True,
     }, result.stdout
-    assert "ALLOWED-GAPS U04-S44" in result.stdout
+    # U04-S44 在 U04s44 翻成 done 后退出允许清单（`no-todo` 两边都拦：不在清单里的 todo 红，
+    # 已 done 却还挂着允许槽也红）。剩下的唯一 gap 是聊天侧的 approval producer。
+    assert "ALLOWED-GAPS U04-S44" not in result.stdout
     assert "ALLOWED-GAPS U05-S20" in result.stdout
 
 

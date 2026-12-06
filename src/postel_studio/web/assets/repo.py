@@ -756,16 +756,29 @@ VIEW: Final = """\
       </div>
 
       <div class="ins-page" id="ins-forks" role="tabpanel" data-state="idle">
-        <div class="toolbar"><h2>Forks</h2><div class="grow"><span
-          class="sub">这个适配器不暴露 fork 列表</span></div></div>
-        <!-- U10 / U04-S44（ruled deviation，todo + gap）：G01 冻结的 `RemoteAdapter` 没有
-             `listForks`，所以这里说「这个适配器不暴露 fork 列表」并指名接手者；原型那句
-             「还没有被 fork」是对一个读不到的远端的断言，不渲染。 -->
-        <div class="box" id="forks-box" data-source="（无：G01 的 RemoteAdapter 没有 listForks）">
-          <div class="empty">这个适配器不暴露 fork 列表：G01 冻结的 <code>RemoteAdapter</code>
-            没有 <code>listForks</code>。这是适配器接口的后续扩展（M4 之后）。
-            这一页不声称仓库有没有 fork——那需要 listForks，我们读不到。</div>
+        <div class="toolbar"><h2>Forks</h2><div class="grow"><span class="sub"
+          id="forks-sub">正在读取…</span></div></div>
+        <!-- U04-S44：`repo.forks` 的 `capability` 一个字段回答「这次读发生了吗」。
+             三种状态互斥：不支持（capability:null）/ 支持但 0 条 / 支持且 N 条。
+             「该仓库还没有被 fork。」只在**读到** 0 条时出现——那是平台给的答案。 -->
+        <p class="repo-error" id="forks-error" role="alert" hidden></p>
+        <div class="box" id="forks-box" data-source="repo.forks" data-state="idle">
+          <div id="fork-rows"></div>
+          <div class="repo-empty" id="forks-empty" data-empty="repo.forks 读到 0 条" hidden>
+            该仓库还没有被 fork。<br>
+            <code>repo.forks</code> 读到了 0 条（<code>capability: forks_read</code>）——
+            这是平台的答案，不是缺帧。
+          </div>
+          <div class="repo-empty" id="forks-unsupported" data-state="unsupported" hidden>
+            <b>这个适配器不暴露 fork 列表</b>
+            能力位由 G08 定义：<code>RemoteAdapter</code> 的 <code>listForks</code> 只在声明了
+            <code>forks_read</code> 的绑定上可读。这次没有读，所以这一页不声称仓库有没有
+            fork——那需要一次真实的 fork 读。
+          </div>
         </div>
+        <p class="ins-note" id="forks-more" hidden>
+          <button class="btn" type="button" id="forks-more-btn">加载更多</button>
+        </p>
       </div>
 
       <div class="ins-page" id="ins-usage" role="tabpanel" data-state="idle">
@@ -832,7 +845,7 @@ SCRIPT: Final = """\
   var u04Repo = null;              // repo.get 的应答；null = 还没读到
   var u04Tab = "bots";             // 当前页（与 #view-repo[data-tab] 同源，只在这里改）
   var u04Tokens = { code: 0, pulls: 0, security: 0, insights: 0, chrome: 0,
-    issues: 0, actions: 0, file: 0 };
+    issues: 0, actions: 0, file: 0, forks: 0 };
   var u04Code = { ref: "", entries: [], path: "", branches: [], treeTruncated: false,
     readmePath: "", commits: [], loaded: false,
     // U10 / D07：`repo.stats` 的有界读数（window.truncated 决定「—」是不是「窗口外」）。
@@ -848,6 +861,10 @@ SCRIPT: Final = """\
   // 两套行的状态标签各自映射到同样的三个页签，计数是并集；候选行不动（U04 的验收按它们断言）。
   var u04Pulls = { rows: [], subs: [], subsError: "", filter: "待审", bot: "", loaded: false };
   var u04Insights = { commits: [], loaded: false, sub: "overview", stats: null };
+  // U04-S44：`repo.forks` 的一页 + 这次读的**自述**（`capability`）。`supported` 就是
+  // `capability === "forks_read"`；`false` 时空列表**不是**「没有 fork」，是三句话里的另一句。
+  var u04Forks = { rows: [], nextCursor: null, capability: null, supported: false,
+    loaded: false, loading: false };
   var u04Security = { rows: [], loaded: false, denied: 0 };
   var PULL_STATES = ["待审", "要求修改", "已完成"];
   var PULL_STATE_OF = {
@@ -2564,6 +2581,143 @@ SCRIPT: Final = """\
     }
   }
 
+  // ---- U04-S44：Forks 子页（`repo.forks` 的三种诚实状态） --------------------
+  // 帧用一个可空字符串回答「这次读发生了吗」：`capability: "forks_read"` = 读了（空列表就是
+  // 平台的「没有 fork」）；`capability: null` = 这个绑定没声明该能力，**没有读**，于是空列表
+  // 什么也不主张。页面据此只画三种状态之一，绝不把「不支持」画成「还没有被 fork」。
+  function u04ForkHref(url) {
+    // fork 在页面上的意义是「点开看看」，所以只接受**网页**地址（https 任意主机 / http 仅
+    // loopback）；ssh:// 与 git@ 是 git 的地址，不是浏览器能打开的页面，javascript: / data:
+    // 更不是。u04SafeOriginHref 拒绝的（含 javascript:）在这里同样拿不到 href。
+    var safe = u04SafeOriginHref(url);
+    return /^https?:\\/\\//i.test(safe) ? safe : "";
+  }
+
+  function u04RenderForkRows() {
+    var host = document.getElementById("fork-rows");
+    if (!host) { return; }
+    host.textContent = "";
+    for (var i = 0; i < u04Forks.rows.length; i++) {
+      var fork = u04Forks.rows[i] || {};
+      var row = document.createElement("div");
+      row.className = "sub-row";
+      row.dataset.forkId = String(fork.id || "");
+      var mid = document.createElement("div");
+      mid.className = "mid";
+      var title = document.createElement("span");
+      title.className = "title";
+      // 名称由数据字段拼出来，不是把 url 塞进 href；两个字段都只进 textContent。
+      title.textContent = String(fork.owner || "—") + "/" + String(fork.name || "—");
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = "fork 于 " + u04Relative(fork.createdAt);
+      mid.appendChild(title);
+      mid.appendChild(meta);
+      row.appendChild(mid);
+      var href = u04ForkHref(fork.url);
+      var open = document.createElement(href ? "a" : "span");
+      open.className = "stat";
+      if (href) {
+        open.href = href;
+        open.setAttribute("rel", "noreferrer noopener");
+        open.target = "_blank";
+        open.textContent = "在浏览器打开 ↗";
+        open.title = String(fork.url || "");
+      } else {
+        // 不可打开的地址（javascript: / data: / ssh: …）：不写 href，按纯文本说明。
+        open.textContent = "地址不可打开";
+        open.title = "这个 url 不是可打开的网页地址（只认 https / http loopback），按纯文本显示";
+      }
+      row.appendChild(open);
+      host.appendChild(row);
+    }
+  }
+
+  function u04RenderForks() {
+    var supported = u04Forks.supported;
+    var rows = u04Forks.rows.length;
+    u04Text("forks-sub", supported
+      ? (rows + " 个 fork" + (u04Forks.nextCursor ? "（还有更多）" : ""))
+      : "适配器未声明 forks_read（G08）");
+    u04Set("forks-unsupported", supported);
+    u04Set("forks-empty", !(supported && rows === 0));
+    u04Set("forks-more", !(supported && !!u04Forks.nextCursor));
+    var box = document.getElementById("forks-box");
+    if (box) {
+      box.dataset.state = supported ? (rows ? "ready" : "empty") : "unsupported";
+      box.dataset.source = supported
+        ? "repo.forks · capability:forks_read"
+        : "repo.forks · capability:null（G08 / forks_read 未声明）";
+    }
+    u04RenderForkRows();
+  }
+
+  function u04LoadForks() {
+    if (!selectedRepoId) { return; }
+    var token = ++u04Tokens.forks;
+    var repoId = selectedRepoId;
+    u04Forks.loading = true;
+    u04Forks.loaded = false;
+    u04Forks.rows = [];
+    u04Forks.nextCursor = null;
+    u04Forks.capability = null;
+    u04Forks.supported = false;
+    u04Text("forks-sub", "正在读取…");
+    u04Set("forks-error", true);
+    // 换仓库时先把上一家的行与三种状态一起清掉：新仓库的答案回来之前，页面上不能留着旧行。
+    u04Set("forks-unsupported", true);
+    u04Set("forks-empty", true);
+    u04Set("forks-more", true);
+    var host = document.getElementById("fork-rows");
+    if (host) { host.textContent = ""; }
+    var box = document.getElementById("forks-box");
+    if (box) { box.dataset.state = "loading"; }
+    request("repo.forks", { repoId: repoId }, function (err, data) {
+      if (token !== u04Tokens.forks) { return; }
+      u04Forks.loading = false;
+      if (err) {
+        // 第四种状态：读取失败。沿用已有的错误块（带重试），**不**冒充「不支持」或「没有 fork」。
+        u04Set("forks-unsupported", true);
+        u04Set("forks-empty", true);
+        u04Set("forks-more", true);
+        u04Text("forks-sub", "读取失败");
+        var failed = document.getElementById("forks-box");
+        if (failed) { failed.dataset.state = "error"; }
+        u04Error("forks", err, u04LoadForks);
+        return;
+      }
+      var payload = data || {};
+      u04Forks.capability = typeof payload.capability === "string" ? payload.capability : null;
+      u04Forks.supported = u04Forks.capability === "forks_read";
+      u04Forks.rows = u04Forks.supported && Array.isArray(payload.forks) ? payload.forks : [];
+      u04Forks.nextCursor = payload.nextCursor ? String(payload.nextCursor) : null;
+      u04Forks.loaded = true;
+      u04RenderForks();
+    });
+  }
+
+  function u04LoadMoreForks() {
+    if (!selectedRepoId || !u04Forks.supported || !u04Forks.nextCursor) { return; }
+    var token = u04Tokens.forks;
+    var repoId = selectedRepoId;
+    var cursor = u04Forks.nextCursor;
+    u04Forks.loading = true;
+    request("repo.forks", { repoId: repoId, cursor: cursor }, function (err, data) {
+      if (token !== u04Tokens.forks) { return; }
+      u04Forks.loading = false;
+      if (err) { u04Error("forks", err, u04LoadForks); return; }
+      var payload = data || {};
+      // 续页只追加：能力位不会在同一个绑定上变，但真变了就按新的答案走（不拼旧行）。
+      u04Forks.capability = typeof payload.capability === "string" ? payload.capability : null;
+      u04Forks.supported = u04Forks.capability === "forks_read";
+      if (u04Forks.supported && Array.isArray(payload.forks)) {
+        u04Forks.rows = u04Forks.rows.concat(payload.forks);
+      }
+      u04Forks.nextCursor = payload.nextCursor ? String(payload.nextCursor) : null;
+      u04RenderForks();
+    });
+  }
+
   function u04SetInsPage(sub) {
     u04Insights.sub = sub;
     var links = document.querySelectorAll("#insNav [data-ins]");
@@ -2585,6 +2739,9 @@ SCRIPT: Final = """\
     u04PageState("insights", "loading");
     u04Set("ins-skel", false);
     u04ClearError("insights");
+    // U04-S44：forks 与 Insights 的其它数字是两条独立读（`repo.forks` 只对声明了
+    // `forks_read` 的绑定有内容）。它们各自带 token，失败也各自如实标出，互不拖累。
+    u04LoadForks();
     // 一页最多 100 条（caps）；Insights 的统计口径就是**这一页真实读到的** commit。
     request("repo.commits", { repoId: repoId, ref: undefined }, function (err, page) {
       if (token !== u04Tokens.insights) { return; }
@@ -2821,6 +2978,9 @@ SCRIPT: Final = """\
     if (actionsMore) {
       actionsMore.addEventListener("click", function () { u04LoadActions(true); });
     }
+    // U04-S44：forks 的续页。按钮只在 `nextCursor` 非空时出现，所以这一个监听就够。
+    var forksMore = document.getElementById("forks-more-btn");
+    if (forksMore) { forksMore.addEventListener("click", function () { u04LoadMoreForks(); }); }
     var issuesState = document.getElementById("issues-state");
     if (issuesState) {
       issuesState.addEventListener("change", function () {

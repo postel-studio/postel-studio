@@ -279,7 +279,7 @@ schema 还没迁完」的窗口——在窗口里 SIGKILL，下一任内核会�
 | 移动/桌面壳、i18n、自动更新、跨重启常驻会话 | 同上 | 页面是单页内联 JS，无构建链 |
 | 外部 MCP 客户端的 OAuth（U32） | M5 | 只有本机 bearer token 的内置 loopback MCP |
 | `submitReview`（在远端 approve/request changes，U31） | M5 · **G08 已落地** | 接口与 GitHub 实现已就绪（`submitReview(number, ReviewSubmission)` + `review` 能力）；M5 的 U31 只做页面与 RPC 接线 |
-| `listForks`（U04-S44） | M5（先扩 `RemoteAdapter` 接口） | Insights → Forks 只能如实说「这个适配器不暴露 fork 列表」 |
+| `listForks`（U04-S44） | M5 · **G08 + U04-S44 已落地** | 接口、GitHub 实现与 `repo.forks` 帧都就绪；Insights → Forks 画真实列表，本地绑定如实说「这个适配器不暴露 fork 列表」 |
 | 聊天侧 `approval.requested` producer（U05-S20） | M5（U05 的后续） | 审批卡不能一键跳到提交页；页面本身已存在 |
 | 密度 / 语言 / 时区 / 聊天偏好设置（U07-S19） | M5 | 控件存在但禁用并带 `M5` 标签，**不是**静默 no-op |
 | 生产级 Gitee/GitCode 适配器 | 新适配器 = 实现 15 个操作 + 过 conformance（[21](../design/21-prp-adapter-seam.md)） | seam 在，只有 GitHub + 本地两个实现 |

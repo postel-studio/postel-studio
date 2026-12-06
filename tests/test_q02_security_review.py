@@ -490,9 +490,18 @@ def test_g2_a_hostile_origin_url_never_reaches_the_href_sink(
     import re as _re
 
     href_targets = _re.findall(r"\.href = ([^;]+);", page)
-    assert sorted(href_targets) == ['"#"', "href"], href_targets
+    # Two data-driven sinks now, both fed by an allowlist: the About origin and the fork row
+    # (U04-S44). The assertion is on the **assignment targets**, so a third sink that assigns a
+    # bare server value (`.href = fork.url`, `.href = row.url`, …) still fails here.
+    assert sorted(href_targets) == ['"#"', "href", "href"], href_targets
     assert ".href = origin" not in page  # the shipped gap: a bare server value into href
+    assert ".href = fork.url" not in page and ".href = url" not in page
     assert "var href = u04SafeOriginHref(origin);" in page
+    # the fork link goes through its own wrapper, which re-uses the same allowlist and narrows
+    # it to web schemes (ssh / git@ are git addresses, not openable pages)
+    assert "var href = u04ForkHref(fork.url);" in page
+    assert "var safe = u04SafeOriginHref(url);" in page
+    assert 'return /^https?:\\/\\//i.test(safe) ? safe : "";' in page
     guard = page[page.index("function u04SafeOriginHref(") :]
     guard = guard[: guard.index("\n  }")]
     # the allowlist is https / loopback-http / ssh / git@ — and **no** script-capable scheme

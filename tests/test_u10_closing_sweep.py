@@ -127,13 +127,19 @@ def test_file_view_reads_repo_file_and_handles_binary_and_truncation() -> None:
     assert 'id="code-file-back"' in page
 
 
-def test_forks_is_the_one_ruled_deviation_and_names_the_owner() -> None:
-    """U04-S44（todo + gap）：没有 `listForks` 就说没有；不写「该仓库还没有被 fork」。"""
+def test_forks_reports_the_capability_instead_of_the_old_deviation() -> None:
+    """U04-S44（done，U04s44 翻的）：forks 现在读 `repo.forks`，三种状态由 `capability` 决定。
+
+    这一行原来钉的是 ruled deviation（「适配器没有 listForks，所以这一页不声称」）；那句话说
+    的仍然是实测事实，只是接手者从「M4 之后」变成了 G08 的能力位。页面测试在
+    `tests/test_u04s44_forks.py`，这里只钉住旧文案里**不能退回去**的那条纪律：
+    「该仓库还没有被 fork。」只在真的读到 0 条时出现，不能当成默认空态。
+    """
     page = _page()
     assert "这个适配器不暴露 fork 列表" in page
-    assert "RemoteAdapter" in page and "listForks" in page
-    assert "M4 之后" in page  # 接手者的名字（适配器接口的后续扩展）
-    assert "该仓库还没有被 fork。" not in page
+    assert "G08" in page and "listForks" in page and "forks_read" in page
+    assert 'request("repo.forks", { repoId: repoId }' in _js(page)
+    assert 'id="forks-empty"' in page and 'id="forks-unsupported"' in page
 
 
 # ---------------------------------------------------------------------------

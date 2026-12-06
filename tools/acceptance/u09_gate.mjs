@@ -47,7 +47,6 @@ const REPO_ROOT = resolve(HERE, "..", "..");
 
 /** 唯一允许未完成的两行；键是理由（打印出来，不许静默长胖）。 */
 export const ALLOWED_GAPS = {
-  "U04-S44": "forks：冻结的 RemoteAdapter 没有 listForks（M4 之后的适配器接口扩展）",
   "U05-S20": "聊天侧 approval.requested producer 缺失（聊天里的「查看提交」进不了提交页）",
 };
 

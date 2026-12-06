@@ -803,7 +803,9 @@ async function main() {
         .map((r) => r.textContent.replace(/\s+/g, " ").trim()),
       netwrap: document.getElementById("netwrap").children.length,
       deps: document.querySelector("#ins-deps .empty")?.textContent.trim() || "",
-      forks: document.querySelector("#ins-forks .empty")?.textContent.trim() || "",
+      // U04-S44：本地绑定下真正可见的是「不支持」那一块（`repo.forks` 的 capability:null）；
+      // 「该仓库还没有被 fork。」在另一个节点里，隐藏时不算数。
+      forks: document.getElementById("forks-unsupported")?.textContent.trim() || "",
       usage: Array.from(document.querySelectorAll("#ins-usage .statcard .v"))
         .map((v) => v.textContent),
       perf: document.querySelector("#ins-perf .empty")?.textContent.trim() || "",

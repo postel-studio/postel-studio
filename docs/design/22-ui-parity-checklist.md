@@ -103,7 +103,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U01b | drag+FLIP, `+` menu, create dialogs, right-panel collapse, toast | 37 | 0 | 37 | 33 | 4 |
 | U02 | Bot chat, group chat, repo Bots tab, send/stream/stop/scroll | 40 | 0 | 40 | 29 | 11 |
 | U03 | composer mentions → markers, interrupt, queue, retry | 12 | 0 | 12 | 0 | 12 |
-| U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 1 | 46 | 38 | 9 |
+| U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 0 | 47 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 1 | 19 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
 | U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 21 | 3 |
@@ -112,7 +112,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U11 | model panel: providers, per-model capabilities, real probe (issue #124) | 20 | 0 | 20 | 0 | 20 |
 | U12 | model picker in the composer and the Bot panel (issue #124 follow-up) | 12 | 0 | 12 | 0 | 12 |
 | U15 | add-repo dialog: system folder picker, path probe, block width | 18 | 0 | 18 | 0 | 18 |
-| **Total** | | **310** | **2** | **306** | **176** | **125** |
+| **Total** | | **310** | **1** | **307** | **176** | **125** |
 
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
@@ -126,7 +126,7 @@ Row counts are asserted against the tables in this file by `tools/acceptance/u00
 view, ruled `U01a-S21`/`S23` to the shipped semantics, split `U07-S19`, closed `U02-S08`/`U04-S31`,
 and fixed Q02's **G2** href sink. Row texts amended there are listed in
 [`issues/U10-closing-sweep.md`](issues/U10-closing-sweep.md) §2. After it: **260 rows, 2 `todo`
-(`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.**
+(`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.** **U04s44 then flipped `U04-S44` to `done`** (the `repo.forks` frame exists, so its `dom:`/`test:` proofs resolve), which also retires its slot in the gate's `ALLOWED_GAPS`: the table is now 310 rows, **1 `todo`** (`U05-S20`), 307 `done`, 2 `n/a`.
 
 ---
 
@@ -604,7 +604,7 @@ Covered by U02-S30…S33. One row here for the tab-level frame only.
 | U04-S41 | view | `#insNav` lists exactly 11 entries in this order: `Repository insights New`, `Pulse`, `Contributors`, `Community standards`, `Commits`, `Code frequency`, `Dependency graph`, `Network`, `Forks`, `Actions usage metrics`, `Actions performance metrics` (`P:1699–1711`); switching swaps one `.ins-page.on` (`P:2104–2114`). | `dom:u04_repo.mjs#U04-S41` | done |  |
 | U04-S42 | view | Shared insight components: `.stat-cards` `repeat(4,…)` gap 12px (`P:202`), `.statcard` label 12px / value 22px/600 `-.02em` / delta 12px; `.chart` box with header `.t` 14px/600 + `.p` 12px muted; `.bars` height `140px`, bars `--chart-bar`, radius `2px 2px 0 0`, `min-height:2px`, labels row 11px (`P:205–215`). | `test:tests/test_u04_repo_views.py#test_insight_components_follow_the_prototype_metrics` | done |  |
 | U04-S43 | view | `ins-commits` renders **52 bars** generated from real per-week counts (`#commitBars`, prototype loop at `P:2117–2122` is mock `Math.sin`), with month labels `2025-11 … 2026-11`. | `dom:u04_repo.mjs#U04-S43` | done | gap |
-| U04-S44 | view | Honest empties use the reference copy: `没有足够的数据生成此图。此仓库的 commit 数较少，或本周无提交。` (code frequency, `P:1787`), `本月暂无 Actions 运行数据。` (usage/perf, `P:1837`), and the network note `本仓库网络中没有分支或 fork 的提交。` (`P:1824`); `#netwrap` is empty when there is no graph (`P:2124`). **Forks is a ruled deviation, not done**: the frozen `RemoteAdapter` has no `listForks`, so the page says `这个适配器不暴露 fork 列表` and names the owner (**G01 冻结的适配器接口；M4 之后的扩展**). It does **not** render `该仓库还没有被 fork。` — that is a claim no frame can prove. | `dom:u10_sweep.mjs#U04-S44` | todo | gap：等适配器接口加上 `listForks` 才能翻 done |
+| U04-S44 | view | Honest empties keep the reference copy: `没有足够的数据生成此图。此仓库的 commit 数较少，或本周无提交。` (code frequency, `P:1787`), `本月暂无 Actions 运行数据。` (usage/perf, `P:1837`), and the network note `本仓库网络中没有分支或 fork 的提交。` (`P:1824`); `#netwrap` is empty when there is no graph (`P:2124`). **Forks is a real read with three states** (`repo.forks {repoId, cursor?}` → `{forks, nextCursor, capability}`). `capability: "forks_read"` means the adapter answered: rows show `owner/name` + relative `createdAt` + a link whose `href` comes from the safe-href helper (so `javascript:` never becomes a link) and `nextCursor` offers `加载更多`; the sentence `该仓库还没有被 fork。` is rendered **only** for a real zero-fork answer. `capability: null` (a local binding that does not declare `forks_read`, which is answered without calling the adapter) renders `这个适配器不暴露 fork 列表` plus the owner line (**G08 / `forks_read` / `listForks`**) and **never** claims the repository has no forks. | `dom:u10_sweep.mjs#U04-S44`; `test:tests/test_u04s44_forks_page.py#test_the_three_states_are_keyed_on_capability_alone` | done |  |
 | U04-S45 | state | Every insight number is real or the subpage shows its empty copy — `Pulse` cards at 0/0/0/1, `Actions usage` 0s and `—` for averages must come from data, never from the prototype's literals (`P:1741–1845`). | `dom:u04_repo.mjs#U04-S45` | done | spec-derived |
 | U04-S46 | view | 11 subpages all exist and are reachable; a missing subpage is a gate failure (doc 15 §12: "11 Insights subpages switchable with real empty-state copy"). | `dom:u04_repo.mjs#U04-S46` | done |  |
 | U04-S47 | animation | List-row hover transitions: `.sub-row`, `.inbox-row`, `.iss`, `.rkb-subrow` use `background .12s linear` (`P:641`); PR/Inbox/Actions rows also `--row-hover` on hover (`P:340`, `P:380`, `P:183`). | `dom:u04_repo.mjs#U04-S47` | done |  |
