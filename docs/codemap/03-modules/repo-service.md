@@ -40,28 +40,29 @@ V01 的「绑定仓库 → 列表 → 读代码」：把 **PRP 适配器**（G06
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `RepoReadAdapter` | 104 | 服务需要的 PRP **读**操作 Protocol；`LocalGitAdapter` 与 G02 `GitHubService` 都满足 | `RepoService` 的工厂类型 |
-| `_WriteSurface` | 149 | 三个 capability 门控写的 Protocol（G06 实现为 `forbidden`；G04/G08 才给 GitHub）；`submit_review` 收 `ReviewSubmission`（G08 D3） | `RepoService._write_surface` |
-| `RepoServiceError` | 173 | 类型化失败：`code` / `message` / `field` / `retryable` / `kind` | D04 的帧映射、测试 |
-| `_default_github_adapter` | 219 | 生产 GitHub 工厂：`open_github_service`（G02，凭据/状态根在调用时才读） | `RepoService.__init__` |
-| `commits()` | 277 | `listCommits` + G01 cursor（空仓库 → 空页） | U04 Code 页 |
-| `RepoService` | 326 | 服务类；构造函数注入 `RepoBindingStore` + 两个适配器工厂 + `clock` | D04、U04、测试 |
-| `bind()` | 347 | 显式 `remote_kind` 绑定：本地/GitHub 先验证后落库，幂等返回 `reused` | D04 `repo.bind` |
-| `unbind()` | 497 | 只删行；子表有引用 → `WORKTREE_CONFLICT` | D04 `repo.unbind` |
-| `branches()` | 514 | `listRefs`（分支 + 标签） | U04 Code 页 |
-| `_local_root()` | 844 | G06 适配器验证 + S3 D2 根校正（子目录 → 根、裸仓库返回自身） | `bind` |
-| `_repo_entity()` | 862 | `Repo` 实体：`repo_id(str(root))`、origin、本地 HEAD 分支、`added_at` | `bind` |
-| `_github_binding()` | 874 | `normalize_origin` 取 owner/name → `get_repo()` 验证 → `RepoBinding` | `bind` |
-| `_reader()` | 897 | 按**存储的** `remote_kind` 选适配器（D2；绝不从 URL 猜） | 所有读/写 |
-| `_write_surface()` | 907 | `require_capability` → 转发；能力未声明时 `forbidden` 在任何请求之前（G06 本地全拒；G04/G08 之后 GitHub 的 comment/PR/review 放行） | 三个写方法 |
-| `_read_adapter()` | 928 | 本地绑定先 `gitops.is_usable_repo`（删掉/移走 → `REPO_NOT_BOUND`） | 所有读 |
-| `_missing_ref()` | 943 | `not_found` 分类：空仓库 → 空态；ref 存在 → 数据缺失；ref 不存在 → `BAD_REF` | 树/README/文件/提交 |
-| `BAD_CWD` … `INTERNAL` | 69-80 | 本模块**可能**发出的 07 §1.3 码（不加新码）；`_MESSAGES` 给常量文案 | D04（原样填 `error.code`）、`tests/test_repo_service.py::test_every_service_error_code_is_in_the_07_contract` |
-| `list()` / `get()` | 277 / 284 | 已绑定列表 / 单条（缺失 → `REPO_NOT_BOUND`） | D04 `repo.list/get` |
-| `tree()` / `readme()` / `file()` | 322 / 336 / 349 | 递归扁平树、根 README（`None` 空态）、按 ref 读文本 | U04 Code 页 |
-| `pull_requests()` / `issues()` | 379 / 395 | PR/issue 页；本地仓库诚实空页（G06 D11） | U04 PR/Issues 页 |
-| `post_comment()` / `create_pull_request()` / `submit_review()` | 410 / 421 / 435 | 写操作：先过 `require_capability`（G01 的事实源）再转发，绝不自己判能力；`submit_review` 保留 `(number, event, body)` 的**应用面**签名、在接缝处装 `ReviewSubmission`（G08 D3） | D04/U04/U31；GitHub 的三个写口 G04/G08 都已实现 |
-| `_bind_error()` / `_adapter_error()` | 575 / 587 | PRP 7 类错误 → 07 §1.3 码的**唯一**投影点；cursor `conflict` → `INVALID_PARAMS` | 全部错误路径 |
+| `RepoReadAdapter` | 105 | 服务需要的 PRP **读**操作 Protocol；`LocalGitAdapter` 与 G02 `GitHubService` 都满足 | `RepoService` 的工厂类型 |
+| `_WriteSurface` | 155 | 三个 capability 门控写的 Protocol（G06 实现为 `forbidden`；G04/G08 才给 GitHub）；`submit_review` 收 `ReviewSubmission`（G08 D3） | `RepoService._write_surface` |
+| `RepoServiceError` | 179 | 类型化失败：`code` / `message` / `field` / `retryable` / `kind` | D04 的帧映射、测试 |
+| `_default_github_adapter` | 225 | 生产 GitHub 工厂：`open_github_service`（G02，凭据/状态根在调用时才读） | `RepoService.__init__` |
+| `commits()` | 758 | `listCommits` + G01 cursor（空仓库 → 空页） | U04 Code 页 |
+| `forks()` | 790 | G08 的**可选读** `listForks` + G01 cursor（能力由帧判，见 D1）；适配器仍然自己 `require_capability` | U04-S44 Forks 页 |
+| `RepoService` | 332 | 服务类；构造函数注入 `RepoBindingStore` + 两个适配器工厂 + `clock` | D04、U04、测试 |
+| `bind()` | 353 | 显式 `remote_kind` 绑定：本地/GitHub 先验证后落库，幂等返回 `reused` | D04 `repo.bind` |
+| `unbind()` | 503 | 只删行；子表有引用 → `WORKTREE_CONFLICT` | D04 `repo.unbind` |
+| `branches()` | 520 | `listRefs`（分支 + 标签） | U04 Code 页 |
+| `_local_root()` | 867 | G06 适配器验证 + S3 D2 根校正（子目录 → 根、裸仓库返回自身） | `bind` |
+| `_repo_entity()` | 885 | `Repo` 实体：`repo_id(str(root))`、origin、本地 HEAD 分支、`added_at` | `bind` |
+| `_github_binding()` | 897 | `normalize_origin` 取 owner/name → `get_repo()` 验证 → `RepoBinding` | `bind` |
+| `_reader()` | 920 | 按**存储的** `remote_kind` 选适配器（D2；绝不从 URL 猜） | 所有读/写 |
+| `_write_surface()` | 930 | `require_capability` → 转发；能力未声明时 `forbidden` 在任何请求之前（G06 本地全拒；G04/G08 之后 GitHub 的 comment/PR/review 放行） | 三个写方法 |
+| `_read_adapter()` | 951 | 本地绑定先 `gitops.is_usable_repo`（删掉/移走 → `REPO_NOT_BOUND`） | 所有读 |
+| `_missing_ref()` | 966 | `not_found` 分类：空仓库 → 空态；ref 存在 → 数据缺失；ref 不存在 → `BAD_REF` | 树/README/文件/提交 |
+| `BAD_CWD` … `INTERNAL` | 74-85 | 本模块**可能**发出的 07 §1.3 码（不加新码）；`_MESSAGES` 给常量文案 | D04（原样填 `error.code`）、`tests/test_repo_service.py::test_every_service_error_code_is_in_the_07_contract` |
+| `list()` / `get()` | 445 / 452 | 已绑定列表 / 单条（缺失 → `REPO_NOT_BOUND`） | D04 `repo.list/get` |
+| `tree()` / `readme()` / `file()` | 529 / 543 / 556 | 递归扁平树、根 README（`None` 空态）、按 ref 读文本 | U04 Code 页 |
+| `pull_requests()` / `issues()` | 774 / 807 | PR/issue 页；本地仓库诚实空页（G06 D11） | U04 PR/Issues 页 |
+| `post_comment()` / `create_pull_request()` / `submit_review()` | 822 / 833 / 847 | 写操作：先过 `require_capability`（G01 的事实源）再转发，绝不自己判能力；`submit_review` 保留 `(number, event, body)` 的**应用面**签名、在接缝处装 `ReviewSubmission`（G08 D3） | D04/U04/U31；GitHub 的三个写口 G04/G08 都已实现 |
+| `_bind_error()` / `_adapter_error()` | 992 / 1004 | PRP 7 类错误 → 07 §1.3 码的**唯一**投影点；cursor `conflict` → `INVALID_PARAMS` | 全部错误路径 |
 
 ## 符号表（`storage/repo_bindings.py`）
 

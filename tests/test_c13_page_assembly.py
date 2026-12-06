@@ -34,8 +34,11 @@ from postel_studio.web.assets import (
 )
 
 #: 拆分前后由 `render_index` 用同一组固定参数算出的两个哈希（PR 里也贴了）。
-INDEX_SHA256 = "b7b26c359e550a285a381563c5d580dc137ebcaed22ea7f71b3efd7613078744"
-RENDERED_SHA256 = "925dc222962a18a9f7e0fc0f5b6730cccc4e13c9d81dbce5d78adc04d69d3d91"
+#: C13 的基线是 `b7b26c3…` / `925dc22…`（纯搬移，一个字节没动）。**U04-S44** 是拆分后第一刀
+#: 真正改页面字节的切片（Insights → Forks 的三种状态），哈希随这一刀一起更新；它们守的是
+#: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
+INDEX_SHA256 = "5b59641cfc9d678bce4991289862d89bc14bf4505d190f82d5b67b9d97885927"
+RENDERED_SHA256 = "fefbcf3156f723856b01dc39ce39ec49cb1196a5a8336fe228bfeb3fa6858764"
 
 EXPECTED = (
     (shell, "HEAD"),

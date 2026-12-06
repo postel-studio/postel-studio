@@ -190,6 +190,9 @@ class Providers:
     # a *registered* UNKNOWN_METHOD instead of raising AttributeError.
     repo_file: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_stats: Callable[[dict[str, object]], object] = _unregistered_provider
+    # U04-S44: G08's optional fork read. Its own field (never shared with another route) so the
+    # one-provider-per-route check keeps describing the table.
+    repo_forks: Callable[[dict[str, object]], object] = _unregistered_provider
     remote_issue_list: Callable[[dict[str, object]], object] = _unregistered_provider
     task_list: Callable[[dict[str, object]], object] = _unregistered_provider
     repo_readme: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -403,6 +406,8 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.repo_file(params)
     if method == "repo.stats":  # D07: the bounded Insights numbers, from local git
         return providers.repo_stats(params)
+    if method == "repo.forks":  # U04-S44: G08's forks read, capability-reporting
+        return providers.repo_forks(params)
     if method == "repo.update":
         return providers.repo_update(params)
     if method == "repo.unbind":

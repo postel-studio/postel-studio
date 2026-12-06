@@ -540,17 +540,34 @@ async function main() {
     await snap("08-security-policy", shots);
 
     // =====================================================================
-    // U04-S44：forks 是 ruled deviation
+    // U04-S44：forks 的三种状态。这里选的是**本地**绑定：`capability: null`，
+    // 所以页面只能说「这个适配器不暴露 fork 列表」，绝不能说「该仓库还没有被 fork」。
     // =====================================================================
     await openTab(page, "insights");
     await waitPage(page, "insights", ["ready", "empty"]);
     await page.evaluate(() => document.querySelector('#insNav [data-ins="forks"]').click());
-    await sleep(300);
-    const forks = await page.evaluate(() => document.getElementById("forks-box").textContent
-      .replace(/\s+/g, " ").trim());
-    check("U04-S44 Forks 说「这个适配器不暴露 fork 列表」并指名 G01 / M4 之后",
-      forks.includes("这个适配器不暴露 fork 列表") && forks.includes("RemoteAdapter")
-        && forks.includes("M4 之后") && forks.includes("listForks"), forks);
+    // `repo.forks` 是独立的一次读：等它落地（data-state 离开 idle），不靠固定 sleep。
+    await page.waitForFunction(
+      () => document.getElementById("forks-box").dataset.state !== "idle",
+      { timeout: 10000 });
+    const forks = await page.evaluate(() => {
+      const box = document.getElementById("forks-box");
+      return {
+        state: box.dataset.state,
+        text: box.textContent.replace(/\s+/g, " ").trim(),
+        emptyHidden: document.getElementById("forks-empty").hidden,
+        unsupportedHidden: document.getElementById("forks-unsupported").hidden,
+        rows: document.querySelectorAll("#fork-rows .sub-row").length,
+        sub: document.getElementById("forks-sub").textContent,
+      };
+    });
+    check("U04-S44 Forks：本地绑定说「这个适配器不暴露 fork 列表」并指名 G08 / forks_read",
+      forks.state === "unsupported"
+        && forks.text.includes("这个适配器不暴露 fork 列表")
+        && forks.text.includes("G08") && forks.text.includes("forks_read")
+        && forks.text.includes("listForks")
+        && forks.unsupportedHidden === false && forks.emptyHidden === true
+        && forks.rows === 0, forks);
     await snap("09-forks", shots);
 
     // =====================================================================

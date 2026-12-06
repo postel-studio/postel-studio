@@ -107,6 +107,13 @@ STATS = Payload(
 # D07 §4.14.4: `issue` — six fields; `author` is the login, like `pr.author`.
 ISSUE = Payload(("number", "title", "body", "state", "labels", "author"), exact=True)
 ISSUE_LIST = Payload(("issues", "nextCursor"), exact=True, nested={"issues": Array(ISSUE)})
+# U04-S44 §4.14.5: a `fork` row is G08's `ForkSummary` in camelCase — five fields, no GitHub
+# payload. `capability` is always present and is `null` when the binding does not declare
+# `forks_read` (that is the whole "unsupported vs empty" answer, so the key cannot be optional).
+FORK = Payload(("id", "owner", "name", "url", "createdAt"), exact=True)
+FORK_LIST = Payload(
+    ("forks", "nextCursor", "capability"), exact=True, nested={"forks": Array(FORK)}
+)
 # D07 §4.14.4: a `task.list` row is the `task` payload plus `repoId` / `durationMs`. Every field is
 # present (null when there is nothing to say): a row whose key set shrinks would break the table.
 TASK_ROW = Payload(
@@ -761,6 +768,15 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         "§4.14.1",
         Payload(("commits", "nextCursor"), exact=True, nested={"commits": Array(COMMIT)}),
     ),
+    # U04-S44: a local checkout declares no `forks_read`. The frame answers `capability: null`
+    # without calling the adapter — `forks: []` here is *not* "this repo has no forks".
+    Case(
+        "repo.forks",
+        {"repoId": "$repoId"},
+        "§4.14.5",
+        FORK_LIST,
+        note="local binding: capability null, and the adapter is never asked",
+    ),
     Case("repo.branches", {"repoId": "$repoId"}, "§4.5", Array(BRANCH)),
     # -- D07: the read frames the repo views lacked --------------------------
     Case(
@@ -807,6 +823,15 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         "§4.14.4",
         ISSUE_LIST,
         note="page 2 of the same query: the cursor is opaque and page-bound",
+    ),
+    # U04-S44: the forks read. The GitHub binding declares `forks_read`, so the frame really reads
+    # (three deterministic forks from the loopback server) and names the capability that let it.
+    Case(
+        "repo.forks",
+        {"repoId": "$remoteRepoId"},
+        "§4.14.5",
+        FORK_LIST,
+        note="capability:'forks_read' + the adapter's real fork page (G08 D1)",
     ),
     Case(
         "repo.bind",

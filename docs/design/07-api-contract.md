@@ -1104,6 +1104,50 @@ origin 仓库（`tasks` 表没有 `repo_id` 列，doc 18 §2.3），没有 origi
 | `audit.list`：`repoId` 未绑定 | `REPO_NOT_BOUND` |
 | `audit.list`：审计文件存在但读不出来 | `INTERNAL` |
 
+### 4.14.5 U04-S44 追加：`repo.forks`（G08 的第一个可选读，新增行）
+
+> 本节的正文由 U04-S44 追加；§1–§4、§4.14.1–§4.14.4 的原文未改动。命名与包络沿用 §1，
+> 字段 `camelCase`。**没有新错误码、没有新事件、没有 schema 变更**：G08 已把 `list_forks`
+> 与 `Capability.FORKS_READ`（`forks_read`）加进适配器面，这一节只把它接成页面能读的帧。
+> 规格与决议见 [U04s44-forks](issues/U04s44-forks.md)。
+
+#### 方法
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| repos | `repo.forks` | `repoId, cursor?` | `{forks, nextCursor, capability}` |
+
+`fork`：`id, owner, name, url, createdAt` —— G08 `ForkSummary` 的五个字段（**恰好**五个；`node_id`
+/ `forks_count` / `parent` / `permissions` 是平台载荷，不进协议）。`id` 是 **fork 仓库**的平台 id
+（不透明，绝不解析）；`owner` 是 fork 所有者的登录名；`name` 是 fork 的仓库名；`url` 是适配器
+给的规范网页地址（**原样转发**，渲染层负责只把可打开的地址写进 `href`）；`createdAt` 是
+ISO-8601 UTC。
+
+`capability`：**授权这次读的能力位**（今天的唯一值是 `"forks_read"`），或 `null`。`null` 表示
+这个绑定**没有声明**该能力，于是这次读**没有发生**：适配器没被调用（本地绑定不起 git 子进程，
+GitHub 绑定不发 HTTP），`forks: []` 因此不是「该仓库没有 fork」的断言。页面靠这一个可空字符串
+区分「不支持」与「支持但为空」——**不是**「空列表 + 一个布尔」，两个信号会互相矛盾
+（见本节开头的规格链接 §1 D1）。
+
+`nextCursor`：不透明 base64url，`null` = 末页；与 `repo.commits` 同形（G01 D8）。游标**属于该
+查询**，外来游标是 `INVALID_PARAMS`。
+
+#### caps（U04-S44 追加）
+
+`cursor` ≤ 4096 字符；每页条数由适配器决定（GitHub 用其 `per_page`，fake 用 fixture 的页大小
+2），帧**不夹紧、不补页**。不设「最多 N 个 fork」的总量上限：fork 列表是分页的，第一页就是
+第一页。
+
+#### 错误码
+
+| 情形 | 码 |
+|---|---|
+| `repo.forks`：`repoId` 缺失/不是字符串，或 `cursor` 越界 | `INVALID_PARAMS` |
+| `repo.forks`：`cursor` 不属于该查询（`conflict`） | `INVALID_PARAMS` |
+| `repo.forks`：`repoId` 未绑定，或本地路径已不可用 | `REPO_NOT_BOUND` |
+| `repo.forks`：声明了 `forks_read` 但适配器拒绝 / 远端 403 | `PERMISSION_DENIED` |
+| `repo.forks`：远端 404 / 凭据失效 / 限流 / 网络 / 载荷坏 | `REPO_NOT_BOUND` / `REMOTE_AUTH` / `BUSY` / `ADAPTER_UNAVAILABLE` / `INTERNAL`（G01 既有投影） |
+
 ### 4.15 D08 追加：模型提供商 / 模型（schema v11，issue #124）
 
 > 本节的正文由 D08 追加；§1–§4、§4.14 的原文未改动（§1.3 只**新增**一行 `PROVIDER_AUTH`）。

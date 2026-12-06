@@ -32,9 +32,9 @@ from postel_studio.domain.repos import (
     UnbindOutcome,
 )
 from postel_studio.native_dialog import PickResult
-from postel_studio.remote import Commit, Page, Readme, TreeEntry
+from postel_studio.remote import Commit, ForkSummary, Page, Readme, TreeEntry
 from postel_studio.remote.github.adapter import GITHUB_PLATFORM_CAPABILITIES
-from postel_studio.remote.types import READ_ONLY_CAPABILITIES, Capabilities
+from postel_studio.remote.types import READ_ONLY_CAPABILITIES, Capabilities, Capability
 from postel_studio.repo_service import RepoFileView, RepoServiceError, RepoStats
 from postel_studio.security.redact import redact_url
 
@@ -211,6 +211,32 @@ class RepoRpc:
             "nextCursor": page.next_cursor,
         }
 
+    def forks(self, params: dict[str, object]) -> dict[str, object]:
+        """`repo.forks {repoId, cursor?}` — the Insights Forks subpage (U04-S44).
+
+        `capability` is the read's own account of whether it happened: ``"forks_read"`` when the
+        binding declares G08's optional-read flag and the page was really read, ``null`` when it
+        does not — and in that case the adapter is **not called at all** (no git command, no
+        HTTP request; G08 D4's "answerable without calling"). The empty list in that answer is
+        therefore not a claim that the repository has no forks: one nullable string distinguishes
+        "unsupported" from "supported and empty", and there is no second boolean to disagree with
+        it (spec `docs/design/issues/U04s44-forks.md` D1/D2).
+        """
+        bound = self._require(params)
+        cursor = protocol.optional_text(params, "cursor", max_chars=4096)
+        capability = Capability.FORKS_READ.value
+        if capability not in declared_capabilities(bound):
+            return {"forks": [], "nextCursor": None, "capability": None}
+        try:
+            page = self._service.forks(bound.repo_id, cursor)
+        except RepoServiceError as exc:
+            raise project_service_error(exc) from None
+        return {
+            "forks": [_fork_payload(fork) for fork in page.items],
+            "nextCursor": page.next_cursor,
+            "capability": capability,
+        }
+
     def file(self, params: dict[str, object]) -> dict[str, object]:
         """`repo.file {repoId, ref?, path}` — one file at a ref (D07 D1).
 
@@ -335,6 +361,8 @@ class RepoServiceLike(Protocol):
         self, repo_id: str, ref: str | None = None, cursor: str | None = None
     ) -> Page[Commit]: ...
 
+    def forks(self, repo_id: str, cursor: str | None = None) -> Page[ForkSummary]: ...
+
     def file_view(
         self, repo_id: str, path: str, ref: str | None = None, *, max_bytes: int = ...
     ) -> RepoFileView: ...
@@ -380,6 +408,17 @@ def _commit_payload(commit: Commit) -> dict[str, object]:
         "author": {"login": commit.author.login, "displayName": commit.author.display_name},
         "date": commit.date,
         "parents": list(commit.parents),
+    }
+
+
+def _fork_payload(fork: ForkSummary) -> dict[str, object]:
+    """G08 D2's five fields in camelCase — the PRP shape, never GitHub's fork payload."""
+    return {
+        "id": fork.id,
+        "owner": fork.owner,
+        "name": fork.name,
+        "url": fork.url,
+        "createdAt": fork.created_at,
     }
 
 

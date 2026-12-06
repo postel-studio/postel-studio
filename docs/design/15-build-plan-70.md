@@ -371,7 +371,7 @@ this section against them.
 | Item | Reason | Recorded |
 |---|---|---|
 | U31 `submitReview` (PR review/approve on the remote) | doc 20 U31 default: M5; comments + PR creation only | [20 §2](20-design-freeze.md) |
-| `U04-S44` forks (`listForks`) | G01's frozen `RemoteAdapter` has 15 operations and no fork read; extending the adapter interface is an M5 change, not a page change | [22](22-ui-parity-checklist.md) row `U04-S44`, parity gate allowed list |
+| `U04-S44` forks (`listForks`) | G01's frozen `RemoteAdapter` has 15 operations and no fork read; extending the adapter interface is an M5 change, not a page change — **landed**: G08 added the read + `forks_read`, U04s44 added `repo.forks` and flipped the row to `done` | [22](22-ui-parity-checklist.md) row `U04-S44`, [G08](issues/G08-adapter-surface.md), [U04s44](issues/U04s44-forks.md) |
 | `U05-S20` chat-side `approval.requested` producer | the submission page exists; the one-click entry from the chat approval card needs a producer in the run event path — U05's follow-on | [22](22-ui-parity-checklist.md) row `U05-S20`, parity gate allowed list |
 | `U07-S19` density / language / timezone / chat preferences | no server key exists in the v10 settings schema; controls stay disabled with an `M5` tag (Q13 ruling) | [U07](issues/U07-settings.md), [22](22-ui-parity-checklist.md) |
 | 导入智能体 (import an existing agent) | disabled entry with an `M5` tag (U01b user ruling) — no importer, no silent no-op | [U01b](issues/U01b-shell-motion.md) |
