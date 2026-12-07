@@ -839,23 +839,28 @@ async function main() {
     // 就 return），用户只看到模型在道歉。这一节用真内核、真审批门、真 bot.update 证明：
     // 行在、行说「审批策略拒绝」、行点名是哪个模式拒的、行**不是**红的「失败」。
     // =====================================================================
-    const botId = await page.evaluate(() => {
-      const row = document.querySelector("#rail-bots-list .cbot.sel")
-        || Array.from(document.querySelectorAll("#rail-bots-list .cbot"))
-          .find((r) => (r.querySelector(".nm") || {}).textContent === "builder");
-      return row ? String(row.dataset.railBotId || "") : "";
+    // 走**用户的路**：右栏 → 设置 → 审批模式那一行，点两下从「询问」转到「从不询问」
+    // （`botApprovalRow` 的三态轮换，一次 `bot.update` 真帧）。测试装置不替用户改配置。
+    const modeSet = await page.evaluate(async () => {
+      const tab = document.querySelector('#bot-tabs .rkb-tab[data-rtab="settings"]');
+      if (tab) tab.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const row = document.querySelector("[data-bot-approval]");
+      if (!row) return "no-approval-row";
+      const label = () => (row.querySelector(".v") || {}).textContent || "";
+      if (label().includes("询问") && !label().includes("从不")) {
+        row.click();                        // ask → auto
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      if (label().includes("自动")) {
+        row.click();                        // auto → never
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      return label();
     });
-    const modeSet = await page.evaluate(async (id) => {
-      if (!id) return "no-bot-id";
-      return new Promise((resolve) => {
-        request("bot.update", { botId: id, approvalMode: "never" }, (err) => {
-          resolve(err ? String(err) : "ok");
-        });
-      });
-    }, botId);
-    check("U24-S01 前置：真帧把 Bot 的审批模式改成「从不询问」（bot.update）",
-      modeSet === "ok", { botId, modeSet });
-    await typeAndSend(page, "rkc-input", "请用工具写个文件（这一跑会被审批策略拒绝）");
+    check("U24-S01 前置：右栏那一行把审批模式转成「从不询问」（真 bot.update）",
+      String(modeSet).includes("从不询问"), { modeSet });
+    await typeAndSend(page, "rkc-input", "跑个命令吧，这一跑会被审批策略拒绝");
     await page.waitForFunction(() => {
       const rows = Array.from(document.querySelectorAll("#bot-thread .rkb-act-row"));
       return rows.some((r) => ((r.querySelector(".res") || {}).textContent || "") === "审批策略拒绝");
@@ -895,13 +900,11 @@ async function main() {
       denial && denial.note.includes("内核的审批门拒绝了这次调用")
         && denial.note.includes("从不询问") && denial.note.includes("询问"), denial);
     await snap("04b-denied-tool-row", shots);
-    // 收尾：把模式改回「询问」，后面的用例仍按原来的审批行为跑。
-    await page.evaluate(async (id) => {
-      if (!id) return;
-      await new Promise((resolve) => {
-        request("bot.update", { botId: id, approvalMode: "ask" }, () => resolve(true));
-      });
-    }, botId);
+    // 收尾：转回「询问」（never → ask 正好一步），后面的用例仍按原来的审批行为跑。
+    await page.evaluate(async () => {
+      const row = document.querySelector("[data-bot-approval]");
+      if (row) { row.click(); await new Promise((r) => setTimeout(r, 400)); }
+    });
 
     // 停止：慢回复，中途按停止
     await typeAndSend(page, "rkc-input", "慢一点说，注意按停止");
