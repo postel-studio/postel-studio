@@ -483,7 +483,7 @@ SCRIPT: Final = """\
       else if (action === "group") { openGroupDialog(); }
       else if (action === "folder") { openFolderDialog(); }
       else if (action === "repo") { openRepoDialog(); }
-      // `import`（disabled）不会走到这里：Q12 的裁决是「禁用条目 + M5 标签」，不是占位 toast。
+      else if (action === "import") { openImportDialog(); }   // U22：真实导入流程（Q12 已解禁）
     });
     document.addEventListener("click", function (ev) {
       if (newMenu.hidden) { return; }
@@ -501,6 +501,7 @@ SCRIPT: Final = """\
     "data-close-group": "group-modal",
     "data-close-folder": "folder-modal",
     "data-close-repo": "addrepo-modal",
+    "data-close-import": "import-modal",  // U22 · 导入智能体
     "data-close-dispatch": "dispatch-modal",  // U06 · 派活弹窗复用同一套关闭路径
     "data-close-provider": "provider-modal"   // U11 · 添加/编辑模型提供商（在设置面板之上）
   };
@@ -553,7 +554,7 @@ SCRIPT: Final = """\
     // U11：`provider-modal` 排在最前——它可以从设置面板里弹出来，是**最上面**那一层；
     // Escape / Tab 该先归它，否则键盘用户会一按 Escape 就把底下的设置面板关掉。
     var ids = ["provider-modal", "newbot-modal", "group-modal", "folder-modal",
-               "addrepo-modal", "dispatch-modal"];
+               "addrepo-modal", "import-modal", "dispatch-modal"];
     for (var i = 0; i < ids.length; i++) {
       var dlg = dialogById(ids[i]);
       if (dlg && !dlg.hidden && !dlg.classList.contains("closing")) { return dlg; }

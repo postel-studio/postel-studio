@@ -15,7 +15,7 @@
  *   S03 拖到折叠分组上先展开 · S04 FLIP 首帧位移/末帧归零/过渡值 · S05 .dragging
  *   S06 .drop-hover · S07 落点 25%/75% · S08 grab/grabbing · S09 跨类型拒绝
  *   S11 拖完不选中 · S12 键盘 Alt+↑/↓ 与 Alt+Shift+↑/↓
- *   S13–S18 菜单开关/五条/几何/入场动画/键盘与搜索过滤/条目接线 + 导入禁用 M5
+ *   S13–S18 菜单开关/五条/几何/入场动画/键盘与搜索过滤/条目接线 + 导入入口（U22 解禁）
  *   S19–S30 弹窗居中(两档视口)/宽度/入场动画/退出动画/三条关闭路径/焦点/群聊校验/显示已选/
  *            分组创建/仓库创建/新建 Bot（含 `<img src=x onerror=…>` 字面量）
  *   S31–S35 右栏收起 → 对话列实测变宽 ≥340px / 过渡值 / Code 页 About 消失 / 刷新保持 / 死规则不在
@@ -311,6 +311,11 @@ async function main() {
 
   const repoMain = await makeRepo(work, "postel-demo");
   const repoSecond = await makeRepo(work, "LinkStudio");
+  // U22：真实导入源 —— 一个含 charter.md 的目录（与产品自己写的格式相同）。
+  const importSource = join(work, "import-src", "imported-agent");
+  await mkdir(importSource, { recursive: true });
+  await writeFile(join(importSource, "charter.md"),
+    "# imported-agent\n\n## 身份\n\nU22 浏览器验收源。\n", "utf8");
   let kernel = await startKernel(stateHome);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
@@ -635,6 +640,7 @@ async function main() {
         glyphWidth: i.querySelector(".mi") ? getComputedStyle(i.querySelector(".mi")).width : "",
         disabled: i.disabled,
         ariaDisabled: i.getAttribute("aria-disabled"),
+        title: i.getAttribute("title") || "",
       }));
       return {
         hidden: menu.hidden,
@@ -658,7 +664,7 @@ async function main() {
       menuOpen.items.length === 5
         && menuOpen.items.map((i) => i.action).join(",") === "bot,import,group,folder,repo"
         && menuOpen.items[0].label === "+新建 Bot"
-        && menuOpen.items[1].label === "⇩导入智能体M5"
+        && menuOpen.items[1].label === "⇩导入智能体"
         && menuOpen.items[2].label === "◎新建群聊"
         && menuOpen.items[3].label === "▣新建分组"
         && menuOpen.items[4].label === "▤添加仓库",
@@ -690,10 +696,13 @@ async function main() {
         && /\bboth\b/.test(menuRule.animation || ""),
       { animation: menuOpen.animation, rule: menuRule });
     check("S17 打开后焦点在搜索框", menuOpen.focus === "newmenu-search", menuOpen.focus);
-    check("S18 / Q12 `导入智能体` 是禁用条目 + M5 标签（不是占位 toast）",
-      menuOpen.items[1].disabled === true && menuOpen.items[1].ariaDisabled === "true"
-        && menuOpen.m5 === "M5",
-      { disabled: menuOpen.items[1].disabled, m5: menuOpen.m5 });
+    check("S18 / Q12 / U22 `导入智能体` 已解禁：不是 disabled、没有 M5 标签、没有占位 title",
+      menuOpen.items[1].disabled === false
+        && menuOpen.items[1].ariaDisabled === null
+        && menuOpen.m5 === ""
+        && !String(menuOpen.items[1].title || "").includes("M5"),
+      { disabled: menuOpen.items[1].disabled, ariaDisabled: menuOpen.items[1].ariaDisabled,
+        m5: menuOpen.m5, title: menuOpen.items[1].title });
     await snap("02-newmenu-dark", shots);
 
     // S17：搜索真的筛（Q4）
@@ -1534,6 +1543,64 @@ async function main() {
     check("U01b-S07 落在目标行 75%（中位线以下）→ 松手前插在它后面",
       Boolean(mid75) && mid75.indexOf("scratch") > mid75.indexOf("maintainer"), mid75);
     await sleep(600);
+
+    // =====================================================================
+    // U22：导入智能体 —— 入口解禁后是**真的**（弹窗 + `bot.import.inspect` + `bot.import`）
+    // =====================================================================
+    await openMenu(page);
+    await page.evaluate(() => document.querySelector('.newmenu-item[data-new="import"]').click());
+    await sleep(420);
+    const importOpen = await page.evaluate(() => ({
+      hidden: document.getElementById("import-modal").hidden,
+      menuHidden: document.getElementById("newmenu").hidden,
+      focus: document.activeElement.id,
+      goDisabled: document.getElementById("import-go").disabled,
+      inputValue: document.getElementById("import-path").value,
+    }));
+    check("U22-S01 点「导入智能体」→ #import-modal 打开、焦点在源文件夹、导入按钮先禁用",
+      importOpen.hidden === false && importOpen.menuHidden === true
+        && importOpen.focus === "import-path" && importOpen.goDisabled === true
+        && importOpen.inputValue === "",
+      importOpen);
+    // 打开时不发写帧：先看左栏 Bot 数量，再填路径（预览只读）。
+    const botsBefore = await page.evaluate(
+      () => document.querySelectorAll("#rail-bots-list .cbot").length);
+    await page.evaluate((path) => {
+      const input = document.getElementById("import-path");
+      input.value = path;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, importSource);
+    await sleep(800);
+    const importPreviewState = await page.evaluate(() => ({
+      file: document.getElementById("import-file").textContent,
+      name: document.getElementById("import-name").textContent,
+      size: document.getElementById("import-size").textContent,
+      body: document.getElementById("import-preview").textContent,
+      goDisabled: document.getElementById("import-go").disabled,
+      policy: document.getElementById("import-policy").hidden,
+      detect: document.getElementById("import-detect").dataset.state,
+      bots: document.querySelectorAll("#rail-bots-list .cbot").length,
+    }));
+    check("U22-S02 预览来自内核：文件 charter.md / 名字 imported-agent / 正文 / 固定 worker·L1，且还没建 Bot",
+      importPreviewState.file === "charter.md"
+        && importPreviewState.name === "imported-agent"
+        && importPreviewState.body.includes("U22 浏览器验收源")
+        && importPreviewState.size.includes("字节") && importPreviewState.goDisabled === false
+        && importPreviewState.policy === false && importPreviewState.detect === "ok"
+        && importPreviewState.bots === botsBefore,
+      importPreviewState);
+    await page.click("#import-go");
+    await sleep(900);
+    const imported = await page.evaluate(() => ({
+      hidden: document.getElementById("import-modal").hidden,
+      names: Array.from(document.querySelectorAll("#rail-bots-list .cbot .nm"))
+        .map((n) => n.textContent),
+      toast: Array.from(document.querySelectorAll(".toast")).map((t) => t.textContent),
+    }));
+    check("U22-S03 导入成功：弹窗关、左栏出现 imported-agent、toast 用的是内核应答的名字",
+      imported.hidden === true && imported.names.includes("imported-agent")
+        && imported.toast.some((t) => t.includes("已导入智能体「imported-agent」")),
+      imported);
 
     // 收尾：全程无异常 / 无 console 错误；断连不崩（拖拽段落的回归）
     // =====================================================================
