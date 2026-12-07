@@ -6,6 +6,44 @@ from __future__ import annotations
 
 from typing import Final
 
+#: U24 的两块样式。按 T134 的规矩放在**模块自己**里（不进 `shell.HEAD`——那是一整页 CSS，
+#: 每个 UI 切片都撞它），由 `sections.py` 紧跟 `shell.HEAD` 拼进页面；HTML 解析器的
+#: "after head" 插入模式会把 `<style>` 按 "in head" 规则收进 head，所以照样生效。
+STYLE: Final = """\
+<style>
+  /* U24 §2 D1 · 三种工具行的第二种颜色。红色是"东西坏了"的通道；被审批策略挡下的调用**没有**
+     坏，所以它用琥珀（--rk-warning），取消/中断用灰（--rk-muted-fg）。行本身仍是同一个
+     `.rkb-act-row`：拒绝与失败的区别在词、颜色和第二句话，不在多长出一张卡。 */
+  .rkb-act-row .res.deny { color: var(--rk-warning); }
+  .rkb-act-row .res.mut { color: var(--rk-muted-fg); }
+  .rkb-act-row.wrapped { flex-wrap: wrap; }
+  .rkb-act-row .rkb-act-note { flex-basis: 100%; padding-left: 24px; font-size: 12px;
+    line-height: 17px; color: var(--rk-muted-fg); overflow-wrap: anywhere; }
+  /* U24 §2 D3 · 结算过的审批卡：一行（tag · 工具 · 决定/原因 · 时间 · chevron），点开才看到
+     原来的正文。活卡一个字节都不变（`14px 16px` / 16px 圆角 / 三个按钮）。 */
+  .rkb-approval.compact { padding: 0; border-radius: 12px; opacity: 1; overflow: hidden; }
+  .rkb-approval.compact .ctop { display: flex; align-items: center; gap: 8px; width: 100%;
+    margin: 0; padding: 8px 12px; border: 0; background: transparent; cursor: pointer;
+    font: inherit; font-size: 12.5px; line-height: 18px; color: var(--rk-muted-fg);
+    text-align: left; }
+  .rkb-approval.compact .ctop:hover { background: var(--rk-secondary); }
+  .rkb-approval.compact .ctop:focus-visible { outline: 2px solid var(--input);
+    outline-offset: -2px; }
+  .rkb-approval.compact .ctop .ctool { font-family: var(--rk-mono); font-size: 12px;
+    color: var(--rk-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rkb-approval.compact .ctop .cmid { overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; min-width: 0; }
+  .rkb-approval.compact .ctop .cwhen { margin-left: auto; flex: none; font-size: 11.5px;
+    color: var(--rk-faint); }
+  .rkb-approval.compact .ctop .chev { flex: none; color: var(--rk-faint);
+    transition: transform .12s; }
+  .rkb-approval.compact.open .ctop .chev { transform: rotate(90deg); }
+  .rkb-approval.compact .cbody { display: none; padding: 0 12px 12px; }
+  .rkb-approval.compact.open .cbody { display: block; padding-top: 2px; }
+  .rkb-approval.compact .cbody .top { margin-bottom: 4px; }
+</style>
+"""
+
 VIEWS: Final = """\
   <section class="shell-view" id="view-bot">
     <!-- U02 · Bot 对话页：原型 `.rkb` 的网格（对话列 + 344px 右栏，P:890）；右栏收起由 U01b
@@ -200,9 +238,66 @@ SCRIPT: Final = """\
     RUN_BUSY: "这个 Bot 还有一回合在跑"
   };
   var TOOL_STATE_TEXT = {
-    ok: "完成", error: "失败", denied: "已拒绝", running: "运行中",
-    cancelled: "已取消", pending: "排队中"
+    ok: "完成", error: "失败", running: "运行中",
+    // U24 §2 D1：**审批策略拒绝**不是失败。它是策略挡下的调用（R05 D7：它从来没开始过），
+    // 所以它有自己的词、自己的颜色（琥珀，不是红）和一句原因；「失败」只留给真的跑坏的调用。
+    denied: "审批策略拒绝",
+    cancelled: "已取消", pending: "排队中",
+    // 不是线上的 state：回合终态时还停在「运行中」的行由终态说了算（tool.done 不会来，R07 A1）。
+    interrupted: "已中断"
   };
+  // U24 §2 D1：一个工具调用有三种终止形态 + 运行中，四种行长得不一样（词 + 颜色 + 原因行）。
+  function toolRowKind(state) {
+    var s = String(state || "");
+    if (s === "denied") { return "denied"; }
+    if (s === "cancelled") { return "cancelled"; }
+    if (s === "error") { return "error"; }
+    if (s === "interrupted") { return "interrupted"; }
+    if (s === "running" || s === "pending" || !s) { return "running"; }
+    return "ok";
+  }
+  function toolRowClass(kind) {
+    if (kind === "error") { return "res err"; }
+    if (kind === "denied") { return "res deny"; }
+    if (kind === "cancelled" || kind === "interrupted") { return "res mut"; }
+    if (kind === "running") { return "res run"; }
+    return "res";
+  }
+  /** U24 §2 D2：被审批策略拒绝时的**一句话原因**——点名用的是哪个审批模式，并给出下一步。
+   *
+   * `mode` 来自**这个回合的 Bot 的 `approvalMode`**（`run.started` 给 botId，名册给模式），
+   * 也就是 `api/runs.py::_run_spec` 做 `RunRequest.approval_policy.mode` 时读的同一列。
+   * 帧里没有模式，所以查不到时**不点任何模式的名字**——未知不等于「询问」。
+   */
+  function toolDenialNote(mode) {
+    var m = String(mode || "");
+    if (m === "never") {
+      return "这个 Bot 的审批模式是「从不询问」：不问、直接拒绝。要授权这类动作，"
+        + "把它的审批模式改成「询问」。";
+    }
+    if (m === "auto") {
+      return "「自动」模式也会拦这条：它撞的是安全底线（危险命令 / 越界路径），"
+        + "不是工具坏了；改成「询问」也只能逐次确认。";
+    }
+    if (m === "ask") {
+      return "「询问」模式：这个回合没有人批准这次调用（被拒绝，或等待超时）。";
+    }
+    return "审批策略拒绝了这次调用，工具本身没有报错。审批模式在 设置 → 审批。";
+  }
+  // ---- U24 §2 D3：结算过的审批卡收成一行 ----
+  /** 相对时间。**没有时间就不写时间**（0 / 非数字 → 空串），不拿「刚刚」冒充。 */
+  function approvalWhenText(at, now) {
+    var secs = Number(at);
+    if (!isFinite(secs) || secs <= 0) { return ""; }
+    var current = Number(now);
+    if (!isFinite(current) || current <= 0) { current = Date.now() / 1000; }
+    var delta = current - secs;
+    if (!isFinite(delta) || delta < 0) { delta = 0; }
+    if (delta < 60) { return "刚刚"; }
+    if (delta < 3600) { return Math.floor(delta / 60) + " 分钟前"; }
+    if (delta < 86400) { return Math.floor(delta / 3600) + " 小时前"; }
+    return dayLabel(secs);
+  }
   // 工具名 → 图标（原型 P:554–556 的 ◷ / ✎ / ▶ 三种）
   function toolGlyph(name) {
     if (/^(fs\\.read|git\\.status|git\\.diff)$/.test(name)) { return "◷"; }
@@ -246,6 +341,7 @@ SCRIPT: Final = """\
       draft: "",
       running: false,
       runId: null,
+      runBots: {},             // U24 §2 D2：runId → 发起它的 botId（拒绝行要查那个 Bot 的审批模式）
       stopping: false,
       pinned: true,
       loading: false,
@@ -388,6 +484,7 @@ SCRIPT: Final = """\
     publishThreadHook();
     surface.lastSeq = 0;
     surface.runId = null;
+    surface.runBots = {};
     surface.running = false;
     surface.stopping = false;
     surface.historyLoaded = false;
@@ -1283,6 +1380,8 @@ SCRIPT: Final = """\
         ".rkb-approval");
       if (approval && approval.dataset.replayed !== "1") {
         approval.dataset.replayed = "1";
+        // U24 §2 D3：重放出来的卡的"什么时候"只能来自这一行事件的 `createdAt`（ask 的时刻）。
+        if (isFinite(at) && at > 0) { approval.dataset.at = String(at); }
         replayInsertAt(surface, approval, at);
       }
     }
@@ -1818,6 +1917,10 @@ SCRIPT: Final = """\
     if (frame.topic === "run.started") {
       trackRun(surface, String(data.runId || ""), "running");
       surface.runId = String(data.runId || "");
+      // U24 §2 D2：这个回合是谁发起的——之后被政策拒绝的行用它查审批模式。
+      if (data.runId) {
+        surface.runBots[String(data.runId)] = String(data.botId || "");
+      }
       setChatStatus(surface, runningCount(surface) > 1 ? "running_many" : "running",
         runOrdinalFor(surface), runningCount(surface));
       syncChatComposer(surface);
@@ -1962,54 +2065,22 @@ SCRIPT: Final = """\
     var callId = String(data.callId || "");
     var name = String(data.name || "");
     if (topic === "agent.tool.started") {
-      var card = surface.entries["tool:" + callId];
-      if (!card) {
-        card = toolCardForRun(surface, data.runId);
-        var row = document.createElement("div");
-        row.className = "rkb-act-row";
-        row.dataset.callId = callId;
-        var ic = document.createElement("span");
-        ic.className = "ic";
-        ic.textContent = toolGlyph(name);
-        var label = document.createElement("span");
-        var code = document.createElement("code");
-        code.textContent = name;
-        label.appendChild(document.createTextNode(toolLabel(name, data.input) ? "" : "调用 "));
-        label.appendChild(code);
-        var args = toolLabel(name, data.input);
-        if (args) {
-          label.appendChild(document.createTextNode(" "));
-          var argsCode = document.createElement("code");
-          argsCode.textContent = args;
-          label.appendChild(argsCode);
-        }
-        var res = document.createElement("span");
-        res.className = "res run";
-        res.textContent = TOOL_STATE_TEXT.running;
-        row.appendChild(ic);
-        row.appendChild(label);
-        row.appendChild(res);
-        card.body.appendChild(row);
-        card.count.textContent = String(card.body.children.length) + " 个";
-        surface.entries["tool:" + callId] = card;
-      }
+      toolRowFor(surface, data);
     }
     if (topic === "agent.tool.done" || topic === "agent.tool.updated") {
-      var entry = surface.entries["tool:" + callId];
-      if (!entry) { return; }
-      var r = null;
-      for (var ri = 0; ri < entry.body.children.length; ri++) {
-        if (entry.body.children[ri].dataset.callId === callId) {
-          r = entry.body.children[ri];
-          break;
-        }
-      }
+      // U24 §2 D1：#被拒绝的调用**没有** `tool.started`（R05 D7：它从来没开始过），所以行在这里
+      // 补出来。以前这里 `if (!entry) return;` —— 于是页面对一次政策拒绝的如实呈现就是
+      // "什么都不画"，用户只看到模型在道歉。
+      var r = toolRowFor(surface, data);
       if (!r) { return; }
       var result = r.querySelector(".res");
       var state = String(data.state || "ok");
-      result.textContent = TOOL_STATE_TEXT[state] || state;
-      result.classList.toggle("run", state === "running");
-      result.classList.toggle("err", state === "error" || state === "denied");
+      var kind = toolRowKind(state);
+      if (result) {
+        result.textContent = TOOL_STATE_TEXT[kind] || state;
+        result.className = toolRowClass(kind);
+      }
+      paintToolRowNote(surface, r, kind, data);
       // 工具输出被内核截断时，行上挂一个明确的标记（U02-S22：不靠"整页自由滚动"表达截断）
       if (topic === "agent.tool.done" && data.result
           && typeof data.result === "object" && data.result.truncated === true) {
@@ -2021,6 +2092,107 @@ SCRIPT: Final = """\
       if (topic === "agent.tool.done" && name === "git.diff") { renderDiffCard(surface, data); }
     }
     scrollToBottomIfPinned(surface, false);
+  }
+
+  /** U24 §2 D1：一次调用的行**只在需要时建一次**，`started` 与 `done` 走同一条路。 */
+  function toolRowFor(surface, data) {
+    var callId = String(data.callId || "");
+    var name = String(data.name || "");
+    var entry = surface.entries["tool:" + callId];
+    if (entry) {
+      for (var ri = 0; ri < entry.body.children.length; ri++) {
+        if (entry.body.children[ri].dataset.callId === callId) {
+          return entry.body.children[ri];
+        }
+      }
+    }
+    var card = toolCardForRun(surface, data.runId);
+    var row = document.createElement("div");
+    row.className = "rkb-act-row";
+    row.dataset.callId = callId;
+    var ic = document.createElement("span");
+    ic.className = "ic";
+    ic.textContent = toolGlyph(name);
+    var label = document.createElement("span");
+    var code = document.createElement("code");
+    code.textContent = name;
+    label.appendChild(document.createTextNode(toolLabel(name, data.input) ? "" : "调用 "));
+    label.appendChild(code);
+    var args = toolLabel(name, data.input);
+    if (args) {
+      label.appendChild(document.createTextNode(" "));
+      var argsCode = document.createElement("code");
+      argsCode.textContent = args;
+      label.appendChild(argsCode);
+    }
+    var res = document.createElement("span");
+    res.className = "res run";
+    res.textContent = TOOL_STATE_TEXT.running;
+    row.appendChild(ic);
+    row.appendChild(label);
+    row.appendChild(res);
+    card.body.appendChild(row);
+    card.count.textContent = String(card.body.children.length) + " 个";
+    surface.entries["tool:" + callId] = card;
+    return row;
+  }
+
+  /** 行的第二句话：拒绝 → 原因 + 模式 + 下一步；失败 → 工具自己的那行错；其余不占位。 */
+  function paintToolRowNote(surface, row, kind, data) {
+    var text = "";
+    if (kind === "denied") {
+      text = "内核的审批门拒绝了这次调用，工具本身没有报错。"
+        + " " + toolDenialNote(approvalModeForRun(surface, data.runId));
+    } else if (kind === "error") {
+      text = toolErrorLine(data);
+    }
+    var note = row.querySelector(".rkb-act-note");
+    if (!text) {
+      if (note) { note.parentNode.removeChild(note); }
+      row.classList.remove("wrapped");
+      return;
+    }
+    row.classList.add("wrapped");
+    if (!note) {
+      note = document.createElement("span");
+      note.className = "rkb-act-note";
+      row.appendChild(note);
+    }
+    note.textContent = text;
+  }
+
+  function toolErrorLine(data) {
+    // 工具自己的错误文本：`result.error`（loop 的拒绝/异常路径）或 `output`（执行器的输出）。
+    var raw = "";
+    if (data && data.result && typeof data.result === "object"
+        && typeof data.result.error === "string") { raw = data.result.error; }
+    if (!raw && data && typeof data.output === "string") { raw = data.output; }
+    var line = String(raw || "").split("\\n")[0].trim();
+    if (!line) { return ""; }
+    return line.length > 200 ? line.slice(0, 200) + "…" : line;
+  }
+
+  /** 这个 run 的 Bot 的审批模式（页面已知的那一份）；查不到返回 `""`，绝不猜。 */
+  function approvalModeForRun(surface, runId) {
+    var id = String(runId || "");
+    var botId = id && surface.runBots ? String(surface.runBots[id] || "") : "";
+    if (!botId && surface.kind === "bot") { botId = String(surface.targetId || ""); }
+    var bot = botId ? botById(botId) : null;
+    return bot ? String(bot.approvalMode || "") : "";
+  }
+
+  /** U24 §2 D1：回合没了，还停在「运行中」的行由终态接管（`tool.done` 不会来，R07 A1）。 */
+  function settleOpenToolRows(surface, runId, state) {
+    var card = findByData(surface.thread, "run", String(runId || ""), ".rkb-act");
+    if (!card) { return; }
+    var rows = card.querySelectorAll(".rkb-act-row");
+    for (var i = 0; i < rows.length; i++) {
+      var res = rows[i].querySelector(".res");
+      if (!res || !res.classList.contains("run")) { continue; }
+      var kind = toolRowKind(state);
+      res.textContent = TOOL_STATE_TEXT[kind] || TOOL_STATE_TEXT.cancelled;
+      res.className = toolRowClass(kind);
+    }
   }
 
   // 按 `dataset` 找元素：`runId` / `approvalId` 里带 `/`（R05 的 "run/call" 形状），拼进
@@ -2294,6 +2466,8 @@ SCRIPT: Final = """\
     var card = findByData(surface.thread, "approval", id, ".rkb-approval");
     if (!card) { return; }
     card.classList.add("settled");
+    // U24 §2 D3：决策的那一刻就是这一行的时间（帧里没有时间戳，到达时间是我们知道的最近事实）。
+    card.dataset.at = String(Date.now() / 1000);
     var tag = card.querySelector(".rkb-tag");
     if (tag) {
       tag.className = "rkb-tag " + (data.decision === "allow" ? "ok" : "mut");
@@ -2301,10 +2475,69 @@ SCRIPT: Final = """\
     }
     clearApprovalDecisions(card);
     var meta = card.querySelector(".meta");
+    var decisionText = (data.decision === "allow" ? "允许" : "拒绝")
+      + (data.scope === "run" ? "（本回合）" : "（这一次）");
     if (meta) {
-      meta.textContent = "决定：" + (data.decision === "allow" ? "允许" : "拒绝")
-        + (data.scope === "run" ? "（本回合）" : "（这一次）");
+      meta.textContent = "决定：" + decisionText;
     }
+    collapseApproval(card, {
+      tone: data.decision === "allow" ? "ok" : "mut",
+      label: data.decision === "allow" ? "已允许" : "已拒绝",
+      middle: decisionText,
+      at: card.dataset.at
+    });
+  }
+
+  /** U24 §2 D3：把一张**结算过**的审批卡收成一行（决策与失效走同一条路）。
+   *
+   * 三件事必须同时成立：
+   * 1. **不删**——原卡正文（标题 / meta / 查看提交入口）搬进 `.cbody`，点一行就能展开：
+   *    "这里曾经问过 fs.write" 是信息，不是垃圾；
+   * 2. **不比活卡大**——一行 `tag · 工具 · 决定/原因 · 时间`，高度按 8px/12px 的内边距算；
+   * 3. **不说没有的事**——重放出来的卡拿不到审批结论（`approval.resolved` 不是持久事件），
+   *    所以它写「已失效」+ 原因，**不写**「已允许」。
+   */
+  function collapseApproval(card, view) {
+    if (!card || card.classList.contains("compact")) { return; }
+    var tool = card.querySelector(".title");
+    var toolName = tool ? String(tool.textContent || "") : "";
+    var body = document.createElement("div");
+    body.className = "cbody";
+    while (card.firstChild) { body.appendChild(card.firstChild); }
+    var head = document.createElement("button");
+    head.type = "button";
+    head.className = "ctop";
+    head.dataset.approvalToggle = "1";
+    head.setAttribute("aria-expanded", "false");
+    var tag = document.createElement("span");
+    tag.className = "rkb-tag " + String(view.tone || "mut");
+    tag.textContent = String(view.label || "");
+    var who = document.createElement("span");
+    who.className = "ctool";
+    who.textContent = toolName || "工具调用";
+    var middle = document.createElement("span");
+    middle.className = "cmid";
+    middle.textContent = String(view.middle || "");
+    var when = document.createElement("span");
+    when.className = "cwhen";
+    when.textContent = approvalWhenText(view.at);
+    var chev = document.createElement("span");
+    chev.className = "chev";
+    chev.textContent = "›";
+    chev.setAttribute("aria-hidden", "true");
+    head.appendChild(tag);
+    head.appendChild(who);
+    if (middle.textContent) { head.appendChild(middle); }
+    if (when.textContent) { head.appendChild(when); }
+    head.appendChild(chev);
+    head.title = "点一下展开这条已结算的审批（" + String(view.label || "") + "）";
+    head.addEventListener("click", function () {
+      var open = card.classList.toggle("open");
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    card.appendChild(head);
+    card.appendChild(body);
+    card.classList.add("settled", "compact");
   }
 
   /** U17：一个回合结束时，它名下的审批卡就不能再显示「待批」。
@@ -2317,13 +2550,19 @@ SCRIPT: Final = """\
     var cards = surface.thread.querySelectorAll('.rkb-approval[data-run="' + runId + '"]');
     for (var i = 0; i < cards.length; i++) {
       var card = cards[i];
-      if (card.classList.contains("settled")) { continue; }
+      if (card.classList.contains("settled") && card.classList.contains("compact")) { continue; }
       card.classList.add("settled");
       var tag = card.querySelector(".rkb-tag");
       if (tag) { tag.className = "rkb-tag mut"; tag.textContent = "已失效"; }
       clearApprovalDecisions(card);
       var meta = card.querySelector(".meta");
-      if (meta) { meta.textContent = reason || "这个回合已经结束，这条审批不再有效"; }
+      var why = reason || "这个回合已经结束，这条审批不再有效";
+      if (meta) { meta.textContent = why; }
+      // U24 §2 D3：失效也是结算——同样收成一行。时间用**这张卡的 ask 时刻**（重放给了
+      // `createdAt`），没有就留空，不拿"刚刚"冒充。
+      collapseApproval(card, {
+        tone: "mut", label: "已失效", middle: why, at: card.dataset.at
+      });
     }
   }
 
@@ -2352,15 +2591,19 @@ SCRIPT: Final = """\
     surface.stopping = false;
     if (state === "failed") {
       setChatStatus(surface, "failed", null);
+      settleOpenToolRows(surface, String(data.runId || ""), "interrupted");
       expireApprovalsForRun(surface, String(data.runId || ""), "这个回合失败了，这条审批不再有效");
       var code = data.errorCode ? String(data.errorCode) : "";
       surface.failedRunId = data.runId ? String(data.runId) : null;   // D9：重试控件要它
       renderRunFailure(surface, code, surface.failedRunId);
     } else if (state === "cancelled") {
       setChatStatus(surface, "cancelled", null);
+      // U24 §2 D1：被停掉的那次调用不会再有 tool.done（R07 A1），行不能永远停「运行中」。
+      settleOpenToolRows(surface, String(data.runId || ""), "cancelled");
       appendSystemChip(surface, "已停止当前回合 · 工作流与排队消息保留", false);
     } else if (state === "interrupted") {
       setChatStatus(surface, "interrupted", null);
+      settleOpenToolRows(surface, String(data.runId || ""), "interrupted");
       appendSystemChip(surface, "上次运行被中断（内核重启过）", true);
       expireApprovalsForRun(surface, String(data.runId || ""),
         "内核重启过，这个回合已被中断，这条审批不再有效");
