@@ -278,4 +278,30 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_index_html_is_the_join_of_sections", file="test_c13_page_assembly"),
         "C13 #1：INDEX_HTML 不再由 SECTIONS 拼出（装配点变成装饰品）",
     ),
+    # ---- U24 #1：被政策拒绝的调用必须有行（"拒绝看起来像失败"的机制那一半）----
+    # 注入把 U24 补上的那条路堵回去：`done` 分支先查 `tool.started` 建过的条目，查不到就 return。
+    # 政策拒绝**永远**查不到（R05 D7：它从来没开始过），于是页面又变成"什么都不画"。
+    (
+        "postel_studio/web/assets/chat.py",
+        "      var r = toolRowFor(surface, data);\n      if (!r) { return; }\n",
+        "      var r = toolRowFor(surface, data);\n"
+        '      if (!surface.entries["tool:" + callId]) { return; }  # 注入：拒绝的调用没有行\n',
+        _target_test("test_a_denied_call_draws_its_own_row", file="test_u24_denial_visibility"),
+        "U24 #1：政策拒绝的调用不再补行（用户只看到模型在道歉）",
+    ),
+    # ---- U24 #2：结算过的审批卡必须收成一行（墓碑不许占着活卡的位置）----
+    # 注入让「失效」回到原来的大卡：决策那条路还收拢，但重放/终态那条路不收了——用户实测到的
+    # 正是"两张已失效的大卡压在答案上面"。
+    (
+        "postel_studio/web/assets/chat.py",
+        "      collapseApproval(card, {\n"
+        '        tone: "mut", label: "已失效", middle: why, at: card.dataset.at\n'
+        "      });\n",
+        "      // 注入：失效的卡继续占一整张卡\n",
+        _target_test(
+            "test_settled_cards_collapse_and_live_cards_do_not",
+            file="test_u24_denial_visibility",
+        ),
+        "U24 #2：失效率的审批卡不再收成一行（墓碑占着活卡的位置）",
+    ),
 )

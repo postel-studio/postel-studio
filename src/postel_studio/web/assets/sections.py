@@ -23,6 +23,9 @@ SECTIONS: Final[tuple[str, ...]] = (
     # 同一条 "after head" 规则收进 head；偏好归设置面板所有，所以样式跟着它，
     # 不挤进 shell 的全页 CSS。
     settings.STYLE,
+    # U24：工具行的第二种颜色（拒绝 ≠ 失败）与结算后的审批卡一行。同一个 "after head" 规则；
+    # 它属于会话表面，所以样式跟着 `chat.py`（T134）。
+    chat.STYLE,
     # U22：导入弹窗自己的几条排版规则（骨架/按钮/输入框复用既有 `.modal` / `.nb-*`）。
     importer.STYLE,
     shell.BODY_OPEN,

@@ -357,8 +357,25 @@ PROVIDER = Payload(
     exact=True,
     nested={"models": Array(PROVIDER_MODEL)},
 )
+# U24 §2 D4: the env level of D08 D5 is a **read-only projection** on the same frame. `host` is
+# `host[:port]` only and the key is a boolean plus the winning variable's *name* — never a value.
+PROVIDER_ENVIRONMENT = Payload(
+    (
+        "configured",
+        "provider",
+        "model",
+        "host",
+        "keyPresent",
+        "keySource",
+        "names",
+        "fallbacks",
+    ),
+    exact=True,
+)
 PROVIDER_LIST = Payload(
-    ("providers", "protocols"), exact=True, nested={"providers": Array(PROVIDER)}
+    ("providers", "protocols", "environment"),
+    exact=True,
+    nested={"providers": Array(PROVIDER), "environment": PROVIDER_ENVIRONMENT},
 )
 PROBE_MODEL = Payload(("modelId", "displayName", "ownedBy"), exact=True)
 PROBE = Payload(("models", "count", "baseUrl"), exact=True, nested={"models": Array(PROBE_MODEL)})

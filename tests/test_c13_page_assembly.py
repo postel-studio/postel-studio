@@ -42,10 +42,11 @@ from postel_studio.web.assets import (
 #: 页面改动：**U04-S44**（Insights → Forks 的三种状态）、**U23**（仓库会话的路由文案改成分播）、
 #: **U21b**（第六个右栏页签 + 它自己的 `<style>`）、**U05-S20**（审批卡的「查看提交」入口
 #: 与导航助手）、**U07-S19**（服务端写在 `<html>` 上的四个偏好键、设置面板两条全局规则、
-#: 时区预览）、**U22**（导入智能体的弹窗 + 入口解禁）。哈希随每一刀一起更新；它们守的是
+#: 时区预览）、**U24**（三种工具行、结算后的一行审批卡、模型面板的环境变量行）、
+#: **U22**（导入智能体的弹窗 + 入口解禁）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "e8883dc97eea87a673484c269a33b0d61ae55f71856f29746fe4fe6b32d6a339"
-RENDERED_SHA256 = "eaa4ce34e0f59842262c186f7747511922d280464aa02f1d486baf2dd9d65269"
+INDEX_SHA256 = "e95e7f8340542966853d09328433d6f3006ac0621e8c48e8d4b910ea2fac241b"
+RENDERED_SHA256 = "ceec35a381038c9c1e43255eb1c06f0e37e35e226e58350b534f7e3ef6c6ed2f"
 
 EXPECTED = (
     (shell, "HEAD"),
@@ -53,6 +54,8 @@ EXPECTED = (
     (trace, "STYLE"),
     # U07-S19 追加：密度 / 工具活动的两条全局规则（同一套 "after head" 收进 head）。
     (settings, "STYLE"),
+    # U24 追加：工具行的拒绝/失败/取消三种颜色 + 结算后的一行审批卡（同一套 "after head"）。
+    (chat, "STYLE"),
     # U22 追加：导入智能体的样式（同一套 "after head" 规则收进 head）。
     (importer, "STYLE"),
     (shell, "BODY_OPEN"),

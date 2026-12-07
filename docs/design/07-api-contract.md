@@ -1212,7 +1212,7 @@ GitHub 绑定不发 HTTP），`forks: []` 因此不是「该仓库没有 fork」
 
 | 组 | 方法 | 参数 | 返回 |
 |---|---|---|---|
-| providers | `provider.list` | — | `{providers: provider[], protocols: string[]}` |
+| providers | `provider.list` | — | `{providers: provider[], protocols: string[], environment: providerEnvironment}` |
 | | `provider.create` | `providerId, displayName, protocol, baseUrl, apiKey` | `provider` |
 | | `provider.update` | `providerId` + 可选 `displayName` / `protocol` / `baseUrl` / `apiKey` / `clearApiKey` | `provider` |
 | | `provider.delete` | `providerId` | `{removed, providerId, modelsRemoved, vaultCleared, defaultCleared}` |
@@ -1237,6 +1237,15 @@ isCustom, isDefault, defaultModel, modelCount, models, createdAt, updatedAt`。
 createdAt`。`inputTypes` 是非空的 `["text","image"]` 子集且必须含 `text`；`reasoning` 是 `null`
 （推理等级开关关闭）或**有序**的 `[{level, apiValue}]`（默认 `off/low/medium/high`，可增删，
 level 唯一）。`contextWindow` / `maxOutputTokens` 是正整数或 `null`。
+
+`providerEnvironment`（**U24 追加**，只读）：`configured, provider, model, host, keyPresent,
+keySource, names, fallbacks`。它把 §4.15 「运行期解析顺序」的**第三级**报出来——`configured` 就是
+`runner.ProviderConfig.available` 同一个判据，所以面板不会把一跑用不了的端点说成可用；`host`
+只有 `host[:port]`（`POSTEL_BASE_URL` 可能带 `user:password@`，C05 的同一条 URL 规则）；
+`keyPresent` 是布尔值，`keySource` 是**提供密钥的变量名**（`POSTEL_API_KEY` /
+`DEEPSEEK_API_KEY` / `OPENAI_API_KEY`），`names` 是完整的解析顺序。**密钥本身永不出现**——
+这个字段没有任何形式的值、掩码或前缀。它是投影，不是一行 provider：`providers` 里永远不会因为它
+多出一行，`provider.delete` 也删不掉它（[U24](issues/U24-denial-visibility.md) §2 D4/D5）。
 
 `probeModel`：`modelId, displayName, ownedBy`。`provider.models.probe` 真的发
 `GET {baseUrl}/models`（10 秒预算、标准库 `urllib`、`Authorization: Bearer <key>`）：

@@ -233,7 +233,7 @@
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
 | 方法表 | `api/gateway.py:288` `agent.list` / `api/gateway.py:290` `agent.capabilities`（**帧名未变**） |
 | 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
-| 组合根（L2） | `runner.py:131` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:188` `build_provider`（run 时才构造） |
+| 组合根（L2） | `runner.py:134` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:188` `build_provider`（run 时才构造） |
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
 | 安全 | 帧里给 `target` 一律 `NOT_SUPPORTED`（不许指定可执行文件，S9 D5 在原生下更该守）；本模块只读 `ProviderConfig.available`，**不读 secret** |
 | 错误码 | `ADAPTER_UNAVAILABLE`（未配置凭据）/ `INVALID_PARAMS` / `NOT_SUPPORTED`——**一个不新增**；`ADAPTER_TIMEOUT` 不再是本面板的答案 |
@@ -510,11 +510,11 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets/chat.py:207`（`chatSurfaces`）、`:8195`（`openChat`）、`:9057`（`renderMessage`）、`:9184`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |
 | C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets/chat.py:1460`（`sendChatMessage`）、`:9439`（`onAssistantDelta`）、`:9513`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |
 | C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets/repo.py:1834`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |
-| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets/chat.py:1814`、`:9625` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
-| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets/chat.py:1092`、`:9793`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
+| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets/chat.py:2464`、`:9625` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |
+| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets/chat.py:1806`、`:9793`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |
 | C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets/chat.py:2812`、`:9331`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |
 | C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets/chat.py:1031`（`loadHistory`）、`:10233`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |
-| C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets/chat.py:2159` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
+| C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets/chat.py:3007` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |
 | C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:89`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |
 | C70 | 仓库 chrome：`owner / repo` 面包屑 + 8 个 tab（Bots 第一），计数胶囊**只在真源存在时**追加 | `web/assets/repo.py:882`（`u04RenderChrome`）、`:4941`（`u04SetTabCount`） | `u04_repo.mjs` 的 `U04-S02…S06`；`tests/test_u04_repo_views.py::test_tab_counts_are_appended_only_when_a_source_exists` |
 | C71 | Code 页：ref 选择器（`repo.branches`）、递归树（`repo.tree`，目录先、截断行）、README（`repo.readme`，建节点渲染）、提交统计行（`repo.commits`）、About（`repo.get`） | `web/assets/repo.py:1595`（`u04LoadCode`）、`:5246`（`u04RenderMarkdown`） | `u04_repo.mjs` 的 `U04-S15…S22` 与 B1–B4 边界；`tests/test_u04_repo_views.py::test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses` |
@@ -522,4 +522,4 @@ D04 留下的四个方法组 + 两个协议缺口（U02 §8.1/§8.3、U07 §7.1/
 | C73 | Security：`bot.list {repoId}` × `audit.list {botId}` 合并，渲染前脱敏（路径 / 凭据） | `web/assets/repo.py:2277`（`u04LoadSecurity`）、`:6236`（`u04Redact`） | `u04_repo.mjs` 的 `U04-S38…S40`；反向注入 **U04 #3**；`tests/test_u04_repo_views.py::test_audit_rows_are_redacted_before_rendering` |
 | C74 | Insights：11 个子页；Pulse / Contributors / Commits（52 周柱）由 `repo.commits` 计算，缺帧的子页写「未提供」 | `web/assets/repo.py:2533`（`u04LoadInsights`）、`:6402`（`u04RenderCommitBars`） | `u04_repo.mjs` 的 `U04-S41…S46`；反向注入 **U04 #2** |
 | C75 | 诚实空态与能力：缺帧写「（无：<frame> 未提供）」、写动作禁用且同屏给原因 | `web/assets/repo.py:2586`（`u04EnterPage`）与七个页面根 | `u04_repo.mjs` 的 `U04-S13/S23/S36`；`tests/test_u04_repo_views.py` 的页面契约 5 条 |
-| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:161`（`page_models`）、`api/protocol_payload.py:117`（`message_payload`）、`web/assets/chat.py:849`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |
+| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:161`（`page_models`）、`api/protocol_payload.py:117`（`message_payload`）、`web/assets/chat.py:949`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |

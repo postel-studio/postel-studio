@@ -8,6 +8,7 @@ is only the *model's behaviour*, chosen from the last user message:
 | last user message contains | behaviour |
 |---|---|
 | `工具` | one `fs.write` tool call (the run parks on the approval gate: L1 + `ask`) |
+| `拒绝` | one `exec.run` tool call — the gate **refuses** it in `never` mode (U24: a denied row) |
 | `慢` | a text answer streamed with `--chunk-delay` between chunks (streaming + stop) |
 | `错` | stream two deltas and then a normalised `provider_error` (failed run mid-stream) |
 | anything else | a short text answer streamed in small chunks |
@@ -162,10 +163,23 @@ class Handler(BaseHTTPRequestHandler):
         wrote = _called(body, "fs.write") if isinstance(body, dict) else False
         diffed = _called(body, "git.diff") if isinstance(body, dict) else False
         read_big = _called(body, "fs.read") if isinstance(body, dict) else False
-        if read_big:
+        # U24-S01/S02：**被审批策略拒绝**的那一跑。`exec.run` 在 `never` 模式里是硬拒绝
+        # （高风险 + 不询问），所以这一支只产生"一次被拒绝的调用 + 一句说明"，**不产生** diff——
+        # 否则同一线程里会多出第二张差异卡，把 U02-S08 的"刷新后差异卡还在"搅浑。
+        # 分支放在 `wrote` 之前：历史里有更早的 fs.write，不能让那一支抢走这一跑。
+        if "拒绝" in text:
+            if _called(body, "exec.run"):
+                chunks = _stream_text("这条命令被审批策略拒绝了，我没有执行它。")
+            else:
+                chunks = _stream_tool_call(
+                    name="exec_run", call_id="call_u02_denied", arguments_payload={"command": "ls"}
+                )
+        elif read_big:
             chunks = _stream_text("读完了，内容太长，工具结果被截断了。")
             self.send_big = True
-        if wrote and not diffed:
+        if "拒绝" in text:
+            pass  # 上面那一支说了算（历史里更早的 fs.write 不许抢走这一跑）
+        elif wrote and not diffed:
             # 第二次模型轮次：工具执行完了，再看一眼真实工作区差异（`git.diff` 是只读工具，
             # R05 的 low-risk 默认放行，所以这一次不会再弹审批）
             chunks = _stream_tool_call(

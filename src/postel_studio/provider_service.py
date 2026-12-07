@@ -26,12 +26,13 @@ import json
 import logging
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Final, Protocol
 
 from postel_studio.domain import providers as vocab
 from postel_studio.domain.protocol import Settings
-from postel_studio.runner import ProviderConfig
+from postel_studio.runner import API_KEY_FALLBACKS, ENV_KEY_NAMES, ProviderConfig
 from postel_studio.security.vault import Vault, VaultError
 from postel_studio.storage.db import Provider, ProviderModel, ProviderStore
 
@@ -61,6 +62,48 @@ class Probe(Protocol):
     def __call__(self, base_url: str, api_key: str) -> ProbeResult: ...
 
 
+def environment_host(base_url: str) -> str:
+    """The **host only** of an env-supplied base URL, or `""` (U24 §2 D4).
+
+    `POSTEL_BASE_URL` is user data and a proxy URL can carry `user:password@` (C05): the same rule
+    every other URL egress follows applies here — drop the userinfo, the path and the query and
+    keep `host[:port]`. A value the parser cannot read becomes `""` rather than the raw string: the
+    model pane may say less, never leak more.
+    """
+    raw = base_url.strip()
+    if not raw:
+        return ""
+    parsed = urllib.parse.urlsplit(raw if "//" in raw else f"//{raw}")
+    try:
+        host = parsed.hostname or ""
+        port = parsed.port
+    except ValueError:  # a malformed port is `ValueError` on `.port`
+        return ""
+    if not host:
+        return ""
+    return f"{host}:{port}" if port else host
+
+
+def environment_payload(config: ProviderConfig) -> dict[str, object]:
+    """`provider.list.environment` — the env level of D08 D5, read-only and key-free.
+
+    `configured` is the very predicate a run uses (:attr:`ProviderConfig.available`), so the pane
+    cannot call the environment usable when the run would refuse it. The key appears only as a
+    boolean plus the **name** of the variable that supplied it; `names` lets the page print the full
+    resolution order without a second copy in JS (U24 §2 D4, D5 #2).
+    """
+    return {
+        "configured": config.available,
+        "provider": config.provider,
+        "model": config.model,
+        "host": environment_host(config.base_url),
+        "keyPresent": bool(config.api_key),
+        "keySource": config.key_source,
+        "names": list(ENV_KEY_NAMES),
+        "fallbacks": list(API_KEY_FALLBACKS),
+    }
+
+
 class ProviderService:
     """CRUD + key state + probe + resolution over a store, a vault and the settings file."""
 
@@ -81,7 +124,12 @@ class ProviderService:
 
     # -- read frames ---------------------------------------------------------------------------
     def list_providers(self) -> dict[str, object]:
-        """`provider.list`: every row (with its models) + the protocols the runtime can speak."""
+        """`provider.list`: every row (with its models), the protocols, and the env level.
+
+        U24 §2 D4: `environment` is a **projection** of the same :class:`ProviderConfig` the run
+        paths resolve against — never a row, never a write. The pane needs it to stop answering
+        「还没有模型提供商」 while a run is happily using `POSTEL_API_KEY`.
+        """
         settings = self._read_settings()
         models: dict[str, list[ProviderModel]] = {}
         for model in self._store.list_models():
@@ -92,6 +140,7 @@ class ProviderService:
                 for row in self._store.list_providers()
             ],
             "protocols": sorted(vocab.PROVIDER_PROTOCOLS),
+            "environment": environment_payload(self._env),
         }
 
     # -- provider writes -----------------------------------------------------------------------

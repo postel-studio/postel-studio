@@ -17,8 +17,8 @@
 
 | 符号 | 行 | 内容 |
 |---|---|---|
-| `VIEWS` | 9 | Bot 对话页与群聊页的 HTML |
-| `SCRIPT` | 165 | U02 + U03 的脚本（2,776 行）+ **U05-S20** 的 `approvalNavTarget` / `chatOpenSubmissionTarget` / `clearApprovalDecisions`（审批卡的提交入口与导航，复用 `u05Open` / `applyRepoTab`） |
+| `VIEWS` | 47 | Bot 对话页与群聊页的 HTML |
+| `SCRIPT` | 203 | U02 + U03 的脚本（2,776 行）+ **U05-S20** 的 `approvalNavTarget` / `chatOpenSubmissionTarget` / `clearApprovalDecisions`（审批卡的提交入口与导航，复用 `u05Open` / `applyRepoTab`） |
 
 ## 3. 改这里的纪律
 
