@@ -1672,7 +1672,7 @@ SCRIPT: Final = """\
   function providerEnvBlock() {
     var env = providerEnv || {};
     var row = pvText("div", "st-prov-row");
-    row.dataset.providerEnv = "1";
+    row.dataset.providerRow = "env";      // 块上的 `data-provider-env` 才是**这一块**的标记
     row.appendChild(pvText("span", "st-prov-name", "环境变量"));
     var state = env.keyPresent ? "ok" : "missing";
     var dot = pvText("span", "st-dot");
