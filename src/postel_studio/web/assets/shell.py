@@ -2415,10 +2415,9 @@ BODY_OPEN: Final = """\
            aria-label="搜索新建项" autocomplete="off" spellcheck="false">
     <button class="newmenu-item" type="button" role="menuitem" data-new="bot"><span class="mi"
       aria-hidden="true">+</span>新建 Bot</button>
-    <!-- Q12：导入属于 M5 —— 禁用条目 + M5 标签，不是"点了弹占位 toast"。 -->
-    <button class="newmenu-item" type="button" role="menuitem" data-new="import" disabled
-            aria-disabled="true" title="导入智能体属于 M5"><span class="mi"
-              aria-hidden="true">⇩</span>导入智能体<span class="m5">M5</span></button>
+    <!-- Q12 的 M4 裁决是"禁用 + M5 标签"；U22 建了真实导入流程，所以这一条现在是**真的**。 -->
+    <button class="newmenu-item" type="button" role="menuitem" data-new="import"><span class="mi"
+      aria-hidden="true">⇩</span>导入智能体</button>
     <button class="newmenu-item" type="button" role="menuitem" data-new="group"><span class="mi"
       aria-hidden="true">◎</span>新建群聊</button>
     <button class="newmenu-item" type="button" role="menuitem" data-new="folder"><span class="mi"

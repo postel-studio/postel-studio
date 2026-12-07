@@ -69,6 +69,7 @@
 | `BotStore.insert(bot, *, role=…)` | 2502 | 插入一行：`repo_id`→`origin_repo_id`、`agent_kind`→`provider`；**D09** 的 `role` 是额外参数（M3 实体不携带第二根轴），写前过 `require_bot_role`；重复主键 / 全局重名（`bots_name_nocase`）抛 `IntegrityError`（**不静默覆盖**） | `api/bots.py:create`（S8 起；S6 的播种已删） |
 | `BotStore.set_permission(bot_id, permission)` | 2528 | **S8**：只改 `permission` 一列并回读；行不存在 → `None`（码由调用方翻） | `bot.set_permission` |
 | `BotStore.tombstone(bot_id, *, at=None)` | 2553 | **D03**：软删除（只写 `deleted_at`，幂等，第一次时间戳胜出）；行与历史保留，名册排除、名字不释放 | D04 的 `bot.delete`（本刀只做 schema 语义） |
+| `insert_global_bot(bot_id, name, …)` | 4214 | **U22**：`bots` 的第三个写入口（**行最后**的导入）：调用方先发 id、先写记忆空间与 charter；这里在 `BEGIN IMMEDIATE` 里做全局撞名预检查 + 插入，短连接、失败回滚、不碰文件系统 | `api/import_rpc.py`（`bot.import`） |
 | `_row_to_bot(row)` | 2764 | `sqlite3.Row` → `Bot`（类型收敛只在这一处）：`origin_repo_id`→`repo_id`、`provider`→`agent_kind` | 内部 |
 | `TaskStore` | 2798 | **S10**：`tasks` 表的读写门面（带锁）：`insert` / `get` / `active_for_bot` / `latest_for_bot` / `transition` / `mark_interrupted` | `orchestrator.py`、`api/app.py` |
 | `TaskStore.insert(task)` | 2502 | 插入 queued 行；撞 `tasks_active_per_bot` 索引抛 `IntegrityError`（BUSY 的**数据级后备锁**，D5） | `orchestrator.dispatch` |

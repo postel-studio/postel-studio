@@ -212,7 +212,7 @@ def test_page_plus_menu_markup_and_copy() -> None:
             text = text.replace(glyph.group(1), "", 1)
         labels.append(re.sub(r"\s+", "", text))
     assert labels[0] == "新建Bot"
-    assert labels[1] == "导入智能体M5"
+    assert labels[1] == "导入智能体"  # U22：M5 标签随真实导入流程一起移除
     assert labels[2] == "新建群聊"
     assert labels[3] == "新建分组"
     assert labels[4] == "添加仓库"
@@ -252,24 +252,28 @@ def test_page_plus_menu_keyboard_and_search_filter() -> None:
     assert 'if (newMenu.contains(ev.target) || ev.target.closest("#new-menu")) { return; }' in js
 
 
-def test_page_import_entry_is_disabled_with_m5_tag() -> None:
-    """**U01b-S18 / Q12**：`导入智能体` 是**禁用条目 + M5 标签**，不是一个占位 toast。
+def test_page_import_entry_is_enabled_and_opens_the_real_dialog() -> None:
+    """**U01b-S18 / Q12 / U22**：`导入智能体` 是**真入口**，不是禁用占位、也不是 M5 标签。
 
-    D29 的口径：已发布界面上不许出现"占位"话术。所以这条同时断言**没有**那句 toast 文案。
+    D29 的口径：已发布界面上不许出现"占位"话术。U22 建了导入器之后，这一条的旧断言（禁用 +
+    M5）正好反过来：条目可用、标签移除、点击打开 `#import-modal`，并且那句占位 toast 仍然不许出现。
     """
     page = _page()
-    assert 'data-new="import" disabled' in page
-    assert 'aria-disabled="true"' in page
-    assert '<span class="m5">M5</span>' in page
+    menu = page[page.index('id="newmenu"') : page.index('id="newmenu-empty"')]
+    assert 'data-new="import" disabled' not in menu
+    assert "aria-disabled" not in menu
+    assert '<span class="m5">' not in menu
     assert "导入智能体属于 M5，这里先占位" not in page
+    assert 'id="import-modal"' in page
     js = _js(page)
     assert "if (!item || item.disabled) { return; }" in js
-    # 菜单项 → 四个界面（导入不在其中：它是禁用的）
+    # 菜单项 → 五个界面（U22 起导入真的是其中之一）
     for call in (
         "openNewBotDialog();",
         "openGroupDialog();",
         "openFolderDialog();",
         "openRepoDialog();",
+        "openImportDialog();",
     ):
         assert call in js, call
 

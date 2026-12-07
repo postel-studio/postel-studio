@@ -999,6 +999,13 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
         bulk_repo = _make_bulk_repo(root / "work" / "bulk")
         plain_dir = root / "work" / "not-a-repo"
         plain_dir.mkdir(parents=True)
+        # U22: a real import source — a directory with a charter.md, and a directory without one
+        # (so the refusal has a real producer instead of an invented path).
+        import_src = root / "work" / "import-src" / "imported-agent"
+        import_src.mkdir(parents=True)
+        (import_src / "charter.md").write_text(
+            "# imported-agent\n\n## 身份\n\nU22 的导入验收源。\n", encoding="utf-8"
+        )
         hub_events: list[dict[str, object]] = []
         _seed_candidates(repo, hub_events)
         SettingsStore().write(Settings(default_provider="openai_chat", default_model="test-model"))
@@ -1031,6 +1038,8 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
                 "statsRemoteRepoPath": str(stats_remote_repo),
                 "conflictRepoPath": str(conflict_repo),
                 "plainDirPath": str(plain_dir),
+                "importPath": str(import_src),
+                "unknownImportPath": str(root / "work" / "no-such-import"),
                 "githubToken": TEST_TOKEN,
                 "allTopics": list(frames.KNOWN_TOPICS),
                 "oversizeBody": "x" * 200_001,

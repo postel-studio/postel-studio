@@ -821,6 +821,8 @@ A01 之前本节写的是「`agent.capabilities` 起一个子进程、发一次 
 | | `bot.create` | `repoId?`（给了走 S8；没给走全局）、`name`、`role?`（`manager`/`worker`，D09）、`permission?`、`approvalMode?`、`color?`、`avatarSeed?`、`provider?`、`model?`、`originRepoId?`、`folderId?` | `bot` |
 | | `bot.update` | `botId` + 可选 `name`/`role`/`permission`/`color`/`avatarSeed`/`provider`/`model`/`approvalMode`/`folderId` | `bot` |
 | | `bot.delete` | `botId` | `{removed, botId, deletedAt, cancelledTaskIds}` |
+| | `bot.import.inspect` | `path`（本地目录绝对路径或 `~` 开头） | `{path, file, name, nameBase, collision, charterBytes, preview, permission, role, maxCharterBytes}`（U22：只读预览；读的是该目录的 `charter.md`，没有时 `AGENTS.md`；`name` 是**已解析撞名**的最终名） |
+| | `bot.import` | `path` | `bot`（v10，与 `bot.create` 同载荷；U22：永远 `worker`/`L1`，`defaultApprovalMode` 继承设置；行最后落库，失败不留 Bot） |
 | folders | `folder.list` | — | `folder[]` |
 | | `folder.create` | `name`, `position?` | `folder` |
 | | `folder.rename` | `folderId, name` | `folder` |

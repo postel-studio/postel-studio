@@ -1,6 +1,6 @@
 # 03 · assets — `src/postel_studio/web/assets/`（页面资产包）
 
-> 层 L4 · 10 个文件 / 19,771 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
+> 层 L4 · 11 个文件 / 20,131 行 · 上游：[模块索引](README.md) · 相关：[app](app.md) · [gateway](gateway.md) · [markers](markers.md)
 > 历史：C13 之前这是**一个** `assets.py`（18,097 行、一个字符串常量），见
 > [M5 发布波次](../../design/issues/M5-release.md) §1 与 issue #145。
 
@@ -50,6 +50,7 @@ print(hashlib.sha256(INDEX_HTML.encode()).hexdigest())"
 | 15 | [boot](assets-boot.md) | `TRANSPORT` | 244 | 15385–15607 | `send()` / `request()` / `onMessage()` / `connect()` / `fail()` |
 | 16 | [settings](assets-settings.md) | `SCRIPT` | 669 | 15608–18048 | U07 设置（含 U07-S19 四个偏好键） + U11 模型面板 + U12 模型选择 |
 | 17 | [boot](assets-boot.md) | `TAIL` | 471 | 18049–18053 | `connect(...)` 调用、`</script></body></html>` |
+| 18 | [import-agent](import-agent.md) | `STYLE` / `DIALOGS` / `SCRIPT` | 253 | —（U22 新增） | 导入智能体弹窗：样式 / `#import-modal` 标记 / 去抖预览与单个写帧 |
 
 `sections.py:16` 是 `SECTIONS`，`sections.py:37` 是 `INDEX_HTML`；`__init__.py` 只保留
 `render_index` / `error_text_json` / 四个常量与 re-export，调用方一行都不用改：

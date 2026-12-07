@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from . import boot, chat, inbox, motion, repo, settings, shell, submission, trace
+from . import boot, chat, importer, inbox, motion, repo, settings, shell, submission, trace
 
 SECTIONS: Final[tuple[str, ...]] = (
     shell.HEAD,
@@ -26,12 +26,15 @@ SECTIONS: Final[tuple[str, ...]] = (
     # U24：工具行的第二种颜色（拒绝 ≠ 失败）与结算后的审批卡一行。同一个 "after head" 规则；
     # 它属于会话表面，所以样式跟着 `chat.py`（T134）。
     chat.STYLE,
+    # U22：导入弹窗自己的几条排版规则（骨架/按钮/输入框复用既有 `.modal` / `.nb-*`）。
+    importer.STYLE,
     shell.BODY_OPEN,
     chat.VIEWS,
     repo.VIEW,
     inbox.VIEW,
     shell.WORKBENCH,
     settings.DIALOGS,
+    importer.DIALOGS,
     settings.MODALS,
     boot.OPEN,
     shell.SCRIPT,
@@ -40,6 +43,7 @@ SECTIONS: Final[tuple[str, ...]] = (
     chat.SCRIPT,
     trace.SCRIPT,
     motion.SCRIPT,
+    importer.SCRIPT,
     inbox.SCRIPT,
     boot.TRANSPORT,
     settings.SCRIPT,
