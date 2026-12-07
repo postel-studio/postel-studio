@@ -61,11 +61,11 @@ import 成环。`runner.ProviderResolver` 是 Protocol，`ProviderService` 结�
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
-| `ProviderService.list_providers()` | 83 | 一次读全部 provider + 内联 models + `protocols` |
-| `probe()` | 264 | 保存的 provider 或弹窗未保存字段；真 HTTP；空列表=成功 |
-| `resolve()` | 304 | Bot → 默认 → 环境；不可用的提示**回落**，全失败时报三态 |
-| `availability()` | 382 | 三态：`provider` / `environment` / `missing` / `unreadable` / `empty` |
-| `_key_for()` | 439 | **唯一**读密钥的地方：返回 `(state, value, detail)`，值不落日志 |
+| `ProviderService.list_providers()` | 126 | 一次读全部 provider + 内联 models + `protocols` |
+| `probe()` | 313 | 保存的 provider 或弹窗未保存字段；真 HTTP；空列表=成功 |
+| `resolve()` | 353 | Bot → 默认 → 环境；不可用的提示**回落**，全失败时报三态 |
+| `availability()` | 431 | 三态：`provider` / `environment` / `missing` / `unreadable` / `empty` |
+| `_key_for()` | 488 | **唯一**读密钥的地方：返回 `(state, value, detail)`，值不落日志 |
 | `create()` / `update()` / `delete()` | 98 / 130 / 170 | CRUD；delete 级联 models、删 vault 条目、清默认 settings |
 | `model_create()` / `model_update()` / `model_delete()` | 188 / 216 / 255 | 模型行 CRUD（`reasoning:null` 关闭开关） |
 | `probe_models()` / `_normalise_models()` | 560 / 615 | `urllib` GET + OpenAI 兼容 `data`/`models` 归一；非 JSON/不可识别即错误 |
