@@ -37,17 +37,17 @@ U22 把导入器建出来：用户选一个本地目录，目录里的 `charter.
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `CHARTER_FILE` / `FALLBACK_CHARTER_FILE` | 32/34 | `charter.md` 优先、`AGENTS.md` 回退（与 `memory/inject` 同一个回退名） | `read_source` |
 | `MAX_CHARTER_BYTES` | 36 | 256 KiB：charter 是每次 run 的系统提示词输入，超限**拒绝**而不是截断 | `read_source`、`inspect_payload` |
-| `NAME_MAX_CHARS` / `PREVIEW_MAX_CHARS` | 38/40 | 32（`BOT_NAME_RE` 的上限）/ 240（预览长度） | 名字与预览 |
 | `ImportRefusedError` | 61 | 一次导入没有开始：`code` 是已登记的 07 码，`message` 是给人看的一句话 | `api/import_rpc._plan` |
-| `ImportSource` / `ImportPlan` | 71/82 | 读进来的源 / 读完并定名后的判定结果 | `read_source` / `plan_import` |
 | `sanitize_name(raw)` | 91 | NFKC + 小写 + 非 `[a-z0-9]` 折叠成 `-` + 32 字符；数字开头补 `bot-`；塌成空给 `None` | `plan_import` |
 | `unique_name(base, taken)` | 107 | 大小写不敏感、含墓碑的 `-2`/`-3` 后缀（截 base 保证整名 ≤32） | `plan_import` |
 | `preview_of(content)` | 126 | 前 240 字符 + 省略号 | `inspect_payload` |
 | `read_source(directory)` | 139 | 读目录、挑文件、`stat`+最多读 cap+1 字节、严 UTF-8、空文件拒绝 | `plan_import` |
 | `plan_import(directory, taken)` | 187 | 读源 + 定名，一次把两个帧需要的判定都做完（**不写盘**） | `ImportRpc.inspect/create` |
 | `inspect_payload(plan)` | 197 | `bot.import.inspect` 的十字段载荷（07 §4.14.1） | `ImportRpc.inspect` |
+| `CHARTER_FILE` / `FALLBACK_CHARTER_FILE` | 32/34 | `charter.md` 优先、`AGENTS.md` 回退（与 `memory/inject` 同一个回退名） | `read_source` |
+| `NAME_MAX_CHARS` / `PREVIEW_MAX_CHARS` | 38/40 | 32（`BOT_NAME_RE` 的上限）/ 240（预览长度） | 名字与预览 |
+| `ImportSource` / `ImportPlan` | 71/82 | 读进来的源 / 读完并定名后的判定结果 | `read_source` / `plan_import` |
 
 ### `src/postel_studio/api/import_rpc.py`
 
