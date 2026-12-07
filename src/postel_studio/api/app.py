@@ -21,6 +21,7 @@ from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
 from postel_studio.api.audit_rpc import AuditService
 from postel_studio.api.bots import BotService
+from postel_studio.api.import_rpc import ImportRpc
 from postel_studio.api.native_runs import NativeRunFactory
 from postel_studio.api.protocol_rpc import (
     BotsService,
@@ -274,6 +275,9 @@ def create_app(
         settings=settings_store,
         cancel_for_bot=cancel_bot_work,
     )
+    # U22 (issue #145): 导入智能体. Reuses the same `BotStore` the roster reads and the same
+    # `SettingsStore` `bot.create` inherits `defaultApprovalMode` from — no second store, no schema.
+    import_rpc = ImportRpc(bot_store, settings_store)
     folders = FoldersService(protocol_store, bot_store)
     groups = GroupsService(protocol_store, bot_store)
     threads = ThreadsService(protocol_store, bot_store, store)
@@ -524,6 +528,8 @@ def create_app(
             bot_presets=d04_bots.presets,
             bot_update=d04_bots.update,
             bot_delete=d04_bots.delete,
+            bot_import_inspect=import_rpc.inspect,
+            bot_import=import_rpc.create,
             folder_list=folders.list,
             folder_create=folders.create,
             folder_rename=folders.rename,

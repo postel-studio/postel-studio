@@ -174,6 +174,22 @@ BOT_V10 = Payload(
 )
 # 07 §4.14.1 (D09): `bot.presets` — the server's role table the create dialog renders.
 ROLE_PRESET = Payload(("role", "label", "hint", "permission", "default"), exact=True)
+# 07 §4.14.1 (U22): `bot.import.inspect` — exactly the ten keys the dialog renders.
+IMPORT_PREVIEW = Payload(
+    (
+        "path",
+        "file",
+        "name",
+        "nameBase",
+        "collision",
+        "charterBytes",
+        "preview",
+        "permission",
+        "role",
+        "maxCharterBytes",
+    ),
+    exact=True,
+)
 BOT_PRESETS = Payload(("presets",), exact=True, nested={"presets": Array(ROLE_PRESET)})
 FOLDER = Payload(("folderId", "name", "position", "createdAt"), exact=True)
 GROUP = Payload(("groupId", "name", "memberIds", "createdAt", "updatedAt"), exact=True)
@@ -887,6 +903,16 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     Case("bot.list", {}, "§4.14.1", Array(BOT_V10)),
     Case("bot.get", {"botId": "$botId"}, "§4.14.1", BOT_V10),
     Case("bot.update", {"botId": "$botId", "color": "#123456"}, "§4.14.1", BOT_V10),
+    # U22: the import pair. `inspect` is the preflight read the dialog renders; `import` writes
+    # and answers the same v10 `bot` payload `bot.create` does.
+    Case("bot.import.inspect", {"path": "$importPath"}, "§4.14.1", IMPORT_PREVIEW),
+    Case(
+        "bot.import",
+        {"path": "$importPath"},
+        "§4.14.1",
+        BOT_V10,
+        save=(Capture("importedBotId", "botId"),),
+    ),
     Case(
         "bot.create",
         {"repoId": "$repoId", "name": "worker"},
@@ -1567,6 +1593,10 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     ),
     Refusal("bot.get", {"botId": "$unknownBotId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("bot.create", {"name": "builder"}, "ALREADY_EXISTS", "§1.3"),
+    # U22: the import refusals. `plainDirPath` is a real directory with no charter/AGENTS; the
+    # unknown path does not exist. Both are INVALID_PARAMS (07 has no NOT_FOUND code).
+    Refusal("bot.import", {"path": "$plainDirPath"}, "INVALID_PARAMS", "§4.14.1"),
+    Refusal("bot.import.inspect", {"path": "$unknownImportPath"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("bot.create", {"name": "l3bot", "permission": "L3"}, "NOT_SUPPORTED", "§4.10 / §1.3"),
     Refusal("bot.create", {"name": "l4bot", "permission": "L4"}, "NOT_SUPPORTED", "§4.10 / §1.3"),
     Refusal(

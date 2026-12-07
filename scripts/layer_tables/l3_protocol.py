@@ -495,4 +495,42 @@ LAYERS_L3_PROTOCOL: dict[str, tuple[str, ...]] = {
         "starlette",
         "uvicorn",
     ),
+    # U22（issue #145）：导入智能体. `importer.py` 是**只读**源读取 + 纯名字规则（不写盘、不建
+    # Bot）；`api/import_rpc.py` 是它的帧边界（建记忆空间 / 原子写 charter / 行最后）。
+    # 两者与 repo_service 同一档：只向下（domain/ + storage/ + frames），不碰 api/web/框架/
+    # 子进程/网络。
+    "importer.py": (
+        "postel_studio.api",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "sqlite3",
+        "socket",
+        "urllib",
+        "http",
+    ),
+    "api/import_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.web",
+        "postel_studio.runtime",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.diagnostics",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "socket",
+        "urllib",
+        "http",
+    ),
 }

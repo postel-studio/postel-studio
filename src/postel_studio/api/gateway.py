@@ -144,6 +144,10 @@ class Providers:
     bot_presets: Callable[[dict[str, object]], object] = _unregistered_provider
     bot_update: Callable[[dict[str, object]], object] = _unregistered_provider
     bot_delete: Callable[[dict[str, object]], object] = _unregistered_provider
+    # U22 (issue #145): 导入智能体 — a local directory's charter becomes a Bot. `inspect` is the
+    # preflight read the dialog renders; `import` is the all-or-nothing write.
+    bot_import_inspect: Callable[[dict[str, object]], object] = _unregistered_provider
+    bot_import: Callable[[dict[str, object]], object] = _unregistered_provider
     folder_list: Callable[[dict[str, object]], object] = _unregistered_provider
     folder_create: Callable[[dict[str, object]], object] = _unregistered_provider
     folder_rename: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -325,6 +329,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.bot_update(params)
     if method == "bot.delete":
         return providers.bot_delete(params)
+    if method == "bot.import.inspect":  # U22: what would be imported (nothing written)
+        return providers.bot_import_inspect(params)
+    if method == "bot.import":  # U22: create the Bot from that charter (row last)
+        return providers.bot_import(params)
     if method == "folder.list":
         return providers.folder_list(params)
     if method == "folder.create":

@@ -4195,3 +4195,79 @@ class ProviderStore:
                 (provider_id, model_id),
             )
         return cursor.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# U22 · 导入智能体：「行最后」的插入口
+# ---------------------------------------------------------------------------
+#
+# 为什么是模块函数而不是 `BotStore` 的第 N 个方法：导入的顺序是「先建记忆空间、把 charter
+# 写进去，**最后**才落行」（规格 U22 D4）。`BotStore.create` 自己发 id、自己建目录，用不上；
+# 而把方法塞进 `BotStore` 又会让后面所有符号的行号在代码地图里整体漂移。这个入口只被
+# `api/import_rpc.py` 调用（一次人工导入 = 一次调用），所以开一条**短连接**、用
+# `BEGIN IMMEDIATE` 把撞名预检查与插入放在同一个写事务里就够了，不需要再维护一把长驻锁。
+
+MSG_IMPORT_ID_INVALID: Final = "导入的 Bot id 形状不合法"
+MSG_IMPORT_APPROVAL_INVALID: Final = "approval_mode 只能是 never / auto / ask"
+
+
+def insert_global_bot(
+    bot_id: str,
+    name: str,
+    *,
+    permission: object = "L1",
+    role: object = BOT_ROLE_DEFAULT.value,
+    approval_mode: str = "ask",
+    created_at: float | None = None,
+    path: Path | None = None,
+) -> BotIdentity:
+    """插入一条**已经定好 id** 的全局 Bot 行（U22）；记忆空间由调用方在调用前建好。
+
+    与 :meth:`BotStore.create` 的三条语义相同：入参闭集校验、写锁内的**全局撞名预检查**、
+    冲突/约束失败一律回滚且**不碰文件系统**。区别只有两条：id 是调用方用
+    `domain.state.new_bot_id` 发的；记忆空间（含 charter）由调用方先写好——所以这一行落下
+    时，Bot 已经是完整的，失败则行与目录都不会留下（规格 U22 §2 D4）。
+    """
+    from postel_studio.domain.state import is_global_bot_id
+
+    if not isinstance(bot_id, str) or not is_global_bot_id(bot_id):
+        raise StateError(INVALID_PARAMS, MSG_IMPORT_ID_INVALID)
+    if not isinstance(name, str) or not bot_name_ok(name):
+        raise StateError(INVALID_PARAMS, MSG_BOT_NAME_INVALID)
+    if approval_mode not in {"never", "auto", "ask"}:
+        raise StateError(INVALID_PARAMS, MSG_IMPORT_APPROVAL_INVALID)
+    writable = require_permission(permission, creating=True)
+    writable_role = require_bot_role(role)
+    stamp = time.time() if created_at is None else created_at
+    conn = open_state_db(path)
+    try:
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            clash = conn.execute(
+                "SELECT bot_id FROM bots WHERE name = ? COLLATE NOCASE", (name,)
+            ).fetchone()
+            if clash is not None:
+                raise StateError(ALREADY_EXISTS, MSG_BOT_NAME_TAKEN)
+            conn.execute(
+                "INSERT INTO bots"
+                " (bot_id, name, origin_repo_id, permission, role, approval_mode, created_at)"
+                " VALUES (?, ?, NULL, ?, ?, ?, ?)",
+                (bot_id, name, writable, writable_role, approval_mode, stamp),
+            )
+            conn.commit()
+        except StateError:
+            conn.rollback()
+            raise
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise StateError(INTERNAL, MSG_BOT_INSERT_CONSTRAINT) from exc
+        except BaseException:
+            conn.rollback()
+            raise
+        row = conn.execute(
+            f"SELECT {_GLOBAL_BOT_COLUMNS} FROM bots WHERE bot_id = ?", (bot_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None  # 刚提交的行；读不到 = 连接坏了
+    return _row_to_identity(row)
