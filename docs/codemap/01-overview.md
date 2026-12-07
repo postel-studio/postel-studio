@@ -2,7 +2,7 @@
 
 > 上游：[README.md](README.md) · 相关：[02-layers](02-layers.md) · [03/server](03-modules/server.md) · [03/protocol](03-modules/protocol.md)
 >
-> 本页按 **M4 / `0.4.4`**（schema v14）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
+> 本页按 **M4 / `0.5.0`**（schema v14）校准（Q04 / U16）：上一版停在 M3 的发布（S20，schema v7），把 D04b、原生
 > runtime 的接线、真实审批、topic 与调度都列成了「还没有」。
 
 ---
@@ -253,7 +253,7 @@ v1 = S3 只有 `repos`，v2 = S3.5 加 `origin_hash`，v3 = S6 加 `bots`，v4 =
   "port": 43813,          // 内核自行分配，每次启动可能不同
   "pid": 12345,
   "apiVersion": "1",      // 破坏性协议变更时递增
-  "version": "0.4.4",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
+  "version": "0.5.0",     // 与 --version / pyproject.toml / __version__ 同一个数（Q05）
   "stateRoot": "/home/u/.postel",
   "wsPath": "/gateway/aeddb9231080161f",   // 状态根 sha256 前 16 位，重启不变
   "tokenFingerprint": "<sha256 of token>"  // 只放指纹，不放令牌本体
