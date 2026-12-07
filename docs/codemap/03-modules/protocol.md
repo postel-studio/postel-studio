@@ -82,6 +82,7 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
+| `SubmissionLink` | 200 | **U05-S20**：组合根注入的 `(repoId, botId) → submissionId` 读；审批卡载荷的提交上下文只从它来（没 wiring = 永远 `null`，不猜） | `RunsService` |
 | `RunsService` | 227 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
 | `RunsService.approve` | 333 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
 | `RunsService._decide` | 396 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
@@ -96,7 +97,6 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `RunsService._spec_for` | 999 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 | `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
 | `EventPublisher` / `NullPublisher` | 131/139 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
-| `SubmissionLink` | 200 | **U05-S20**：组合根注入的 `(repoId, botId) → submissionId` 读；审批卡载荷的提交上下文只从它来（没 wiring = 永远 `null`，不猜） | `RunsService` |
 | `RunSpec` / `RunFactory` | 147/182 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
 
 ## 符号表（`api/repo_rpc.py`）

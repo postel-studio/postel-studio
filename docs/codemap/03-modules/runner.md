@@ -28,24 +28,25 @@ R05 的 `RuleApprovalGate`/`InMemoryApprovalPark` 与审计接缝接上，然后
 |---|---|---|
 | `ENV_PROVIDER` / `ENV_MODEL` / `ENV_BASE_URL` / `ENV_API_KEY` | 88-91 | 配置占位符（settings 表落地前的读法） |
 | `API_KEY_FALLBACKS` | 99 | `DEEPSEEK_API_KEY` → `OPENAI_API_KEY`（顺序事实源） |
-| `SUPPORTED_PROVIDERS` | 107 | 本刀只接了 `openai_chat`（R02 §7 的另外两个是登记缺口） |
-| `DEFAULT_LIMITS` | 110 | 每 run 硬停：12 轮 / 100k token / 600s / 64 KiB 工具输出 |
-| `DEFAULT_APPROVAL_TIMEOUT_SECONDS` | 117 | 120s：没有消费者回答 `ask` 时 run 以 cancelled 收场 |
-| `NATIVE_CAPABILITIES` | 120 | 工具面承诺（tools=True；其余诚实为 False） |
-| `ProviderConfig` | 131 | 冻结配置；`api_key` 是 `repr=False`（秘密不因日志泄漏） |
-| `ProviderConfig.from_env` | 144 | 读环境、空白值回退默认；**从不要求 key** |
-| `ProviderConfig.available` | 166 | 当前适配器所需的条件是否齐（页面 `agent.list` 用它） |
-| `ProviderConfig.model_for_new_run` | 175 | `(provider, model)` 解析：`acp-legacy`/`NULL` → 配置的原生 provider |
-| `build_provider` | 188 | 唯一 wire adapter 的构造；缺 key/非法 base_url/未知 provider → `RunStartError` |
-| `APPROVAL_MODES` / `PERMISSIONS` | 214/216 | 两个闭集（表外值 fail-closed） |
-| `WRITE_TOOLS` / `PUSH_ORIGIN_PATTERN` | 218/222 | L0 的写面；L2 的「显式 push origin」允许 |
-| `policy_for` | 249 | D3 真值表：L0 地板、`auto` 的写授权、`ask` 的 parking、L2 的网络例外 |
-| `limits_for` | 285 | 预留 per-Bot override 的签名（本刀用 `DEFAULT_LIMITS`） |
-| `RunAudit` | 304 | R04 `AuditSink`：内存条目 + `audit.jsonl` 行；`record_denial` 覆盖 gate 拒绝 |
-| `NativeSession` | 410 | 一次 run 的适配器：构造 seams、驱动 `LoopRuntime`、折终态、跨线程取消 |
-| `NativeSession.prompt` | 450 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
-| `NativeSession.cancel` | 462 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
-| `NativeSessionFactory` | 564 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝 |
+| `ENV_KEY_NAMES` | 102 | 能供密钥的变量名（按解析顺序）——U24 把它报给 `provider.list`，页面不写第二份名单 |
+| `SUPPORTED_PROVIDERS` | 110 | 本刀只接了 `openai_chat`（R02 §7 的另外两个是登记缺口） |
+| `DEFAULT_LIMITS` | 113 | 每 run 硬停：12 轮 / 100k token / 600s / 64 KiB 工具输出 |
+| `DEFAULT_APPROVAL_TIMEOUT_SECONDS` | 120 | 120s：没有消费者回答 `ask` 时 run 以 cancelled 收场 |
+| `NATIVE_CAPABILITIES` | 123 | 工具面承诺（tools=True；其余诚实为 False） |
+| `ProviderConfig` | 134 | 冻结配置；`api_key` 是 `repr=False`（秘密不因日志泄漏） |
+| `ProviderConfig.from_env` | 150 | 读环境、空白值回退默认；**从不要求 key** |
+| `ProviderConfig.available` | 174 | 当前适配器所需的条件是否齐（页面 `agent.list` 用它） |
+| `ProviderConfig.model_for_new_run` | 183 | `(provider, model)` 解析：`acp-legacy`/`NULL` → 配置的原生 provider |
+| `build_provider` | 196 | 唯一 wire adapter 的构造；缺 key/非法 base_url/未知 provider → `RunStartError` |
+| `APPROVAL_MODES` / `PERMISSIONS` | 246/248 | 两个闭集（表外值 fail-closed） |
+| `WRITE_TOOLS` / `PUSH_ORIGIN_PATTERN` | 250/254 | L0 的写面；L2 的「显式 push origin」允许 |
+| `policy_for` | 257 | D3 真值表：L0 地板、`auto` 的写授权、`ask` 的 parking、L2 的网络例外 |
+| `limits_for` | 293 | 预留 per-Bot override 的签名（本刀用 `DEFAULT_LIMITS`） |
+| `RunAudit` | 312 | R04 `AuditSink`：内存条目 + `audit.jsonl` 行；`record_denial` 覆盖 gate 拒绝 |
+| `NativeSession` | 418 | 一次 run 的适配器：构造 seams、驱动 `LoopRuntime`、折终态、跨线程取消 |
+| `NativeSession.prompt` | 458 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
+| `NativeSession.cancel` | 470 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
+| `NativeSessionFactory` | 572 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝 |
 
 ## 3. 关键决策与理由
 

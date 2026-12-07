@@ -18,6 +18,13 @@ STYLE: Final = """\
   /* U07-S19 · 显示工具活动。关掉只隐藏工具卡（`.rkb-act`，chat.py 的工具卡类），
      节点仍在 DOM 里、数据不丢——这是一个显示偏好，不是删除行为。 */
   html[data-tool-activity="off"] .rkb-act { display: none; }
+  /* U24 §2 D4 · 模型面板里的「环境变量」只读一块：它长得像一行 provider（同一套行高、
+     同一个圆角），但**不是**一行——没有编辑/删除、没有密钥，说明写在下面一行小字里。
+     上下各留一点距离，让它读起来是"另一级"，不是列表里的第 N 个提供商。 */
+  .st-prov-env { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .st-prov-env .st-prov-row { border: 0; background: transparent; padding-left: 0;
+    padding-right: 0; }
+  .st-prov-env .st-sub { padding: 2px 0 0; }
 </style>
 """
 
@@ -1544,6 +1551,15 @@ SCRIPT: Final = """\
   var providerProtocols = [];     // provider.list 的 protocols —— 协议下拉的唯一来源
   var providerModelFlat = [];     // 默认模型下拉的下标表（value 用下标，不拼字符串）
   var providerFramesUsable = false;
+  // U24 §2 D4：`provider.list.environment` —— D08 D5 的第三级（环境变量）的只读投影。
+  // `null` = 还没读到；对象 = 最近一次应答。它**不是**一行 provider：没有 id，不能编辑/删除，
+  // 也不会被写进数据库（§2 D5 #1）。密钥在这里只有一个布尔值和一个变量名。
+  var providerEnv = null;
+
+  /** 环境变量这一级现在能不能让一跑跑起来（与内核的 `ProviderConfig.available` 同一个判据）。 */
+  function providerEnvUsable() {
+    return Boolean(providerEnv && providerEnv.configured === true);
+  }
   var reasoningAvailable = false;
   var pvEditing = "";             // "" = 新建；否则 providerId
   // [{orig, modelId, displayName, ctx, maxOut, types, reasoning, open}]
@@ -1594,6 +1610,7 @@ SCRIPT: Final = """\
       providerFramesUsable = false;
       providerRows = [];
       providerProtocols = [];
+      providerEnv = null;          // 读失败不保留上一次的环境变量投影（宁可不说）
       var box = pvText("div", "st-empty");
       box.dataset.state = "unavailable";
       // 不把"读失败"说成"没有"，也不挂 M5：M5 是"这个阶段不做"，这里可能是"这个内核没有"。
@@ -1613,10 +1630,20 @@ SCRIPT: Final = """\
     providerRows = data && Array.isArray(data.providers) ? data.providers : [];
     // protocols 缺席 = 页面拿不到可用协议 → 空数组 → 弹窗里那一行变错误（D2），不兜默认值。
     providerProtocols = data && Array.isArray(data.protocols) ? data.protocols.slice() : [];
-    if (!providerRows.length) {
+    // U24 §2 D4：环境变量那一级由**内核**报告（`ProviderConfig.available` 同一判据），
+    // 页面不自己读环境、也不把它变成一行 provider。
+    providerEnv = data && data.environment && typeof data.environment === "object"
+      ? data.environment : null;
+    if (!providerRows.length && !providerEnvUsable()) {
       var empty = pvText("div", "st-empty", "还没有模型提供商。点下面的虚线按钮添加一个。");
       empty.dataset.state = "empty";
       stProviders.appendChild(empty);
+      var envHint = providerEnvNamesText();
+      if (envHint) {
+        var hint = pvText("div", "st-sub", envHint);
+        hint.dataset.providerEnvHint = "1";
+        stProviders.appendChild(hint);
+      }
     } else {
       for (var i = 0; i < providerRows.length; i++) {
         stProviders.appendChild(providerRow(providerRows[i]));
@@ -1625,8 +1652,54 @@ SCRIPT: Final = """\
         }
       }
     }
+    if (providerEnvUsable()) { stProviders.appendChild(providerEnvBlock()); }
     renderDefaultModelSelect();
     setSettingsBusy(settingsSaving);
+  }
+
+  /** 「另一条路」的文案：内核告诉我们到底是哪几个变量（`environment.names`），页面不写第二份。 */
+  function providerEnvNamesText() {
+    var names = providerEnv && Array.isArray(providerEnv.names) ? providerEnv.names : [];
+    if (!names.length) { return ""; }
+    return "也可以不登记提供商：设置 " + names.join(" / ")
+      + " 中的任意一个，内核就会直接从环境变量解析模型与凭据。";
+  }
+
+  /** U24 §2 D4：环境变量这一级的**只读一行** + 一句说明。
+   *
+   * 没有 编辑/删除（它不在数据库里，删了也不会消失），没有密钥（帧里只有 `keyPresent` 与
+   * 变量名），地址只到 host（C05：`POSTEL_BASE_URL` 可能带 user:password@）。 */
+  function providerEnvBlock() {
+    var env = providerEnv || {};
+    var row = pvText("div", "st-prov-row");
+    row.dataset.providerRow = "env";      // 块上的 `data-provider-env` 才是**这一块**的标记
+    row.appendChild(pvText("span", "st-prov-name", "环境变量"));
+    var state = env.keyPresent ? "ok" : "missing";
+    var dot = pvText("span", "st-dot");
+    dot.dataset.key = state;
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", KEY_STATE_TEXT[state]);
+    dot.title = KEY_STATE_TEXT[state];
+    row.appendChild(dot);
+    row.appendChild(pvText("span", "st-tag", "只读"));
+    row.appendChild(pvText("span", "st-prov-spacer"));
+    var bits = [];
+    if (env.model) { bits.push(String(env.model)); }
+    if (env.provider) { bits.push(String(env.provider)); }
+    if (env.host) { bits.push(String(env.host)); }
+    row.appendChild(pvText("span", "st-prov-meta", bits.join(" · ")));
+    var box = pvText("div", "st-prov-env");
+    box.dataset.providerEnv = "1";
+    box.appendChild(row);
+    var source = env.keySource ? String(env.keySource) : "";
+    var note = source
+      ? "这一级来自环境变量（密钥由 " + source + " 提供），所以没有登记提供商也能跑。"
+      : "这一级来自环境变量，所以没有登记提供商也能跑。";
+    note += providerRows.length
+      ? "一跑的顺序是：Bot 固定 → 默认模型 → 环境变量，有可用的登记提供商时不会走到它。"
+      : "它不进数据库，也不能在这里改或删；想管多套端点就添加一个提供商。";
+    box.appendChild(pvText("div", "st-sub", note));
+    return box;
   }
 
   function providerRow(p) {
@@ -2627,6 +2700,7 @@ SCRIPT: Final = """\
     providersLoading: "正在读取模型提供商…",
     noProvidersTitle: "还没有模型提供商",
     noProvidersBody: "先去设置里添加一个模型提供商。",
+    envTitle: "模型来自环境变量",
     openSettings: "打开 设置 → 模型",
     footerLink: "管理提供商和模型（设置 → 模型）",
     keyMissing: "密钥缺失",
@@ -2649,6 +2723,7 @@ SCRIPT: Final = """\
     panelSub: "provider.list · settings.get",
     panelNote: "改的是新一跑的默认模型（Bot 自己固定的模型优先）。",
     botPinnedTail: "（Bot 固定）",
+    envTail: "（环境变量）",
     reasoningReset: "默认（不选）",
     reasoningNoMapping: "这个模型没有登记推理档位",
     reasoningNote: "只对新一跑生效。",
@@ -2738,6 +2813,15 @@ SCRIPT: Final = """\
     if (selected) {
       return { providerId: selected.providerId, modelId: selected.modelId, source: "default" };
     }
+    // U24 §2 D4：D08 D5 的第三级。环境变量现在是**看得见**的一级，所以右栏这一行也不许再在
+    // 它可用时说「还没有模型提供商」——顺序与内核完全一致：Bot 固定 → 默认 → 环境。
+    if (providerEnvUsable()) {
+      return {
+        providerId: String(providerEnv.provider || ""),
+        modelId: String(providerEnv.model || ""),
+        source: "env"
+      };
+    }
     return { providerId: "", modelId: "", source: "none" };
   }
   // 右栏那一行的**唯一**画法（U12 不再有输入条触发器：用户改主意了，模型选择只住在 Bot 的
@@ -2749,11 +2833,12 @@ SCRIPT: Final = """\
     if (mpProviders === null) {
       return mpError ? MP_UI.readFailedShort : MP_UI.loading;
     }
-    if (mpProviders.length === 0) { return MP_UI.noProvidersShort; }
+    if (mpProviders.length === 0 && !providerEnvUsable()) { return MP_UI.noProvidersShort; }
     var eff = mpEffective();
     if (eff.source === "none") { return MP_UI.unset; }
     var label = mpModelLabel(eff.providerId, eff.modelId) || eff.modelId || MP_UI.unset;
-    return eff.source === "bot" ? label + MP_UI.botPinnedTail : label;
+    if (eff.source === "bot") { return label + MP_UI.botPinnedTail; }
+    return eff.source === "env" ? label + MP_UI.envTail : label;
   }
   function mpCanWrite() {
     return mpSettings !== null && socket !== null && socket.readyState === 1;
@@ -2779,9 +2864,12 @@ SCRIPT: Final = """\
       if (err) {
         mpError = String(err);
         mpProviders = null;
+        providerEnv = null;      // 读失败不保留上一次的投影：宁可不说，也不说旧的
       } else {
         var payload = data && typeof data === "object" ? data : {};
         mpProviders = Array.isArray(payload.providers) ? payload.providers : [];
+        providerEnv = payload.environment && typeof payload.environment === "object"
+          ? payload.environment : null;      // U24 §2 D4：面板与设置页读同一帧的那一个字段
       }
       settle();
     });
@@ -2825,7 +2913,7 @@ SCRIPT: Final = """\
   }
   function mpPaintPanelRows() {
     // 没有任何可运行的提供商时，那一行自己说清楚 + 给一条进 设置 → 模型 的路（D3）。
-    var blocked = mpProviders !== null && (mpProviders.length === 0
+    var blocked = mpProviders !== null && !providerEnvUsable() && (mpProviders.length === 0
       || mpProviders.every(function (row) { return String(row.keyState || "") !== "ok"; }));
     var add = document.querySelector(".mp-panel-add");
     if (add) { add.hidden = !blocked; }
@@ -2865,6 +2953,18 @@ SCRIPT: Final = """\
     var selected = mpDefaultSelection();
     return Boolean(selected) && selected.providerId === String(providerId)
       && selected.modelId === String(modelId);
+  }
+  /** U24 §2 D4：环境变量这一级的说明——名字来自 `environment.names`，模型来自同一帧。 */
+  function mpEnvBody() {
+    var env = providerEnv || {};
+    var who = [];
+    if (env.provider) { who.push(String(env.provider)); }
+    if (env.model) { who.push(String(env.model)); }
+    var line = who.length ? who.join(" / ") + "。" : "";
+    line += env.keySource ? "密钥由 " + String(env.keySource) + " 提供；"
+      : "密钥来自环境变量；";
+    line += "它不进数据库，也不能在这里改或删。";
+    return line;
   }
   function mpEmptyBox(text) {
     var box = document.createElement("div");
@@ -3003,6 +3103,17 @@ SCRIPT: Final = """\
         return;
       }
       mpList.appendChild(mpEmptyBox(mpLoading ? MP_UI.providersLoading : MP_UI.readFailed));
+      return;
+    }
+    // U24 §2 D4：环境变量可用时「还没有模型提供商」是**假的**——改说这一级在哪、怎么改。
+    if (mpProviders.length === 0 && providerEnvUsable()) {
+      var envBox = mpEmptyBox("");
+      var envTitle = document.createElement("div");
+      envTitle.className = "t2";
+      envTitle.textContent = MP_UI.envTitle;
+      envBox.appendChild(envTitle);
+      envBox.appendChild(mpEmptyBox(mpEnvBody()));
+      mpList.appendChild(envBox);
       return;
     }
     if (mpProviders.length === 0) {

@@ -719,6 +719,59 @@ async function main() {
     check("U02-S09 审批卡被决策后**原地**结算（标签变已允许、动作按钮收走）",
       toolCard.approvalSettled && toolCard.approvalSettled.settled
         && toolCard.approvalSettled.tag === "已允许", toolCard.approvalSettled);
+
+    // =====================================================================
+    // U24-S03 · 结算过的审批卡收成**一行**（缺陷 2：两张「已失效」大卡压在答案上面）
+    //
+    // 活卡在决策前已经量过（U02-S09 的 15px 标题 + 三个动作都在上面），这里量同一个节点在
+    // 决策**之后**的样子：一行（高度 < 40px）、正文收进 `.cbody`、点一下能展开。
+    // =====================================================================
+    const compact = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      if (!card) return null;
+      const head = card.querySelector(".ctop");
+      const body = card.querySelector(".cbody");
+      return {
+        compact: card.classList.contains("compact"),
+        settled: card.classList.contains("settled"),
+        label: (head && head.querySelector(".rkb-tag") || {}).textContent || "",
+        tool: (head && head.querySelector(".ctool") || {}).textContent || "",
+        middle: (head && head.querySelector(".cmid") || {}).textContent || "",
+        when: (head && head.querySelector(".cwhen") || {}).textContent || "",
+        height: card.getBoundingClientRect().height,
+        bodyVisible: body ? body.getBoundingClientRect().height > 0 : false,
+        expanded: head ? head.getAttribute("aria-expanded") : null,
+        buttons: card.querySelectorAll(".rkb-pillbtn").length,
+      };
+    });
+    check("U24-S03 结算后的审批卡收成一行（tag · 工具 · 决定 · 时间，正文默认收起）",
+      compact && compact.compact && compact.settled
+        && compact.label === "已允许" && compact.tool.length > 0
+        && compact.middle.includes("允许")
+        && compact.height < 40 && compact.bodyVisible === false
+        && compact.expanded === "false" && compact.when.length > 0,
+      compact);
+    const expanded = await page.evaluate(() => {
+      const card = document.querySelector("#bot-thread .rkb-approval");
+      const head = card.querySelector(".ctop");
+      head.click();
+      return {
+        open: card.classList.contains("open"),
+        expanded: head.getAttribute("aria-expanded"),
+        bodyVisible: card.querySelector(".cbody").getBoundingClientRect().height > 0,
+        title: (card.querySelector(".cbody .title") || {}).textContent || "",
+        height: card.getBoundingClientRect().height,
+      };
+    });
+    check("U24-S03 点那一行能展开：墓碑不删历史，只是不装成活卡（正文与标题回来了）",
+      expanded.open && expanded.expanded === "true" && expanded.bodyVisible
+        && expanded.title.length > 0 && expanded.height > compact.height,
+      expanded);
+    await page.evaluate(() => {
+      const head = document.querySelector("#bot-thread .rkb-approval .ctop");
+      if (head && head.getAttribute("aria-expanded") === "true") head.click();
+    });
+    await snap("03b-approval-settled-line", shots);
     await waitRunIdle(page, "bot");
     const afterRun = await page.evaluate(() => ({
       asst: Array.from(document.querySelectorAll("#bot-thread .rkb-msg:not(.user) .rkb-text"))
@@ -776,6 +829,82 @@ async function main() {
     check("U02-S22 200+ 行的工具结果被截断时，行上有明确的「已截断」标记（不靠整页滚动）",
       truncated.found && truncated.mark === "已截断" && truncated.pageScrolls, truncated);
     await snap("04-tool-cards", shots);
+
+    // =====================================================================
+    // U24-S01/S02 · 被审批策略**拒绝**的调用是第三种行：不是「失败」，也不是没有行
+    //
+    // 缺陷 1 的真实形态：用户把 Bot 的审批模式设成「从不询问」（或者撞上安全底线），模型请求
+    // `fs.write`，内核的审批门直接拒绝——R05 D7 明确**不发 `tool.started`**，只发一条
+    // `tool.done(state:"denied")`。于是页面以前连一行都画不出来（查 `started` 建过的条目查不到
+    // 就 return），用户只看到模型在道歉。这一节用真内核、真审批门、真 bot.update 证明：
+    // 行在、行说「审批策略拒绝」、行点名是哪个模式拒的、行**不是**红的「失败」。
+    // =====================================================================
+    // 走**用户的路**：右栏 → 设置 → 审批模式那一行，点两下从「询问」转到「从不询问」
+    // （`botApprovalRow` 的三态轮换，一次 `bot.update` 真帧）。测试装置不替用户改配置。
+    const modeSet = await page.evaluate(async () => {
+      const tab = document.querySelector('#bot-tabs .rkb-tab[data-rtab="settings"]');
+      if (tab) tab.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const row = document.querySelector("[data-bot-approval]");
+      if (!row) return "no-approval-row";
+      const label = () => (row.querySelector(".v") || {}).textContent || "";
+      if (label().includes("询问") && !label().includes("从不")) {
+        row.click();                        // ask → auto
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      if (label().includes("自动")) {
+        row.click();                        // auto → never
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      return label();
+    });
+    check("U24-S01 前置：右栏那一行把审批模式转成「从不询问」（真 bot.update）",
+      String(modeSet).includes("从不询问"), { modeSet });
+    await typeAndSend(page, "rkc-input", "跑个命令吧，这一跑会被审批策略拒绝");
+    await page.waitForFunction(() => {
+      const rows = Array.from(document.querySelectorAll("#bot-thread .rkb-act-row"));
+      return rows.some((r) => ((r.querySelector(".res") || {}).textContent || "") === "审批策略拒绝");
+    }, { timeout: 20000 });
+    await waitRunIdle(page, "bot");
+    const denial = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#bot-thread .rkb-act-row"));
+      const row = rows.find((r) => ((r.querySelector(".res") || {}).textContent || "")
+        === "审批策略拒绝");
+      if (!row) return null;
+      const res = row.querySelector(".res");
+      const note = row.querySelector(".rkb-act-note");
+      const errRow = rows.find((r) => ((r.querySelector(".res") || {}).textContent || "") === "失败");
+      const cancelledRow = rows.find(
+        (r) => ((r.querySelector(".res") || {}).textContent || "") === "已取消");
+      return {
+        found: true,
+        text: row.textContent.replace(/\s+/g, " ").trim(),
+        state: res.textContent,
+        classes: res.className,
+        color: getComputedStyle(res).color,
+        note: note ? note.textContent.replace(/\s+/g, " ").trim() : "",
+        tool: (row.querySelector("code") || {}).textContent || "",
+        errColor: errRow ? getComputedStyle(errRow.querySelector(".res")).color : null,
+        hasErrRow: Boolean(errRow),
+        hasCancelledRow: Boolean(cancelledRow),
+      };
+    });
+    // 行存在 = 缺陷 1 的机制被修好（这条路径没有 `tool.started`，行只能在 `done` 时补出来）。
+    check("U24-S01 被拒绝的调用**有自己的行**（内核没发 tool.started，行是 done 时补的）",
+      denial && denial.found && denial.tool.length > 0, denial);
+    check("U24-S01 那个调用显示为「审批策略拒绝」，不是「失败」「已取消」",
+      denial && denial.state === "审批策略拒绝" && denial.classes.includes("deny")
+        && !denial.classes.includes("err") && !denial.hasErrRow
+        && denial.color !== denial.errColor, denial);
+    check("U24-S02 拒绝行说出**是哪个审批模式**拒的，并给一句下一步（不编造）",
+      denial && denial.note.includes("内核的审批门拒绝了这次调用")
+        && denial.note.includes("从不询问") && denial.note.includes("询问"), denial);
+    await snap("04b-denied-tool-row", shots);
+    // 收尾：转回「询问」（never → ask 正好一步），后面的用例仍按原来的审批行为跑。
+    await page.evaluate(async () => {
+      const row = document.querySelector("[data-bot-approval]");
+      if (row) { row.click(); await new Promise((r) => setTimeout(r, 400)); }
+    });
 
     // 停止：慢回复，中途按停止
     await typeAndSend(page, "rkc-input", "慢一点说，注意按停止");
@@ -1024,6 +1153,40 @@ async function main() {
       afterReload.tools >= 1 && afterReload.diffs === 1
         && afterReload.diffLines >= 1 && afterReload.diffBody.includes("验收新写的一行"),
       afterReload);
+
+    // U24-S03（重放这一半）：刷新后结算过的审批卡仍然是**一行**，不是一张复活的大卡。
+    // 这一条正是用户实测到的形态：两张「已失效」的大卡压在答案上面。
+    const replayedApprovals = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll("#bot-thread .rkb-approval"));
+      return cards.map((card) => {
+        const head = card.querySelector(".ctop");
+        return {
+          settled: card.classList.contains("settled"),
+          compact: card.classList.contains("compact"),
+          label: head ? (head.querySelector(".rkb-tag") || {}).textContent : null,
+          height: card.getBoundingClientRect().height,
+          bodyVisible: card.querySelector(".cbody")
+            ? card.querySelector(".cbody").getBoundingClientRect().height > 0 : null,
+          live: Boolean(card.querySelector(".acts .rkb-pillbtn[data-approval-nav],"
+            + " .acts .rkb-pillbtn.primary, .title")),
+        };
+      });
+    });
+    check("U24-S03 刷新后结算的审批卡仍是一行（重放不把墓碑变回活卡）",
+      replayedApprovals.length >= 1
+        && replayedApprovals.every((c) => c.settled && c.compact && c.height < 40
+          && c.bodyVisible === false)
+        && replayedApprovals[0].label === "已失效",
+      replayedApprovals);
+    // U24-S01（重放这一半）：重放的拒绝行还在，而且仍然写着「审批策略拒绝」。
+    const replayedDenied = await page.evaluate(() => Array.from(
+      document.querySelectorAll("#bot-thread .rkb-act-row")).map((row) => ({
+      state: (row.querySelector(".res") || {}).textContent || "",
+      note: (row.querySelector(".rkb-act-note") || {}).textContent || "",
+    })).filter((row) => row.state === "审批策略拒绝"));
+    check("U24-S01 刷新后拒绝行也在：它被重放成「审批策略拒绝」+ 原因（不是「失败」）",
+      replayedDenied.length >= 1 && replayedDenied[0].note.includes("审批"),
+      replayedDenied);
     await snap("10-reload-history", shots);
 
     // =====================================================================

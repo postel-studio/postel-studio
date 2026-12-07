@@ -97,6 +97,9 @@ ENV_BASE_URL: Final = "POSTEL_BASE_URL"
 ENV_API_KEY: Final = "POSTEL_API_KEY"
 #: Fallback secret names, in order (doc 16 §4: the caller resolves the secret, the runtime never).
 API_KEY_FALLBACKS: Final[tuple[str, ...]] = ("DEEPSEEK_API_KEY", "OPENAI_API_KEY")
+#: Every variable that can supply a key, in resolution order. `provider.list` reports these names
+#: (never a value) so the model pane can name them without keeping a second copy in JS (U24 §2 D4).
+ENV_KEY_NAMES: Final[tuple[str, ...]] = (ENV_API_KEY, *API_KEY_FALLBACKS)
 
 DEFAULT_PROVIDER: Final = "openai_chat"
 DEFAULT_MODEL: Final = "deepseek-chat"
@@ -139,6 +142,9 @@ class ProviderConfig:
     model: str = DEFAULT_MODEL
     base_url: str = DEFAULT_BASE_URL
     api_key: str = field(default="", repr=False)
+    #: The **name** of the variable the key came from (`""` when no key / injected config). It is
+    #: the one thing about the key that may leave the kernel (U24 §2 D4); the value never does.
+    key_source: str = ""
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> ProviderConfig:
@@ -149,17 +155,19 @@ class ProviderConfig:
             value = source.get(name, "").strip()
             return value or default
 
-        api_key = source.get(ENV_API_KEY, "").strip()
-        if not api_key:
-            for fallback in API_KEY_FALLBACKS:
-                api_key = source.get(fallback, "").strip()
-                if api_key:
-                    break
+        api_key = ""
+        key_source = ""
+        for name in ENV_KEY_NAMES:
+            api_key = source.get(name, "").strip()
+            if api_key:
+                key_source = name
+                break
         return cls(
             provider=text(ENV_PROVIDER, DEFAULT_PROVIDER),
             model=text(ENV_MODEL, DEFAULT_MODEL),
             base_url=text(ENV_BASE_URL, DEFAULT_BASE_URL),
             api_key=api_key,
+            key_source=key_source,
         )
 
     @property

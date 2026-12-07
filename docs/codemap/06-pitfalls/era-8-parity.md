@@ -662,3 +662,37 @@ trace.STYLE`、`"<body" not in trace.STYLE`）。
 **别再踩**：一个模式的行为必须能被它的**名字和说明**解释；解释不通的时候，先怀疑实现。这条的
 验收是两条用例：`test_auto_allows_read_only_tools_and_asks_for_writes_and_exec` 与
 `test_never_still_refuses_instead_of_asking`。
+
+### T137 ❌ 一个「看起来像失败」的拒绝，会教用户不再信任工具（U24 已修）
+
+**现象**（dogfooding 实测）：Bot 请求 `ls` / `fs.write`，内核的审批门按策略拒绝，而页面上要么是
+一个红色「失败」，要么**连一行都没有**——用户只看到模型在道歉或半截结论。于是结论不是"策略拦了
+它"，而是"这个工具不好使"。**这不是显示问题**：拒绝与失败共用同一个红色通道，等于让产品亲手
+教用户怀疑自己的能力。
+
+**根因（两半，缺一都不会发生）**：
+
+1. **渲染端**：`onToolEvent` 的 `done` 分支先查 `surface.entries["tool:" + callId]`（只有
+   `tool.started` 才会建），查不到就 `return`。而政策拒绝**恰恰永远没有 `tool.started`**
+   ——R05 D7 写得很清楚：*nothing executes when a human answer is required or refused; no
+   `tool.started`, one `tool.done(denied)`*。所以"如实呈现一次拒绝"在实现上是"什么都不画"。
+2. **词汇端**：`TOOL_STATE_TEXT` 把 `denied` 和 `error` 塞进同一个 `.res.err` 红色样式，
+   拒绝没有第二句话（哪条策略/哪个模式拦的、下一步做什么），用户没有任何线索把两件事分开。
+
+**正解（U24 §2 D1/D2）**：
+
+- **三种终止 = 三种行**：`denied` → 「审批策略拒绝」+ 琥珀（`--rk-warning`）+ 一句原因；
+  `error` → 「失败」+ 红 + **工具自己的**那行错；`cancelled`/`interrupted` → 灰。
+  词、色、第二句话三者都不同，缺一个就又会糊回"东西坏了"。
+- **行在 `done` 时补建**：`toolRowFor` 是 `started`/`done` 共用的唯一建行入口，拒绝的调用因此
+  第一次有了行（重放路径也走同一个函数，刷新后仍在）。
+- **说得出来是哪个模式拒的**：帧里没有模式，所以从 `run.started` 记下的 `botId` → 名册的
+  `approvalMode` 取（正是 `api/runs.py::_run_spec` 建 `approval_policy.mode` 读的那一列）；
+  查不到就**只说实话**（"审批策略拒绝了这次调用"），绝不冒充「询问」。
+- **终态接管**：回合被停/失败/中断时 `tool.done` 对被打断的那次调用不会来（R07 A1），
+  所以终态必须把还停在「运行中」的行改写成「已取消」/「已中断」，否则它会永远转圈。
+
+**别再踩**：给"失败"设计一个视觉通道之前，先数一数**有几种东西会走到这个通道**。拒绝、失败、
+取消是三件不同的事（谁做的决定、有没有执行、下一步是什么都不一样）；共用一句话等于把产品的
+判断藏起来。判据是 `tests/test_u24_denial_visibility.py`（三种 kind + 拒绝行自有原因 + 补行路径
++ 终态接管），真实行为由 `tools/acceptance/u02_chat.mjs#U24-S01/S02` 在真内核、真审批门上证明。

@@ -45,6 +45,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 环境探测：缺什么就跳过什么，并说清楚「为什么」——绝不静默地"绿"。
 // ---------------------------------------------------------------------------
 
+/** 清空所有环境凭据入口（U24 §2 D4：空态的前提是"两条路都没有"）。 */
+export const NO_ENV_CREDENTIALS = {
+  POSTEL_API_KEY: "",
+  DEEPSEEK_API_KEY: "",
+  OPENAI_API_KEY: "",
+  POSTEL_PROVIDER: "",
+  POSTEL_MODEL: "",
+  POSTEL_BASE_URL: "",
+};
+
 async function findPuppeteer() {
   const require = createRequire(import.meta.url);
   for (const name of [
@@ -91,10 +101,10 @@ function skip(reason) {
 // 内核：真子进程 + 独立 POSTEL_HOME（绝不碰真实 ~/.postel）
 // ---------------------------------------------------------------------------
 
-async function startKernel(stateHome) {
+async function startKernel(stateHome, extraEnv = {}) {
   const proc = spawn(CLI, ["serve", "--port", "0"], {
     cwd: REPO_ROOT,
-    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome },
+    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome, ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -649,7 +659,11 @@ async function main() {
 
   const models = await startModelsEndpoint();
   process.stdout.write(`模型端点：${models.base}/models（本机 HTTP，真的会打）\n`);
-  let kernel = await startKernel(stateHome);
+  // U24 §2 D4：「还没有模型提供商」只在**既没有行、也没有环境凭据**时成立，所以这一跑必须
+  // 显式把环境凭据清空（否则一个 export 了 DEEPSEEK_API_KEY 的开发者机器会让 S01 随机红）。
+  // 带凭据的那一面由 U24-S04 另起一个内核来证明。
+  let kernel = await startKernel(stateHome, NO_ENV_CREDENTIALS);
+  let envKernel = null;              // U24-S04/S05：带环境凭据的第二个内核（零登记行）
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
     userDataDir: chromeProfile(),
@@ -1510,6 +1524,72 @@ async function main() {
     await page.setOfflineMode(false);
 
     // =====================================================================
+    // U24-S04/S05 · 环境变量这一级是**可见的**（缺陷 3）
+    //
+    // 用户实测：`POSTEL_API_KEY` / `POSTEL_BASE_URL` / `POSTEL_PROVIDER` 都在环境里，跑得好好的，
+    // 而 设置 → 模型 说「还没有模型提供商」。这一节起一个**带环境凭据、零登记行**的真内核，
+    // 证明面板说的是真话：只读一行 + 变量名 + host（`user:password@` 被丢掉），**没有**「还没有
+    // 模型提供商」，而且页面上和回包里都没有密钥。
+    // =====================================================================
+    const envHome = join(work, "postel-home-env");
+    await mkdir(envHome, { recursive: true });
+    const ENV_KEY = "sk-u11-env-only-secret-3141592653";
+    envKernel = await startKernel(envHome, {
+      POSTEL_API_KEY: ENV_KEY,
+      POSTEL_PROVIDER: "openai_chat",
+      POSTEL_MODEL: "env-deepseek-chat",
+      POSTEL_BASE_URL: "http://u:pw-secret@127.0.0.1:9/v1",
+    });
+    await page.goto(envKernel.url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 20000 },
+    );
+    await openModelPane(page);
+    const envPane = await page.evaluate(() => {
+      const host = document.getElementById("st-providers");
+      const block = host.querySelector("[data-provider-env]");
+      const row = block ? block.querySelector(".st-prov-row") : null;
+      return {
+        blocks: host.querySelectorAll("[data-provider-env]").length,
+        registered: host.querySelectorAll(".st-prov-row[data-provider-id]").length,
+        name: row ? (row.querySelector(".st-prov-name") || {}).textContent : null,
+        tags: row ? Array.from(row.querySelectorAll(".st-tag")).map((t) => t.textContent) : [],
+        meta: row ? (row.querySelector(".st-prov-meta") || {}).textContent : null,
+        note: block ? (block.querySelector(".st-sub") || {}).textContent || "" : "",
+        emptyText: (host.querySelector(".st-empty") || {}).textContent || "",
+        editButtons: block ? block.querySelectorAll("[data-prov-edit],[data-prov-del]").length : -1,
+        pageText: document.body.textContent,
+      };
+    });
+    check("U24-S04 环境变量这一级是只读一行：名字 / 型号 / host，没有「还没有模型提供商」",
+      envPane.blocks === 1 && envPane.registered === 0
+        && envPane.name === "环境变量" && envPane.tags.includes("只读")
+        && (envPane.meta || "").includes("env-deepseek-chat")
+        && (envPane.meta || "").includes("127.0.0.1:9")
+        && envPane.emptyText === "" && envPane.editButtons === 0, envPane);
+    check("U24-S04 那一行说出它来自哪个变量，并且不进数据库（说明里写清楚）",
+      envPane.note.includes("POSTEL_API_KEY") && envPane.note.includes("不进数据库"), envPane.note);
+    // 只到 host：`user:password@` 的那一段一个字符都不许上屏（C05 的同一条规则）。
+    check("U24-S05 `POSTEL_BASE_URL` 的 userinfo 被丢掉（页面上只有 host）",
+      !envPane.pageText.includes("pw-secret") && !envPane.pageText.includes("u:pw"),
+      { hasUserinfo: envPane.pageText.includes("pw-secret") });
+    // 密钥本身在页面上、在内核日志里、在 provider.list 的回包里都不存在（U11-S07 的同一条）。
+    const envFrames = await page.evaluate(() => window.__u11.calls
+      .filter((c) => c.method === "provider.list"));
+    const envResponse = envFrames.find((c) => c.kind === "res");
+    check("U24-S05 环境变量那一级只交出布尔值与变量名：页面文本与 provider.list 回包里都没有密钥",
+      !envPane.pageText.includes(ENV_KEY)
+        && Boolean(envResponse)
+        && envResponse.keys.includes("environment")
+        && !envResponse.keys.some((k) => /keyvalue|apikey/i.test(k)),
+      { keys: envResponse ? envResponse.keys : null,
+        leaked: envPane.pageText.includes(ENV_KEY) });
+    await snap("16-env-provider-row");
+    await stopKernel(envKernel);
+    envKernel = null;
+
+    // =====================================================================
     // 收尾：没有 console 错误
     // =====================================================================
     check("页面没有 console 错误、没有未捕获异常",
@@ -1541,6 +1621,7 @@ async function main() {
     process.stdout.write(`截图归档：${archive}\n`);
   } finally {
     await browser.close().catch(() => {});
+    await stopKernel(envKernel);
     await stopKernel(kernel);
     await models.close().catch(() => {});
     const logPath = join(work, "kernel.log");

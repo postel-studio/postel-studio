@@ -168,3 +168,4 @@
 | T134 | [era-8-parity](06-pitfalls/era-8-parity.md) |
 | T135 | [era-8-parity](06-pitfalls/era-8-parity.md) |
 | T136 | [era-8-parity](06-pitfalls/era-8-parity.md) |
+| T137 | [era-8-parity](06-pitfalls/era-8-parity.md) |

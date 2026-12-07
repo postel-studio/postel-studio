@@ -89,7 +89,7 @@
 | L3 | [agents](agents.md) | `src/postel_studio/api/agents.py` | 115 | `agent.list` / `agent.capabilities` 的业务编排（A01：原生 runtime 回答，不起子进程） |
 | L3 | [diagnostics](diagnostics.md) | `src/postel_studio/diagnostics.py` | 743 | S19：`doctor` 的九项只读自检（含绑定关系）+ 渲染 + 一行日志（**不碰 api/web**） |
 | L3 | [candidates](candidates.md) | `src/postel_studio/candidates.py` | 205 | 候选固化（commit/分支/落库）与 `candidate.list`（S11，**不 import 同层 handler**） |
-| L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 627 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
+| L2 | [runner](runner.md) | `src/postel_studio/runner.py` | 635 | A01：原生 runtime 组合根（provider 配置/迁移、权限×审批→R05 策略、工具/审批/审计装配、`NativeSession` 事件流→`RunOutcome`） |
 | L3 | [orchestrator](orchestrator.md) | `src/postel_studio/orchestrator.py` | 567 | `task.dispatch` / `status` / `latest` / `cancel` 的编排：worker 线程一任务一线程、`EventHub` 事件桥（S10，**不 import 同层 handler**）；C03：启动期回收陈旧租约（锁在手才做） |
 | L0 | [submissions](submissions.md) | `src/postel_studio/storage/submission_store.py` | 995 | V04：`submissions` + 评审流程写边界（一轮一次决策与提交状态同事务、十轮上限、审计台账；不改 `storage/db.py`） |
 | L0 | [integration](integration.md) | `src/postel_studio/domain/integration.py` | 447 | V05：集成 gate 词汇（八条 gate 的值类型、封闭 blocker 码、`IntegrationRecord`、store Protocol），复用 V04 的受保护路径匹配器（**无 IO**） |
@@ -106,12 +106,12 @@
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 165 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
 | L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 136 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets/__init__.py` | 198 | C13：页面包的公开面——`render_index` 填 10 个占位符 + `error_text_json` + 断线预算常量；调用方 import 路径不变 |
-| L4 | [assets](assets.md) | `src/postel_studio/web/assets/sections.py` | 46 | C13：**唯一装配点**——`SECTIONS`（20 段，页面字节顺序）+ `INDEX_HTML = "".join(SECTIONS)`；U21b 加第 9 个内容模块 `trace` 的两段 |
+| L4 | [assets](assets.md) | `src/postel_studio/web/assets/sections.py` | 49 | C13：**唯一装配点**——`SECTIONS`（20 段，页面字节顺序）+ `INDEX_HTML = "".join(SECTIONS)`；U21b 加第 9 个内容模块 `trace` 的两段 |
 | L4 | [assets-shell](assets-shell.md) | `src/postel_studio/web/assets/shell.py` | 3267 | C13：壳——`<!doctype>`/`<head>`/CSS/token、左栏、主区网格、内核工作台、左栏渲染脚本 |
-| L4 | [assets-chat](assets-chat.md) | `src/postel_studio/web/assets/chat.py` | 2941 | C13：会话表面——Bot 对话/群聊/仓库 Bots tab 的 HTML + U02 渲染器 + U03 提及 |
+| L4 | [assets-chat](assets-chat.md) | `src/postel_studio/web/assets/chat.py` | 3184 | C13：会话表面——Bot 对话/群聊/仓库 Bots tab 的 HTML + U02 渲染器 + U03 提及 |
 | L4 | [assets-repo](assets-repo.md) | `src/postel_studio/web/assets/repo.py` | 3059 | C13：仓库视图——chrome、八页 + Insights 的 HTML + U04 `u04*` 脚本 |
 | L4 | [assets-inbox](assets-inbox.md) | `src/postel_studio/web/assets/inbox.py` | 1274 | C13：U06 变更收件箱——HTML + `ix*` 脚本（计数只来自服务端） |
-| L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3361 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
+| L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3472 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
 | L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/walltime.py` | 66 | U07-S19：设置面板的日期/时间格式（纯函数，显式 epoch；locale 只选 pattern，不翻译界面） |
 | L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1300 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
 | L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3153 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |
