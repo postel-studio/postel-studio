@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse
 from postel_studio import __version__, native_dialog
 from postel_studio.api import errors, gateway
 from postel_studio.api.agents import AgentsService
+from postel_studio.api.app_rpc import AppService
 from postel_studio.api.audit_rpc import AuditService
 from postel_studio.api.bots import BotService
 from postel_studio.api.import_rpc import ImportRpc
@@ -283,6 +284,8 @@ def create_app(
     threads = ThreadsService(protocol_store, bot_store, store)
     models = ModelsService(provider_registry or ProviderRegistry.from_mappings([]))
     settings = SettingsService(settings_store)
+    # U25：「连接应用」只重复用这一次握手票登记表（一次性、60 秒），不另建一套授权。
+    app_pair = AppService(tickets, ws_path)
     # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
     provider_rpc = ProviderRpc(provider_service)
     # U15 D1：文件夹选择器由内核这一侧提供（页面拿不到绝对路径）。注入而不是内建，
@@ -557,6 +560,7 @@ def create_app(
             model_list=models.list,
             settings_get=settings.get,
             settings_set=settings.set,
+            app_pair=app_pair.pair,
             provider_list=provider_rpc.list,
             provider_create=provider_rpc.create,
             provider_update=provider_rpc.update,

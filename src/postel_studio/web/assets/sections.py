@@ -11,7 +11,19 @@ from __future__ import annotations
 
 from typing import Final
 
-from . import boot, chat, importer, inbox, motion, repo, settings, shell, submission, trace
+from . import (
+    boot,
+    chat,
+    connect,
+    importer,
+    inbox,
+    motion,
+    repo,
+    settings,
+    shell,
+    submission,
+    trace,
+)
 
 SECTIONS: Final[tuple[str, ...]] = (
     shell.HEAD,
@@ -28,6 +40,8 @@ SECTIONS: Final[tuple[str, ...]] = (
     chat.STYLE,
     # U22：导入弹窗自己的几条排版规则（骨架/按钮/输入框复用既有 `.modal` / `.nb-*`）。
     importer.STYLE,
+    # U25：「连接应用」弹窗的排版（同样是 after-head 的 style，模块自己的）。
+    connect.STYLE,
     shell.BODY_OPEN,
     chat.VIEWS,
     repo.VIEW,
@@ -35,6 +49,7 @@ SECTIONS: Final[tuple[str, ...]] = (
     shell.WORKBENCH,
     settings.DIALOGS,
     importer.DIALOGS,
+    connect.DIALOGS,
     settings.MODALS,
     boot.OPEN,
     shell.SCRIPT,
@@ -44,6 +59,7 @@ SECTIONS: Final[tuple[str, ...]] = (
     trace.SCRIPT,
     motion.SCRIPT,
     importer.SCRIPT,
+    connect.SCRIPT,
     inbox.SCRIPT,
     boot.TRANSPORT,
     settings.SCRIPT,

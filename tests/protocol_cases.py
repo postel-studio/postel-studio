@@ -324,6 +324,9 @@ SETTINGS = Payload(
     ),
     exact=True,
 )
+# 07 §4.14.7 (U25): `app.pair` answers exactly three fields — a gateway path, a single-use code and
+# its lifetime. No peer name, no token, no URL: the page composes the origin from `location`.
+APP_PAIR = Payload(("wsPath", "pairingCode", "ttlSeconds"), exact=True)
 # D08 §4.15: the provider/model payloads. `models` is inline, so the whole list is one frame.
 PROVIDER_MODEL = Payload(
     (
@@ -1006,6 +1009,8 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     # check in the driver can only be satisfied by a real emission (07 §3 + §4.14.2).
     Case("subscribe", {"topics": "$allTopics"}, "§2.1 / §4.3", SUBSCRIBE_RESULT),
     # -- settings / models / channels ---------------------------------------
+    # U25：「连接应用」——每次调用签一张新票；应答里没有对端、没有密钥。
+    Case("app.pair", {}, "§4.14.7", APP_PAIR),
     Case("settings.get", {}, "§4.14.3", SETTINGS),
     Case(
         "settings.set",
