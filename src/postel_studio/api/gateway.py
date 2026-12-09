@@ -175,6 +175,7 @@ class Providers:
     model_list: Callable[[dict[str, object]], object] = _unregistered_provider
     settings_get: Callable[[dict[str, object]], object] = _unregistered_provider
     settings_set: Callable[[dict[str, object]], object] = _unregistered_provider
+    app_pair: Callable[[dict[str, object]], object] = _unregistered_provider
     # D08 (issue #124): the provider registry. Eight methods, one handler each.
     provider_list: Callable[[dict[str, object]], object] = _unregistered_provider
     provider_create: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -385,6 +386,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
         return providers.settings_get(params)
     if method == "settings.set":
         return providers.settings_set(params)
+    # ---- U25：「连接应用」——把一个本机客户端接上这个内核所需的两样事实（网关路径 + 一次性票）。
+    # 只读、无参数、只在本机回环上有效；票不进日志、不进事件。 ----
+    if method == "app.pair":
+        return providers.app_pair(params)
     # ---- D08 (issue #124): provider/model persistence, vault-backed keys and the model probe.
     # The protocol dropdown is `provider.list`'s `protocols` field (never a page constant). ----
     if method == "provider.list":

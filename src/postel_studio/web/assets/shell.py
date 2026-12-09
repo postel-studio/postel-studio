@@ -2467,8 +2467,9 @@ BODY_OPEN: Final = """\
     <button class="crail-me" id="rail-me" type="button" title="本机用户"
             aria-label="本机用户：local"><span class="me-av">本</span><span
               class="me-t">local</span></button>
-    <button class="crail-connect" id="rail-connect" type="button" disabled
-            aria-disabled="true" title="连接应用属于 M5"><svg width="13" height="13"
+    <button class="crail-connect" id="rail-connect" type="button"
+            aria-haspopup="dialog"
+            title="连接一个本机客户端（网关路径 + 一次性配对码）"><svg width="13" height="13"
               viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path
                 d="M7.775 3.275a.75.75 0 0 0 1.06 1.06l1.25-1.25a2 2 0 1 1 2.83 2.83l-2.5 2.5a2
                   2 0 0 1-2.83 0 .75.75 0 0 0-1.06 1.06 3.5 3.5 0 0 0 4.95 0l2.5-2.5a3.5 3.5 0 0

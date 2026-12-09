@@ -377,7 +377,9 @@ def test_page_m5_controls_are_really_disabled() -> None:
     assert markup.count('class="st-tag m5"') >= 6
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
-    assert 'title="连接应用属于 M5"' in _page()
+    # U25：连接应用**不再是** M5 项——它有 `app.pair` 帧和弹窗，所以这里改成断言它已接线。
+    assert 'title="连接应用属于 M5"' not in _page()
+    assert 'aria-haspopup="dialog"' in _page()
     js = _js(_page())
     # 没有 handler 的控件不许有 handler：仍 M5 的两项不在接线清单里；四个 U07-S19 真控件在。
     wired_ids = re.findall(r'getElementById\("(st-[a-z-]+)"\)', js)

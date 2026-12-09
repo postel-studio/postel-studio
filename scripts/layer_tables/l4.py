@@ -24,6 +24,7 @@ LAYERS_L4: dict[str, tuple[str, ...]] = {
     "web/assets/trace.py": ("postel_studio.api",),
     # U22：导入智能体的弹窗（HTML + 脚本）。同一条 L4 纪律：数据只走帧，不反向 import api。
     "web/assets/importer.py": ("postel_studio.api",),
+    "web/assets/connect.py": ("postel_studio.api",),
     # U07-S19：设置面板的日期/时间格式（纯函数）。只 import 标准库 `zoneinfo`；
     # 单独成模块是为了让"用显式 epoch 单测格式化"与页面渲染分离。
     "web/walltime.py": ("postel_studio.api",),

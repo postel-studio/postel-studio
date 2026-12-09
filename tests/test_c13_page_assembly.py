@@ -26,6 +26,7 @@ from postel_studio.web import assets
 from postel_studio.web.assets import (
     boot,
     chat,
+    connect,
     importer,
     inbox,
     motion,
@@ -45,8 +46,8 @@ from postel_studio.web.assets import (
 #: 时区预览）、**U24**（三种工具行、结算后的一行审批卡、模型面板的环境变量行）、
 #: **U22**（导入智能体的弹窗 + 入口解禁）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "e95e7f8340542966853d09328433d6f3006ac0621e8c48e8d4b910ea2fac241b"
-RENDERED_SHA256 = "ceec35a381038c9c1e43255eb1c06f0e37e35e226e58350b534f7e3ef6c6ed2f"
+INDEX_SHA256 = "164f716d8c59892ca96b90caf6c77391896f14db350cfac5271e2a7c250c7d9a"
+RENDERED_SHA256 = "6b56ee18c17eededb8af4fcce10b9599119b13883fbfc09f661c927c5f80ca5d"
 
 EXPECTED = (
     (shell, "HEAD"),
@@ -58,6 +59,8 @@ EXPECTED = (
     (chat, "STYLE"),
     # U22 追加：导入智能体的样式（同一套 "after head" 规则收进 head）。
     (importer, "STYLE"),
+    # U25 追加：连接应用弹窗的样式（同一套 "after head" 规则收进 head）。
+    (connect, "STYLE"),
     (shell, "BODY_OPEN"),
     (chat, "VIEWS"),
     (repo, "VIEW"),
@@ -66,6 +69,8 @@ EXPECTED = (
     (settings, "DIALOGS"),
     # U22 追加：导入智能体弹窗（居中弹窗语言复用 settings 的那一套）。
     (importer, "DIALOGS"),
+    # U25 追加：连接应用弹窗（复用 settings 的居中弹窗语言）。
+    (connect, "DIALOGS"),
     (settings, "MODALS"),
     (boot, "OPEN"),
     (shell, "SCRIPT"),
@@ -76,6 +81,8 @@ EXPECTED = (
     (motion, "SCRIPT"),
     # U22 追加：导入智能体的弹窗脚本（在 motion 之后：复用 openDialog/closeDialog/toast）。
     (importer, "SCRIPT"),
+    # U25 追加：连接应用的弹窗脚本（在 importer 之后：复用 openDialog/closeDialog/toast）。
+    (connect, "SCRIPT"),
     (inbox, "SCRIPT"),
     (boot, "TRANSPORT"),
     (settings, "SCRIPT"),

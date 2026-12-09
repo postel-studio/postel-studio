@@ -177,6 +177,26 @@ LAYERS_L3_PROTOCOL: dict[str, tuple[str, ...]] = {
         "starlette",
         "uvicorn",
     ),
+    # U25：`app.pair` 的帧处理。同一档（薄 handler），且**只**依赖握手票登记表这一个能力——
+    # 它不需要 repo/bot/run 的任何东西，所以禁止项比 provider_rpc 更窄是刻意的。
+    "api/app_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
     # repo.* 的 D04 handler：经 V01 的 service 与 PRP 类型；不碰 SQLite/子进程/框架。
     "api/repo_rpc.py": (
         "postel_studio.api.app",
