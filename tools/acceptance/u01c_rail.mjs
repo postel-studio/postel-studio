@@ -891,7 +891,9 @@ async function main() {
     check("C11 rail-foot 页脚钉在左栏底部：26px 圆头像 + 28px「连接应用」胶囊 + 上边框",
       foot.pinned && foot.borderTop === "1px" && foot.meAv === "26px"
         && foot.meAvRadius === "50%" && foot.connectH === "28px"
-        && foot.connectSize === "11.5px" && foot.connectDisabled === true,
+        // U25：这个胶囊不再是死控件（app.pair + 弹窗），所以断言反过来钉"它活着"——
+        // 尺寸仍然是原型的 28px / 11.5px，但 disabled 必须为 false。
+        && foot.connectSize === "11.5px" && foot.connectDisabled === false,
       foot);
     await page.click("#open-settings");
     await sleep(400);
