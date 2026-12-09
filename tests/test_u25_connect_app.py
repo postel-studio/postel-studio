@@ -64,6 +64,9 @@ def test_the_page_has_the_dialog_and_the_pill_is_alive() -> None:
     assert 'id="connect-renew"' in INDEX_HTML
     assert 'id="rail-connect" type="button" disabled' not in INDEX_HTML
     assert "连接应用属于 M5" not in INDEX_HTML
+    # 按钮里也不能留着 M5 小标签——那正是用户会看见的那一半（实测截图里它还在）。
+    start = INDEX_HTML.index('id="rail-connect"')
+    assert 'class="m5"' not in INDEX_HTML[start : start + 1200], "M5 标签必须一起摘掉"
 
 
 def test_the_dialog_promises_only_what_the_kernel_does() -> None:

@@ -40,7 +40,10 @@ CLI_BIN = Path(sys.executable).with_name("postel-studio")
 LOCK_NAME = "kernel.lock"
 SERVER_NAME = "server.json"
 BOOT_TIMEOUT = 30.0
-EXIT_TIMEOUT = 15.0
+#: 等内核**自己**退出（SIGTERM → 清理 → 退出）。这不是在测速度，是在测"它会不会退"：
+#: 并行跑全量（`-n auto`，14 个 worker 抢 CPU）时 15 秒会被吃满，实测偶发把一次干净的退出判成
+#: 「没有在超时内退出」。给足 45 秒；真回归（信号被忽略）仍然是秒级的失败，只是上限放宽。
+EXIT_TIMEOUT = 45.0
 
 
 def _serve_env(home: Path) -> dict[str, str]:

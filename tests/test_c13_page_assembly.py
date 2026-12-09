@@ -46,8 +46,8 @@ from postel_studio.web.assets import (
 #: 时区预览）、**U24**（三种工具行、结算后的一行审批卡、模型面板的环境变量行）、
 #: **U22**（导入智能体的弹窗 + 入口解禁）。哈希随每一刀一起更新；它们守的是
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "164f716d8c59892ca96b90caf6c77391896f14db350cfac5271e2a7c250c7d9a"
-RENDERED_SHA256 = "6b56ee18c17eededb8af4fcce10b9599119b13883fbfc09f661c927c5f80ca5d"
+INDEX_SHA256 = "ebf262965ec92d844d0e8ccd59b926017573fee3bab042d4c13015a9b6b830b0"
+RENDERED_SHA256 = "b2569f06df8526025b95cb7d51d78f426e96295b415cfc9e5fb12a431bd4a0ed"
 
 EXPECTED = (
     (shell, "HEAD"),

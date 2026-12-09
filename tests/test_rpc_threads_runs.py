@@ -451,7 +451,10 @@ def _parked_environment(state_home: Path) -> tuple[D04Env, InMemoryApprovalPark,
     thread_id = make_thread(environment, bot_id)
     run = _dict(environment.runs.send({"threadId": thread_id, "body": "write it"})["run"])
     run_id = str(run["runId"])
-    wait_until(lambda: bool(environment.publisher.payloads("approval.requested")), timeout=5.0)
+    wait_until(
+        lambda: bool(environment.publisher.payloads("approval.requested")),
+        timeout=_RUN_SETTLE_SECONDS,
+    )
     return environment, park, run_id, thread_id
 
 
@@ -471,7 +474,7 @@ def test_park_approve_resumes_the_tool_exactly_once(state_home: Path) -> None:
         )
         assert decided["decision"] == "allow" and decided["approvalId"] == approval_id
 
-        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=_RUN_SETTLE_SECONDS)
         # The real R04 registry executed fs.write once, and the loop resumed exactly once.
         workspace = bot_memory_dir_for_id(_run(environment, run_id).bot_id)
         assert (workspace / "out.txt").read_text(encoding="utf-8") == "approved"
@@ -489,6 +492,12 @@ def test_park_approve_resumes_the_tool_exactly_once(state_home: Path) -> None:
         environment.close()
 
 
+#: 这些用例等的是**另一个线程里的一次工具往返**，不是产品行为；5 秒是"这台机器当时不忙"的假设。
+#: 并行跑全量（`-n auto`）时有 14 个 worker 抢 CPU，实测偶发超时——那是测试的假设错了，不是
+#: 产品慢了（同样的代码单跑 3 次全绿）。给足 15 秒，并在这里写清楚为什么。
+_RUN_SETTLE_SECONDS = 15.0
+
+
 def test_park_deny_feeds_the_denial_back_and_continues(state_home: Path) -> None:
     environment, _park, run_id, thread_id = _parked_environment(state_home)
     try:
@@ -500,7 +509,7 @@ def test_park_deny_feeds_the_denial_back_and_continues(state_home: Path) -> None
             )
         )
         assert decided["decision"] == "deny"
-        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=_RUN_SETTLE_SECONDS)
         workspace = bot_memory_dir_for_id(_run(environment, run_id).bot_id)
         assert not (workspace / "out.txt").exists()  # denied never executes
         done = _dict(environment.publisher.payloads("agent.tool.done")[0])
@@ -547,7 +556,7 @@ def test_run_approve_refuses_unknown_expired_wrong_run_and_second_decisions(
         # Still parked after the refused calls, so the real decision can still land.
         assert _run(environment, run_id).state == "waiting_approval"
         environment.runs.approve({"runId": run_id, "approvalId": approval_id, "decision": "allow"})
-        wait_until(lambda: _run(environment, run_id).state == "done", timeout=5.0)
+        wait_until(lambda: _run(environment, run_id).state == "done", timeout=_RUN_SETTLE_SECONDS)
         # One-shot: a second decision for the same (now consumed) ask is refused.
         assert (
             _code(
@@ -583,7 +592,9 @@ def test_abort_while_parked_ends_cancelled_and_leaves_no_answerable_ask(
         asked = _dict(environment.publisher.payloads("approval.requested")[0])
         approval_id = str(asked["approvalId"])
         environment.runs.cancel({"runId": run_id})
-        wait_until(lambda: _run(environment, run_id).state == "cancelled", timeout=5.0)
+        wait_until(
+            lambda: _run(environment, run_id).state == "cancelled", timeout=_RUN_SETTLE_SECONDS
+        )
         types = [event.type for event in environment.store.list_events(thread_id)]
         assert types.count("run.cancelled") == 1
         # The park dropped the ask: a late decision is an explicit refusal, not a resume.
