@@ -189,7 +189,9 @@ def test_settings_theme_is_server_persisted_and_m5_stays_m5() -> None:
     assert "if (!ok) { applyTheme(previous); }" in js
     # 拆行后的行文本：外观 done，其余 M5（控件仍 disabled + M5 标签）
     assert "侧栏密度" in page and "语言" in page and "时区" in page
-    assert 'class="m5"' in page
+    # 仍是 M5 的控件必须带标签——但**不再包括**页脚的「连接应用」（U25 把它接线了，标签一起摘掉）。
+    assert "st-tag m5" in page
+    assert 'class="m5">M5</span></button>' not in page
 
 
 # ---------------------------------------------------------------------------
