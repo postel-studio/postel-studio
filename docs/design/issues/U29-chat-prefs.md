@@ -330,10 +330,45 @@ hook, the same discipline as `window.__u08StreamView`) for acceptance/tests to p
 
 ## 5. Red-before (09 §3.4)
 
-Filled in by the implementation commit: the failure output of `test_u29_chat_prefs.py` against the
-baseline (and the reverse-injection reds) is quoted in the PR body. The authoritative gate record is
-GitHub Actions on the PR: `fast`, `tests` shards, `coverage`, `injections`, `build`, `ui-static`,
-`ui-assertions` (this machine has no Chrome/puppeteer-core for the local parity run).
+**Q03 regression (the on path painted nothing before `done`).** With the baseline's missing
+`node.__u08Buffer` initialisation restored (i.e. the new line removed), the on-path test fails:
+
+```text
+$ uv run pytest tests/test_u29_chat_prefs.py::test_stream_on_still_paints_deltas_and_finishes_with_the_full_body -q
+...
+>       assert out["first"]["texts"] == ["第一段 "]
+E       AssertionError: assert [''] == ['第一段 ']
+FAILED tests/test_u29_chat_prefs.py::test_stream_on_still_paints_deltas_and_finishes_with_the_full_body
+```
+
+**The four hard constraints** (`REVERSE_SHOW_RED=1 uv run pytest tests/test_reverse_checks.py -q -k U29 -s`):
+
+```text
+--- injected: U29 #1：流式关闭不再拦住 delta（半成品逐字上屏） ---
+>       assert before["msgs"] == 0
+E       assert 1 == 0
+FAILED tests/test_u29_chat_prefs.py::test_stream_off_paints_nothing_until_done
+
+--- injected: U29 #2：scheme 白名单放宽（http 等非 https 的图片地址也能通过校验） ---
+E       AssertionError: ('https:/example.com/a.png', {'href': 'https://example.com/a.png', 'host': 'example.com'})
+FAILED tests/test_u29_chat_prefs.py::test_image_urls_that_are_not_public_https_are_refused
+
+--- injected: U29 #3：公网主机检查被删（127.0.0.1 / localhost / [::1] 也能通过校验） ---
+E       AssertionError: ('https://localhost/a.png', {'href': 'https://localhost/a.png', 'host': 'localhost'})
+FAILED tests/test_u29_chat_prefs.py::test_image_urls_that_are_not_public_https_are_refused
+
+--- injected: U29 #4：autoLoadImages 的缺省被翻成 true（图片默认开） ---
+E       AssertionError: assert {'enterToSend...Images': True} == {...'autoLoadImages': False}
+FAILED tests/test_u29_chat_prefs.py::test_chat_preference_defaults_are_four_keys_with_images_off
+```
+
+The authoritative gate record is GitHub Actions on the PR: `fast`, `tests` shards, `coverage`,
+`injections`, `build`, `ui-static`, `ui-assertions`. This machine had no Chrome/puppeteer-core, so
+the local parity run is SKIP; the real-DOM check that was possible locally is an Edge (Chromium)
+headless probe of the served page: off → inert `SPAN` with host/alt/「网络图片已关闭」, attribute
+flip → the same placeholder became a `BUTTON` via the MutationObserver, blocked → still `SPAN`, no
+`<img>` was ever created, and both `data-chat-stream` values were read correctly by
+`chatStreamRepliesEnabled`.
 
 ## 6. Reverse injections
 
