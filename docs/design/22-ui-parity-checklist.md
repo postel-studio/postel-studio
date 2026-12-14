@@ -106,7 +106,7 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U04 | repo chrome + Code/Issues/PRs/Actions/Projects/Security/Insights | 47 | 0 | 47 | 38 | 9 |
 | U05 | submission page: rounds, comments, decision, integrate | 20 | 0 | 20 | 15 | 5 |
 | U06 | inbox / dispatch / hand-to-maintainer | 10 | 0 | 10 | 7 | 3 |
-| U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 20 | 4 |
+| U07 | settings dialog, theme, persistence | 24 | 0 | 24 | 19 | 5 |
 | U08 | marker + deleted/unresolved Bot rendering | 10 | 0 | 9 | 1 | 9 |
 | U09 | browser acceptance harness + gate mechanics | 12 | 0 | 12 | — | 12 |
 | U11 | model panel: providers, per-model capabilities, real probe (issue #124) | 20 | 0 | 20 | 0 | 20 |
@@ -116,7 +116,8 @@ mechanically resolvable by `tools/acceptance/u00_coverage.mjs` (U00-S03).
 | U24 | refusal ≠ failure, settled cards collapse, env credentials visible (issue #145) | 5 | 0 | 5 | 0 | 5 |
 | U30 | 检查更新: real opt-in button, three honest states, upgrade command | 3 | 0 | 3 | 0 | 3 |
 | U28 | custom approval rules: settings key `approvalRules`, next-run policy, 审批 pane editor (issue #167) | 4 | 0 | 4 | 0 | 4 |
-| **Total** | | **334** | **0** | **332** | **175** | **150** |
+| **Total** | | **334** | **0** | **332** | **174** | **151** |
+
 "Prototype-derived" counts exclude the U00 meta rows (which have no visual bar). "Prototype-derived" = the row's bar is something the frozen file draws; "spec-derived" = the row
 comes from a frozen document (build plan §1.1, doc 11, doc 14, doc 19) because the prototype has no
 such surface. Prototype-derived rows are *fidelity*; spec-derived rows are *completeness* — D29's
@@ -130,6 +131,7 @@ view, ruled `U01a-S21`/`S23` to the shipped semantics, split `U07-S19`, closed `
 and fixed Q02's **G2** href sink. Row texts amended there are listed in
 [`issues/U10-closing-sweep.md`](issues/U10-closing-sweep.md) §2. After it: **260 rows, 2 `todo`
 (`U04-S44` forks `todo+gap`, `U05-S20` chat approval producer `todo+gap`), 256 `done`, 2 `n/a`. U09 (this gate) flipped the 12 gate-mechanics rows and re-derived every status from its artefact.** **U04s44 then flipped `U04-S44` to `done`** (the `repo.forks` frame exists, so its `dom:`/`test:` proofs resolve), which also retires its slot in the gate's `ALLOWED_GAPS`.** **U05s20 closed the last one:** `U05-S20` is `done` — `approval.requested` carries `repoId`/`submissionId`, the card's entry is proved by `u05_submission.mjs#from-chat` — so §1 now reads **322 rows, 0 `todo`, 320 `done`, 2 `n/a`** and the gate's `ALLOWED_GAPS` is empty. **U24 then added five `spec-derived` rows** for the three defects dogfooding found (§24) — nothing in the frozen prototype draws them — so §1 now reads **327 rows, 0 `todo`, 325 `done`, 2 `n/a`**. **U30 then added three `spec-derived` rows** for the wired update check (§25) — nothing in the frozen prototype draws a real check — so §1 now reads **330 rows, 0 `todo`, 328 `done`, 2 `n/a`**. **U28 then added four `spec-derived` rows** for the custom approval-rule editor (issue #167, §26) — §1 now reads **334 rows, 0 `todo`, 332 `done`, 2 `n/a`**.
+
 ---
 
 ## 2. Prototype inventory (what the file actually contains)

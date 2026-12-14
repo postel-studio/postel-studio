@@ -242,7 +242,7 @@ S2 审核时实测：变红 5~22ms、按钮出现、灰化生效、换端口时�
 **原因**：发帧时发现对端已没，uvicorn 抛的是 `uvicorn.protocols.utils.ClientDisconnected`；
 Starlette 的 `WebSocketDisconnect` 是**另一个**类型（实测 `issubclass` 为 `False`）。
 
-**已修**：`except (WebSocketDisconnect, ClientDisconnect)`（`gateway.py:299`）。
+**已修**：`except (WebSocketDisconnect, ClientDisconnect)`（`gateway.py:301`）。
 
 **别再踩**：**别把它当冗余删掉。**
 

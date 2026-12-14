@@ -17,10 +17,11 @@
 
 | 符号 | 行 | 内容 |
 |---|---|---|
-| `DIALOGS` | 35 | 四个居中创建弹窗 |
-| `MODALS` | 244 | 派活 / 设置 / 提供商弹窗 |
-| `UPDATE_SCRIPT` | 682 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
-| `SCRIPT` | 781 | U07 + U11 + U12 + U28 脚本（审批规则编辑器在「U28：自定义审批规则」那一段） |
+| `DIALOGS` | 40 | 四个居中创建弹窗 |
+| `MODALS` | 249 | 派活 / 设置 / 提供商弹窗 |
+| `UPDATE_SCRIPT` | 747 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
+| `SCRIPT` | 846 | U07 + U11 + U12 + U28 脚本（审批规则编辑器在「U28：自定义审批规则」那一段） |
+
 ## 3. 改这里的纪律
 
 - **五个真设置各走各的帧**：`settings.set` / `repo.update`；记忆、工作区是读；外观只存
@@ -50,4 +51,5 @@
 
 `tests/test_u07_settings.py` · `tests/test_u11_model_panel.py` · `tests/test_u12_model_picker.py` ·
 `tests/test_u28_approval_rules.py`（审批规则编辑器契约）· `tests/test_bot_create.py` ·
-`tests/test_u30_update_check.py`；真浏览器：`tools/acceptance/u07_settings.mjs` /`u11_model_panel.mjs` / `u12_model_picker.mjs`。
+`tests/test_u30_update_check.py`；真浏览器：`tools/acceptance/u07_settings.mjs` /
+`u11_model_panel.mjs` / `u12_model_picker.mjs`。

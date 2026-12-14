@@ -158,14 +158,14 @@
       "in_line": 0,
       "fingerprint": "| 路由 | `api/app.py:«N»` `GET /` |",
       "target": "src/postel_studio/api/app.py",
-      "ref": "`api/app.py:465`",
+      "ref": "`api/app.py:469`",
       "kind": "enclosing",
       "symbol": "create_app",
-      "offset": 360,
+      "offset": 363,
       "anchor": "def index() -> HTMLResponse:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 465
+      "last_line": 469
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -413,14 +413,14 @@
       "in_line": 0,
       "fingerprint": "| 拒绝握手 | `api/gateway.py:«N»` → HTTP 403 |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:534`",
+      "ref": "`api/gateway.py:561`",
       "kind": "enclosing",
-      "symbol": "_documented_error",
-      "offset": 11,
-      "anchor": "if isinstance(code, str) and isinstance(message, str) and code in errors.DOCUMENTED_CODES:",
+      "symbol": "install",
+      "offset": 16,
+      "anchor": "if not tickets.consume(ws.query_params.get(\"ticket\", \"\")):",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 534
+      "last_line": 561
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -428,14 +428,14 @@
       "in_line": 0,
       "fingerprint": "| 路由 | `api/app.py:«N»` |",
       "target": "src/postel_studio/api/app.py",
-      "ref": "`api/app.py:465`",
+      "ref": "`api/app.py:469`",
       "kind": "enclosing",
       "symbol": "create_app",
-      "offset": 360,
+      "offset": 363,
       "anchor": "def index() -> HTMLResponse:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 465
+      "last_line": 469
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -773,14 +773,14 @@
       "in_line": 0,
       "fingerprint": "| 方法表 | `api/gateway.py:«N»` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:284`",
+      "ref": "`api/gateway.py:286`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 13,
       "anchor": "return providers.repo_diff(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 284
+      "last_line": 286
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -923,14 +923,14 @@
       "in_line": 0,
       "fingerprint": "| 方法表 | `api/gateway.py:«N»` `agent.list` / `api/gateway.py:«N»` `agent.capabilities`（**帧名未变**） |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:298`",
+      "ref": "`api/gateway.py:300`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 27,
       "anchor": "return providers.worktree_list(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 298
+      "last_line": 300
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -938,14 +938,14 @@
       "in_line": 1,
       "fingerprint": "| 方法表 | `api/gateway.py:«N»` `agent.list` / `api/gateway.py:«N»` `agent.capabilities`（**帧名未变**） |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:300`",
+      "ref": "`api/gateway.py:302`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 29,
       "anchor": "return providers.worktree_release(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 300
+      "last_line": 302
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1028,14 +1028,14 @@
       "in_line": 0,
       "fingerprint": "| 方法表 | `api/gateway.py:«N»` `repo.list` / `:284` `bot.list` / `:336` `folder.list` / `:344` `group.list`；U22 的 `bot.import*` 紧随 `bot.delete` |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:278`",
+      "ref": "`api/gateway.py:280`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 7,
       "anchor": "return providers.repo_bind(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 278
+      "last_line": 280
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1103,14 +1103,14 @@
       "in_line": 0,
       "fingerprint": "| 主题 | `web/assets/settings.py:«N»` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |",
       "target": "src/postel_studio/web/assets/settings.py",
-      "ref": "`web/assets/settings.py:839`",
+      "ref": "`web/assets/settings.py:945`",
       "kind": "enclosing",
       "symbol": "SCRIPT",
-      "offset": 98,
+      "offset": 99,
       "anchor": "var memoryBotId = null;            // 记忆面板作用的 Bot（跟左栏选择走）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 839
+      "last_line": 945
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1129,7 +1129,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 454,
+      "doc_line": 466,
       "in_line": 0,
       "fingerprint": "| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_bots_folders_groups.py` |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1144,7 +1144,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 454,
+      "doc_line": 466,
       "in_line": 1,
       "fingerprint": "| C41 | 列出/新建/改名/删除 Bot（全局身份；带 `repoId` 时仍是 M3 载荷） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_bots_folders_groups.py` |",
       "target": "src/postel_studio/api/protocol_store.py",
@@ -1159,7 +1159,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 455,
+      "doc_line": 467,
       "in_line": 0,
       "fingerprint": "| C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:«N»`、`api/protocol_rpc.py:«N»` | 同上 |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1174,7 +1174,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 455,
+      "doc_line": 467,
       "in_line": 1,
       "fingerprint": "| C42 | 管理文件夹与群聊（含成员增删；有会话的群聊拒绝删除） | `api/protocol_rpc.py:«N»`、`api/protocol_rpc.py:«N»` | 同上 |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1189,7 +1189,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 456,
+      "doc_line": 468,
       "in_line": 0,
       "fingerprint": "| C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_threads_runs.py` |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1204,7 +1204,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 456,
+      "doc_line": 468,
       "in_line": 1,
       "fingerprint": "| C43 | 建会话、翻历史（向后）、增量读（向前） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_threads_runs.py` |",
       "target": "src/postel_studio/api/protocol_store.py",
@@ -1219,7 +1219,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 457,
+      "doc_line": 469,
       "in_line": 0,
       "fingerprint": "| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:«N»`、`api/runs.py:«N»` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |",
       "target": "src/postel_studio/api/runs.py",
@@ -1234,7 +1234,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 457,
+      "doc_line": 469,
       "in_line": 1,
       "fingerprint": "| C44 | 发消息 → 助手事件流（`thread.message.*` / `run.*` / `agent.tool.*`），同一 Bot 同时只能一个 run | `api/runs.py:«N»`、`api/runs.py:«N»` | `tests/test_rpc_threads_runs.py::test_real_run_emits_the_documented_event_sequence` |",
       "target": "src/postel_studio/api/runs.py",
@@ -1249,7 +1249,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 458,
+      "doc_line": 470,
       "in_line": 0,
       "fingerprint": "| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/runs.py:«N»` | 同上（含真 R03 协作式取消） |",
       "target": "src/postel_studio/api/runs.py",
@@ -1264,7 +1264,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 458,
+      "doc_line": 470,
       "in_line": 1,
       "fingerprint": "| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/runs.py:«N»` | 同上（含真 R03 协作式取消） |",
       "target": "src/postel_studio/api/runs.py",
@@ -1279,7 +1279,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 458,
+      "doc_line": 470,
       "in_line": 2,
       "fingerprint": "| C45 | 停止正在回答的消息 / 取消 / 重试 run | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/runs.py:«N»` | 同上（含真 R03 协作式取消） |",
       "target": "src/postel_studio/api/runs.py",
@@ -1294,7 +1294,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 459,
+      "doc_line": 471,
       "in_line": 0,
       "fingerprint": "| C46 | 查看会话 session、已配置模型表 | `api/runs.py:«N»`、`api/protocol_rpc.py:«N»` | 同上 |",
       "target": "src/postel_studio/api/runs.py",
@@ -1309,7 +1309,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 459,
+      "doc_line": 471,
       "in_line": 1,
       "fingerprint": "| C46 | 查看会话 session、已配置模型表 | `api/runs.py:«N»`、`api/protocol_rpc.py:«N»` | 同上 |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1324,7 +1324,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 460,
+      "doc_line": 472,
       "in_line": 0,
       "fingerprint": "| C47 | 查看仓库绑定详情 / tree / README / commits / 改评审策略 / 解绑 | `api/repo_rpc.py:«N»` | `tests/test_rpc_repo_remote.py` |",
       "target": "src/postel_studio/api/repo_rpc.py",
@@ -1339,7 +1339,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 461,
+      "doc_line": 473,
       "in_line": 0,
       "fingerprint": "| C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:«N»`、`api/remote_rpc.py:«N»` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |",
       "target": "src/postel_studio/api/remote_rpc.py",
@@ -1354,7 +1354,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 461,
+      "doc_line": 473,
       "in_line": 1,
       "fingerprint": "| C48 | 连接/断开 GitHub 账号、列 PR/看单条/开 PR、发评论 | `api/remote_rpc.py:«N»`、`api/remote_rpc.py:«N»` | 同上（real loopback fake server）+ `tests/test_rpc_caps_errors.py`（能力门） |",
       "target": "src/postel_studio/api/remote_rpc.py",
@@ -1369,7 +1369,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 462,
+      "doc_line": 474,
       "in_line": 0,
       "fingerprint": "| C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_caps_errors.py` |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1384,7 +1384,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 462,
+      "doc_line": 474,
       "in_line": 1,
       "fingerprint": "| C49 | 读/改 settings（provider/model/approval 默认值） | `api/protocol_rpc.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_rpc_caps_errors.py` |",
       "target": "src/postel_studio/api/protocol_store.py",
@@ -1399,7 +1399,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 463,
+      "doc_line": 475,
       "in_line": 0,
       "fingerprint": "| C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:«N»`、`api/protocol_rpc.py:«N»` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |",
       "target": "src/postel_studio/api/gateway.py",
@@ -1414,7 +1414,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 463,
+      "doc_line": 475,
       "in_line": 1,
       "fingerprint": "| C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:«N»`、`api/protocol_rpc.py:«N»` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1429,7 +1429,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 464,
+      "doc_line": 476,
       "in_line": 0,
       "fingerprint": "| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:«N»`、`domain/protocol.py:«N»` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |",
       "target": "src/postel_studio/domain/protocol.py",
@@ -1444,7 +1444,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 464,
+      "doc_line": 476,
       "in_line": 1,
       "fingerprint": "| C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:«N»`、`domain/protocol.py:«N»` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |",
       "target": "src/postel_studio/domain/protocol.py",
@@ -1459,7 +1459,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 465,
+      "doc_line": 477,
       "in_line": 0,
       "fingerprint": "| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:«N»`、`api/protocol_store.py:«N»` | 反向注入 D04 #2 + 顺序用例 |",
       "target": "src/postel_studio/api/runs.py",
@@ -1474,7 +1474,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 465,
+      "doc_line": 477,
       "in_line": 1,
       "fingerprint": "| C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:«N»`、`api/protocol_store.py:«N»` | 反向注入 D04 #2 + 顺序用例 |",
       "target": "src/postel_studio/api/protocol_store.py",
@@ -1489,7 +1489,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 466,
+      "doc_line": 478,
       "in_line": 0,
       "fingerprint": "| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/app.py:«N»` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |",
       "target": "src/postel_studio/api/runs.py",
@@ -1504,7 +1504,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 466,
+      "doc_line": 478,
       "in_line": 1,
       "fingerprint": "| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/app.py:«N»` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |",
       "target": "src/postel_studio/api/runs.py",
@@ -1519,22 +1519,22 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 466,
+      "doc_line": 478,
       "in_line": 2,
       "fingerprint": "| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:«N»`、`api/runs.py:«N»`、`api/app.py:«N»` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |",
       "target": "src/postel_studio/api/app.py",
-      "ref": "`api/app.py:174`",
+      "ref": "`api/app.py:176`",
       "kind": "enclosing",
       "symbol": "create_app",
-      "offset": 69,
+      "offset": 70,
       "anchor": "# D08：`provider_service` 同时是运行期解析器（Bot → 默认 → 环境，D5），任务路径因此与",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 174
+      "last_line": 176
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 475,
+      "doc_line": 487,
       "in_line": 0,
       "fingerprint": "| C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |",
       "target": "src/postel_studio/api/repo_rpc.py",
@@ -1549,7 +1549,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 475,
+      "doc_line": 487,
       "in_line": 1,
       "fingerprint": "| C77 | 打开一个文件：文本（≤ 1 MiB，截断带标记）、二进制（`binary:true` 而不是异常）、超限文件给前 1 MiB | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | `tests/test_rpc_read_frames.py` + D06 一致性用例与 caps |",
       "target": "src/postel_studio/repo_service.py",
@@ -1564,7 +1564,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 476,
+      "doc_line": 488,
       "in_line": 0,
       "fingerprint": "| C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |",
       "target": "src/postel_studio/api/repo_rpc.py",
@@ -1579,7 +1579,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 476,
+      "doc_line": 488,
       "in_line": 1,
       "fingerprint": "| C78 | Insights 的真实数字：commit 数、窗口内贡献者、首/末提交时间、每周活动、每文件改动数、每文件最后一次提交、语言占比 | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | 同上（含空仓库 / 1 个 commit / 超窗口 / 超 100 文件 / GitHub 绑定 `NOT_SUPPORTED`） |",
       "target": "src/postel_studio/repo_service.py",
@@ -1594,7 +1594,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 477,
+      "doc_line": 489,
       "in_line": 0,
       "fingerprint": "| C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:«N»`、`repo_service.py:«N»` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |",
       "target": "src/postel_studio/api/remote_rpc.py",
@@ -1609,7 +1609,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 477,
+      "doc_line": 489,
       "in_line": 1,
       "fingerprint": "| C79 | Issues 列出远端真实 issue，按 `state` 过滤、`cursor` 翻页；本地仓库是诚实的空页而不是错误 | `api/remote_rpc.py:«N»`、`repo_service.py:«N»` | 同上（真 loopback fake server 两页 + 本地仓空页）+ D06 用例 |",
       "target": "src/postel_studio/repo_service.py",
@@ -1624,7 +1624,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 478,
+      "doc_line": 490,
       "in_line": 0,
       "fingerprint": "| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:«N»`、`storage/db.py:«N»` | 同上（真 orchestrator 产出的 task 行） |",
       "target": "src/postel_studio/api/task_rpc.py",
@@ -1639,7 +1639,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 478,
+      "doc_line": 490,
       "in_line": 1,
       "fingerprint": "| C80 | Actions 列出本仓库的真实运行（状态/Bot/起止/时长），键集分页、按 `state` 过滤，没有样例行 | `api/task_rpc.py:«N»`、`storage/db.py:«N»` | 同上（真 orchestrator 产出的 task 行） |",
       "target": "src/postel_studio/storage/db.py",
@@ -1654,7 +1654,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 479,
+      "doc_line": 491,
       "in_line": 0,
       "fingerprint": "| C81 | 提交页/安全页读审计行：`repoId` 作用域、`afterSeq` 分页、`seq` 是文件的 1 基行号（append-only 所以单调）；**流式读、凑够 `limit` 就停**（C11：442 ms → 0.7 ms p95，Q03-U1） | `api/audit_rpc.py:«N»` | 同上 + 反向注入 D07 #3、C11 #1 |",
       "target": "src/postel_studio/api/audit_rpc.py",
@@ -1669,7 +1669,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 480,
+      "doc_line": 492,
       "in_line": 0,
       "fingerprint": "| C82 | Insights → Forks：G08 的可选读 `listForks` 接成 `repo.forks`（`capability` 一个可空字符串区分「不支持」与「支持但为空」）；本地绑定不调适配器、不启 git | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | 本地三态 / fake 三条与翻页 / 未知 id `REPO_NOT_BOUND` / D06 用例 |",
       "target": "src/postel_studio/api/repo_rpc.py",
@@ -1684,7 +1684,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 480,
+      "doc_line": 492,
       "in_line": 1,
       "fingerprint": "| C82 | Insights → Forks：G08 的可选读 `listForks` 接成 `repo.forks`（`capability` 一个可空字符串区分「不支持」与「支持但为空」）；本地绑定不调适配器、不启 git | `api/repo_rpc.py:«N»`、`repo_service.py:«N»` | 本地三态 / fake 三条与翻页 / 未知 id `REPO_NOT_BOUND` / D06 用例 |",
       "target": "src/postel_studio/repo_service.py",
@@ -1699,7 +1699,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 493,
+      "doc_line": 505,
       "in_line": 0,
       "fingerprint": "| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:«N»`、`api/protocol_events.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1714,7 +1714,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 493,
+      "doc_line": 505,
       "in_line": 1,
       "fingerprint": "| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:«N»`、`api/protocol_events.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |",
       "target": "src/postel_studio/api/protocol_events.py",
@@ -1729,7 +1729,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 493,
+      "doc_line": 505,
       "in_line": 2,
       "fingerprint": "| C54 | 刷新后恢复**工具卡/审批卡/run 历史**：按 `seq` 分页读落库的运行时事件 | `api/protocol_rpc.py:«N»`、`api/protocol_events.py:«N»`、`api/protocol_store.py:«N»` | `tests/test_d04b_events_tools.py`（含删行即消失、未发布类型 `topic:null`）；反向注入 D04b #1 |",
       "target": "src/postel_studio/api/protocol_store.py",
@@ -1744,7 +1744,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 494,
+      "doc_line": 506,
       "in_line": 0,
       "fingerprint": "| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:«N»`、`domain/protocol.py:«N»`、`runtime/events.py:«N»` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |",
       "target": "src/postel_studio/api/runs.py",
@@ -1759,7 +1759,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 494,
+      "doc_line": 506,
       "in_line": 1,
       "fingerprint": "| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:«N»`、`domain/protocol.py:«N»`、`runtime/events.py:«N»` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |",
       "target": "src/postel_studio/domain/protocol.py",
@@ -1774,7 +1774,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 494,
+      "doc_line": 506,
       "in_line": 2,
       "fingerprint": "| C55 | 工具的真实输出随 `agent.tool.done` 到达（64 KiB + 截断标记），diff 卡能画真补丁 | `api/runs.py:«N»`、`domain/protocol.py:«N»`、`runtime/events.py:«N»` | 反向注入 D04b #3；`tests/test_d04b_events_tools.py::test_git_diff_tool_output_is_a_real_patch` |",
       "target": "src/postel_studio/runtime/events.py",
@@ -1789,7 +1789,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 495,
+      "doc_line": 507,
       "in_line": 0,
       "fingerprint": "| C56 | 看/重置一个 Bot 的工作区：M4 生命周期行 + 真实检出；`reset` 先分类（leased / dirty / clean） | `api/worktree_rpc.py:«N»`、`:291` | `tests/test_d04b_rpc_groups.py`（真 git）；反向注入 D04b #4 |",
       "target": "src/postel_studio/api/worktree_rpc.py",
@@ -1804,7 +1804,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 496,
+      "doc_line": 508,
       "in_line": 0,
       "fingerprint": "| C57 | 分配工作流的分支、列/取/放弃；Inbox 的「main 已动」标记来自 freshness | `api/worktree_rpc.py:«N»`（`WorkstreamRpc`） | 同上（`test_workstream_*`） |",
       "target": "src/postel_studio/api/worktree_rpc.py",
@@ -1819,7 +1819,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 497,
+      "doc_line": 509,
       "in_line": 0,
       "fingerprint": "| C58 | 建 workstream 的第二个（fix）检出；超过上限是 `WORKTREE_LIMIT` | `api/worktree_rpc.py:«N»` | 同上（`test_worktree_acquire_fix_checkout_and_the_limit`） |",
       "target": "src/postel_studio/api/worktree_rpc.py",
@@ -1834,7 +1834,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 498,
+      "doc_line": 510,
       "in_line": 0,
       "fingerprint": "| C59 | 提交/看提交（轮次、评论、diff 增量）、评审开始/评论/决策（**移状态**，不只关轮次） | `api/submission_rpc.py:«N»`…`:210` | 同上（`test_submission_*` / `test_review_*`） |",
       "target": "src/postel_studio/api/submission_rpc.py",
@@ -1849,7 +1849,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 499,
+      "doc_line": 511,
       "in_line": 0,
       "fingerprint": "| C60 | 集成到 main（ff-only）：成功给 sha、拒绝给 `blockers`/`nextStep`（拒绝是结果不是错误帧） | `api/submission_rpc.py:«N»` | 同上（`test_submission_integrate_*`） |",
       "target": "src/postel_studio/api/submission_rpc.py",
@@ -1864,7 +1864,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 500,
+      "doc_line": 512,
       "in_line": 1,
       "fingerprint": "| C60b | **分配一个工作区就能提交**：`worktree.acquire` 写 M4 行、在**工作流分支**上检出，于是 `get` = ready、`reset` 真的会 reset、`submission.create` 不再 `WORKTREE_CONFLICT`；租约由 `runId` 取得/`release` 交还 | `worktree_service.py::WorktreeLifecycle`、`api/worktree_rpc.py:«N»` | `tests/test_v07_worktree_wiring.py`（真内核 + 真 WS + 真 git）；D06 的一致性场景 |",
       "target": "src/postel_studio/api/worktree_rpc.py",
@@ -1879,7 +1879,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 501,
+      "doc_line": 513,
       "in_line": 0,
       "fingerprint": "| C60a | `defaultApprovalMode` 有消费者：新建 Bot 继承它，run 的 `approval_policy.mode` 用它 | `api/protocol_rpc.py:«N»`、`:183` | `tests/test_d04b_events_tools.py::test_the_approval_default_reaches_a_run` |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1894,7 +1894,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 502,
+      "doc_line": 514,
       "in_line": 0,
       "fingerprint": "| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:«N»`、`api/protocol_rpc.py:«N»` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |",
       "target": "src/postel_studio/domain/protocol.py",
@@ -1909,7 +1909,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 502,
+      "doc_line": 514,
       "in_line": 1,
       "fingerprint": "| C60b | 外观（`theme`）服务端持久化：`settings.get/set` 的第四个键，`null` = 没选过 | `domain/protocol.py:«N»`、`api/protocol_rpc.py:«N»` | `tests/test_d04b_events_tools.py::test_settings_theme_round_trips_and_validates`；`tests/test_u07_settings.py`（真帧往返） |",
       "target": "src/postel_studio/api/protocol_rpc.py",
@@ -1924,7 +1924,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 510,
+      "doc_line": 522,
       "in_line": 0,
       "fingerprint": "| C61 | 打开 Bot 的对话：状态胶囊（运行中 / 等待评审 / 空闲 / 已停止 / 运行失败，**来自 run 状态**）、按日分隔的历史、用户气泡与助手消息 | `web/assets/chat.py:«N»`（`chatSurfaces`）、`:8195`（`openChat`）、`:9057`（`renderMessage`）、`:9184`（`setChatStatus`） | `tests/test_u02_chat.py` 的页面契约 9 条；浏览器 `u02_chat.mjs` 的 `U02-S01…S05/S18/S23` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -1939,7 +1939,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 511,
+      "doc_line": 523,
       "in_line": 0,
       "fingerprint": "| C62 | 发一条消息，看它流式回来（token 追加到一个文本节点，不重排、不重播动画），工具调用以卡片原地累加 | `web/assets/chat.py:«N»`（`sendChatMessage`）、`:9439`（`onAssistantDelta`）、`:9513`（`onToolEvent`） | `u02_chat.mjs` 的 `U02-S11/S07`；`tests/test_u02_chat.py::test_page_streaming_appends_to_one_text_node` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -1954,7 +1954,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 512,
+      "doc_line": 524,
       "in_line": 0,
       "fingerprint": "| C63 | 停止正在回答的回合：按钮变「停止」→ `thread.interrupt` → **等内核终态**才写「已停止当前回合」 | `web/assets/repo.py:«N»`、`:3390` | 反向注入 **U02 #1**；`u02_chat.mjs` 的 `U02-S16/S17`；`tests/test_u02_chat.py::test_page_stop_waits_for_the_terminal_run_state` |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -1969,7 +1969,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 513,
+      "doc_line": 525,
       "in_line": 0,
       "fingerprint": "| C64 | 审批卡：运行时 `ask` 到达后允许/拒绝 → `run.approve`，卡片原地结算（不重画线程） | `web/assets/chat.py:«N»`、`:9625` | `u02_chat.mjs` 的 `U02-S09`；`tests/test_rpc_threads_runs.py` 的 park 用例（帧层） |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -1984,7 +1984,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 514,
+      "doc_line": 526,
       "in_line": 0,
       "fingerprint": "| C65 | 群聊：多 Bot 各自的名称颜色（成员来自 `group.list`，Q21）、信息栏、输入条明示「发给 <名字>」 | `web/assets/chat.py:«N»`、`:9793`（`addressedBot`） | `u02_chat.mjs` 的 `U02-S24…S29`；`tests/test_u02_chat.py` 的 `…_repo_and_group_address_a_real_bot` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -1999,7 +1999,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 515,
+      "doc_line": 527,
       "in_line": 0,
       "fingerprint": "| C66 | 仓库 Bots tab：仓库作用域的会话（切换仓库换会话、消息不串），Bots 是默认 tab | `web/assets/chat.py:«N»`、`:9331`；`applyRepoTab` | `u02_chat.mjs` 的 `U02-S30…S33`；`tests/test_u02_chat.py::test_u02_repo_threads_are_scoped_over_ws` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -2014,7 +2014,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 516,
+      "doc_line": 528,
       "in_line": 0,
       "fingerprint": "| C67 | 刷新保住历史（`thread.messages`）；断线重连按 `seq` 补齐，不重复不跳号 | `web/assets/chat.py:«N»`（`loadHistory`）、`:10233`（`resyncChat`） | 反向注入 **U02 #2**；`u02_chat.mjs` 的 `U02-S19` 与断连段；`tests/test_u02_chat.py::test_page_reconnect_merge_is_idempotent` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -2029,7 +2029,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 517,
+      "doc_line": 529,
       "in_line": 0,
       "fingerprint": "| C68 | 右栏六页签：工作区/会话/权限用真帧（`worktree.list` / `memory.charter.get` / `repo.get` / `session.get`），没有帧的（提交/例程）如实说没有 | `web/assets/chat.py:«N»` | `u02_chat.mjs` 的页签段；`tests/test_u02_chat.py::test_page_history_and_panel_contract` |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -2044,7 +2044,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 518,
+      "doc_line": 530,
       "in_line": 0,
       "fingerprint": "| C69 | **shipped 内核真的会流**：`thread.send` → 真 provider → `thread.message.delta` / `done` / `run.updated{done}`（补 D04 的 U-D04-2 接线） | `api/native_runs.py:«N»`、`api/app.py` 的组合根一行 | `tests/test_u02_chat.py::test_u02_shipped_app_streams_text_and_a_tool_card`（不注入 factory）+ 浏览器验收（真 SSE provider） |",
       "target": "src/postel_studio/api/native_runs.py",
@@ -2059,7 +2059,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 519,
+      "doc_line": 531,
       "in_line": 0,
       "fingerprint": "| C70 | 仓库 chrome：`owner / repo` 面包屑 + 8 个 tab（Bots 第一），计数胶囊**只在真源存在时**追加 | `web/assets/repo.py:«N»`（`u04RenderChrome`）、`:4941`（`u04SetTabCount`） | `u04_repo.mjs` 的 `U04-S02…S06`；`tests/test_u04_repo_views.py::test_tab_counts_are_appended_only_when_a_source_exists` |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2074,7 +2074,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 520,
+      "doc_line": 532,
       "in_line": 0,
       "fingerprint": "| C71 | Code 页：ref 选择器（`repo.branches`）、递归树（`repo.tree`，目录先、截断行）、README（`repo.readme`，建节点渲染）、提交统计行（`repo.commits`）、About（`repo.get`） | `web/assets/repo.py:«N»`（`u04LoadCode`）、`:5246`（`u04RenderMarkdown`） | `u04_repo.mjs` 的 `U04-S15…S22` 与 B1–B4 边界；`tests/test_u04_repo_views.py::test_the_frames_this_page_reads_exist_and_carry_the_fields_it_uses` |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2089,7 +2089,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 521,
+      "doc_line": 533,
       "in_line": 0,
       "fingerprint": "| C72 | Pull requests = 本地提交（`candidate.list`）：三种状态计数、状态页签 / Bot 筛选、真实增删、`candidate.updated` 即时刷新 | `web/assets/repo.py:«N»`（`u04LoadPulls`）、`:4941` | `u04_repo.mjs` 的 `U04-S26…S33`；反向注入 **U04 #1** |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2104,7 +2104,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 522,
+      "doc_line": 534,
       "in_line": 0,
       "fingerprint": "| C73 | Security：`bot.list {repoId}` × `audit.list {botId}` 合并，渲染前脱敏（路径 / 凭据） | `web/assets/repo.py:«N»`（`u04LoadSecurity`）、`:6236`（`u04Redact`） | `u04_repo.mjs` 的 `U04-S38…S40`；反向注入 **U04 #3**；`tests/test_u04_repo_views.py::test_audit_rows_are_redacted_before_rendering` |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2119,7 +2119,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 523,
+      "doc_line": 535,
       "in_line": 0,
       "fingerprint": "| C74 | Insights：11 个子页；Pulse / Contributors / Commits（52 周柱）由 `repo.commits` 计算，缺帧的子页写「未提供」 | `web/assets/repo.py:«N»`（`u04LoadInsights`）、`:6402`（`u04RenderCommitBars`） | `u04_repo.mjs` 的 `U04-S41…S46`；反向注入 **U04 #2** |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2134,7 +2134,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 524,
+      "doc_line": 536,
       "in_line": 0,
       "fingerprint": "| C75 | 诚实空态与能力：缺帧写「（无：<frame> 未提供）」、写动作禁用且同屏给原因 | `web/assets/repo.py:«N»`（`u04EnterPage`）与七个页面根 | `u04_repo.mjs` 的 `U04-S13/S23/S36`；`tests/test_u04_repo_views.py` 的页面契约 5 条 |",
       "target": "src/postel_studio/web/assets/repo.py",
@@ -2149,7 +2149,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 525,
+      "doc_line": 537,
       "in_line": 0,
       "fingerprint": "| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:«N»`（`page_models`）、`api/protocol_payload.py:«N»`（`message_payload`）、`web/assets/chat.py:«N»`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |",
       "target": "src/postel_studio/markers/view.py",
@@ -2164,7 +2164,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 525,
+      "doc_line": 537,
       "in_line": 1,
       "fingerprint": "| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:«N»`（`page_models`）、`api/protocol_payload.py:«N»`（`message_payload`）、`web/assets/chat.py:«N»`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |",
       "target": "src/postel_studio/api/protocol_payload.py",
@@ -2179,7 +2179,7 @@
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
-      "doc_line": 525,
+      "doc_line": 537,
       "in_line": 2,
       "fingerprint": "| C76 | Bot 正文里的 marker 渲染成身份 chip（active / 墓碑 / 未解析三态），不可信正文的 marker 不画 chip；删除 Bot 后历史仍可读、页面转只读 | `markers/view.py:«N»`（`page_models`）、`api/protocol_payload.py:«N»`（`message_payload`）、`web/assets/chat.py:«N»`（`renderBodyModel`） | `tests/test_markers_view.py`、`tests/test_u08_marker_payload.py`、`tools/acceptance/u08_markers.mjs`（18 CHECK） |",
       "target": "src/postel_studio/web/assets/chat.py",
@@ -2228,14 +2228,14 @@
       "in_line": 0,
       "fingerprint": "**已修**：`except (WebSocketDisconnect, ClientDisconnect)`（`gateway.py:«N»`）。",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`gateway.py:299`",
+      "ref": "`gateway.py:301`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 28,
       "anchor": "if method == \"worktree.release\":  # S7 / 07 §4.9：回收（不删分支、不加 --force）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 299
+      "last_line": 301
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-2-repo-data.md",
@@ -2258,14 +2258,14 @@
       "in_line": 0,
       "fingerprint": "| U7 | `encode_event()` 从未被调用（S2 登记） | ✅ **已收口（S10 起，S12 复核确认）**：`api/gateway.py:«N»-«N»` 的每连接事件泵真实调用 `frames.encode_event()`；`task.updated` / `candidate.proposed` 两个 topic 都有真实订阅者，S12 收件箱沿用同一泵，未新增 topic。原「到期 S12」的复核已完成 | ✅ **已收口（S12 复核）** | — |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:284-288`",
+      "ref": "`api/gateway.py:286-290`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 13,
       "anchor": "return providers.repo_diff(params)",
       "anchor_shift": 0,
       "span": 4,
-      "last_line": 284
+      "last_line": 286
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-4-sessions.md",
@@ -2288,14 +2288,14 @@
       "in_line": 0,
       "fingerprint": "| U19 | **握手在事件循环里同步执行**：`api/gateway.py:«N»`（S20 前是 `:312`）在 async WS handler 里调 `dispatch()`；`agent.capabilities` 最坏把**所有** WS/HTTP 请求（含 `system.health`）冻结 30s + 两次 5s reap grace。S9 之前 `worktree add` 已有同样形状，但 S9 让它变成一次普通按钮点击就能触发。 | **部分收口（S10）**：派活这条**分钟级**路径已移出事件循环——`task.dispatch` 只做毫秒级校验与建行，慢活全部在 worker 线程（`orchestrator._run`），ACP 会话在 `acp_client.Session` 里阻塞等（worker 不在事件循环里，实测一轮 8.7s 不影响其它请求）。**【S10 时点历史记录】当时 `dispatch()` 本身仍是同步调用**：`agent.capabilities` / `worktree.acquire` 的 30s 最坏情况还在事件循环里，属既有架构，S10 不顺手改（预算纪律）——升级为独立项 U20。**→ ✅ 已彻底收口（S20）**：`api/gateway.py:«N»` 改为 `await asyncio.to_thread(dispatch, …)`，慢 handler 不再冻住事件循环（U20 行），下述「残余」与第四列的「卡几十秒」描述自此失效，仅作历史保留 | **✅ 已收口（S10 派活 + S20 `asyncio.to_thread` 收残余，见 U20）** | （历史）S10 后派活不再冻结页面；握手/建工作区的长操作在 S20 落地前仍会卡别的请求几十秒，S20 起不再冻结 |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:352`",
+      "ref": "`api/gateway.py:354`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 81,
       "anchor": "return providers.group_update(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 352
+      "last_line": 354
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-4-sessions.md",
@@ -2303,14 +2303,14 @@
       "in_line": 1,
       "fingerprint": "| U19 | **握手在事件循环里同步执行**：`api/gateway.py:«N»`（S20 前是 `:312`）在 async WS handler 里调 `dispatch()`；`agent.capabilities` 最坏把**所有** WS/HTTP 请求（含 `system.health`）冻结 30s + 两次 5s reap grace。S9 之前 `worktree add` 已有同样形状，但 S9 让它变成一次普通按钮点击就能触发。 | **部分收口（S10）**：派活这条**分钟级**路径已移出事件循环——`task.dispatch` 只做毫秒级校验与建行，慢活全部在 worker 线程（`orchestrator._run`），ACP 会话在 `acp_client.Session` 里阻塞等（worker 不在事件循环里，实测一轮 8.7s 不影响其它请求）。**【S10 时点历史记录】当时 `dispatch()` 本身仍是同步调用**：`agent.capabilities` / `worktree.acquire` 的 30s 最坏情况还在事件循环里，属既有架构，S10 不顺手改（预算纪律）——升级为独立项 U20。**→ ✅ 已彻底收口（S20）**：`api/gateway.py:«N»` 改为 `await asyncio.to_thread(dispatch, …)`，慢 handler 不再冻住事件循环（U20 行），下述「残余」与第四列的「卡几十秒」描述自此失效，仅作历史保留 | **✅ 已收口（S10 派活 + S20 `asyncio.to_thread` 收残余，见 U20）** | （历史）S10 后派活不再冻结页面；握手/建工作区的长操作在 S20 落地前仍会卡别的请求几十秒，S20 起不再冻结 |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:352`",
+      "ref": "`api/gateway.py:354`",
       "kind": "enclosing",
       "symbol": "dispatch",
       "offset": 81,
       "anchor": "return providers.group_update(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 352
+      "last_line": 354
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-6-ui.md",
@@ -2348,14 +2348,14 @@
       "in_line": 0,
       "fingerprint": "  接收循环发、`evt` 由事件泵发，两者只靠 `send_lock` 串行化（`api/gateway.py:«N»`）；",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:570`",
+      "ref": "`api/gateway.py:576`",
       "kind": "enclosing",
       "symbol": "install",
       "offset": 31,
       "anchor": "send_lock = asyncio.Lock()",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 570
+      "last_line": 576
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-7-gates.md",
@@ -2363,14 +2363,14 @@
       "in_line": 0,
       "fingerprint": "  `thread.send` 在 run **入队**时就应答（`api/runs.py:«N»`），run 在别的线程里跑。所以",
       "target": "src/postel_studio/api/runs.py",
-      "ref": "`api/runs.py:432`",
+      "ref": "`api/runs.py:452`",
       "kind": "enclosing",
       "symbol": "RunsService",
-      "offset": 204,
-      "anchor": "except (UnknownApprovalError, ApprovalError) as exc:",
+      "offset": 224,
+      "anchor": "# -- used by the thread methods ------------------------------------------------------------",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 432
+      "last_line": 452
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2453,14 +2453,14 @@
       "in_line": 0,
       "fingerprint": "serialised only by `send_lock` (`src/postel_studio/api/gateway.py:«N»`). `thread.send` answers as",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`src/postel_studio/api/gateway.py:570`",
+      "ref": "`src/postel_studio/api/gateway.py:576`",
       "kind": "enclosing",
       "symbol": "install",
       "offset": 31,
       "anchor": "send_lock = asyncio.Lock()",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 570
+      "last_line": 576
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2468,14 +2468,14 @@
       "in_line": 0,
       "fingerprint": "soon as the run is *queued* (`src/postel_studio/api/runs.py:«N»`) and the run executes on another",
       "target": "src/postel_studio/api/runs.py",
-      "ref": "`src/postel_studio/api/runs.py:432`",
+      "ref": "`src/postel_studio/api/runs.py:452`",
       "kind": "enclosing",
       "symbol": "RunsService",
-      "offset": 204,
-      "anchor": "except (UnknownApprovalError, ApprovalError) as exc:",
+      "offset": 224,
+      "anchor": "# -- used by the thread methods ------------------------------------------------------------",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 432
+      "last_line": 452
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2483,14 +2483,14 @@
       "in_line": 0,
       "fingerprint": "only check what it is given: it can prove `gateway.py:«N»` lands on a real line, **not** that the",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`gateway.py:676`",
+      "ref": "`gateway.py:682`",
       "kind": "enclosing",
       "symbol": "install",
       "offset": 137,
       "anchor": "# 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 676
+      "last_line": 682
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2498,14 +2498,14 @@
       "in_line": 0,
       "fingerprint": "| line ref (legacy, sidecar-generated) | `` `api/gateway.py:«N»` `` | file resolves, line in range, lands on a non-empty non-punctuation line (unchanged) |",
       "target": "src/postel_studio/api/gateway.py",
-      "ref": "`api/gateway.py:676`",
+      "ref": "`api/gateway.py:682`",
       "kind": "enclosing",
       "symbol": "install",
       "offset": 137,
       "anchor": "# 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 676
+      "last_line": 682
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2783,14 +2783,14 @@
       "in_line": 0,
       "fingerprint": "`src/postel_studio/api/app.py:«N»` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`",
       "target": "src/postel_studio/api/app.py",
-      "ref": "`src/postel_studio/api/app.py:276`",
+      "ref": "`src/postel_studio/api/app.py:278`",
       "kind": "enclosing",
       "symbol": "create_app",
-      "offset": 171,
+      "offset": 172,
       "anchor": "active_task = tasks.active_for_bot(bot_id)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 276
+      "last_line": 278
     },
     {
       "doc": "docs/design/issues/V09-workspace-plan.md",
