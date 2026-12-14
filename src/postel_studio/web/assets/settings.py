@@ -416,21 +416,23 @@ MODALS: Final = """\
                 <label class="st-switch">
                   <input type="checkbox" id="st-enter-to-send" data-wired="settings"
                          checked><i></i></label></div>
-              <div class="st-row"><div class="st-lab">流式回复</div>
-                <label class="st-switch disabled"
-                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">
-                  <input type="checkbox" checked disabled aria-disabled="true"><i></i></label>
-                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">流式回复
+                  <div class="st-sub">关掉后回答在收完后一次出现，不再逐字显示。</div></div>
+                <label class="st-switch">
+                  <input type="checkbox" id="st-stream-replies" data-wired="settings"
+                         checked><i></i></label></div>
               <div class="st-row"><div class="st-lab">显示工具活动
                   <div class="st-sub">关掉只隐藏工具卡，数据还在。</div></div>
                 <label class="st-switch">
                   <input type="checkbox" id="st-show-tool-activity" data-wired="settings"
                          checked><i></i></label></div>
-              <div class="st-row"><div class="st-lab">自动加载网络图片</div>
-                <label class="st-switch disabled"
-                       title="会话目前不渲染网络图片，没有可切换的行为（U02）">
-                  <input type="checkbox" disabled aria-disabled="true"><i></i></label>
-                <span class="st-tag m5">M5</span></div>
+              <div class="st-row"><div class="st-lab">自动加载网络图片
+                  <div class="st-sub">开启后，Markdown 里的 https 图片先显示域名，点击才加载；
+                    内网地址一律不加载。</div></div>
+                <label class="st-switch">
+                  <input type="checkbox" id="st-auto-load-images"
+                         data-wired="settings"><i></i></label>
+              </div>
             </div>
           </div>
           <div class="st-sec"><div class="st-sec-h">安全</div>
@@ -985,6 +987,9 @@ SCRIPT: Final = (
   var stCheckoutLimitSave = document.getElementById("st-checkout-limit-save");
   var localIdentity = { name: "local", color: "#3ec5a8" };
   var identityEditing = false;
+  // U29：两个原先的 M5 开关现在也是真控件（`chatPreferences.streamReplies` / `autoLoadImages`）。
+  var stStreamReplies = document.getElementById("st-stream-replies");
+  var stAutoLoadImages = document.getElementById("st-auto-load-images");
   // 常用时区排在下拉最前面（`Intl.supportedValuesOf` 从 Africa/Abidjan 开始，而且**不含**
   // `UTC` 这个别名——用户想选 UTC 时不该找不到它）。老浏览器没有那个 API 时，这份就是全部选项。
   var TZ_COMMON = ["UTC", "Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Europe/London",
@@ -1131,18 +1136,28 @@ SCRIPT: Final = (
     var prefs = (currentSettings && currentSettings.chatPreferences) || {};
     return {
       enterToSend: prefs.enterToSend !== false,
-      showToolActivity: prefs.showToolActivity !== false
+      showToolActivity: prefs.showToolActivity !== false,
+      streamReplies: prefs.streamReplies !== false,
+      autoLoadImages: prefs.autoLoadImages === true
     };
   }
 
   function applyChatPreferences(prefs) {
     var enterToSend = !(prefs && prefs.enterToSend === false);
     var showToolActivity = !(prefs && prefs.showToolActivity === false);
+    var streamReplies = !(prefs && prefs.streamReplies === false);
+    var autoLoadImages = !!(prefs && prefs.autoLoadImages === true);
     document.documentElement.setAttribute("data-chat-enter", enterToSend ? "send" : "newline");
     document.documentElement.setAttribute("data-tool-activity",
       showToolActivity ? "on" : "off");
+    // U29：这两个属性是 chat.py 的流式守卫与 repo.py 的图片占位符**唯一**读取的偏好；
+    // 属性一变，MutationObserver 会让已有的占位符跟着变（off ↔ 可点击），不需要 reload。
+    document.documentElement.setAttribute("data-chat-stream", streamReplies ? "on" : "off");
+    document.documentElement.setAttribute("data-chat-images", autoLoadImages ? "on" : "off");
     if (stEnterToSend) { stEnterToSend.checked = enterToSend; }
     if (stShowToolActivity) { stShowToolActivity.checked = showToolActivity; }
+    if (stStreamReplies) { stStreamReplies.checked = streamReplies; }
+    if (stAutoLoadImages) { stAutoLoadImages.checked = autoLoadImages; }
   }
 
   // 时区下拉的选项来自浏览器自己的 IANA 列表（与内核 `zoneinfo` 同名）；存的值不在列表里
@@ -1289,6 +1304,19 @@ SCRIPT: Final = (
     });
   }
 
+  // U29：两个原 M5 开关走同一条写路径（整份四键对象 → settings.set，应答是唯一真值）。
+  if (stStreamReplies) {
+    stStreamReplies.addEventListener("change", function () {
+      toggleChatPreference("streamReplies", stStreamReplies.checked);
+    });
+  }
+
+  if (stAutoLoadImages) {
+    stAutoLoadImages.addEventListener("change", function () {
+      toggleChatPreference("autoLoadImages", stAutoLoadImages.checked);
+    });
+  }
+
   // ---- 提示行（成功 / 保存中 / 失败 / 断连）----
   function setSettingsNote(text, tone) {
     if (!stNote) { return; }
@@ -1400,15 +1428,13 @@ SCRIPT: Final = (
     if (stTimezone) { stTimezone.disabled = !ok; }
     // 开关的禁用态在 `.st-switch.disabled`（opacity/cursor）上；只改 input.disabled 会让它
     // 看起来还能点。
-    if (stEnterToSend) {
-      stEnterToSend.disabled = !ok;
-      var enterLabel = stEnterToSend.closest(".st-switch");
-      if (enterLabel) { enterLabel.classList.toggle("disabled", !ok); }
-    }
-    if (stShowToolActivity) {
-      stShowToolActivity.disabled = !ok;
-      var toolLabel = stShowToolActivity.closest(".st-switch");
-      if (toolLabel) { toolLabel.classList.toggle("disabled", !ok); }
+    // U29：两个新开关与 Enter / 工具活动同一把闸（断连 / 保存中 / 还没拿到服务端值 → 禁用）。
+    var chatBoxes = [stEnterToSend, stShowToolActivity, stStreamReplies, stAutoLoadImages];
+    for (var c = 0; c < chatBoxes.length; c++) {
+      if (!chatBoxes[c]) { continue; }
+      chatBoxes[c].disabled = !ok;
+      var chatSwitch = chatBoxes[c].closest(".st-switch");
+      if (chatSwitch) { chatSwitch.classList.toggle("disabled", !ok); }
     }
     // U27：本机身份的编辑按钮 / 草稿字段 / 保存 / 取消与 checkout 上限同一把闸。
     if (stIdentityEdit) { stIdentityEdit.disabled = !ok; }

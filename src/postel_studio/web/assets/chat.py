@@ -41,6 +41,23 @@ STYLE: Final = """\
   .rkb-approval.compact .cbody { display: none; padding: 0 12px 12px; }
   .rkb-approval.compact.open .cbody { display: block; padding-top: 2px; }
   .rkb-approval.compact .cbody .top { margin-bottom: 4px; }
+  /* U29 · Markdown 网络图片的占位符（规格 U29 D4）。默认关：off 是 inert 的 span；开启后
+     https 公网地址是「点击加载图片」的 button；blocked / failed 回到 inert 的 span。加载完成才
+     把 <img class="rkb-img-loaded"> 换进文档（失败的请求没有可见的破图图标）。颜色全部取 token。 */
+  .rkb-img { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px;
+    max-width: 100%; margin: 2px 0; padding: 5px 10px; border: 1px dashed var(--rk-border);
+    border-radius: 10px; background: var(--rk-secondary); color: var(--rk-muted-fg);
+    font: inherit; font-size: 12px; line-height: 18px; text-align: left; vertical-align: baseline; }
+  button.rkb-img { cursor: pointer; }
+  button.rkb-img:hover { border-color: var(--rk-faint); }
+  button.rkb-img:focus-visible { outline: 2px solid var(--input); outline-offset: 2px; }
+  button.rkb-img[disabled] { cursor: progress; opacity: .8; }
+  .rkb-img.blocked { border-style: solid; }
+  .rkb-img-host { font-family: var(--rk-mono); font-size: 11.5px; color: var(--rk-fg); }
+  .rkb-img-alt { color: var(--rk-muted-fg); overflow-wrap: anywhere; }
+  .rkb-img-note { color: var(--rk-faint); }
+  .rkb-img-loaded { display: block; max-width: 100%; height: auto; margin: 6px 0;
+    border-radius: 10px; }
 </style>
 """
 
@@ -1933,9 +1950,20 @@ SCRIPT: Final = """\
     return false;
   }
 
+  // U29 D3：偏好从 `<html data-chat-stream>` 读；只有显式 "off" 才关闭（缺省 = 开，保持旧行为）。
+  // 读的是属性而不是某个模块变量：settings.py 的 applyChatPreferences 与首帧的 render_index
+  // 写的是同一个属性，chat.py 不需要知道设置模块的存在。
+  function chatStreamRepliesEnabled() {
+    return document.documentElement.getAttribute("data-chat-stream") !== "off";
+  }
+
   function onAssistantDelta(surface, data) {
     var id = String(data.messageId || "");
     if (!id) { return; }
+    // U29 D3：流式回复关闭时，delta 什么都不画（不建节点、不缓冲、不排 frame）。整条回答由
+    // `finishAssistant` 在 done 时经 `renderMessage` 一次画出来——不是「晚一点显示半成品」。
+    // 偏好从 `<html data-chat-stream>` 读（settings.applyChatPreferences 实时改它；缺省 = 开）。
+    if (!chatStreamRepliesEnabled()) { return; }
     var node = surface.nodes[id];
     if (!node) {
       var wrap = document.createElement("div");
@@ -1981,6 +2009,11 @@ SCRIPT: Final = """\
     // 缓冲的仍是整段文本，`finishAssistant` 仍整段交给服务端模型。
     // 每个 delta 只**入队**，不拼接：`buffer + delta` 是 O(已收文本)，3 000 次就是一串二次方拷贝
     // （Q03 实测剩余的两个 50 ms 级任务就是它）。真正的拼接与守卫每帧一次（`flushStreamDeltas`）。
+    // U29：Q03 把「首次 delta 时 `__u08Buffer = buffer`」改成了只入队 chunks，却留下了
+    // `flushStreamDeltas` 的 `__u08Buffer === undefined → 跳过` 守卫——于是开启流式时气泡
+    // 在 done 之前**一个字都不画**（回归）。首帧在这里初始化空缓冲，守卫恢复成它本来的意思：
+    // 「done 已接管（null）就跳过」。`test_u29_chat_prefs.py` 的流式开启用例钉住这一点。
+    if (node.__u08Buffer === undefined) { node.__u08Buffer = ""; }
     node.__u08Chunks = node.__u08Chunks || [];
     node.__u08Chunks.push(String(data.delta || ""));
     surface.__deltaDirty = surface.__deltaDirty || [];
@@ -2040,7 +2073,11 @@ SCRIPT: Final = """\
     var id = String(msg.messageId);
     var node = surface.nodes[id];
     if (!node) {
+      // U29 D3：流式关闭（或错过了 delta）时走这里：done 是这条消息第一次也是唯一一次上屏。
+      // 渲染走与历史相同的 `renderMessage` → `renderBodyModel`；同时推进 lastSeq——以前这个
+      // 分支不推进，重连后的 thread.read(afterSeq) 会重读已经渲染过的消息。
       renderMessage(surface, msg, false);
+      surface.lastSeq = Math.max(surface.lastSeq, Number(msg.seq) || 0);
       scrollToBottomIfPinned(surface, false);
       return;
     }

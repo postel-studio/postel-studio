@@ -1257,6 +1257,243 @@ SCRIPT: Final = """\
     return span;
   }
 
+  // ---- U29 · Markdown 网络图片：默认关；开启后也只有 https 公网地址成为可点击的占位符 ----
+  // 规格：docs/design/issues/U29-chat-prefs.md（D4/D5）。三条纪律：
+  //   1. 这里只有**校验**：没有 fetch，没有 Image()，没有预加载。页面里唯一给 img.src 赋值的地方
+  //      是点击后的 `u29LoadImage`，而且它只赋 `u29SafeImageUrl` 返回的规范化 href。
+  //   2. 失败是封闭的：任何解析异常 / 空值 / 看不懂的形状 → null → blocked 占位符（纯文本）。
+  //   3. 内网判断只看 URL 的语法（字面 IP + 保留/本地主机名），不做 DNS 解析（见规格 §7）。
+  function u29Ipv4IsPublic(a, b, c, d) {
+    var parts = [a, b, c, d];
+    for (var i = 0; i < parts.length; i++) {
+      if (!(parts[i] >= 0 && parts[i] <= 255)) { return false; }
+    }
+    if (a === 0 || a === 10 || a === 127) { return false; }
+    if (a === 100 && b >= 64 && b <= 127) { return false; }       // 100.64.0.0/10 CGNAT
+    if (a === 169 && b === 254) { return false; }                 // 169.254.0.0/16 link-local
+    if (a === 172 && b >= 16 && b <= 31) { return false; }        // 172.16.0.0/12
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) { return false; }  // 192.0.0/24, 192.0.2/24
+    if (a === 192 && b === 168) { return false; }                 // 192.168.0.0/16
+    if (a === 198 && (b === 18 || b === 19)) { return false; }    // 198.18.0.0/15
+    if (a === 198 && b === 51 && c === 100) { return false; }     // 198.51.100.0/24
+    if (a === 203 && b === 0 && c === 113) { return false; }      // 203.0.113.0/24
+    if (a >= 224) { return false; }  // multicast / reserved / broadcast
+    return true;
+  }
+
+  function u29Ipv6Groups(text) {
+    // 输入是去掉方括号的小写 host。返回 8 个 16-bit 组，或 null。
+    if (!/^[0-9a-f:.]+$/.test(text)) { return null; }
+    var halves = text.split("::");
+    if (halves.length > 2) { return null; }
+    function groups(part) {
+      if (!part) { return []; }
+      var out = [];
+      var pieces = part.split(":");
+      for (var i = 0; i < pieces.length; i++) {
+        var piece = pieces[i];
+        if (piece.indexOf(".") >= 0) {
+          // WHATWG 解析器已把内嵌 IPv4 规范化；这里只是第二道保险。
+          if (i !== pieces.length - 1) { return null; }
+          var q = piece.split(".");
+          if (q.length !== 4) { return null; }
+          var nums = [];
+          for (var n = 0; n < 4; n++) {
+            if (!/^[0-9]{1,3}$/.test(q[n])) { return null; }
+            nums.push(Number(q[n]));
+            if (nums[n] > 255) { return null; }
+          }
+          out.push(nums[0] * 256 + nums[1], nums[2] * 256 + nums[3]);
+        } else {
+          if (!/^[0-9a-f]{1,4}$/.test(piece)) { return null; }
+          out.push(parseInt(piece, 16));
+        }
+      }
+      return out;
+    }
+    var head = groups(halves[0]);
+    var tail = halves.length === 2 ? groups(halves[1]) : [];
+    if (!head || !tail) { return null; }
+    if (halves.length === 2) {
+      var fill = 8 - head.length - tail.length;
+      if (fill < 1) { return null; }
+      while (fill > 0) { head.push(0); fill -= 1; }
+    }
+    var all = head.concat(tail);
+    return all.length === 8 ? all : null;
+  }
+
+  function u29Ipv6IsPublic(text) {
+    var g = u29Ipv6Groups(String(text || "").toLowerCase());
+    if (!g) { return false; }
+    // 只接受全球单播 2000::/3。其余全部拒绝：::、::1、IPv4-mapped（::ffff:0:0/96）、
+    // IPv4-compatible（::/96）、NAT64（64:ff9b::/96）、ULA（fc00::/7）、link-local（fe80::/10）、
+    // multicast（ff00::/8）都不在这个前缀里。
+    if ((g[0] & 0xe000) !== 0x2000) { return false; }
+    if (g[0] === 0x2001 && g[1] === 0x0db8) { return false; }     // 2001:db8::/32 documentation
+    if (g[0] === 0x2001 && g[1] === 0x0000) { return false; }     // 2001::/32 Teredo
+    if (g[0] === 0x2002) { return false; }                        // 2002::/16 6to4
+    if (g[0] === 0x2001 && g[1] === 0x0002) { return false; }     // 2001:2::/48 benchmarking
+    if (g[0] === 0x2001 && g[1] === 0x0010) { return false; }     // 2001:10::/28 ORCHID
+    return true;
+  }
+
+  var U29_IPV4_RE = /^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/;
+  function u29ImageHostIsPublic(hostname) {
+    var host = String(hostname === undefined || hostname === null ? "" : hostname).toLowerCase();
+    if (host.charAt(0) === "[") {
+      if (host.charAt(host.length - 1) !== "]") { return false; }
+      return u29Ipv6IsPublic(host.slice(1, -1));
+    }
+    while (host.length > 0 && host.charAt(host.length - 1) === ".") {
+      host = host.slice(0, host.length - 1);
+    }
+    if (!host || host.length > 253) { return false; }
+    var ipv4 = U29_IPV4_RE.exec(host);
+    if (ipv4) {
+      return u29Ipv4IsPublic(Number(ipv4[1]), Number(ipv4[2]), Number(ipv4[3]), Number(ipv4[4]));
+    }
+    if (host.indexOf(":") >= 0) { return false; }      // 没有方括号的 IPv6 不是合法 host
+    if (host.indexOf(".") < 0) { return false; }       // 单标签主机名 = 内网名
+    var suffixes = [".localhost", ".local", ".internal", ".intranet", ".lan", ".home",
+      ".home.arpa", ".arpa", ".test", ".invalid", ".example"];
+    if (host === "localhost") { return false; }
+    for (var i = 0; i < suffixes.length; i++) {
+      var suffix = suffixes[i];
+      if (host === suffix.slice(1) || host.slice(host.length - suffix.length) === suffix) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** U29 D5：raw Markdown URL → `{href, host}`（规范化后的 https 地址 + 显示用 host）或 null。
+   * 只认字面 `https://`；`URL` 是浏览器自己的 WHATWG 解析器（整数 / 十六进制 / 八进制 IPv4、
+   * IPv4-mapped IPv6 都会被它规范化，然后被 `u29ImageHostIsPublic` 拒绝）。 */
+  function u29SafeImageUrl(raw) {
+    var text = String(raw === undefined || raw === null ? "" : raw).trim();
+    if (!text) { return null; }
+    if (/[\\u0000-\\u0020\\u007f\\\\<>"]/.test(text)) { return null; }
+    if (!/^https:\\/\\//i.test(text)) { return null; }
+    var parsed;
+    try { parsed = new URL(text); } catch (e) { return null; }
+    if (!parsed || parsed.protocol !== "https:") { return null; }
+    if (parsed.username || parsed.password) { return null; }
+    var hostname = String(parsed.hostname || "").toLowerCase().replace(/\\.+$/, "");
+    if (!hostname || !u29ImageHostIsPublic(hostname)) { return null; }
+    var display = String(parsed.host || "").toLowerCase();
+    while (display.charAt(display.length - 1) === ".") {
+      display = display.slice(0, display.length - 1);
+    }
+    return { href: parsed.href, host: display };
+  }
+  window.__u29SafeImageUrl = u29SafeImageUrl;
+
+  function u29ImagesEnabled() {
+    return document.documentElement.getAttribute("data-chat-images") === "on";
+  }
+
+  function u29ImageNote(state) {
+    if (state === "ready") { return "点击加载图片"; }
+    if (state === "off") { return "网络图片已关闭"; }
+    if (state === "loading") { return "加载中…"; }
+    if (state === "failed") { return "图片加载失败"; }
+    return "不加载此图片：仅支持 https 公网地址";
+  }
+
+  /** U29 D4：占位符节点。safe URL 的状态是 ready / off / loading / failed；被拒绝的是 blocked。
+   * 只有 ready 是 `<button>`；其余是 inert `<span>`。节点只由 textContent 组成。 */
+  function u29ImageNode(alt, href, host, state) {
+    var clickable = state === "ready";
+    var box = document.createElement(clickable ? "button" : "span");
+    box.className = "rkb-img" + (state === "blocked" || state === "failed" ? " blocked" : "");
+    box.dataset.imgState = state;
+    var altText = String(alt === undefined || alt === null ? "" : alt);
+    if (href) { box.dataset.imgHref = String(href); }
+    if (host) { box.dataset.imgHost = String(host); }
+    box.dataset.imgAlt = altText;
+    if (clickable) {
+      box.type = "button";
+      box.title = "点击才加载这张来自 " + String(host || "") + " 的图片";
+      box.setAttribute("aria-label", "加载来自 " + String(host || "") + " 的图片"
+        + (altText ? "：" + altText : ""));
+      box.addEventListener("click", function () { u29LoadImage(box); });
+    }
+    if (host) {
+      var h = document.createElement("span");
+      h.className = "rkb-img-host";
+      h.textContent = String(host);
+      box.appendChild(h);
+    }
+    if (altText) {
+      var a = document.createElement("span");
+      a.className = "rkb-img-alt";
+      a.textContent = altText;
+      box.appendChild(a);
+    }
+    var note = document.createElement("span");
+    note.className = "rkb-img-note";
+    note.textContent = u29ImageNote(state);
+    box.appendChild(note);
+    return box;
+  }
+
+  /** U29 D4：点击后才创建 `<img>`。先 detached 加载；load 才换进文档，error 换回 failed 占位符。
+   * 这是页面里唯一把验证过的 https 地址交给图片请求的地方。 */
+  function u29LoadImage(button) {
+    if (!button || button.dataset.imgState !== "ready") { return; }
+    if (!u29ImagesEnabled()) { return; }                 // 渲染之后开关被关掉：点击也不加载
+    var info = u29SafeImageUrl(button.dataset.imgHref || "");
+    if (!info) { return; }
+    button.dataset.imgState = "loading";
+    button.disabled = true;
+    var note = button.querySelector(".rkb-img-note");
+    if (note) { note.textContent = u29ImageNote("loading"); }
+    var img = document.createElement("img");
+    img.className = "rkb-img-loaded";
+    img.alt = String(button.dataset.imgAlt || "");
+    img.setAttribute("referrerpolicy", "no-referrer");
+    img.setAttribute("decoding", "async");
+    var settled = false;
+    img.addEventListener("load", function () {
+      if (settled) { return; }
+      settled = true;
+      if (button.parentNode) { button.parentNode.replaceChild(img, button); }
+    });
+    img.addEventListener("error", function () {
+      if (settled) { return; }
+      settled = true;
+      var failed = u29ImageNode(img.alt || "", info.href, info.host, "failed");
+      if (button.parentNode) { button.parentNode.replaceChild(failed, button); }
+    });
+    img.src = info.href;
+  }
+
+  /** U29 D4：开关翻转后就地更新还处于 off / ready 的占位符（不 reload，不预加载）。 */
+  function u29SyncImagePlaceholders() {
+    var enabled = u29ImagesEnabled();
+    var nodes = document.querySelectorAll(".rkb-img");
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      var state = node.dataset ? node.dataset.imgState : "";
+      if (state !== "off" && state !== "ready") { continue; }
+      var wanted = enabled ? "ready" : "off";
+      if (state === wanted) { continue; }
+      var info = u29SafeImageUrl(node.dataset.imgHref || "");
+      if (!info) { continue; }
+      var next = u29ImageNode(node.dataset.imgAlt || "", info.href, info.host, wanted);
+      if (node.parentNode) { node.parentNode.replaceChild(next, node); }
+    }
+  }
+  (function u29WatchImagePreference() {
+    if (typeof MutationObserver !== "function" || !document.documentElement) { return; }
+    try {
+      new MutationObserver(function () { u29SyncImagePlaceholders(); })
+        .observe(document.documentElement,
+          { attributes: true, attributeFilter: ["data-chat-images"] });
+    } catch (e) { /* 老环境：之后渲染的占位符仍按当时的属性决定；不会预加载 */ }
+  }());
+
   // 极小的 Markdown 子集渲染器（标题/段落/列表/围栏代码/引用/粗体/行内代码）。
   // **只建节点 + textContent**：没有任何「拼字符串再解析成 DOM」的路径（规格 §2 D3）。
   // U17：Bot 说的话按 Markdown 渲染（用户要的）。**共用** README 那一套规则（标题/列表/引用/
@@ -1287,7 +1524,10 @@ SCRIPT: Final = """\
       listKind = "";
     }
     function appendInline(target, raw) {
-      var pattern = /(\\*\\*[^*]+\\*\\*|`[^`]+`|\\[[^\\]]+\\]\\([^)]*\\))/g;
+      // U29：图片 token 排在链接前面（`![alt](url)` 不是链接 + 一个感叹号）。
+      var patternSource = "!\\\\[[^\\\\]]*\\\\]\\\\([^)]*\\\\)"
+        + "|\\\\*\\\\*[^*]+\\\\*\\\\*|`[^`]+`|\\\\[[^\\\\]]+\\\\]\\\\([^)]*\\\\)";
+      var pattern = new RegExp(patternSource, "g");
       var last = 0;
       var match;
       while ((match = pattern.exec(raw)) !== null) {
@@ -1295,7 +1535,20 @@ SCRIPT: Final = """\
           target.appendChild(document.createTextNode(raw.slice(last, match.index)));
         }
         var token = match[0];
-        if (token.slice(0, 2) === "**") {
+        if (token.slice(0, 2) === "![") {
+          // U29 D4：图片 = 占位符。alt / URL 都只是文本；URL 过 `u29SafeImageUrl` 才可能是
+          // ready / off，其余一律 blocked（绝不建 <img>，绝不请求）。
+          var split = token.indexOf("](");
+          var alt = token.slice(2, split);
+          var rawUrl = token.slice(split + 2, token.length - 1);
+          var info = u29SafeImageUrl(rawUrl);
+          if (info) {
+            target.appendChild(u29ImageNode(alt, info.href, info.host,
+              u29ImagesEnabled() ? "ready" : "off"));
+          } else {
+            target.appendChild(u29ImageNode(alt, "", "", "blocked"));
+          }
+        } else if (token.slice(0, 2) === "**") {
           var strong = document.createElement("strong");
           strong.textContent = token.slice(2, -2);
           target.appendChild(strong);
