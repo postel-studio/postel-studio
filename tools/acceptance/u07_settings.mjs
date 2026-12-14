@@ -735,6 +735,8 @@ async function main() {
         disabled: controls.filter((el) => el.disabled).length,
       };
     });
+    // U27：本机身份的「编辑」从 disabled 变成接线；U28 / U30 也各自接线了审批规则与检查更新。
+    // 静默无效的判定是 offenders === []（每个未接线的控件必须真 disabled），不再用固定计数。
     check("S18 面板里每个控件要么接线要么真 disabled（0 个静默无效）",
       wired.offenders.length === 0 && wired.wired >= 5,
       wired);
