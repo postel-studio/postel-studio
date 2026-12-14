@@ -28,6 +28,7 @@
 import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -94,10 +95,10 @@ function skip(reason) {
 // 内核：真子进程 + 独立 POSTEL_HOME（绝不碰真实 ~/.postel，06-pitfalls T18）
 // ---------------------------------------------------------------------------
 
-async function startKernel(stateHome) {
+async function startKernel(stateHome, extraEnv = {}) {
   const proc = spawn(CLI, ["serve", "--port", "0"], {
     cwd: REPO_ROOT,
-    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome },
+    env: { ...process.env, POSTEL_HOME: stateHome, HOME: stateHome, ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -124,6 +125,33 @@ async function stopKernel(kernel) {
       done();
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// U30：本地发布源桩。检查更新只打 POSTEL_UPDATE_URL 指向的本机 HTTP；从不碰真 PyPI。
+// `?token=` 是哨兵：它出现在 URL 里，但绝不许出现在内核日志里。
+// ---------------------------------------------------------------------------
+
+async function startReleaseStub(currentVersion) {
+  const state = { mode: "newer", seen: [] };
+  const server = createServer((req, res) => {
+    state.seen.push(req.url || "");
+    if (state.mode === "blocked") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ message: "the acceptance stub refuses this request" }));
+      return;
+    }
+    const version = state.mode === "current" ? currentVersion : "99.0.0";
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ info: { name: "postel-studio", version } }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const port = server.address().port;
+  return {
+    state,
+    url: `http://127.0.0.1:${port}/pypi/postel-studio/json?token=u30-acceptance-secret`,
+    close: () => new Promise((done) => server.close(done)),
+  };
 }
 
 async function gitIn(cwd, args) {
@@ -268,8 +296,10 @@ async function main() {
   const chrome = await findChrome();
   if (!chrome) skip("找不到 Chrome / Chromium（可用 POSTEL_CHROME 指定路径）");
   if (!existsSync(CLI)) skip(`找不到 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
+  let currentVersion = "";
   try {
-    await execFileP(CLI, ["version"], { timeout: 20000 });
+    const versionOut = await execFileP(CLI, ["version"], { timeout: 20000 });
+    currentVersion = String(versionOut.stdout).trim();
   } catch {
     skip(`找不到可用的 ${CLI}（先在仓库里跑一次 \`uv sync\`）`);
   }
@@ -282,10 +312,13 @@ async function main() {
 
   process.stdout.write(`浏览器：${chrome.version}（${chrome.path}）\n`);
   process.stdout.write(`工作目录：${work}（截图与内核日志都在这）\n`);
+  // U30：检查更新只打这个本机桩；?token= 哨兵绝不许出现在内核日志里。
+  const release = await startReleaseStub(currentVersion);
+  const kernelEnv = { POSTEL_UPDATE_URL: release.url };
 
   const repoMain = await makeRepo(work, "postel-demo");
   const repoSecond = await makeRepo(work, "LinkStudio");
-  let kernel = await startKernel(stateHome);
+  let kernel = await startKernel(stateHome, kernelEnv);
   const browser = await puppeteer.launch({
     executablePath: chrome.path,
     userDataDir: chromeProfile(),
@@ -314,7 +347,7 @@ async function main() {
     await stopKernel(kernel);
     const seeded = await seed(stateHome, repoMain, repoSecond);
     process.stdout.write(`种子：${seeded.slice(0, 240)}\n`);
-    kernel = await startKernel(stateHome);
+    kernel = await startKernel(stateHome, kernelEnv);
 
     await page.goto(kernel.url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
@@ -931,23 +964,107 @@ async function main() {
       workspace);
 
     // =====================================================================
-    // U07-S17：更新面板
+    // U07-S17 / U30-S01：更新面板 —— 活的「检查更新」按钮，三态如实
     // =====================================================================
     await page.click('#st-nav .st-nav-item[data-st="update"]');
     await sleepMs(80);
-    const update = await page.evaluate(() => ({
-      version: document.getElementById("st-version").textContent,
-      // Q05 D3：同样从页面自己的 meta 取版本，不写死一个字面量（每次发版都会变红）
-      meta: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
-      text: document.querySelector('[data-stpane="update"]').textContent,
-      disabled: document.querySelector('[data-stpane="update"] button').disabled,
-    }));
-    check("S17 更新：版本取自内核注入的 meta（<version> · M4）、本地构建、检查更新 disabled",
-      update.meta !== "" && update.version === `${update.meta} · M4`
-        && update.text.includes("本地构建")
-        && update.text.includes("已是最新") && update.disabled === true,
-      update);
+    const update = await page.evaluate(() => {
+      const pane = document.querySelector('[data-stpane="update"]');
+      const button = document.getElementById("st-update-check");
+      const result = document.getElementById("st-update-result");
+      const command = document.getElementById("st-update-command");
+      return {
+        version: document.getElementById("st-version").textContent,
+        // Q05 D3：同样从页面自己的 meta 取版本，不写死一个字面量（每次发版都会变红）
+        meta: (document.querySelector('meta[name="postel-version"]') || {}).content || "",
+        text: pane.textContent,
+        state: result ? result.dataset.state : "",
+        resultText: result ? result.textContent : "",
+        commandText: command ? command.textContent : "",
+        commandHidden: command ? command.hidden : true,
+        disabled: button ? button.disabled : true,
+        wired: button ? button.dataset.wired : "",
+      };
+    });
+    check("S17 更新：版本只取内核注入的 meta（无 · M4）、发布源 PyPI、活的「检查更新」按钮，初始不冒充已是最新",
+      update.meta !== "" && update.version === update.meta
+        && !String(update.version).includes("· M4")
+        && update.text.includes("PyPI · postel-studio")
+        && update.text.includes("检查更新") && update.disabled === false
+        && update.wired === "update" && update.state === "idle"
+        && !String(update.text).includes("已是最新") && !String(update.text).includes("M5")
+        && update.commandHidden === true && release.state.seen.length === 0,
+      { ...update, releaseSeen: release.state.seen.length });
     await snap("08-settings-update");
+
+    // 一次点击 = 一次请求：两个同步 click；第二个落在 disabled 的按钮上（外加模块内的在途守卫）。
+    await page.evaluate(() => {
+      const button = document.getElementById("st-update-check");
+      button.click();
+      button.click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("st-update-result")?.dataset.state === "update-available",
+      { timeout: 20000 },
+    );
+    const updateNewer = await page.evaluate(() => {
+      const button = document.getElementById("st-update-check");
+      const result = document.getElementById("st-update-result");
+      const command = document.getElementById("st-update-command");
+      return {
+        state: result.dataset.state, text: result.textContent,
+        command: command.textContent, commandHidden: command.hidden,
+        disabled: button.disabled, busy: button.getAttribute("aria-busy") || "",
+      };
+    });
+    release.state.mode = "current";
+    await page.click("#st-update-check");
+    await page.waitForFunction(
+      () => document.getElementById("st-update-result")?.dataset.state === "up-to-date",
+      { timeout: 20000 },
+    );
+    const updateCurrent = await page.evaluate(() => {
+      const result = document.getElementById("st-update-result");
+      const command = document.getElementById("st-update-command");
+      return { state: result.dataset.state, text: result.textContent,
+        commandHidden: command.hidden, disabled: document.getElementById("st-update-check").disabled };
+    });
+    release.state.mode = "blocked";
+    await page.click("#st-update-check");
+    await page.waitForFunction(
+      () => document.getElementById("st-update-result")?.dataset.state === "unknown",
+      { timeout: 20000 },
+    );
+    const updateBlocked = await page.evaluate(() => {
+      const result = document.getElementById("st-update-result");
+      const command = document.getElementById("st-update-command");
+      return { state: result.dataset.state, text: result.textContent,
+        commandHidden: command.hidden, disabled: document.getElementById("st-update-check").disabled };
+    });
+    await sleepMs(150);
+    const updateLog = kernel.output();
+    check("U30-S01 检查更新：一次点击只查一次（桩见 3 次）、三态如实（有新版 99.0.0+命令 / 已是最新 / 查不到）、日志不写查询串",
+      release.state.seen.length === 3
+        && release.state.seen.every((url) => url.startsWith("/pypi/postel-studio/json"))
+        && updateNewer.state === "update-available"
+        && String(updateNewer.text).includes("有新版 99.0.0")
+        && updateNewer.command === "uv tool install --upgrade postel-studio"
+        && updateNewer.commandHidden === false && updateNewer.disabled === false
+        && updateNewer.busy === ""
+        && updateCurrent.state === "up-to-date"
+        && String(updateCurrent.text).includes("已是最新")
+        && String(updateCurrent.text).includes(currentVersion)
+        && updateCurrent.commandHidden === true
+        && updateBlocked.state === "unknown"
+        && String(updateBlocked.text).startsWith("查不到：")
+        && !String(updateBlocked.text).includes("已是最新")
+        && updateBlocked.commandHidden === true && updateBlocked.disabled === false
+        && updateLog.includes("/pypi/postel-studio/json")
+        && !updateLog.includes("u30-acceptance-secret")
+        && !updateLog.includes("token="),
+      { seen: release.state.seen, newer: updateNewer, current: updateCurrent,
+        blocked: updateBlocked, logHasTarget: updateLog.includes("/pypi/postel-studio/json"),
+        logHasSecret: updateLog.includes("u30-acceptance-secret") });
 
     // =====================================================================
     // U07-S19：刷新后仍在（服务端真值）
@@ -1316,12 +1433,14 @@ async function main() {
     await browser.close().catch(() => {});
     await stopKernel(kernel);
     const logPath = join(work, "kernel.log");
-    await writeFile(logPath, kernel && kernel.output ? kernel.output() : "", "utf8");
+    const kernelOutput = kernel && kernel.output ? kernel.output() : "";
+    await writeFile(logPath, kernelOutput, "utf8");
     process.stdout.write(`内核日志：${logPath}\n截图目录：${shots}\n`);
-    if (/WebSocket.*[?]ticket=(?!<REDACTED>)/.test(kernel && kernel.output ? kernel.output() : "")) {
+    if (/WebSocket.*[?]ticket=(?!<REDACTED>)/.test(kernelOutput)) {
       failures += 1;
       process.stdout.write("CHECK ✗ 内核日志里出现了未脱敏的 ticket\n");
     }
+    await release.close().catch(() => {});
   }
 
   if (failures > 0) {

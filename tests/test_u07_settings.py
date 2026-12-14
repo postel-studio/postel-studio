@@ -329,13 +329,23 @@ def test_page_workspace_pane_reports_real_facts() -> None:
     assert 'id="st-state-root">/tmp/state</span>' in _page()
 
 
-def test_page_update_pane_is_the_prototype_disabled_state() -> None:
-    """**U07-S17**：版本取内核注入的那一份（不写死两个版本），检查更新保持原型 disabled。"""
+def test_page_update_pane_is_a_real_opt_in_check() -> None:
+    """**U07-S17（U30 修订）**：更新面板不再是原型的 disabled「已是最新」。
+
+    版本取内核注入的那一份（不写死第二个版本、也去掉过期的 `· M4`）；按钮是活的
+    `#st-update-check`，初始文案不许冒充已经查过；检查只在点击时发一次 `app.update.check`。
+    """
     markup = _settings_markup(_page())
-    upd = markup[markup.index('data-stpane="update"') :]
-    assert f'id="st-version">{postel_studio.__version__} · M4</span>' in upd
-    assert "本地构建" in upd
-    assert "已是最新" in upd and "disabled" in upd
+    start = markup.index('data-stpane="update"')
+    upd = markup[start : markup.index("</section>", start)]
+    assert f'id="st-version">{postel_studio.__version__}</span>' in upd
+    assert "PyPI · postel-studio" in upd
+    assert 'id="st-update-check"' in upd and 'data-wired="update"' in upd
+    assert ">检查更新</button>" in upd
+    assert "disabled" not in upd and "M5" not in upd
+    assert "已是最新" not in upd, "初始面板不能把「已是最新」当成还没查过的状态"
+    assert 'id="st-update-result"' in upd and 'role="status"' in upd
+    assert 'id="st-update-command"' in upd and "hidden" in upd
     # 版本号的唯一来源是 meta；页面源码里**没有**字面量（Q05 D1：页脚与 JS 缺省值都是
     # `%%VERSION%%` 占位符，渲染期由内核注入）
     page = _page()
@@ -343,7 +353,12 @@ def test_page_update_pane_is_the_prototype_disabled_state() -> None:
     assert "0.2.0" not in assets.INDEX_HTML
     js = _js(page)
     assert "el = document.querySelector('meta[name=\"postel-version\"]');" in js
-    assert 'stVersion.textContent = metaVersion + " · M4";' in js
+    assert "stVersion.textContent = metaVersion;" in js
+    assert 'stVersion.textContent = metaVersion + " · M4";' not in js
+    # 只有 click handler 这一处调用；没有定时器把检查变成后台轮询。
+    assert js.count('request("app.update.check"') == 1
+    assert 'stUpdateCheck.addEventListener("click", checkForUpdate)' in js
+    assert "setInterval(checkForUpdate" not in js and "setTimeout(checkForUpdate" not in js
 
 
 # ---------------------------------------------------------------------------
