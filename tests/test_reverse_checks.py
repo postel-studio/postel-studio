@@ -1292,3 +1292,112 @@ def test_u21a_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# U28 · issue #167：自定义审批规则的四条硬约束
+#
+# 这一刀的失效方式也都是**静默**的：规则没被拼进下一个 run 的 policy、坏规则在读取时被当成
+# "空规则"、写入时接受坏规则、或者自定义 allow 排到了 L0 的梯子拒绝之前。四条都由
+# `tests/test_u28_approval_rules.py` 的真引擎 / 真门测试守着；这里证明去掉实现里的那一段，
+# 目标测试真的会红（09 §2.1）。
+# ---------------------------------------------------------------------------
+
+_U28_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/runner.py",
+        "        rules=(\n"
+        "            *builtin_deny,\n"
+        "            *custom_deny,\n"
+        "            *custom_ask,\n"
+        "            *explicit_allow,\n"
+        "            *builtin_allow,\n"
+        "            *blanket_allow,\n"
+        "        ),\n",
+        "        rules=(\n"
+        "            *builtin_deny,\n"
+        "            *builtin_allow,\n"
+        "        ),  # 注入：自定义规则没有进入下一个 run 的 policy\n",
+        _target_test(
+            "test_the_next_run_uses_the_rule_added_in_settings",
+            file="test_u28_approval_rules",
+        ),
+        "U28 #1 / 自定义规则没有进入下一个 run 的 policy（rules 拼接被删）",
+    ),
+    (
+        "postel_studio/domain/protocol.py",
+        '    if "approvalRules" in raw:\n'
+        "        approval_rules, approval_rules_error = parse_approval_rules("
+        'raw.get("approvalRules"))\n'
+        "    else:\n",
+        '    if "approvalRules" in raw:\n'
+        "        approval_rules, approval_rules_error = parse_approval_rules("
+        'raw.get("approvalRules"))\n'
+        "        approval_rules_error = None  # 注入：坏规则在读取时被静默当成空列表\n"
+        "    else:\n",
+        _target_test(
+            "test_a_malformed_persisted_rule_is_an_explicit_error",
+            file="test_u28_approval_rules",
+        ),
+        "U28 #2 / 坏规则在读取时被静默当成空列表（approvalRulesError 被抹掉）",
+    ),
+    (
+        "postel_studio/runner.py",
+        "        rules=(\n"
+        "            *builtin_deny,\n"
+        "            *custom_deny,\n"
+        "            *custom_ask,\n"
+        "            *explicit_allow,\n"
+        "            *builtin_allow,\n"
+        "            *blanket_allow,\n"
+        "        ),\n",
+        "        rules=(\n"
+        "            *blanket_allow,\n"
+        "            *builtin_deny,\n"
+        "            *custom_deny,\n"
+        "            *custom_ask,\n"
+        "            *explicit_allow,\n"
+        "            *builtin_allow,\n"
+        "        ),  # 注入：自定义 allow 排到 L0 梯子拒绝之前（只读 Bot 能写）\n",
+        _target_test(
+            "test_custom_rules_precedence_document",
+            file="test_u28_approval_rules",
+        ),
+        "U28 #3 / 自定义 allow 覆盖 L0 梯子拒绝（只读 Bot 能写工作区）",
+    ),
+    (
+        "postel_studio/domain/protocol.py",
+        '        parsed_rules, problem = parse_approval_rules(patch["approvalRules"])\n'
+        "        if problem is not None:\n"
+        "            raise invalid(problem)\n",
+        '        parsed_rules, problem = parse_approval_rules(patch["approvalRules"])\n'
+        "        if problem is not None:\n"
+        "            parsed_rules = ()  # 注入：坏规则在写入时被静默接受成空列表\n",
+        _target_test(
+            "test_invalid_approval_rules_are_rejected_with_invalid_params",
+            file="test_u28_approval_rules",
+        ),
+        "U28 #4 / 坏规则写入时被静默接受（没有 INVALID_PARAMS）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U28_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _U28_INJECTIONS],
+)
+def test_u28_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U28 的四条硬约束各有一条注入证明测试守得住（U28 spec §3 A9）。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

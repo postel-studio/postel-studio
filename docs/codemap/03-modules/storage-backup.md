@@ -40,10 +40,7 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `FORMAT` / `FORMAT_VERSION` | 47/49 | manifest 的信封标识与版本；更新的 `format_version` 一律 `BACKUP_INCOMPATIBLE` | `_read_manifest`、测试 |
-| `MANIFEST_NAME` / `DATABASE_PAYLOAD` / `ACCOUNT_PAYLOAD` | 50/51/59 | 三个载荷文件名（`state.db`、`github/account.json`） | 备份/恢复两侧 |
 | `OMITTED` | 69 | 不备份的项（vault/主密钥/令牌/锁/日志/审计/`.vN.bak`/wal/shm） | manifest、`render_backup` |
-| `ERR_*`（`BACKUP_EMPTY_STATE` … `RESTORE_VERIFY_FAILED`） | 82-90 | 稳定错误码（07 §1.3 的**非帧**码表） | CLI 的 stderr、测试的断言 |
 | `BUSY_TIMEOUT_SECONDS` | 93 | 只读检查的等锁时间（「忙不是坏」） | `_open_quiet` |
 | `BackupError` | 96 | 拒绝/失败的唯一异常；`code` 是契约，`message` 可变 | CLI、测试 |
 | `PayloadFile` | 106 | 一个载荷文件：相对路径 + 大小 + sha256 | `Manifest`、`Verified` |
@@ -72,6 +69,9 @@
 | `restore_backup(source, *, state_root, force, now, check)` | 824 | 恢复本体：校验 → 阻断项 → 搬开旧状态 → 原子写 → 复核 sha256/integrity | CLI、测试 |
 | `render_backup(report, *, state_root)` | 917 | `backup` 的人类可读输出（含 checksum 前缀、omitted、保留策略） | CLI |
 | `render_restore(report)` | 948 | `restore` 的输出（含"旧状态搬到哪里"与缺失的 vault 条目） | CLI |
+| `FORMAT` / `FORMAT_VERSION` | 47/49 | manifest 的信封标识与版本；更新的 `format_version` 一律 `BACKUP_INCOMPATIBLE` | `_read_manifest`、测试 |
+| `MANIFEST_NAME` / `DATABASE_PAYLOAD` / `ACCOUNT_PAYLOAD` | 50/51/59 | 三个载荷文件名（`state.db`、`github/account.json`） | 备份/恢复两侧 |
+| `ERR_*`（`BACKUP_EMPTY_STATE` … `RESTORE_VERIFY_FAILED`） | 82-90 | 稳定错误码（07 §1.3 的**非帧**码表） | CLI 的 stderr、测试的断言 |
 
 ## 关键决策与理由
 

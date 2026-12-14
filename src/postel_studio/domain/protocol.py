@@ -21,6 +21,7 @@ Nothing here raises `frames.FrameError` (that would import the api layer): the h
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -130,18 +131,71 @@ RUN_TERMINAL: Final[frozenset[str]] = frozenset({"done", "failed", "cancelled", 
 APPROVAL_MODES: Final[frozenset[str]] = frozenset({"never", "auto", "ask"})
 APPROVAL_DECISIONS: Final[frozenset[str]] = frozenset({"allow", "deny"})
 
+#: U28: the user-facing custom approval-rule vocabulary (see
+#: `docs/design/issues/U28-custom-approval-rules.md`). The gate's own `ApprovalEffect` vocabulary is
+#: `always_allow` / `require_approval` / `deny`; settings speaks `allow` / `deny` / `ask` and the
+#: composition root (`runner.policy_for`) maps it in one direction. The selectors are the four
+#: R05 D4 selectors — no new matcher language is invented here.
+APPROVAL_RULE_EFFECTS: Final[frozenset[str]] = frozenset({"allow", "deny", "ask"})
+APPROVAL_RULE_CATEGORIES: Final[frozenset[str]] = frozenset({"fs", "exec", "git"})
+APPROVAL_RULES_MAX: Final = 50
+APPROVAL_RULE_TOOL_MAX_CHARS: Final = 80
+APPROVAL_RULE_PATTERN_MAX_CHARS: Final = 240
+_APPROVAL_RULE_KEYS: Final[frozenset[str]] = frozenset(
+    {"effect", "tool", "category", "pathGlob", "commandPattern"}
+)
+APPROVAL_RULE_TOOL_RE: Final = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+
+
+class ApprovalRulesInvalidError(ValueError):
+    """The persisted `approvalRules` value is invalid; a run must not silently ignore it (U28 D4).
+
+    Raised by :func:`approval_rules_for_run` on the read path. The composition roots turn it into
+    a run that fails before any event with the registered `INVALID_PARAMS` code.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRuleSpec:
+    """One custom approval rule as stored in `settings.json` (U28 D1).
+
+    Pure L0 data: `runner.policy_for` maps it to the runtime's `ApprovalRule` (`allow` ->
+    `always_allow`, `ask` -> `require_approval`, `deny` -> `deny`). The non-`None` selectors are
+    AND-ed and evaluated by the R05 gate exactly as the built-in rules are.
+    """
+
+    effect: str
+    tool: str | None = None
+    category: str | None = None
+    path_glob: str | None = None
+    command_pattern: str | None = None
+
+    def to_payload(self) -> dict[str, object]:
+        """The camelCase settings payload shape (`approvalRules[i]`)."""
+        return {
+            "effect": self.effect,
+            "tool": self.tool,
+            "category": self.category,
+            "pathGlob": self.path_glob,
+            "commandPattern": self.command_pattern,
+        }
+
+
 #: Settings vocabulary (D04 spec D17; D04b D11 adds `theme`; D08 adds `defaultReasoning`; U07-S19
-#: adds `density` / `locale` / `timezone` / `chatPreferences`). Every key ships with a consumer:
+#: adds `density` / `locale` / `timezone` / `chatPreferences`; U28 adds `approvalRules`). Every key
+#: ships with a consumer:
 #: `defaultApprovalMode` seeds `bot.create`, `theme` drives the page, `defaultProvider`/
 #: `defaultModel` are the middle level of the D08 resolution order (D5), `defaultReasoning` is what
 #: D08 maps to the outbound `reasoning_effort` (D7), and the four U07-S19 keys drive the settings
 #: page itself (rail density, date/time convention, chat switches) — see
-#: `docs/design/issues/U07s19-settings-keys.md`.
+#: `docs/design/issues/U07s19-settings-keys.md`. `approvalRules` is read by the next run's
+#: `policy_for` (U28 D2/D3).
 SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
     {
         "defaultProvider",
         "defaultModel",
         "defaultApprovalMode",
+        "approvalRules",
         "theme",
         "defaultReasoning",
         "density",
@@ -715,10 +769,16 @@ class Settings:
     #: U07-S19: the two chat switches that have a consumer (see `CHAT_PREFERENCE_KEYS`).
     chat_enter_to_send: bool = True
     chat_show_tool_activity: bool = True
+    #: U28: the custom approval rules, already parsed. An empty tuple is also what an invalid
+    #: stored value parses to — `approval_rules_error` then says why (never silently "no rules").
+    approval_rules: tuple[ApprovalRuleSpec, ...] = ()
+    #: U28: derived read-path diagnosis of a malformed `approvalRules` value (`None` = valid).
+    #: Never written to `settings.json`: `to_storage()` strips it, `to_payload()` sends it.
+    approval_rules_error: str | None = None
 
     def to_payload(self) -> dict[str, object]:
-        """camelCase frame payload."""
-        return {
+        """camelCase frame payload (`approvalRulesError` is the additive U28 read-only field)."""
+        payload: dict[str, object] = {
             "defaultProvider": self.default_provider,
             "defaultModel": self.default_model,
             "defaultApprovalMode": self.default_approval_mode,
@@ -731,7 +791,17 @@ class Settings:
                 "enterToSend": self.chat_enter_to_send,
                 "showToolActivity": self.chat_show_tool_activity,
             },
+            "approvalRules": [rule.to_payload() for rule in self.approval_rules],
         }
+        if self.approval_rules_error is not None:
+            payload["approvalRulesError"] = self.approval_rules_error
+        return payload
+
+    def to_storage(self) -> dict[str, object]:
+        """What `settings.json` keeps: the payload minus the derived `approvalRulesError`."""
+        stored = self.to_payload()
+        stored.pop("approvalRulesError", None)
+        return stored
 
 
 DEFAULT_SETTINGS: Final = Settings()
@@ -767,6 +837,103 @@ def _read_timezone(raw: object) -> str:
     return raw if valid_timezone(raw) and isinstance(raw, str) else DEFAULT_TIMEZONE
 
 
+def _rule_text_ok(value: object) -> bool:
+    """One pattern text: a non-blank string within the cap and without control characters."""
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value) <= APPROVAL_RULE_PATTERN_MAX_CHARS
+        and not any(ord(char) < 0x20 or ord(char) == 0x7F for char in value)
+    )
+
+
+def _approval_rule_problem(raw: object) -> str | None:
+    """Why `raw` is not a valid `approvalRules` entry, or ``None`` when it is one (U28 D1)."""
+    if not isinstance(raw, Mapping):
+        return "每条规则必须是一个 JSON 对象"
+    unknown = set(raw) - _APPROVAL_RULE_KEYS
+    if unknown:
+        return "规则里有未知的字段（只允许 effect、tool、category、pathGlob、commandPattern）"
+    effect = raw.get("effect")
+    if not isinstance(effect, str) or effect not in APPROVAL_RULE_EFFECTS:
+        return "effect 必须是 allow、deny 或 ask"
+    matchers = 0
+    tool = raw.get("tool")
+    if tool is not None:
+        if (
+            not isinstance(tool, str)
+            or len(tool) > APPROVAL_RULE_TOOL_MAX_CHARS
+            or not APPROVAL_RULE_TOOL_RE.fullmatch(tool)
+        ):
+            return "tool 必须是工具名（字母开头，只含字母、数字、_ . -；最长 80 字符）"
+        matchers += 1
+    category = raw.get("category")
+    if category is not None:
+        if not isinstance(category, str) or category not in APPROVAL_RULE_CATEGORIES:
+            return "category 必须是 fs、exec 或 git"
+        matchers += 1
+    path_glob = raw.get("pathGlob")
+    if path_glob is not None:
+        if not _rule_text_ok(path_glob):
+            return "pathGlob 必须是 1–240 个字符的非空字符串，且不含控制字符"
+        matchers += 1
+    command_pattern = raw.get("commandPattern")
+    if command_pattern is not None:
+        if not _rule_text_ok(command_pattern):
+            return "commandPattern 必须是 1–240 个字符的非空字符串，且不含控制字符"
+        try:
+            re.compile(command_pattern)
+        except re.error:
+            return "commandPattern 不是合法的正则表达式"
+        matchers += 1
+    if matchers == 0:
+        return "每条规则至少要有一个匹配器（tool、category、pathGlob、commandPattern）"
+    return None
+
+
+def _approval_rule_spec(raw: Mapping[str, object]) -> ApprovalRuleSpec:
+    """Build the value from a mapping :func:`_approval_rule_problem` already accepted."""
+    return ApprovalRuleSpec(
+        effect=cast(str, raw.get("effect")),
+        tool=cast(str | None, raw.get("tool")),
+        category=cast(str | None, raw.get("category")),
+        path_glob=cast(str | None, raw.get("pathGlob")),
+        command_pattern=cast(str | None, raw.get("commandPattern")),
+    )
+
+
+def parse_approval_rules(raw: object) -> tuple[tuple[ApprovalRuleSpec, ...], str | None]:
+    """Validate an `approvalRules` value (read path and write path share this one parser).
+
+    Returns ``(rules, None)`` for a valid array or ``((), problem)`` for an invalid one. It is
+    **all-or-nothing**: one bad entry invalidates the whole list, so a bad persisted value can
+    never be partially applied (U28 D4).
+    """
+    if not isinstance(raw, (list, tuple)):
+        return (), "approvalRules 必须是一个规则数组"
+    if len(raw) > APPROVAL_RULES_MAX:
+        return (), f"approvalRules 最多 {APPROVAL_RULES_MAX} 条"
+    rules: list[ApprovalRuleSpec] = []
+    for index, item in enumerate(raw):
+        problem = _approval_rule_problem(item)
+        if problem is not None:
+            return (), f"approvalRules[{index}]：{problem}"
+        assert isinstance(item, Mapping)  # proved by _approval_rule_problem
+        rules.append(_approval_rule_spec(item))
+    return tuple(rules), None
+
+
+def approval_rules_for_run(settings: Settings) -> tuple[ApprovalRuleSpec, ...]:
+    """The custom rules the **next run** must apply (U28 D3/D4).
+
+    Raises :class:`ApprovalRulesInvalidError` when the persisted value was invalid. Silently
+    returning ``()`` would turn a broken rule into "no rule", i.e. a policy the user never chose.
+    """
+    if settings.approval_rules_error is not None:
+        raise ApprovalRulesInvalidError(settings.approval_rules_error)
+    return settings.approval_rules
+
+
 def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     """Parse a stored settings object **fail-soft**: unknown keys are ignored and every bad value
     degrades to the default. This is the read path of a file a user may have hand-edited; a corrupt
@@ -781,6 +948,10 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     timezone = raw.get("timezone")
     chat = raw.get("chatPreferences")
     chat_map: Mapping[str, object] = chat if isinstance(chat, Mapping) else {}
+    if "approvalRules" in raw:
+        approval_rules, approval_rules_error = parse_approval_rules(raw.get("approvalRules"))
+    else:
+        approval_rules, approval_rules_error = (), None
     return Settings(
         default_provider=provider if isinstance(provider, str) and provider.strip() else None,
         default_model=model if isinstance(model, str) and model.strip() else None,
@@ -802,6 +973,8 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
         timezone=_read_timezone(timezone),
         chat_enter_to_send=_chat_preference(chat_map, "enterToSend"),
         chat_show_tool_activity=_chat_preference(chat_map, "showToolActivity"),
+        approval_rules=approval_rules,
+        approval_rules_error=approval_rules_error,
     )
 
 
@@ -825,6 +998,20 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
     timezone = current.timezone
     enter_to_send = current.chat_enter_to_send
     show_tool_activity = current.chat_show_tool_activity
+    approval_rules = current.approval_rules
+    approval_rules_error = current.approval_rules_error
+    if "approvalRules" in patch:
+        parsed_rules, problem = parse_approval_rules(patch["approvalRules"])
+        if problem is not None:
+            raise invalid(problem)
+        approval_rules, approval_rules_error = parsed_rules, None
+    elif current.approval_rules_error is not None:
+        # A broken persisted rule must not be silently erased by an unrelated settings write; the
+        # only way past it is a valid `approvalRules` value (an empty array is valid).
+        raise invalid(
+            "已保存的审批规则无效，请先修正或传 approvalRules: [] 清空："
+            + current.approval_rules_error
+        )
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -898,12 +1085,20 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
         timezone=timezone,
         chat_enter_to_send=enter_to_send,
         chat_show_tool_activity=show_tool_activity,
+        approval_rules=approval_rules,
+        approval_rules_error=approval_rules_error,
     )
 
 
 __all__ = [
     "APPROVAL_DECISIONS",
     "APPROVAL_MODES",
+    "APPROVAL_RULES_MAX",
+    "APPROVAL_RULE_CATEGORIES",
+    "APPROVAL_RULE_EFFECTS",
+    "APPROVAL_RULE_PATTERN_MAX_CHARS",
+    "APPROVAL_RULE_TOOL_MAX_CHARS",
+    "APPROVAL_RULE_TOOL_RE",
     "BOT_PAYLOAD_FIELDS",
     "BOT_PRESET_FIELDS",
     "CHAT_PREFERENCE_KEYS",
@@ -953,8 +1148,11 @@ __all__ = [
     "TOOL_OUTPUT_MAX_BYTES",
     "TREE_MAX_ENTRIES",
     "TRUNCATION_MARKER",
+    "ApprovalRuleSpec",
+    "ApprovalRulesInvalidError",
     "ProtocolError",
     "Settings",
+    "approval_rules_for_run",
     "bot_payload",
     "bot_presets_payload",
     "bounded_bytes",
@@ -970,6 +1168,7 @@ __all__ = [
     "optional_non_negative_int",
     "optional_text",
     "page_size",
+    "parse_approval_rules",
     "repo_payload",
     "require_id",
     "require_issue_state",

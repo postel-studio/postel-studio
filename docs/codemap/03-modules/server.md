@@ -13,22 +13,22 @@
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `LOOPBACK` | 56 | `"127.0.0.1"`，硬约束 | `__init__.main()` |
+| `KERNEL_LOG_NAME` | 64 | `kernel.log`（S19 D4） | `_prepare_kernel_log` |
+| `listen(port=0)` | 74 | 绑 loopback 并监听；**无条件**设 `SO_REUSEADDR`（T3 / #38：SIGKILL 后同固定端口可复用），返回已监听 socket | `serve`、测试 |
+| `serve(port=0, force=False)` | 100 | 前台常驻，返回退出码 | CLI |
+| `_WsQueryRedactor` | 124 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
+| `log_config(log_file=None)` | 142 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
+| `_install_ws_log_redaction()` | 187 | 给 `uvicorn.error` 挂过滤器 |  |
+| `_configured_log_config(log_file=None)` | 201 | 合体版（把 `log_file` 透传） | `_run` |
+| `_install_signal_handlers()` | 207 | SIGTERM/SIGINT → 优雅停止 | `_run` |
+| `_prepare_kernel_log()` | 230 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
+| `gateway_path(root)` | 248 | 由状态根派生 `/gateway/<sha16>` | `_run` |
+| `_run(root, sock)` | 260 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下）；**C01**：`create_app()`（迁移）之后才写 `server.json`（见下） | `serve` |
 | `GRACE_SECONDS` `5` | 57 | uvicorn 优雅关闭上限 |  |
 | `BUILD_SETTLE_SECONDS` `0.2` | 58 | 建设期收信号的等待 |  |
 | `LISTEN_BACKLOG` `2048` | 59 |  |  |
 | `ERR_PORT_INVALID` / `ERR_LISTEN_FAILED` | 61/62 | 稳定码 | 测试 |
 | `_BUILDING` / `_STOP` | 70/71 | 两个 `threading.Event`，见下 |  |
-| `listen(port=0)` | 74 | 绑 loopback 并监听；**无条件**设 `SO_REUSEADDR`（T3 / #38：SIGKILL 后同固定端口可复用），返回已监听 socket | `serve`、测试 |
-| `serve(port=0, force=False)` | 100 | 前台常驻，返回退出码 | CLI |
-| `_WsQueryRedactor` | 124 | 日志过滤器，打掉 WS URL 查询串 | `_install_ws_log_redaction` |
-| `KERNEL_LOG_NAME` | 64 | `kernel.log`（S19 D4） | `_prepare_kernel_log` |
-| `log_config(log_file=None)` | 142 | uvicorn 日志配置 + 挂内核 logger；**给路径才**加轮转文件 handler（S19 D6） | 测试、`_configured_log_config` |
-| `_install_ws_log_redaction()` | 187 | 给 `uvicorn.error` 挂过滤器 |  |
-| `_configured_log_config(log_file=None)` | 201 | 合体版（把 `log_file` 透传） | `_run` |
-| `_prepare_kernel_log()` | 230 | 建 `logs/`（0700）+ 把 `kernel.log` 真的建出来（0600），返回路径；建不出来只警告（内核照起） | `_run` |
-| `_install_signal_handlers()` | 207 | SIGTERM/SIGINT → 优雅停止 | `_run` |
-| `gateway_path(root)` | 248 | 由状态根派生 `/gateway/<sha16>` | `_run` |
-| `_run(root, sock)` | 260 | 真正的启动与收场；**S15/U10**：`finally` 里 `app.state.close_stores()` 关闭所有 store；**S19**：整段建设期在 `try` 里（EINTR 见下）；**C01**：`create_app()`（迁移）之后才写 `server.json`（见下） | `serve` |
 
 ## 关键决策与理由
 

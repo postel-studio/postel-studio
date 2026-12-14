@@ -38,11 +38,12 @@ import asyncio
 import logging
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Protocol, cast
 
+from postel_studio.domain.protocol import ApprovalRulesInvalidError, ApprovalRuleSpec
 from postel_studio.domain.providers import (
     PROVIDER_PROTOCOLS,
     ProviderAvailability,
@@ -61,6 +62,7 @@ from postel_studio.run_spec import (
 )
 from postel_studio.runtime.approvals import InMemoryApprovalPark, RuleApprovalGate
 from postel_studio.runtime.contract import (
+    ApprovalEffect,
     ApprovalMode,
     ApprovalPolicy,
     ApprovalRule,
@@ -252,13 +254,44 @@ WRITE_TOOLS: Final[tuple[str, ...]] = ("fs.write", "fs.patch")
 #: ("open a PR on this repo") is exactly "push to origin", so that one is spelled out ahead of any
 #: blanket exec allow; everything else stays behind the network floor.
 PUSH_ORIGIN_PATTERN: Final = r"(?:^|\s)git\s+push\s+origin(?:\s|$)"
+#: U28: the message of a run that cannot start because the persisted custom approval rules are
+#: invalid. The run fails with the registered `INVALID_PARAMS` code and this text (no new code).
+MSG_APPROVAL_RULES_INVALID: Final = "已保存的审批规则无效；请在 设置 → 审批 修正或清空规则后再运行"
 
 
-def policy_for(permission: object, approval_mode: object) -> ApprovalPolicy:
-    """Map the Bot's permission ladder + approval mode onto one ordered R05 policy (A01 D3).
+def _approval_rule_for(spec: ApprovalRuleSpec) -> ApprovalRule:
+    """Map one stored custom rule onto the gate's rule shape (U28 D2)."""
+    if spec.effect == "allow":
+        effect: ApprovalEffect = "always_allow"
+    elif spec.effect == "ask":
+        effect = "require_approval"
+    else:
+        # `deny`, and any unvalidated value: fail closed by refusing, never by allowing.
+        effect = "deny"
+    return ApprovalRule(
+        tool=spec.tool,
+        category=spec.category,
+        path_glob=spec.path_glob,
+        command_pattern=spec.command_pattern,
+        effect=effect,
+    )
+
+
+def policy_for(
+    permission: object,
+    approval_mode: object,
+    custom_rules: Sequence[ApprovalRuleSpec] = (),
+) -> ApprovalPolicy:
+    """Map the Bot's permission ladder + approval mode + custom rules onto one ordered R05 policy.
 
     Fail closed on an unparsable permission: an unknown level is `never` with no rules, so every
     non-allow-listed call is denied (R05's `never` refuses read-only tools too).
+
+    U28 D2 (see `docs/design/issues/U28-custom-approval-rules.md`): the composed order is
+    ladder denials -> custom `deny` -> custom `ask` -> custom `allow` with a `commandPattern`
+    -> built-in allows -> custom `allow` without a `commandPattern`. First match wins (R05 A2).
+    A custom `allow` therefore never overrides a built-in denial, a custom `deny`/`ask` can
+    tighten a built-in allow, and only an explicit `commandPattern` allow opens network egress.
     """
     mode: ApprovalMode = (
         cast(ApprovalMode, approval_mode)
@@ -270,24 +303,41 @@ def policy_for(permission: object, approval_mode: object) -> ApprovalPolicy:
     if level is None:
         return ApprovalPolicy(mode="never")
 
-    rules: list[ApprovalRule] = []
+    custom = tuple(_approval_rule_for(rule) for rule in custom_rules)
+    custom_deny = tuple(rule for rule in custom if rule.effect == "deny")
+    custom_ask = tuple(rule for rule in custom if rule.effect == "require_approval")
+    custom_allow = tuple(rule for rule in custom if rule.effect == "always_allow")
+    explicit_allow = tuple(rule for rule in custom_allow if rule.command_pattern is not None)
+    blanket_allow = tuple(rule for rule in custom_allow if rule.command_pattern is None)
+
+    builtin_deny: list[ApprovalRule] = []
+    builtin_allow: list[ApprovalRule] = []
     if level == "L0":
         # The ladder floor: a read-only Bot may never write the worktree or run a command, whatever
         # the approval mode says. Rules are ordered before any mode default by construction.
-        rules.extend(ApprovalRule(tool=tool, effect="deny") for tool in WRITE_TOOLS)
-        rules.append(ApprovalRule(tool="exec.run", effect="deny"))
-        return ApprovalPolicy(mode=mode, rules=tuple(rules))
+        builtin_deny.extend(ApprovalRule(tool=tool, effect="deny") for tool in WRITE_TOOLS)
+        builtin_deny.append(ApprovalRule(tool="exec.run", effect="deny"))
     if level == "L2":
-        rules.append(
+        builtin_allow.append(
             ApprovalRule(
                 tool="exec.run", command_pattern=PUSH_ORIGIN_PATTERN, effect="always_allow"
             )
         )
-    if mode == "auto":
+    if level != "L0" and mode == "auto":
         # `auto` has nobody to ask; the Bot's write authority is what makes execution allowed.
-        rules.append(ApprovalRule(category="fs", effect="always_allow"))
-        rules.append(ApprovalRule(tool="exec.run", effect="always_allow"))
-    return ApprovalPolicy(mode=mode, rules=tuple(rules))
+        builtin_allow.append(ApprovalRule(category="fs", effect="always_allow"))
+        builtin_allow.append(ApprovalRule(tool="exec.run", effect="always_allow"))
+    return ApprovalPolicy(
+        mode=mode,
+        rules=(
+            *builtin_deny,
+            *custom_deny,
+            *custom_ask,
+            *explicit_allow,
+            *builtin_allow,
+            *blanket_allow,
+        ),
+    )
 
 
 def limits_for(spec: RunSpec) -> Limits:
@@ -432,6 +482,7 @@ class NativeSession:
         limits: Limits | None = None,
         approval_timeout_seconds: float = DEFAULT_APPROVAL_TIMEOUT_SECONDS,
         provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
+        approval_rules: Callable[[], tuple[ApprovalRuleSpec, ...]] | None = None,
     ) -> None:
         self._spec = spec
         self._config = config if config is not None else ProviderConfig.from_env()
@@ -442,6 +493,9 @@ class NativeSession:
         self._limits = limits if limits is not None else limits_for(spec)
         self._approval_timeout = approval_timeout_seconds
         self._provider_factory = provider_factory or build_provider
+        # U28 D3: the rule source is read once per run (not cached at construction). `None` keeps
+        # embedded/old callers on the built-in policy only.
+        self._approval_rules = approval_rules
         # An injected factory is the test/acceptance seam (it supplies the provider itself), so it
         # must not be gated on the registry holding a usable key: the old env-identity path applies.
         self._injected_factory = provider_factory is not None
@@ -496,6 +550,7 @@ class NativeSession:
         workspace = Path(self._spec.workspace)
         if not workspace.is_dir():
             raise RunStartError("INTERNAL", "the run's worktree is not a directory")
+        custom_rules = self._custom_rules()
         resolved, config = self._resolve()
         model = ModelRef(provider=resolved.protocol, model_id=resolved.model)
         provider = self._provider_factory(model, config)
@@ -517,7 +572,9 @@ class NativeSession:
             messages=(Message(role="user", content=self._spec.prompt),),
             tools=registry.descriptors(),
             limits=self._limits,
-            approval_policy=policy_for(self._spec.permission, self._spec.approval_mode),
+            approval_policy=policy_for(
+                self._spec.permission, self._spec.approval_mode, custom_rules
+            ),
             workspace=WorkspaceRef(path=str(workspace), branch=""),
             reasoning_effort=resolved.reasoning_effort,
         )
@@ -538,6 +595,15 @@ class NativeSession:
             self._runtime = None
             self._loop = None
         return _outcome_from_terminal(terminal, text="".join(text_parts), events=events)
+
+    def _custom_rules(self) -> tuple[ApprovalRuleSpec, ...]:
+        """Read the current custom rules for this run; a malformed stored value fails the run."""
+        if self._approval_rules is None:
+            return ()
+        try:
+            return tuple(self._approval_rules())
+        except ApprovalRulesInvalidError:
+            raise RunStartError("INVALID_PARAMS", MSG_APPROVAL_RULES_INVALID) from None
 
     def _resolve(self) -> tuple[ResolvedProvider, ProviderConfig]:
         """One resolution for this run (D08 D5). Pre-flight failures become `RunStartError`."""
@@ -584,12 +650,14 @@ class NativeSessionFactory:
         limits: Limits | None = None,
         approval_timeout_seconds: float = DEFAULT_APPROVAL_TIMEOUT_SECONDS,
         provider_factory: Callable[[ModelRef, ProviderConfig], ModelProvider] | None = None,
+        approval_rules: Callable[[], tuple[ApprovalRuleSpec, ...]] | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._resolver = resolver
         self._limits = limits
         self._approval_timeout_seconds = approval_timeout_seconds
         self._provider_factory = provider_factory
+        self._approval_rules = approval_rules
 
     @property
     def config(self) -> ProviderConfig:
@@ -604,6 +672,7 @@ class NativeSessionFactory:
             limits=self._limits,
             approval_timeout_seconds=self._approval_timeout_seconds,
             provider_factory=self._provider_factory,
+            approval_rules=self._approval_rules,
         )
 
 
@@ -620,6 +689,7 @@ __all__ = [
     "ENV_BASE_URL",
     "ENV_MODEL",
     "ENV_PROVIDER",
+    "MSG_APPROVAL_RULES_INVALID",
     "NATIVE_CAPABILITIES",
     "PERMISSIONS",
     "PUSH_ORIGIN_PATTERN",

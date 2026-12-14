@@ -19,7 +19,6 @@ DDL、`CHECK` 与唯一索引都在 `storage/db.py::_V13_DDL` 冻结，这里**�
 | 符号 | 行 | 做什么 |
 |---|---|---|
 | `GRANT_LEVELS` | 38 | `L0 / L1 / L2 / L2+`（与 `domain.models.Permission` 同四个值，这里只做**上限字符串**的校验，不排大小） |
-| `MSG_GRANT_INVALID` / `MSG_REASON_INVALID` / `MSG_ACTOR_INVALID` | 45 | 固定文案（不含用户输入，05 §4.2） |
 | `WorkspacePointer` | 51 | `{bot_id, worktree_id, updated_at}`——指针行 |
 | `WorkspaceMove` | 60 | 一条移动史：`move_id / bot_id / run_id / from / to / reason / actor / at` |
 | `RepoGrant` | 74 | 一条授权：`{bot_id, repo_id, max_permission, granted_at, granted_by}` |
@@ -32,6 +31,7 @@ DDL、`CHECK` 与唯一索引都在 `storage/db.py::_V13_DDL` 冻结，这里**�
 | `WorkspaceStore.grants_for_bot(bot_id)` | 267 | 一个 Bot 的全部授权（面板列表） |
 | `WorkspaceStore.level_for(bot_id, repo_id, ladder)` | 277 | `min(ladder, grant)`，没有授权 → `None` |
 | `WorkspaceStore.set_grant(...)` | 284 | 建/换上限；`granted_by` 由调用方给（`human` / `migration:v13`）。**没有**模型可达的写入口 |
+| `MSG_GRANT_INVALID` / `MSG_REASON_INVALID` / `MSG_ACTOR_INVALID` | 45 | 固定文案（不含用户输入，05 §4.2） |
 | `WorkspaceStore.close/__enter__/__exit__` | 139 | 连接生命周期（幂等） |
 
 ## 关键决策与理由

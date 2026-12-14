@@ -50,6 +50,7 @@ from postel_studio.api.workspace_rpc import WorkspaceRpc
 from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
 from postel_studio.candidates import CandidateService
+from postel_studio.domain.protocol import ApprovalRuleSpec, approval_rules_for_run
 from postel_studio.domain.workspaces import WorkspaceSelection
 from postel_studio.gitops.worktree_provider import WorktreeProvider
 from postel_studio.integration_service import IntegrationService
@@ -153,6 +154,15 @@ def create_app(
     # 与 G02 的同一个 vault（密钥只住在那里），所以这两个构造提前到这里——不是第二份实例：
     # settings 文件只有一个属主，vault 目录与 `open_github_service` 用的是同一个。
     settings_store = SettingsStore()
+
+    # U28: one rule source for both run composition roots. It closes over the same SettingsStore
+    # and is called once per run (no cache at boot), so a rule added in 设置 → 审批 takes effect on
+    # the next run — not the next restart. A malformed stored value raises
+    # `ApprovalRulesInvalidError`; each root turns that into a run failed before any event with the
+    # registered INVALID_PARAMS code and an explicit message.
+    def approval_rules_for_next_run() -> tuple[ApprovalRuleSpec, ...]:
+        return approval_rules_for_run(settings_store.read())
+
     provider_store = ProviderStore()
     provider_vault = Vault(vault_dir())
     provider_service = ProviderService(
@@ -169,6 +179,7 @@ def create_app(
         ProviderConfig.from_env(),
         resolver=provider_service,
         provider_factory=provider_factory,
+        approval_rules=approval_rules_for_next_run,
     )
     # S9：Agent 通道。A01 起由原生 runtime 回答（同一组帧，不再起子进程）；不落库（D12）。
     agents = AgentsService(runtime.config, resolver=provider_service)
@@ -216,6 +227,8 @@ def create_app(
         record_model=protocol_store.set_run_model,
         # U21a (issue #145): the one snapshot the run saw, written once before the first token.
         record_input=protocol_store.record_run_input,
+        # U28: read the custom approval rules for this run (fresh from settings.json).
+        approval_rules=approval_rules_for_next_run,
     )
     # V09（issue #127）：run 开始时读指针、终态时交还租约。两件事都要工作区服务，而它要等
     # `worktree_provider` 装配完才存在——所以这里用**晚绑定**的闭包，`workspace_runtime`

@@ -263,15 +263,23 @@ def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
 
 
 def test_page_approval_pane_has_three_real_segments() -> None:
-    """**U07-S13**：审批三段是 `never/auto/ask`，`.on` 由服务端值决定；添加规则是 M5。"""
+    """**U07-S13（U28 修订）**：审批三段是 `never/auto/ask`，`.on` 由服务端值决定。
+
+    U28 把旧的 `添加` 占位接成真控件（规则编辑器在 `tests/test_u28_approval_rules.py` 里逐条
+    断言）；这里只守 U07-S13 自己那一半：三段还在、`.on` 只由服务端值算。
+    """
     markup = _settings_markup(_page())
     approval = markup[markup.index('data-stpane="approval"') : markup.index('data-stpane="repo"')]
     values = re.findall(r'data-approval="(\w+)"', approval)
     assert values == ["never", "auto", "ask"]
     assert ">从不询问<" in approval and ">自动<" in approval and ">询问<" in approval
     assert 'id="st-approval"' in approval
-    assert "disabled" in approval  # 添加规则
-    assert "受保护路径" in approval and "永远询问" in approval
+    # U28：受保护路径的真实执行点是仓库集成门禁（不是审批门）；文案与 tag 一起改。
+    assert "受保护路径" in approval and "集成时人工" in approval
+    assert "永远询问" not in approval
+    # U28：`添加` 不再是 `M5` 的 disabled 按钮——它是接线的真控件。
+    assert 'id="st-rule-add"' in approval and 'data-wired="approval"' in approval
+    assert "添加规则属于 M5" not in approval
     js = _js(_page())
     assert "saveSettings({ defaultApprovalMode: btn.dataset.approval });" in js
     # `.on` 只由 renderSettings 从服务端值算出来
@@ -389,7 +397,8 @@ def test_page_m5_controls_are_really_disabled() -> None:
         offenders.append(f"<{tag} {attrs.strip()[:70]}…>")
     assert offenders == [], offenders
     # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签
-    assert markup.count('class="st-tag m5"') >= 6
+    # U28：审批段的 `添加规则` 接线后，M5 标签从 6 降到 5（issue #167 往下走的一格）。
+    assert markup.count('class="st-tag m5"') >= 5
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
     # U25：连接应用**不再是** M5 项——它有 `app.pair` 帧和弹窗，所以这里改成断言它已接线。
@@ -620,6 +629,8 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "locale": "zh-CN",
                     "timezone": "Asia/Shanghai",
                     "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+                    # U28: the custom approval rules are an additive settings key.
+                    "approvalRules": [],
                 }
                 written = frame_result(
                     await _call(
@@ -656,6 +667,8 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        # U28: untouched approval rules keep their default through a partial patch.
+        "approvalRules": [],
     }
     # 落盘：一个 JSON 文件，键就是契约里的九个（D04b 加 `theme`，D08 加 `defaultReasoning`，
     # U07-S19 加四个；没有发明第十个）
@@ -670,6 +683,7 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "locale",
         "timezone",
         "chatPreferences",
+        "approvalRules",
     }
     assert payload["defaultApprovalMode"] == "never"
     assert clean_settings.stat().st_mode & 0o777 == 0o600

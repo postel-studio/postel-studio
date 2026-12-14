@@ -17,8 +17,6 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `DIR_MODE` / `FILE_MODE` | 29 / 30 | `0700` / `0600`（与 `paths.py` 的两个常量相等，测试对账） | 本模块 |
-| `MAX_BYTES` / `BACKUP_COUNT` | 33 / 34 | 轮转阈值与备份数（1 MiB × 3） | `open_log`、`api/server.py` 的 `log_config` |
 | `REDACTED` | 45 | 定长替换串；**长度泛化**靠它就是定长 | `redact` |
 | `_TOKEN` | 48 | `ghp_` / `github_pat_` / `pypi-` / `sk-` / `AKIA` 五种形态 | `redact` |
 | `_BEARER` | 57 | `Bearer <值>`：先擦这条，否则只擦掉 "Bearer" 三个词 | `redact` |
@@ -30,6 +28,8 @@
 | `prepare_file(path)` | 102 | 目录 `0700` + 文件 `0600`，**在接 handler 之前**验证「建得出来」 | `open_log`、`server._prepare_kernel_log` |
 | `SecureRotatingFileHandler` | 114 | 重写 `_open`：先 `_touch_private` 再交给父类 | `open_log`、dictConfig 的 `class` |
 | `open_log(path, …)` | 128 | 组装上面几件：目录 0700 + 文件 0600 + 脱敏 formatter | `diagnostics._log_run` |
+| `DIR_MODE` / `FILE_MODE` | 29 / 30 | `0700` / `0600`（与 `paths.py` 的两个常量相等，测试对账） | 本模块 |
+| `MAX_BYTES` / `BACKUP_COUNT` | 33 / 34 | 轮转阈值与备份数（1 MiB × 3） | `open_log`、`api/server.py` 的 `log_config` |
 
 ## 关键决策与理由
 

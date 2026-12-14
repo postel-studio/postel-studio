@@ -17,10 +17,10 @@
 
 | 符号 | 行 | 内容 |
 |---|---|---|
-| `DIALOGS` | 35 | 四个居中创建弹窗 |
-| `MODALS` | 244 | 派活 / 设置 / 提供商弹窗 |
-| `UPDATE_SCRIPT` | 682 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
-| `SCRIPT` | 781 | U07 + U11 + U12 脚本（2,443 行） |
+| `DIALOGS` | 40 | 四个居中创建弹窗 |
+| `MODALS` | 249 | 派活 / 设置 / 提供商弹窗 |
+| `UPDATE_SCRIPT` | 747 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
+| `SCRIPT` | 846 | U07 + U11 + U12 + U28 脚本（审批规则编辑器在「U28：自定义审批规则」那一段） |
 
 ## 3. 改这里的纪律
 
@@ -38,9 +38,18 @@
   （D3），编辑时恒空，空就不发这个键；探测三态分开渲染（失败绝不画成空列表）。
 - **U12 只有一个 popover、一个入口**：输入条旁边没有模型控件；选择只写 `settings.set`。
 - Escape / Tab 陷阱绑在 `document` 上，可聚焦集合**只算可见节点**。
+- **U28 审批规则编辑器（审批段）**：`#st-approval-rules` 列表 + `#st-rule-add` 打开的内联表单
+  （`#st-rule-effect` / `#st-rule-kind` / `#st-rule-value`），添加 / 删除都发**整个下一个数组**
+  `saveSettings({ approvalRules: next })`（服务端真值重画，不做乐观行）。`#st-approval-rules-error`
+  显示 `settings.approvalRulesError`；`#st-rule-clear` 只在有错时出现并写 `{approvalRules: []}`。
+  新控件全部 `data-wired="approval"` 并进 `setSettingsBusy`（断连/保存中禁用）。规则文本只进
+  `textContent`；`#st-rule-form[hidden]` / `#st-rule-clear-row[hidden]` 在 `STYLE` 里显式隐藏
+  （`.st-row` 的 `display:flex` 会盖掉 UA 的 `[hidden]`）。旧的 `添加` disabled + `M5` 按钮已删除；
+  「受保护路径」行不再说「永远询问」，改说集成门禁（`集成时人工`）。
 
 ## 4. 测试
 
 `tests/test_u07_settings.py` · `tests/test_u11_model_panel.py` · `tests/test_u12_model_picker.py` ·
-`tests/test_bot_create.py` · `tests/test_u30_update_check.py`；真浏览器：`tools/acceptance/u07_settings.mjs` /
+`tests/test_u28_approval_rules.py`（审批规则编辑器契约）· `tests/test_bot_create.py` ·
+`tests/test_u30_update_check.py`；真浏览器：`tools/acceptance/u07_settings.mjs` /
 `u11_model_panel.mjs` / `u12_model_picker.mjs`。

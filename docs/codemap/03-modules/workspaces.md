@@ -23,12 +23,12 @@ run-spec（`orchestrator.py`）都要同一组答案，而三者都不能 import
 | 符号 | 行 | 做什么 |
 |---|---|---|
 | `MOVE_REASONS` | 30 | `workspace_moves.reason` 的闭集（`run_start` / `tool` / `dispatch` / `human` / `recovery`），与 v13 DDL 的 `CHECK` 同一份事实 |
-| `ACTOR_HUMAN` / `ACTOR_KERNEL` | 40 | 审计 actor 的两个固定值；`bot:<id>` 由 `actor_bot` 生成（V10 的模型侧移动用） |
 | `actor_bot(bot_id)` | 44 | `"bot:<botId>"`——"这个 Bot 自己的动作"，V09 不产生它 |
 | `effective_permission(ladder, grant)` | 49 | `min(阶梯, 授权)`；无法解析 → `None`（失败即收紧）。移动**永不**抬高权限 |
 | `WorkspaceSelection` | 68 | 一次 run 需要的全部：`worktree_id` / `repo_id` / `path` / `branch` / `memory_path` / `level` / `grant`；`worktree_id is None` = 记忆目录 |
-| `WorkspaceEntry` | 94 | `workspace.list` 的一条：状态、脏、租约、是否当前、授权上限 |
 | `WorkspaceSelection.in_worktree` | 88 | `worktree_id is not None` 的语义名（读代码时不用猜） |
+| `WorkspaceEntry` | 94 | `workspace.list` 的一条：状态、脏、租约、是否当前、授权上限 |
+| `ACTOR_HUMAN` / `ACTOR_KERNEL` | 40 | 审计 actor 的两个固定值；`bot:<id>` 由 `actor_bot` 生成（V10 的模型侧移动用） |
 
 ## 关键决策与理由
 

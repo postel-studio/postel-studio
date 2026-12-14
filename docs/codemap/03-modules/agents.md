@@ -17,9 +17,7 @@
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
-| `INVALID_PARAMS` 等四个码 | 23-26 | `07 §1.3` 的既有码，本刀**一个不新增** |
 | `NATIVE_AGENT_KIND` | 29 | 唯一通道 id：`"native"`（历史的 `acp-stdio` 行不再解析） |
-| `NATIVE_PROTOCOL_VERSION` / `NATIVE_AGENT_NAME` | 31/32 | 页面展示用的自述（不是协商出来的协议） |
 | `MSG_RUNTIME_NOT_CONFIGURED` | 37 | 缺凭据时的提示（点名三个环境变量，不含任何 secret） |
 | `AgentPayloads` | 43 | `list[dict]` 的别名（`list` 方法名会遮蔽内建 `list[...]`，`bots.py` 同一处教训） |
 | `_fail` | 46 | 构造 `FrameError` |
@@ -28,6 +26,8 @@
 | `AgentsService.list` | 78 | 回 `[{agentKind, command, available}]` |
 | `AgentsService.capabilities` | 88 | 判 `agentKind` → 判 `target` → 判凭据 → 回载荷 |
 | `_require_channel` | 110 | 缺 / 非字符串 / 非 `native` → `INVALID_PARAMS` |
+| `INVALID_PARAMS` 等四个码 | 23-26 | `07 §1.3` 的既有码，本刀**一个不新增** |
+| `NATIVE_PROTOCOL_VERSION` / `NATIVE_AGENT_NAME` | 31/32 | 页面展示用的自述（不是协商出来的协议） |
 
 ## 3. 关键决策与理由
 

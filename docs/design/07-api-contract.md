@@ -870,7 +870,8 @@ G01 D10/Q2，故不发明该字段）。`account`：`accountId, platform, login,
 scopes, connected, connectedAt, lastUsedAt`（绝不含 `token_ref`）。`model`：`provider, modelId,
 maxContext, tools, parallelToolCalls, reasoning, images, streaming, cost?`。`settings`：
 `defaultProvider, defaultModel, defaultApprovalMode, theme, defaultReasoning, density, locale,
-timezone, chatPreferences`。
+timezone, chatPreferences, approvalRules`（U28 追加；盘上规则无效时读载荷另带只读的
+`approvalRulesError`，见 §4.14.9）。
 
 `message.bodyModel`（U08 追加，additive）：服务端合成的渲染模型 ——
 `{trusted, bot, parts}`，`bot` 是 `{botId, name, state}`（或 `null`），`parts[]` 是
@@ -1421,6 +1422,47 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
 **测试 / 镜像接缝**：内核进程环境变量 `POSTEL_UPDATE_URL` 可覆盖来源 URL（缺省是上面的 PyPI
 地址）；它只从进程环境读，**从不从帧参数或页面读**。日志只记录脱敏后的目标
 （scheme / host / path），不含 query、fragment 或 userinfo。
+
+---
+
+### 4.14.9 U28 追加：自定义审批规则（`settings` 的一个键 + 一个只读字段，无新方法）
+
+规格：[`U28-custom-approval-rules.md`](issues/U28-custom-approval-rules.md)。不新增方法 / 事件 /
+错误码：复用 `settings.get` / `settings.set` 与已登记的 `INVALID_PARAMS`。
+
+- **请求**：`settings.set {approvalRules: [...]}`（键进 `SETTINGS_KEYS`）。数组最多 **50** 条，
+  **整组替换**（`[]` 清空；`null` 不接受；没有按 id 的单条接口）。一条规则：
+  `{effect, tool?, category?, pathGlob?, commandPattern?}`：
+  - `effect` 必填：`allow | deny | ask`（映射到 R05 的 `always_allow | require_approval | deny`）；
+  - 四个匹配器**至少一个**，给出的非 `null` 字段 **AND**（R05 D4 的语义）：`tool` 精确工具名
+    （`[A-Za-z][A-Za-z0-9_.-]*`，≤ 80 字符）、`category` ∈ `fs | exec | git`、`pathGlob` 在**解析后的
+    相对路径**上做 `fnmatchcase`、`commandPattern` 在字面 argv 签名上做 `re.search`（**写时**编译，
+    坏正则 → `INVALID_PARAMS`）；`pathGlob` / `commandPattern` ≤ 240 字符、无控制字符；
+  - **未知字段拒绝**（拼错的键不许悄悄无效）。
+- **响应**：`settings` 载荷新增 **`approvalRules`**（数组；默认 `[]`；每条五字段齐全，缺省为
+  `null`）。当盘上的 `approvalRules` 无效时，载荷另外带**只读派生**字段
+  **`approvalRulesError`**（字符串；有效时不出现）。它不落盘（`Settings.to_storage()` 去掉它），
+  也不是 `settings.set` 的合法键。
+- **写拒绝**：schema 违规 → `INVALID_PARAMS`，整组不生效、`settings.json` 不写。盘上已有无效规则
+  时，不带 `approvalRules` 的 `settings.set` 同样 `INVALID_PARAMS`（不能被无关的写悄悄抹掉）；
+  一个合法数组（含 `[]`）替换它并清错。读路径是 all-or-nothing：一条坏规则使整组无效，不会只应用
+  前几条。
+- **消费（下一个 run 生效）**：`runner.policy_for(permission, approval_mode, custom_rules)` 把
+  自定义规则按固定顺序拼进 `ApprovalPolicy.rules`（仍是 R05 A2 的 first match wins，没有新的求值
+  分支）：**L0 梯子拒绝 → 自定义 `deny` → 自定义 `ask` → 带 `commandPattern` 的自定义 `allow` →
+  内置放行（L2 `git push origin`、`auto` 的 `fs`/`exec.run`）→ 不带 `commandPattern` 的自定义
+  `allow` → 网络地板 / 模式默认**。门自己的硬底线（未知工具、危险命令、越界/不可解析路径）在
+  任何规则之前。因此自定义 `allow` 不能覆盖内置拒绝；自定义 `deny` / `ask` 能收紧内置放行；
+  不带 `commandPattern` 的「允许」不打开网络出口，带显式 `commandPattern` 的才打开（R05 A6）；
+  未知 permission 仍回 `never` 且不应用自定义规则。
+  `api/app.py` 用一个闭包在**每次 run 构造时**调 `SettingsStore.read()`（`NativeRunFactory.build`
+  与 `NativeSession._drive` 两条路都注入），所以规则在**下一次 run** 生效——不需要重启进程。
+  盘上规则无效时，run 在发出任何事件之前失败：`errorCode: "INVALID_PARAMS"`，
+  `run.error.message` 说明是审批规则无效（`runner.MSG_APPROVAL_RULES_INVALID`）。
+- **受保护路径**：审批门没有受保护路径清单；受保护路径是仓库集成门禁的输入（V04/V05 的
+  `PROTECTED_PATH_TOUCHED`），不随审批规则改变。自定义审批规则只决定工具调用是否执行，不能让
+  命中受保护路径的提交自动集成。审批面板的「受保护路径」行改写为写明这个真实执行点
+  （`集成时人工`），不再声称审批门「永远询问」。
 
 ---
 
