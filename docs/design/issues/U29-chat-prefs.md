@@ -8,7 +8,8 @@
 - **User paths**
   1. The user opens 设置 → 通用 → 聊天 and turns 流式回复 off. From then on an answer is **not**
      painted token by token: the answer bubble appears, complete, when the turn's message lands. On
-     (the default) the shipped streaming behaviour is unchanged. The choice survives a reload.
+     (the default) the shipped streaming behaviour is what runs — it was broken on the baseline by
+     Q03 (see the amendment in D3) and is fixed here. The choice survives a reload.
   2. The user turns 自动加载网络图片 on (it is off by default). A Bot's Markdown answer contains
      `![diagram](https://example.com/a.png)`: the chat shows a placeholder with the image's host
      (`example.com`) and alt text, plus 「点击加载图片」. Nothing is requested from that host until
@@ -137,6 +138,17 @@ painting from the next delta and `done` still replaces the bubble with the serve
 history is rewritten and `thread.messages` / `thread.read` are untouched: the preference is a
 display policy, not a storage format.
 
+**Amendment (found while implementing; the original spec assumed the on path still painted).**
+It did not. Q03's "queue chunks per frame" change removed the only line that ever initialized
+`node.__u08Buffer` (`node.__u08Buffer = buffer` on first delta) and kept `flushStreamDeltas`'s
+`node.__u08Buffer === undefined → continue` guard. So on the baseline, streaming **on** produced an
+empty bubble until `done`, exactly like the "off" mode this slice adds. That would have made the
+switch a lie in both positions (and U02-S11's "appends token-by-token" row false). This slice fixes
+it in `onAssistantDelta` — `if (node.__u08Buffer === undefined) { node.__u08Buffer = ""; }` — and
+the on-path test in `tests/test_u29_chat_prefs.py` fails on the baseline for that reason (see §5
+red-before). Recorded as pitfall T138. The original contract ("on = the shipped, working streaming
+behaviour") is unchanged; the baseline was wrong, not the contract.
+
 ### D4 · Image syntax: one token, four placeholder states, one `<img>` at the very end
 
 `u04RenderMarkdown`'s `appendInline` gains an image branch before the link branch:
@@ -147,8 +159,8 @@ display policy, not a storage format.
 
 Alt and URL are plain text; nothing from either is ever inserted as HTML. The URL is validated by
 `u29SafeImageUrl` (D5). The branch appends a placeholder node built by `u29ImageNode(alt, href,
-host, state)` and never touches the network. Ordinary links `[label](url)` keep their U10
-behaviour (an inert `.readme-link` span).
+host, state)` and never touches the network. Ordinary links (a `[label]` followed by a
+parenthesised URL) keep their U10 behaviour: an inert `.readme-link` span.
 
 | `data-img-state` | When | Element | Shows | Click |
 |---|---|---|---|---|

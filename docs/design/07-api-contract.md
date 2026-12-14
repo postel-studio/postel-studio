@@ -1568,6 +1568,34 @@ vault、master.key、token、lock、server.json、logs、audit.jsonl、`.vN.bak`
 | 预检：`format_version` 或数据库 `user_version` 比 `SCHEMA_VERSION` 新 | `BUNDLE_INCOMPATIBLE` |
 | 导出快照/写盘等未预期失败 | `INTERNAL` |
 
+### 4.14.12 U29 追加：聊天偏好两键（`chatPreferences` 四键，无新方法 / 无新 topic）
+
+> 本节由 U29 追加；§1–§4 与 §4.14.1–§4.14.11 的原文未改动。规格：
+> [`U29-chat-prefs.md`](issues/U29-chat-prefs.md)。**没有新增方法、没有新增 topic、没有新增错误码。**
+
+`settings` 的 `chatPreferences` 对象（U07-S19 的两个键）扩为四个键，仍是**一个对象**、整份替换
+（[U07-S19 D1](issues/U07s19-settings-keys.md) 的形状不变）：
+
+| 键 | 类型 | 缺省 | 消费方 |
+|---|---|---|---|
+| `enterToSend` | bool | `true` | 页面：Enter 发送 / 换行（U07-S19） |
+| `showToolActivity` | bool | `true` | 页面：关掉隐藏 `.rkb-act`（U07-S19） |
+| `streamReplies` | bool | `true` | 页面：`true` = 现有逐 delta 流式；`false` = delta 不画，`thread.message.done` 时一次画出完整回答（U29） |
+| `autoLoadImages` | bool | `false` | 页面：`true` 时 Markdown `![alt](https://…)` 显示域名占位符、点击才加载；`false` 时只显示「网络图片已关闭」的占位符（U29） |
+
+- **写**：`settings.set {chatPreferences}` 必须恰好包含这四个键、每个值都是布尔值；否则
+  `INVALID_PARAMS`（可读文案），一个字节都不写。0.5.0 的两键对象在写路径被拒——页面总是整份发。
+- **读**：`settings_from_mapping` 仍逐字段 fail-soft：缺键 / 坏类型回各自的缺省，未知键忽略；
+  0.5.0 写下的两键文件读出 `streamReplies:true`、`autoLoadImages:false`。
+- **首帧**：`<html data-chat-stream="on|off" data-chat-images="on|off">` 由 `render_index` 从同一个
+  `SettingsStore.read()` 写（与 U07-S19 的 `data-chat-enter` / `data-tool-activity` 同一套）。
+  之后由 `settings.applyChatPreferences` 跟 `settings.set` 的应答同步；截图 / 重载不会闪回旧值。
+- **网络图片只在页面侧执行，内核不 fetch**：只接受字面 `https://` + 公网主机；`data:`、
+  `javascript:` 等其它 scheme、带 userinfo 的 URL、回环 / 私网 / 链路本地 / 保留 IP、
+  IPv4-mapped IPv6 与 `localhost` / `.local` / 单标签内网名一律不加载，**与开关无关**。
+  开关打开时也不预加载：点击后才建 `<img>`，带 `referrerpolicy="no-referrer"`。
+- 无新错误码；非法的 `chatPreferences` 仍用 `INVALID_PARAMS`（§1.3）。
+
 ---
 
 ## 5. 兼容与演进

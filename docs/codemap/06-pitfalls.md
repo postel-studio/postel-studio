@@ -23,7 +23,7 @@
 | [era-5-repo-domain](06-pitfalls/era-5-repo-domain.md) | 提交与评审 · 重启记账 · 集成 · 一条通用教训 · 文档与代码地图 | T64, T67–T72 | 7 |
 | [era-6-ui](06-pitfalls/era-6-ui.md) | 前端交互 · 并发与取消 · 前端主题与焦点陷阱 · 凭据出口 | T63–T65, T73–T83 | 14 |
 | [era-7-gates](06-pitfalls/era-7-gates.md) | 门禁与证据 · 帧 message 的脱敏 · 协议扩展 · 并发测试的闸门 · 仓库视图 · 并行测试的时序假设 | T84–T99 | 16 |
-| [era-8-parity](06-pitfalls/era-8-parity.md) | 接线缺口 · U08 首次出现 · U09 首次出现 · C13 页面拆分 | T100–T138 | 38 |
+| [era-8-parity](06-pitfalls/era-8-parity.md) | 接线缺口 · U08 首次出现 · U09 首次出现 · C13 页面拆分 · U26 导入暂存 · U29 流式回归 | T100–T139（缺 T133） | 39 |
 
 **维护规则**：新陷阱追加到**当前时代页**（现在最新是 `era-8-parity.md`；开新时代就新建一页并在上表加一行）。
 **不要**改动已有的 `### T…` 标题文字——别的文档按锚点链接它们；也不要把条目在页之间搬来搬去。
@@ -170,3 +170,4 @@
 | T136 | [era-8-parity](06-pitfalls/era-8-parity.md) |
 | T137 | [era-8-parity](06-pitfalls/era-8-parity.md) |
 | T138 | [era-8-parity](06-pitfalls/era-8-parity.md) |
+| T139 | [era-8-parity](06-pitfalls/era-8-parity.md) |
