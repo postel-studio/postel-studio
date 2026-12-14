@@ -103,7 +103,7 @@ The rule source is one injected callable: `Callable[[], tuple[ApprovalRuleSpec, 
 
 ```python
 def approval_rules_for_next_run() -> tuple[ApprovalRuleSpec, ...]:
-    return approval_rules_for_run(settings_store.read())   # reads settings.json every call
+    return approval_rules_for_run(settings_store.read())  # reads settings.json every call
 ```
 
 It is passed to **both** runtime composition roots (`NativeRunFactory` for chat runs,
