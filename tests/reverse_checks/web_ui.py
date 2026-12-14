@@ -152,19 +152,16 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "U07 #1：保存不再走 settings.set（本地赋值冒充持久化）",
     ),
     # ---- U07 #2：M5 项必须**真 disabled**，不是"看着像能点"（spec §6；清单 U07-S18）----
-    # U07-S19 把侧栏密度接成真控件了，所以靶子换成仍禁用的聊天开关「流式回复」：
+    # U07-S19 把侧栏密度接成真控件了，所以靶子换成仍禁用的聊天开关「流式回复」；
+    # **U29 把流式回复也接线了**，于是靶子再换成仍禁用的「添加规则」（审批段，M5）：
     # 注入把它的 `disabled` 摘掉、只留 M5 标签——控件仍然"长得像能开"，但没有任何效果，
     # 这正是 D29 / Q13 明令禁止的"沉默无效"。
     (
         "postel_studio/web/assets/settings.py",
-        '                <label class="st-switch disabled"\n'
-        '                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">\n'
-        '                  <input type="checkbox" checked disabled aria-disabled="true"><i></i>'
-        "</label>",
-        '                <label class="st-switch"\n'
-        '                       title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）">\n'
-        '                  <input type="checkbox" checked aria-disabled="true"><i></i>'
-        "</label>",
+        '                <button class="st-btn" type="button" disabled aria-disabled="true"\n'
+        '                        title="自定义审批规则属于 M5">添加<span\n',
+        '                <button class="st-btn" type="button" aria-disabled="true"\n'
+        '                        title="自定义审批规则属于 M5">添加<span\n',
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
         "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
     ),
