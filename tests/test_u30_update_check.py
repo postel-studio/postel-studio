@@ -574,14 +574,24 @@ def test_the_shipped_update_script_is_opt_in_one_request_per_click_and_truthful(
     assert "已是最新" in str(current["text"])
     assert current["command"] == "" and current["commandHidden"] is True
 
+    # D4: an up-to-date answer with no latestVersion is not confirmation — it must not say
+    # 「已是最新」 at all (the page re-checks the field, not just the state string).
+    unconfirmed = cast(dict[str, Any], steps["up-to-date-without-version"]["afterReply"])
+    assert unconfirmed["frames"] == 3
+    assert unconfirmed["state"] == "unknown"
+    assert "查不到" in str(unconfirmed["text"])
+    assert "没有给出发布版本" in str(unconfirmed["text"])
+    assert "已是最新" not in str(unconfirmed["text"])
+    assert unconfirmed["command"] == "" and unconfirmed["commandHidden"] is True
+
     for label, frames in (
-        ("unknown-offline", 3),
-        ("unknown-blocked", 4),
-        ("frame-error", 5),
-        ("unknown-state", 6),
-        ("missing-command", 7),
-        ("missing-latest", 8),
-        ("unknown-reason", 9),
+        ("unknown-offline", 4),
+        ("unknown-blocked", 5),
+        ("frame-error", 6),
+        ("unknown-state", 7),
+        ("missing-command", 8),
+        ("missing-latest", 9),
+        ("unknown-reason", 10),
     ):
         snap = cast(dict[str, Any], steps[label]["afterReply"])
         assert snap["frames"] == frames, label
@@ -599,13 +609,13 @@ def test_the_shipped_update_script_is_opt_in_one_request_per_click_and_truthful(
     assert "原因不明" in str(steps["unknown-reason"]["afterReply"]["text"])
 
     not_ready = cast(dict[str, Any], steps["not-ready"]["afterClick"])
-    assert not_ready["frames"] == 9, "a disconnected request sends no frame"
+    assert not_ready["frames"] == 10, "a disconnected request sends no frame"
     assert not_ready["state"] == "unknown"
     assert "内核尚未就绪" in str(not_ready["text"])
     assert "已是最新" not in str(not_ready["text"])
     assert not_ready["disabled"] is False and not_ready["busy"] == ""
 
     recovered = cast(dict[str, Any], steps["recovers"]["afterReply"])
-    assert recovered["frames"] == 10
+    assert recovered["frames"] == 11
     assert recovered["state"] == "update-available"
     assert recovered["text"] == "有新版 0.6.0。"

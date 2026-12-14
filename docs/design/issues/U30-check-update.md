@@ -133,6 +133,10 @@ The five reason values are a closed set on the frame; the page maps each to its 
 unknown reason string or a payload with an unknown `state` renders the generic
 「查不到：内核返回了无法识别的结果。」.
 
+The page also re-checks the field, not just the state string: an `up-to-date` payload whose
+`latestVersion` is missing or empty is not confirmation and renders as
+「查不到：内核没有给出发布版本。」.
+
 ### D5 · Logs name the target, never its query string
 
 The fetcher logs the target before the request and one outcome line after it. The logged target
@@ -170,7 +174,7 @@ Click behaviour:
 | frame error | result 「查不到：内核没有回答（&lt;mapped error text&gt;）。」, button re-enabled |
 | request could not be sent (not connected) | result 「查不到：内核尚未就绪。」, button re-enabled |
 | `update-available` | 「有新版 &lt;version&gt;。」+ `#st-update-command` visible with the command |
-| `up-to-date` | 「已是最新（&lt;version&gt;）。」, command hidden |
+| `up-to-date` | 「已是最新（&lt;version&gt;）。」, command hidden — only when `latestVersion` is a non-empty string; missing/empty falls back to 「查不到」 |
 | `unknown` | 「查不到：…」 with the reason's sentence, command hidden |
 | a second click while in flight | no frame; the button is disabled and the handler has a guard |
 
@@ -208,7 +212,7 @@ The slice amends, not silently deletes, the assertions that pinned the old state
 | B10 | blocked | local server answering 403 / 451 | `unknown` / `blocked` |
 | B11 | HTTP error | local server answering 500 / 404 | `unknown` / `http-error` |
 | B12 | malformed | local server: non-JSON, wrong name, missing version, bad version, array, oversized | `unknown` / `malformed` |
-| B13 | unknown reason / unknown state / missing command on the page | node probe replies | generic 「查不到」, never 「已是最新」 |
+| B13 | unknown reason / unknown state / missing command / up-to-date with an empty latestVersion on the page | node probe replies | generic 「查不到」, never 「已是最新」 |
 | B14 | frame error (e.g. INTERNAL) / disconnected (request returns null) | node probe | 「查不到」, button re-enabled, no command |
 | B15 | URL with a sentinel query and userinfo | local server + `caplog`; browser acceptance reading the kernel log | the sentinel never appears; scheme/host/path do |
 | B16 | `POSTEL_UPDATE_URL` set in the kernel env | local stub URL overridden per test | the check reads the override; the page cannot set it |

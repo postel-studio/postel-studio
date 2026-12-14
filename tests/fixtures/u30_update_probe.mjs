@@ -131,6 +131,11 @@ const blocked = {
 const steps = [
   { label: "available", click: true, guard: true, reply: { data: available } },
   { label: "up-to-date", click: true, reply: { data: current } },
+  {
+    label: "up-to-date-without-version",
+    click: true,
+    reply: { data: { state: "up-to-date", currentVersion: "0.5.0", latestVersion: "" } },
+  },
   { label: "unknown-offline", click: true, reply: { data: offline } },
   { label: "unknown-blocked", click: true, reply: { data: blocked } },
   { label: "frame-error", click: true, reply: { error: "INTERNAL" } },

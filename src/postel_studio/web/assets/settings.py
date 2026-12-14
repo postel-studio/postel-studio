@@ -730,7 +730,13 @@ UPDATE_SCRIPT: Final = """\
       return;
     }
     if (state === "up-to-date") {
-      updateShow("up-to-date", "已是最新" + (latest ? "（" + latest + "）。" : "。"), "");
+      // D4: 「已是最新」 is a claim that needs a well-formed answer — a missing/empty
+      // latestVersion is not confirmation, so it falls back to 「查不到」.
+      if (latest) {
+        updateShow("up-to-date", "已是最新（" + latest + "）。", "");
+      } else {
+        updateShow("unknown", "查不到：内核没有给出发布版本。", "");
+      }
       return;
     }
     if (state === "unknown") {

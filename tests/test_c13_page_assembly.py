@@ -48,8 +48,8 @@ from postel_studio.web.assets import (
 #: 「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次有意改页面都**必须**同时改这里。
 #: **U30**（更新面板：真的「检查更新」按钮、三态结果行、升级命令、版本去掉过期的 `· M4`；
 #: `UPDATE_SCRIPT` 拼进 `SCRIPT`）。C13 守的仍是「页面 = 这些段」与「今天的字节就是这份」。
-INDEX_SHA256 = "6baacfaab861b3b93401d131ca5e636b16891529fb5ee47dc39f160bcb804480"
-RENDERED_SHA256 = "45e8b36bbc6849df592ccfe36b3be5a0e9c32fa58150c878374426a80f093032"
+INDEX_SHA256 = "1660a27b80da1a453ff4fec7890d77118c60d1cb192abeff5cd5e85b481f3134"
+RENDERED_SHA256 = "a08b3b8b093cb94082a58a977cd09919479e208b3aacf515676736088fb4e45b"
 
 EXPECTED = (
     (shell, "HEAD"),
