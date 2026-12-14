@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -182,14 +183,16 @@ class ApprovalRuleSpec:
 
 
 #: Settings vocabulary (D04 spec D17; D04b D11 adds `theme`; D08 adds `defaultReasoning`; U07-S19
-#: adds `density` / `locale` / `timezone` / `chatPreferences`; U28 adds `approvalRules`). Every key
-#: ships with a consumer:
+#: adds `density` / `locale` / `timezone` / `chatPreferences`; U28 adds `approvalRules`; U27 adds
+#: `localIdentity` / `checkoutLimit`). Every key ships with a consumer:
 #: `defaultApprovalMode` seeds `bot.create`, `theme` drives the page, `defaultProvider`/
 #: `defaultModel` are the middle level of the D08 resolution order (D5), `defaultReasoning` is what
 #: D08 maps to the outbound `reasoning_effort` (D7), and the four U07-S19 keys drive the settings
 #: page itself (rail density, date/time convention, chat switches) — see
 #: `docs/design/issues/U07s19-settings-keys.md`. `approvalRules` is read by the next run's
-#: `policy_for` (U28 D2/D3).
+#: `policy_for` (U28 D2/D3). U27's `localIdentity` is what the 通用 pane's 本机身份 row shows and
+#: edits, and `checkoutLimit` is read by every checkout allocation (see
+#: `docs/design/issues/U27-local-account-checkout-cap.md`).
 SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
     {
         "defaultProvider",
@@ -202,6 +205,8 @@ SETTINGS_KEYS: Final[frozenset[str]] = frozenset(
         "locale",
         "timezone",
         "chatPreferences",
+        "localIdentity",
+        "checkoutLimit",
     }
 )
 
@@ -232,6 +237,29 @@ CHAT_PREFERENCE_KEYS: Final[tuple[str, ...]] = ("enterToSend", "showToolActivity
 DEFAULT_CHAT_PREFERENCES: Final[Mapping[str, bool]] = MappingProxyType(
     {"enterToSend": True, "showToolActivity": True}
 )
+
+#: U27: the local account's display identity. It lives only in `settings.json` — there is no remote
+#: account and no second store; the page renders the name in `#st-identity` and the colour in a
+#: swatch. One object with **exactly** these two keys, like `chatPreferences`.
+LOCAL_IDENTITY_KEYS: Final[tuple[str, ...]] = ("name", "color")
+DEFAULT_LOCAL_IDENTITY_NAME: Final = "local"
+#: The first colour of the shipped Bot avatar palette; the default `#st-identity` sentence started
+#: with the text "local", so the default name keeps that sentence coherent. Lowercase because
+#: ``<input type="color">`` always normalises its value to lowercase `#rrggbb` — a name-only save
+#: must not change the stored colour string's case.
+DEFAULT_LOCAL_IDENTITY_COLOR: Final = "#3ec5a8"
+#: Characters of the display name (the page's input carries the same `maxlength`).
+LOCAL_IDENTITY_NAME_MAX_CHARS: Final = 32
+#: The format allowlist for the colour: one six-digit hex colour, either case. The native colour
+#: input always yields `#rrggbb`; no named colours, no `rgb()`, no three-digit shorthand.
+LOCAL_IDENTITY_COLOR_RE: Final = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+#: U27: the global upper bound on live managed Bot checkouts in the state root (D4). One JSON
+#: integer; out-of-range is refused, never clamped. The default is 8 (not the prototype's literal
+#: `2`, which is the per-workstream cap): the conformance flow alone holds five live checkouts.
+CHECKOUT_LIMIT_MIN: Final = 1
+CHECKOUT_LIMIT_MAX: Final = 64
+DEFAULT_CHECKOUT_LIMIT: Final = 8
 
 #: ID fields are opaque strings; a frame id is already capped at 128, business ids are shorter.
 ID_MAX_CHARS: Final = 200
@@ -775,6 +803,11 @@ class Settings:
     #: U28: derived read-path diagnosis of a malformed `approvalRules` value (`None` = valid).
     #: Never written to `settings.json`: `to_storage()` strips it, `to_payload()` sends it.
     approval_rules_error: str | None = None
+    #: U27: the local account's display identity (settings.json only; no remote account).
+    local_identity_name: str = DEFAULT_LOCAL_IDENTITY_NAME
+    local_identity_color: str = DEFAULT_LOCAL_IDENTITY_COLOR
+    #: U27: the global cap on live managed Bot checkouts in the state root (D4, 1–64).
+    checkout_limit: int = DEFAULT_CHECKOUT_LIMIT
 
     def to_payload(self) -> dict[str, object]:
         """camelCase frame payload (`approvalRulesError` is the additive U28 read-only field)."""
@@ -792,6 +825,11 @@ class Settings:
                 "showToolActivity": self.chat_show_tool_activity,
             },
             "approvalRules": [rule.to_payload() for rule in self.approval_rules],
+            "localIdentity": {
+                "name": self.local_identity_name,
+                "color": self.local_identity_color,
+            },
+            "checkoutLimit": self.checkout_limit,
         }
         if self.approval_rules_error is not None:
             payload["approvalRulesError"] = self.approval_rules_error
@@ -934,6 +972,43 @@ def approval_rules_for_run(settings: Settings) -> tuple[ApprovalRuleSpec, ...]:
     return settings.approval_rules
 
 
+def valid_local_identity_name(name: object) -> bool:
+    """U27: is this a display name the local-account row may show?
+
+    Non-empty after trimming, at most :data:`LOCAL_IDENTITY_NAME_MAX_CHARS` characters, no leading
+    or trailing whitespace (never silently trimmed on the write path) and no Unicode control
+    characters (``Cc``: C0, DEL, C1 — newlines and tabs included). Pure; no IO.
+    """
+    if not isinstance(name, str) or not name or len(name) > LOCAL_IDENTITY_NAME_MAX_CHARS:
+        return False
+    if name.strip() != name or not name.strip():
+        return False
+    return not any(unicodedata.category(char) == "Cc" for char in name)
+
+
+def valid_local_identity_color(color: object) -> bool:
+    """U27: is this a six-digit ``#RRGGBB`` hex colour? Format allowlist, both hex cases."""
+    return isinstance(color, str) and LOCAL_IDENTITY_COLOR_RE.fullmatch(color) is not None
+
+
+def valid_checkout_limit(limit: object) -> bool:
+    """U27: a real JSON integer in ``CHECKOUT_LIMIT_MIN..CHECKOUT_LIMIT_MAX``.
+
+    ``bool`` is refused explicitly (Python's ``bool`` is an ``int``); floats, strings, ``None``
+    and containers are refused too. Never clamps (D3).
+    """
+    return (
+        isinstance(limit, int)
+        and not isinstance(limit, bool)
+        and CHECKOUT_LIMIT_MIN <= limit <= CHECKOUT_LIMIT_MAX
+    )
+
+
+def _read_checkout_limit(raw: object) -> int:
+    """Read-path helper: a valid integer survives, anything else degrades to the default."""
+    return raw if valid_checkout_limit(raw) and isinstance(raw, int) else DEFAULT_CHECKOUT_LIMIT
+
+
 def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
     """Parse a stored settings object **fail-soft**: unknown keys are ignored and every bad value
     degrades to the default. This is the read path of a file a user may have hand-edited; a corrupt
@@ -952,6 +1027,10 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
         approval_rules, approval_rules_error = parse_approval_rules(raw.get("approvalRules"))
     else:
         approval_rules, approval_rules_error = (), None
+    identity = raw.get("localIdentity")
+    identity_map: Mapping[str, object] = identity if isinstance(identity, Mapping) else {}
+    identity_name = identity_map.get("name")
+    identity_color = identity_map.get("color")
     return Settings(
         default_provider=provider if isinstance(provider, str) and provider.strip() else None,
         default_model=model if isinstance(model, str) and model.strip() else None,
@@ -975,6 +1054,17 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
         chat_show_tool_activity=_chat_preference(chat_map, "showToolActivity"),
         approval_rules=approval_rules,
         approval_rules_error=approval_rules_error,
+        local_identity_name=(
+            identity_name
+            if valid_local_identity_name(identity_name) and isinstance(identity_name, str)
+            else DEFAULT_LOCAL_IDENTITY_NAME
+        ),
+        local_identity_color=(
+            identity_color
+            if valid_local_identity_color(identity_color) and isinstance(identity_color, str)
+            else DEFAULT_LOCAL_IDENTITY_COLOR
+        ),
+        checkout_limit=_read_checkout_limit(raw.get("checkoutLimit")),
     )
 
 
@@ -1012,6 +1102,9 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
             "已保存的审批规则无效，请先修正或传 approvalRules: [] 清空："
             + current.approval_rules_error
         )
+    identity_name = current.local_identity_name
+    identity_color = current.local_identity_color
+    checkout_limit = current.checkout_limit
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -1074,6 +1167,27 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
             raise invalid("chatPreferences 的每个值都必须是布尔值")
         enter_to_send = cast(bool, raw["enterToSend"])
         show_tool_activity = cast(bool, raw["showToolActivity"])
+    if "localIdentity" in patch:
+        raw = patch["localIdentity"]
+        if not isinstance(raw, Mapping):
+            raise invalid("localIdentity 必须是一个对象")
+        if set(raw) != set(LOCAL_IDENTITY_KEYS):
+            raise invalid("localIdentity 必须恰好包含 name 与 color 两个键")
+        raw_name = raw["name"]
+        raw_color = raw["color"]
+        if not valid_local_identity_name(raw_name):
+            raise invalid(
+                "localIdentity.name 必须是 1 到 32 个字符的非空名称，不含控制字符且没有首尾空白"
+            )
+        if not valid_local_identity_color(raw_color):
+            raise invalid("localIdentity.color 必须是 #RRGGBB 形式的十六进制颜色")
+        identity_name = cast(str, raw_name)
+        identity_color = cast(str, raw_color)
+    if "checkoutLimit" in patch:
+        raw = patch["checkoutLimit"]
+        if not valid_checkout_limit(raw):
+            raise invalid("checkoutLimit 必须是 1 到 64 之间的整数")
+        checkout_limit = cast(int, raw)
     return Settings(
         default_provider=provider,
         default_model=model,
@@ -1087,6 +1201,9 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
         chat_show_tool_activity=show_tool_activity,
         approval_rules=approval_rules,
         approval_rules_error=approval_rules_error,
+        local_identity_name=identity_name,
+        local_identity_color=identity_color,
+        checkout_limit=checkout_limit,
     )
 
 
@@ -1102,11 +1219,16 @@ __all__ = [
     "BOT_PAYLOAD_FIELDS",
     "BOT_PRESET_FIELDS",
     "CHAT_PREFERENCE_KEYS",
+    "CHECKOUT_LIMIT_MAX",
+    "CHECKOUT_LIMIT_MIN",
     "COMMITS_PAGE_MAX",
     "CURSOR_MAX_CHARS",
     "DEFAULT_CHAT_PREFERENCES",
+    "DEFAULT_CHECKOUT_LIMIT",
     "DEFAULT_DENSITY",
     "DEFAULT_LOCALE",
+    "DEFAULT_LOCAL_IDENTITY_COLOR",
+    "DEFAULT_LOCAL_IDENTITY_NAME",
     "DEFAULT_SETTINGS",
     "DEFAULT_TIMEZONE",
     "DENSITIES",
@@ -1120,6 +1242,9 @@ __all__ = [
     "ISSUE_BODY_MAX_BYTES",
     "ISSUE_STATES",
     "LOCALES",
+    "LOCAL_IDENTITY_COLOR_RE",
+    "LOCAL_IDENTITY_KEYS",
+    "LOCAL_IDENTITY_NAME_MAX_CHARS",
     "MENTIONS_MAX",
     "MESSAGE_MAX_CHARS",
     "NOT_SUPPORTED",
@@ -1184,5 +1309,8 @@ __all__ = [
     "settings_from_mapping",
     "thread_target",
     "unsupported",
+    "valid_checkout_limit",
+    "valid_local_identity_color",
+    "valid_local_identity_name",
     "valid_timezone",
 ]

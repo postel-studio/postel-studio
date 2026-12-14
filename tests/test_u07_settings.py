@@ -238,8 +238,9 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
     assert 'id="st-enter-to-send"' in general and 'id="st-show-tool-activity"' in general
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in general
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in general
-    # 通用面板仍有的 M5 标签：本机账户 编辑、两个聊天开关、导出/导入
-    assert general.count('class="st-tag m5"') == 4
+    # U27：本机身份的 编辑 已接线（标签摘掉）；通用面板仍有的三个 M5 标签：
+    # 两个聊天开关（U29）与 导出/导入（U26）。
+    assert general.count('class="st-tag m5"') == 3
 
 
 def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
@@ -396,9 +397,10 @@ def test_page_m5_controls_are_really_disabled() -> None:
             continue
         offenders.append(f"<{tag} {attrs.strip()[:70]}…>")
     assert offenders == [], offenders
-    # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签
-    # U28：审批段的 `添加规则` 接线后，M5 标签从 6 降到 5（issue #167 往下走的一格）。
-    assert markup.count('class="st-tag m5"') >= 5
+    # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签。
+    # U28 把审批段的 添加规则 接线（6→5），U27 把 本机身份 编辑 与 checkout 上限 接线（5→3）；
+    # 设置面板剩 3 个 M5：两个聊天开关（U29）与 导出/导入（U26）。
+    assert markup.count('class="st-tag m5"') == 3
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
     # U25：连接应用**不再是** M5 项——它有 `app.pair` 帧和弹窗，所以这里改成断言它已接线。
@@ -494,11 +496,16 @@ def test_page_saves_through_settings_set() -> None:
     """
     js = _js(_page())
     assert "function saveSettings(patch, done) {" in js
+    # U27: the callback signature is unchanged (U07 #1's injection anchor); the server's static
+    # validation sentence is read from the third argument via `arguments[2]`.
     assert 'request("settings.set", patch, function (err, data) {' in js
+    assert "var message = arguments[2];" in js
     # 应答替换服务端真值 + 保存中禁用 + 失败回滚
     assert 'currentSettings = data && typeof data === "object" ? data : currentSettings;' in js
     assert 'setSettingsNote("设置保存中…");' in js
-    assert 'setSettingsNote("保存失败：" + settingsErrorText(err), "error");' in js
+    # U27：失败提示优先显示服务端的静态校验句（`message` 是回调的第三个参数），没有才按码映射。
+    assert 'setSettingsNote("保存失败：" + detail, "error");' in js
+    assert "var detail = message ? String(message) : settingsErrorText(err);" in js
     # U11 起「两个自由文本框」换成「一个默认模型下拉 + 一个推理档位下拉」；三个入口
     # （默认模型 / 推理档位 / 审批）与主题仍**只**走 saveSettings，不自己改 currentSettings。
     assert (
@@ -631,6 +638,9 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "chatPreferences": {"enterToSend": True, "showToolActivity": True},
                     # U28: the custom approval rules are an additive settings key.
                     "approvalRules": [],
+                    # U27: the local account and the global checkout cap, with their defaults.
+                    "localIdentity": {"name": "local", "color": "#3ec5a8"},
+                    "checkoutLimit": 8,
                 }
                 written = frame_result(
                     await _call(
@@ -669,9 +679,12 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
         # U28: untouched approval rules keep their default through a partial patch.
         "approvalRules": [],
+        # U27: untouched new keys keep their defaults through a partial patch.
+        "localIdentity": {"name": "local", "color": "#3ec5a8"},
+        "checkoutLimit": 8,
     }
-    # 落盘：一个 JSON 文件，键就是契约里的九个（D04b 加 `theme`，D08 加 `defaultReasoning`，
-    # U07-S19 加四个；没有发明第十个）
+    # 落盘：一个 JSON 文件，键就是契约里的十二个（D04b 加 `theme`，D08 加 `defaultReasoning`，
+    # U07-S19 加四个，U28 加 approvalRules，U27 加两个；没有发明第十三个）
     payload = json.loads(clean_settings.read_text(encoding="utf-8"))
     assert set(payload) == {
         "defaultProvider",
@@ -684,6 +697,8 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "timezone",
         "chatPreferences",
         "approvalRules",
+        "localIdentity",
+        "checkoutLimit",
     }
     assert payload["defaultApprovalMode"] == "never"
     assert clean_settings.stat().st_mode & 0o777 == 0o600

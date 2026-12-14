@@ -34,6 +34,18 @@ STYLE: Final = """\
   #st-rule-form[hidden], #st-rule-clear-row[hidden] { display: none; }
   .st-rule-actions { display: flex; gap: 8px; flex: none; }
   .st-rule-row .st-rule-match { margin-left: 6px; color: var(--text); word-break: break-all; }
+  /* U27 · 本机身份（通用）与 checkout 上限（工作区）：两行从 M5 死控件变成真控件。
+     身份圆点的颜色来自 settings.localIdentity.color（服务端真值，JS 只设 background-color）。 */
+  .st-id-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 6px; background: #3ec5a8; vertical-align: 0; }
+  .st-id-fields { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .st-id-fields .st-input { min-width: 0; flex: 1; }
+  .st-id-color { width: 32px; height: 30px; padding: 0; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg); cursor: pointer; flex: none; }
+  .st-id-color:disabled { opacity: .5; cursor: not-allowed; }
+  .st-id-color:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .st-identity-edit[hidden] { display: none; }
+  .st-limit-input { min-width: 84px; width: 84px; flex: none; }
 </style>
 """
 
@@ -326,11 +338,29 @@ MODALS: Final = """\
           <div class="st-sec"><div class="st-sec-h">本机账户</div>
             <div class="st-card">
               <div class="st-row">
-                <div class="st-lab">本机身份
+                <div class="st-lab"><span class="st-id-dot" id="st-identity-dot"
+                    aria-hidden="true"></span>本机身份
                   <div class="st-sub" id="st-identity">local · 仅本机回环，没有远端账户。</div>
                 </div>
-                <button class="st-btn" type="button" disabled aria-disabled="true"
-                        title="编辑本机账户属于 M5">编辑<span class="st-tag m5">M5</span></button>
+                <button class="st-btn" type="button" id="st-identity-edit" data-wired="settings"
+                        aria-expanded="false" aria-controls="st-identity-form">编辑</button>
+              </div>
+              <div class="st-row st-identity-edit" id="st-identity-form" hidden>
+                <div class="st-lab">显示名称与颜色
+                  <div class="st-sub">本机身份只存在这台机器的 settings.json 里，没有远端账户。
+                    名称 1–32 个字符，不加首尾空白、不含控制字符。</div>
+                  <div class="st-id-fields">
+                    <input class="st-input" id="st-identity-name" type="text" maxlength="32"
+                           autocomplete="off" spellcheck="false" data-wired="settings"
+                           aria-label="本机身份名称" placeholder="给本机身份起个名字">
+                    <input class="st-id-color" id="st-identity-color" type="color"
+                           data-wired="settings" aria-label="本机身份颜色" value="#3ec5a8">
+                  </div>
+                </div>
+                <button class="st-btn" type="button" id="st-identity-save"
+                        data-wired="settings">保存</button>
+                <button class="st-btn" type="button" id="st-identity-cancel"
+                        data-wired="settings">取消</button>
               </div>
             </div>
           </div>
@@ -598,8 +628,15 @@ MODALS: Final = """\
                   <div class="st-sub">来自 worktree.list（已绑定的仓库里真的有目录的那些）。</div>
                 </div><span class="st-mono" id="st-worktree-count">— 个</span></div>
               <div class="st-row"><div class="st-lab">checkout 上限
-                  <div class="st-sub">工作流 + 修复分支；回收需要干净。</div>
-                </div><span class="st-tag m5">M5</span></div>
+                  <div class="st-sub">本机所有 Bot checkout 的总数上限（1–64）。到顶后
+                    worktree.acquire / worktree.create 会拒绝并说明；调高后下一次分配就生效。</div>
+                </div>
+                <input class="st-input st-limit-input" id="st-checkout-limit" type="number"
+                       min="1" max="64" step="1" inputmode="numeric" data-wired="settings"
+                       aria-label="checkout 上限">
+                <button class="st-btn" type="button" id="st-checkout-limit-save"
+                        data-wired="settings">保存</button>
+              </div>
             </div>
           </div>
           <div class="st-sec"><div class="st-sec-h">回收</div>
@@ -897,6 +934,18 @@ SCRIPT: Final = (
   var stTzPreview = document.getElementById("st-tz-preview");
   var stEnterToSend = document.getElementById("st-enter-to-send");
   var stShowToolActivity = document.getElementById("st-show-tool-activity");
+  // U27：通用 pane 的本机身份编辑器与 工作区 pane 的 checkout 上限。
+  // 两者的真值都只在 settings.get（服务端）里；localStorage 不存任何一样。
+  var stIdentityEdit = document.getElementById("st-identity-edit");
+  var stIdentityForm = document.getElementById("st-identity-form");
+  var stIdentityName = document.getElementById("st-identity-name");
+  var stIdentityColor = document.getElementById("st-identity-color");
+  var stIdentitySave = document.getElementById("st-identity-save");
+  var stIdentityCancel = document.getElementById("st-identity-cancel");
+  var stCheckoutLimit = document.getElementById("st-checkout-limit");
+  var stCheckoutLimitSave = document.getElementById("st-checkout-limit-save");
+  var localIdentity = { name: "local", color: "#3ec5a8" };
+  var identityEditing = false;
   // 常用时区排在下拉最前面（`Intl.supportedValuesOf` 从 Africa/Abidjan 开始，而且**不含**
   // `UTC` 这个别名——用户想选 UTC 时不该找不到它）。老浏览器没有那个 API 时，这份就是全部选项。
   var TZ_COMMON = ["UTC", "Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Europe/London",
@@ -1217,6 +1266,68 @@ SCRIPT: Final = (
 
   function settingsErrorText(code) { return errorText(String(code || "INTERNAL")); }
 
+  // ---- U27：本机身份（通用 pane）+ checkout 上限（工作区 pane）----
+  //
+  // 两条纪律：
+  //   1. 真值只在 `settings.get` / `settings.set` 里。`localIdentity` 是 {name, color} 一个对象，
+  //      `checkoutLimit` 是一个整数；页面写出去的就是用户输入的值，服务端拒绝就把控件回滚成
+  //      服务端的值（`renderSettings` 每帧都跑）——不在客户端夹紧、不静默 trim。
+  //   2. 保存失败时 `#st-note` 显示服务端那句静态校验文案（`onMessage` 传下来的第三个回调参数，
+  //      例如「checkoutLimit 必须是 1 到 64 之间的整数」）；没有就退回按码映射的文案。分支只
+  //      认 err（码），文案只进 textContent。
+  function readLocalIdentity(settings) {
+    var id = settings && settings.localIdentity;
+    var name = id && typeof id.name === "string" && id.name ? id.name : "local";
+    var color = id && typeof id.color === "string" && /^#[0-9A-Fa-f]{6}$/.test(id.color)
+      ? id.color : "#3ec5a8";
+    return { name: name, color: color };
+  }
+
+  function renderIdentity() {
+    var text = document.getElementById("st-identity");
+    if (text) { text.textContent = localIdentity.name + " · 仅本机回环，没有远端账户。"; }
+    var dot = document.getElementById("st-identity-dot");
+    if (dot) { dot.style.backgroundColor = localIdentity.color; }
+    // 编辑中不覆盖草稿：保存失败时草稿要留在输入框里（服务端值仍在 localIdentity / 文案上）。
+    if (!identityEditing) {
+      if (stIdentityName) { stIdentityName.value = localIdentity.name; }
+      if (stIdentityColor) { stIdentityColor.value = localIdentity.color; }
+    }
+  }
+
+  function openIdentityEditor() {
+    if (!stIdentityForm) { return; }
+    identityEditing = true;
+    if (stIdentityName) { stIdentityName.value = localIdentity.name; }
+    if (stIdentityColor) { stIdentityColor.value = localIdentity.color; }
+    stIdentityForm.hidden = false;
+    if (stIdentityEdit) { stIdentityEdit.setAttribute("aria-expanded", "true"); }
+    if (stIdentityName) { stIdentityName.focus(); }
+  }
+
+  function closeIdentityEditor() {
+    identityEditing = false;
+    if (stIdentityForm) { stIdentityForm.hidden = true; }
+    if (stIdentityEdit) { stIdentityEdit.setAttribute("aria-expanded", "false"); }
+  }
+
+  function saveIdentity() {
+    if (!settingsWritable || settingsSaving) { return; }
+    var name = stIdentityName ? String(stIdentityName.value) : "";
+    var color = stIdentityColor ? String(stIdentityColor.value) : "";
+    saveSettings({ localIdentity: { name: name, color: color } }, function (ok) {
+      if (ok) { closeIdentityEditor(); }
+    });
+  }
+
+  function saveCheckoutLimit() {
+    if (!settingsWritable || settingsSaving || !stCheckoutLimit) { return; }
+    var raw = String(stCheckoutLimit.value || "");
+    // 空 / 非数字原样变成 null 交给服务端拒绝（不在这里猜一个默认值）；服务端要的是整数。
+    var value = raw === "" ? null : Number(raw);
+    saveSettings({ checkoutLimit: value });
+  }
+
   // ---- 每个真控件的可写性（断连 / 保存中 / 还没拿到服务端值 → 全禁用）----
   function setSettingsBusy(busy) {
     settingsSaving = busy;
@@ -1260,6 +1371,14 @@ SCRIPT: Final = (
       var toolLabel = stShowToolActivity.closest(".st-switch");
       if (toolLabel) { toolLabel.classList.toggle("disabled", !ok); }
     }
+    // U27：本机身份的编辑按钮 / 草稿字段 / 保存 / 取消与 checkout 上限同一把闸。
+    if (stIdentityEdit) { stIdentityEdit.disabled = !ok; }
+    if (stIdentityName) { stIdentityName.disabled = !ok; }
+    if (stIdentityColor) { stIdentityColor.disabled = !ok; }
+    if (stIdentitySave) { stIdentitySave.disabled = !ok; }
+    if (stIdentityCancel) { stIdentityCancel.disabled = !ok; }
+    if (stCheckoutLimit) { stCheckoutLimit.disabled = !ok; }
+    if (stCheckoutLimitSave) { stCheckoutLimitSave.disabled = !ok; }
     if (stRepoPolicies) {
       var rows = stRepoPolicies.querySelectorAll("button");
       for (var j = 0; j < rows.length; j++) {
@@ -1438,6 +1557,15 @@ SCRIPT: Final = (
     renderApprovalRules();
     if (stVersion) { stVersion.textContent = metaVersion; }
     if (stNavFoot) { stNavFoot.textContent = "Postel Studio · " + metaVersion; }
+    // U27：本机身份与 checkout 上限的服务端真值。`localIdentity` 的 name 进 #st-identity 文案、
+    // color 进圆点；`checkoutLimit` 进数字输入。这里的 8 只是"服务端没给数字"时的显示缺省
+    // （settings.get 总会给），不是第二个校验器。
+    localIdentity = readLocalIdentity(settings);
+    renderIdentity();
+    if (stCheckoutLimit) {
+      var limit = typeof settings.checkoutLimit === "number" ? settings.checkoutLimit : 8;
+      stCheckoutLimit.value = String(limit);
+    }
     setSettingsBusy(settingsSaving);
   }
 
@@ -1472,10 +1600,15 @@ SCRIPT: Final = (
     if (!settingsWritable || settingsSaving) { return; }
     setSettingsBusy(true);
     setSettingsNote("设置保存中…");
+    // U27：回调签名保持 `(err, data)` 不变——`tests/reverse_checks/web_ui.py` 的 U07 #1 注入锚点
+    // 逐字钉着这一行。服务端的静态校验句是 `onMessage` 传的第 3 个参数，用 `arguments[2]` 取。
     request("settings.set", patch, function (err, data) {
+      var message = arguments[2];
       if (err) {
         setSettingsBusy(false);
-        setSettingsNote("保存失败：" + settingsErrorText(err), "error");
+        // U27：服务端的静态校验句（例如 checkoutLimit 的范围）优先；没有就退回按码映射的文案。
+        var detail = message ? String(message) : settingsErrorText(err);
+        setSettingsNote("保存失败：" + detail, "error");
         renderSettings();     // 回滚：控件回到服务端真值
         if (typeof done === "function") { done(false); }
         return;
@@ -1485,6 +1618,31 @@ SCRIPT: Final = (
       setSettingsNote("已保存。");
       renderSettings();
       if (typeof done === "function") { done(true); }
+    });
+  }
+
+  // U27：本机身份编辑器 + checkout 上限的绑定。取消 = 丢掉草稿并重新按服务端值渲染。
+  if (stIdentityEdit) {
+    stIdentityEdit.addEventListener("click", function () { openIdentityEditor(); });
+  }
+  if (stIdentityCancel) {
+    stIdentityCancel.addEventListener("click", function () {
+      closeIdentityEditor();
+      renderIdentity();
+    });
+  }
+  if (stIdentitySave) { stIdentitySave.addEventListener("click", saveIdentity); }
+  if (stIdentityName) {
+    stIdentityName.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); saveIdentity(); }
+    });
+  }
+  if (stCheckoutLimitSave) {
+    stCheckoutLimitSave.addEventListener("click", saveCheckoutLimit);
+  }
+  if (stCheckoutLimit) {
+    stCheckoutLimit.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); saveCheckoutLimit(); }
     });
   }
 
@@ -1729,6 +1887,7 @@ SCRIPT: Final = (
     openDialog(settingsModal, null);
     if (openSettingsBtn) { openSettingsBtn.setAttribute("aria-expanded", "true"); }
     setSettingsNote("");
+    closeIdentityEditor();       // U27：重开面板从服务端值开始，不留上一次的草稿
     showSettingsPane("general");
     loadSettings();
     var first = stNav ? stNav.querySelector(".st-nav-item.on") : null;

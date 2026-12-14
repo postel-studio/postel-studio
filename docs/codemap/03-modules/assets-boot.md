@@ -19,7 +19,7 @@
 |---|---|---|
 | `OPEN` | 10 | 脚本引导段（230 行） |
 | `TRANSPORT` | 244 | 传输层（226 行） |
-| `TAIL` | 471 | 收尾调用与闭合标签 |
+| `TAIL` | 478 | 收尾调用与闭合标签 |
 
 ## 3. 改这里的纪律
 
@@ -28,6 +28,10 @@
 - **断连判定只有两种信号**：socket 的 `close`/`error`，以及心跳到点没回包（内核被 SIGKILL 时
   对端不发 close 帧，只有心跳能发现）。两个预算之和 < 3000ms。
 - **`fail()` 是唯一的"向下"出口**，`setState()` 里统一 toggle `stale`，不会只加不删。
+- **U27：`done` 回调的第三个参数是服务端的静态 `message`**（`onMessage` 在 `ok:false` 时传
+  `done(String(code), null, detail)`）。老的 `function (err, data)` 回调天然忽略它；目前只有
+  `settings.py` 的 `saveSettings` 用它显示范围校验句。分支只认 `err`（码），文案只进
+  `textContent`，不据此改流程。
 - **不 `location.reload()`**：端口变了重载也还是旧地址，只会骗人；`/api/where` 失败就如实提示。
 - **没有 `wss://` 分支**（内核只绑 loopback 明文 `ws://`）；将来做远程访问要重新写。
 - 传输层位置在页面中后段（U06 之后）是**原顺序**，不要为了"看起来整齐"把它挪到开头。

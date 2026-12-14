@@ -578,6 +578,97 @@ async function main() {
         && general.text.includes("导出 / 导入"),
       general.text.match(/导出 \/ 导入[^]{0,80}/)?.[0]);
 
+    // =====================================================================
+    // U27 · 本机身份：编辑 → 改名换色 → 保存 → settings.json → 刷新后仍是它；
+    // 坏名字由**服务端**拒绝（note 说出 localIdentity.name），草稿留在编辑器里。
+    // =====================================================================
+    await page.waitForFunction(
+      () => {
+        const b = document.getElementById("st-identity-edit");
+        return b && !b.disabled
+          && (document.getElementById("st-identity").textContent || "").startsWith("local");
+      },
+      { timeout: 15000 },
+    );
+    const identityBefore = await page.evaluate(() => ({
+      text: document.getElementById("st-identity").textContent,
+      hidden: document.getElementById("st-identity-form").hidden,
+      expanded: document.getElementById("st-identity-edit").getAttribute("aria-expanded"),
+      rowM5: Boolean(document.getElementById("st-identity-edit").closest(".st-card")
+        .querySelector(".st-tag.m5")),
+    }));
+    await page.click("#st-identity-edit");
+    await page.waitForFunction(
+      () => !document.getElementById("st-identity-form").hidden
+        && document.activeElement === document.getElementById("st-identity-name"),
+      { timeout: 5000 },
+    );
+    await page.evaluate(() => {
+      document.getElementById("st-identity-name").value = "";
+      document.getElementById("st-identity-save").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("st-note").textContent.includes("localIdentity.name"),
+      { timeout: 10000 },
+    );
+    const identityRefused = await page.evaluate(() => ({
+      note: document.getElementById("st-note").textContent,
+      tone: document.getElementById("st-note").dataset.tone,
+      open: !document.getElementById("st-identity-form").hidden,
+      draft: document.getElementById("st-identity-name").value,
+      text: document.getElementById("st-identity").textContent,
+    }));
+    await page.evaluate(() => {
+      document.getElementById("st-identity-name").value = "毛 治钦";
+      document.getElementById("st-identity-color").value = "#6a6bf5";
+      document.getElementById("st-identity-save").click();
+    });
+    await page.waitForFunction(
+      () => (document.getElementById("st-identity").textContent || "").startsWith("毛 治钦")
+        && document.getElementById("st-identity-form").hidden
+        && !document.getElementById("st-identity-edit").disabled,
+      { timeout: 10000 },
+    );
+    const identityAfter = await page.evaluate(() => ({
+      text: document.getElementById("st-identity").textContent,
+      dot: getComputedStyle(document.getElementById("st-identity-dot")).backgroundColor,
+      expanded: document.getElementById("st-identity-edit").getAttribute("aria-expanded"),
+      hidden: document.getElementById("st-identity-form").hidden,
+      rowM5: Boolean(document.getElementById("st-identity-edit").closest(".st-card")
+        .querySelector(".st-tag.m5")),
+    }));
+    const identityFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 30000 },
+    );
+    await openSettings(page);
+    await page.waitForFunction(
+      () => (document.getElementById("st-identity").textContent || "").startsWith("毛 治钦"),
+      { timeout: 15000 },
+    );
+    const identityReloaded = await page.evaluate(() => ({
+      text: document.getElementById("st-identity").textContent,
+      dot: getComputedStyle(document.getElementById("st-identity-dot")).backgroundColor,
+    }));
+    check("U27-identity 本机身份：编辑 → 改名换色 → 落 settings.json → 刷新后仍是它；坏名字由服务端拒绝并说明",
+      identityBefore.text.startsWith("local") && identityBefore.hidden === true
+        && identityBefore.expanded === "false" && !identityBefore.rowM5
+        && identityRefused.tone === "error" && identityRefused.open === true
+        && identityRefused.draft === "" && identityRefused.text.startsWith("local")
+        && identityRefused.note.includes("localIdentity.name")
+        && identityAfter.text === "毛 治钦 · 仅本机回环，没有远端账户。"
+        && identityAfter.dot === "rgb(106, 107, 245)"
+        && identityAfter.hidden === true && identityAfter.expanded === "false"
+        && !identityAfter.rowM5
+        && identityFile.localIdentity.name === "毛 治钦"
+        && identityFile.localIdentity.color === "#6a6bf5"
+        && identityReloaded.text === "毛 治钦 · 仅本机回环，没有远端账户。"
+        && identityReloaded.dot === "rgb(106, 107, 245)",
+      { before: identityBefore, refused: identityRefused, after: identityAfter,
+        file: identityFile.localIdentity, reloaded: identityReloaded });
+
     // U07-S19 / S22：侧栏密度是**真控件** —— 点「紧凑」后 <html data-density> 变、左栏行高
     // 跟着变、值写进 settings.json；再关掉 JS 取一次页面，证明首帧就是服务端写的这一档。
     const densityBefore = await page.evaluate(() => ({
@@ -644,6 +735,8 @@ async function main() {
         disabled: controls.filter((el) => el.disabled).length,
       };
     });
+    // U27：本机身份的「编辑」从 disabled 变成接线；U28 / U30 也各自接线了审批规则与检查更新。
+    // 静默无效的判定是 offenders === []（每个未接线的控件必须真 disabled），不再用固定计数。
     check("S18 面板里每个控件要么接线要么真 disabled（0 个静默无效）",
       wired.offenders.length === 0 && wired.wired >= 5,
       wired);
@@ -1045,18 +1138,92 @@ async function main() {
       () => /^\d+ 个$/.test(document.getElementById("st-worktree-count")?.textContent || "—"),
       { timeout: 15000 },
     );
-    const workspace = await page.evaluate(() => ({
-      root: document.getElementById("st-state-root").textContent,
-      count: document.getElementById("st-worktree-count").textContent,
-      text: document.querySelector('[data-stpane="workspace"]').textContent,
-      rootIsAbsolute: document.getElementById("st-state-root").textContent.startsWith("/"),
-    }));
-    check("S16 工作区：状态根是**真实的绝对路径**、工作区个数来自 worktree.list、上限是 M5",
+    const workspace = await page.evaluate(() => {
+      const limit = document.getElementById("st-checkout-limit");
+      return {
+        root: document.getElementById("st-state-root").textContent,
+        count: document.getElementById("st-worktree-count").textContent,
+        text: document.querySelector('[data-stpane="workspace"]').textContent,
+        rootIsAbsolute: document.getElementById("st-state-root").textContent.startsWith("/"),
+        limit: {
+          value: limit.value, type: limit.type, min: limit.min, max: limit.max,
+          disabled: limit.disabled,
+          saveDisabled: document.getElementById("st-checkout-limit-save").disabled,
+          rowM5: Boolean(limit.closest(".st-row").querySelector(".st-tag.m5")),
+        },
+      };
+    });
+    check("S16 工作区：状态根是**真实的绝对路径**、工作区个数来自 worktree.list、checkout 上限是真数字设置",
       workspace.rootIsAbsolute && workspace.root === stateHome
         && /^\d+ 个$/.test(workspace.count)
         && workspace.text.includes("1 个 worktree")
-        && workspace.text.includes("仅 Bot 工作区"),
+        && workspace.text.includes("仅 Bot 工作区")
+        && workspace.limit.type === "number" && workspace.limit.value === "8"
+        && workspace.limit.min === "1" && workspace.limit.max === "64"
+        && !workspace.limit.disabled && !workspace.limit.saveDisabled && !workspace.limit.rowM5,
       workspace);
+
+    // U27 · checkout 上限：服务端范围校验（99 被拒、note 说出 1 到 64、输入回到服务端的值
+    // 8 而不是夹紧成 64），合法值 2 落 settings.json，刷新后输入仍是 2。最后恢复默认 8。
+    await page.waitForFunction(
+      () => {
+        const el = document.getElementById("st-checkout-limit");
+        return el && !el.disabled && el.value === "8";
+      },
+      { timeout: 15000 },
+    );
+    await page.evaluate(() => {
+      document.getElementById("st-checkout-limit").value = "99";
+      document.getElementById("st-checkout-limit-save").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("st-note").textContent.includes("1 到 64")
+        && document.getElementById("st-note").dataset.tone === "error",
+      { timeout: 10000 },
+    );
+    const limitRefused = await page.evaluate(() => ({
+      note: document.getElementById("st-note").textContent,
+      value: document.getElementById("st-checkout-limit").value,
+    }));
+    await page.evaluate(() => {
+      document.getElementById("st-checkout-limit").value = "2";
+      document.getElementById("st-checkout-limit-save").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("st-note").textContent === "已保存。"
+        && !document.getElementById("st-checkout-limit").disabled,
+      { timeout: 10000 },
+    );
+    const limitFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(
+      () => document.getElementById("status")?.dataset.state === "connected",
+      { timeout: 30000 },
+    );
+    await openSettings(page);
+    await page.click('#st-nav .st-nav-item[data-st="workspace"]');
+    await page.waitForFunction(
+      () => document.getElementById("st-checkout-limit").value === "2",
+      { timeout: 15000 },
+    );
+    const limitReloaded = await page.evaluate(() => ({
+      value: document.getElementById("st-checkout-limit").value,
+      rowM5: Boolean(document.getElementById("st-checkout-limit").closest(".st-row")
+        .querySelector(".st-tag.m5")),
+    }));
+    check("U27-checkout-cap checkout 上限：真数字设置（1–64），服务端拒绝越界并说明范围，保存后刷新仍是它",
+      limitRefused.note.includes("1 到 64") && limitRefused.value === "8"
+        && limitFile.checkoutLimit === 2 && limitReloaded.value === "2" && !limitReloaded.rowM5,
+      { refused: limitRefused, file: limitFile.checkoutLimit, reloaded: limitReloaded });
+    await page.evaluate(() => {
+      document.getElementById("st-checkout-limit").value = "8";
+      document.getElementById("st-checkout-limit-save").click();
+    });
+    await page.waitForFunction(
+      () => document.getElementById("st-note").textContent === "已保存。"
+        && document.getElementById("st-checkout-limit").value === "8",
+      { timeout: 10000 },
+    );
 
     // =====================================================================
     // U07-S17 / U30-S01：更新面板 —— 活的「检查更新」按钮，三态如实
@@ -1253,10 +1420,17 @@ async function main() {
       modelDisabled: document.getElementById("st-default-model").disabled,
       approvalDisabled: Array.from(document.querySelectorAll("#st-approval button"))
         .every((b) => b.disabled),
+      // U27: the two controls this slice wired join the same disconnected gate.
+      identityDisabled: document.getElementById("st-identity-edit").disabled
+        && document.getElementById("st-identity-name").disabled
+        && document.getElementById("st-identity-save").disabled,
+      limitDisabled: document.getElementById("st-checkout-limit").disabled
+        && document.getElementById("st-checkout-limit-save").disabled,
     }));
     check("S18 断连：提示「已断开：设置未知」+ 真控件全禁用（不静默保留、不假装还能存）",
       /已断开/.test(offline.note) && offline.tone === "error"
-        && offline.providerDisabled && offline.modelDisabled && offline.approvalDisabled,
+        && offline.providerDisabled && offline.modelDisabled && offline.approvalDisabled
+        && offline.identityDisabled && offline.limitDisabled,
       offline);
     await snap("09-settings-disconnected");
     await page.setOfflineMode(false);

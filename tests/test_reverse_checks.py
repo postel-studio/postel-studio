@@ -1401,3 +1401,73 @@ def test_u28_injected_defect_turns_the_target_test_red(
         _assert_red_for_the_right_reason(result, test_node, description)
     finally:
         _restore_patches(patched_source, pristine)
+
+
+# ---------------------------------------------------------------------------
+# U27 · issue #167：本机账户 + checkout 上限的两条硬约束
+#
+# 两条失效方式都是**静默**的：
+#   1. **`_add_checkout` 里的上限闸被删**：设置能存能读、页面也显示，但下一次分配照样铸出
+#      第 N+1 个 checkout，`WORKTREE_LIMIT` 从不出现 —— 上限成了装饰品；
+#   2. **`valid_local_identity_color` 放松成恒真**：`settings.set {localIdentity:{color:"red"}}`
+#      会被写进 settings.json，页面把 `background-color: red` 当真值 —— 格式白名单没守住；
+#   3. **`valid_checkout_limit` 去掉上界**：`checkoutLimit: 65` 会被接受，范围成了单向的。
+# 三条都由 `tests/test_u27_local_account_checkout_cap.py` 的信号守着；这里证明它们真的会红。
+# ---------------------------------------------------------------------------
+
+_U27_INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "postel_studio/gitops/worktree_provider.py",
+        "        self._check_checkout_limit()\n"
+        "        if _branch_checked_out_elsewhere(entries, branch, path):",
+        "        if _branch_checked_out_elsewhere(entries, branch, path):",
+        _target_test(
+            "test_provider_checkout_limit_refuses_the_mint_before_any_write",
+            file="test_u27_local_account_checkout_cap",
+        ),
+        "U27 #1 / _add_checkout 的上限闸被删（checkoutLimit 变成装饰品）",
+    ),
+    (
+        "postel_studio/domain/protocol.py",
+        "    return isinstance(color, str) and LOCAL_IDENTITY_COLOR_RE.fullmatch(color) "
+        "is not None",
+        "    return True  # 注入：颜色格式白名单恒真",
+        _target_test(
+            "test_bad_identity_or_limit_is_refused_and_nothing_is_written",
+            file="test_u27_local_account_checkout_cap",
+        ),
+        "U27 #2 / 颜色格式白名单被放松（red / #abc 会被写进 settings.json）",
+    ),
+    (
+        "postel_studio/domain/protocol.py",
+        "        and CHECKOUT_LIMIT_MIN <= limit <= CHECKOUT_LIMIT_MAX",
+        "        and CHECKOUT_LIMIT_MIN <= limit  # 注入：上界被去掉",
+        _target_test(
+            "test_bad_identity_or_limit_is_refused_and_nothing_is_written",
+            file="test_u27_local_account_checkout_cap",
+        ),
+        "U27 #3 / checkoutLimit 的上界被去掉（65 会被接受，范围成了单向）",
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "test_node", "description"),
+    _U27_INJECTIONS,
+    ids=[item[4].split(" / ")[0] for item in _U27_INJECTIONS],
+)
+def test_u27_injected_defect_turns_the_target_test_red(
+    patched_source: Path,
+    file: str,
+    old: str,
+    new: str,
+    test_node: str,
+    description: str,
+) -> None:
+    """U27 的上限/格式/范围约束各有一条注入证明测试守得住（U27 §2 D2/D3/D5）。"""
+    pristine = _apply_patches(patched_source, ((file, old, new),))
+    try:
+        result = _run_target_test(patched_source, test_node)
+        _assert_red_for_the_right_reason(result, test_node, description)
+    finally:
+        _restore_patches(patched_source, pristine)

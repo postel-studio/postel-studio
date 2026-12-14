@@ -9,6 +9,9 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 `dict`/`list[dict]`，码只从 07 §1.3 出**：
 
 1. 纯协议词汇（caps / 参数校验 / payload 形状 / settings 合并）在 `domain/protocol.py`；
+   **U27** 的两个 settings 键（`localIdentity` / `checkoutLimit`）也只在这里写规则：
+   `valid_local_identity_name` / `valid_local_identity_color` / `valid_checkout_limit` 被
+   `merge_settings`（写）与 `settings_from_mapping`（读、逐字段 fail-soft）共用一份；
 2. 只有 D01/D03 建好、但**还没有 store**的那几张表的读写绑定在 `api/protocol_store.py`
    （spec §1.1 U-D04-1：R06 会把它吸收进 `storage/`）；
 3. 载荷构造、错误翻译各一个小文件（`protocol_payload.py` / `protocol_errors.py`）；
@@ -22,15 +25,15 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `APPROVAL_RULE_EFFECTS` | 139 | U28：`allow / deny / ask`（引擎 vocabulary 是 `always_allow / require_approval / deny`） | `parse_approval_rules` |
-| `APPROVAL_RULE_CATEGORIES` | 140 | U28：`fs / exec / git` 闭集 | `parse_approval_rules` |
-| `APPROVAL_RULES_MAX` | 141 | U28：最多 50 条规则 | `parse_approval_rules` |
-| `ApprovalRulesInvalidError` | 150 | U28：盘上 `approvalRules` 无效；`approval_rules_for_run` 抛它，run 以 `INVALID_PARAMS` 失败 | `runner`、`api/native_runs` |
-| `ApprovalRuleSpec` | 159 | U28：一条自定义审批规则（`effect` + 四个匹配器，纯 L0 数据） | `parse_approval_rules`、`runner._approval_rule_for` |
-| `require_permission` | 493 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
-| `bounded_bytes` | 577 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
-| `parse_approval_rules` | 905 | U28：`approvalRules` 的唯一校验器（读写共用、all-or-nothing） | `settings_from_mapping`、`merge_settings`、测试 |
-| `approval_rules_for_run` | 926 | U28：下一个 run 的自定义规则；带错误时抛错（不静默忽略） | `api/app.py` 的闭包 |
+| `APPROVAL_RULE_EFFECTS` | 140 | U28：`allow / deny / ask`（引擎 vocabulary 是 `always_allow / require_approval / deny`） | `parse_approval_rules` |
+| `APPROVAL_RULE_CATEGORIES` | 141 | U28：`fs / exec / git` 闭集 | `parse_approval_rules` |
+| `APPROVAL_RULES_MAX` | 142 | U28：最多 50 条规则 | `parse_approval_rules` |
+| `ApprovalRulesInvalidError` | 151 | U28：盘上 `approvalRules` 无效；`approval_rules_for_run` 抛它，run 以 `INVALID_PARAMS` 失败 | `runner`、`api/native_runs` |
+| `ApprovalRuleSpec` | 160 | U28：一条自定义审批规则（`effect` + 四个匹配器，纯 L0 数据） | `parse_approval_rules`、`runner._approval_rule_for` |
+| `require_permission` | 521 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
+| `bounded_bytes` | 605 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `parse_approval_rules` | 943 | U28：`approvalRules` 的唯一校验器（读写共用、all-or-nothing） | `settings_from_mapping`、`merge_settings`、测试 |
+| `approval_rules_for_run` | 964 | U28：下一个 run 的自定义规则；带错误时抛错（不静默忽略） | `api/app.py` 的闭包 |
 | `PAGE_SIZE_MAX` / `MESSAGE_MAX_CHARS` / `MENTIONS_MAX` | 42/47/54 | D04 冻结的 caps：页 100、正文 200k 字符、mention 10 | 全部 handler、契约测试 |
 | `TOOL_OUTPUT_MAX_BYTES` / `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 58/68/69 | 工具输出 1 MiB、tree 1000 项、README 256 KiB | 事件映射、`repo.*` |
 | `THREAD_KINDS` / `RUN_STATES` / `RUN_ACTIVE` / `APPROVAL_MODES` / `SETTINGS_KEYS` | 115/123/126/130/140 | 四个闭集（与 D01/D03 的 CHECK 对齐）+ settings 键 | store、handler |
@@ -40,6 +43,10 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
 | `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 745/807/937/981 | settings 值 + 读时 fail-soft + 写时严格（U28：`approvalRules` 写时严格校验；坏盘值读成 `approvalRules_error` 而不是空列表） | `protocol_rpc.SettingsService` |
+| `valid_local_identity_name` | — | U27：本机身份名称（1–32 字符、strip 后非空、无首尾空白、无 `Cc` 控制字符） | `merge_settings`、`settings_from_mapping` |
+| `valid_local_identity_color` | — | U27：`#RRGGBB` 格式白名单（大小写原样保留） | `merge_settings`、`settings_from_mapping` |
+| `valid_checkout_limit` | — | U27：真实整数 1–64（显式拒绝 `bool` / 浮点 / 字符串 / `None`） | `merge_settings`、`settings_from_mapping` |
+| `LOCAL_IDENTITY_KEYS` / `DEFAULT_LOCAL_IDENTITY_NAME` / `DEFAULT_LOCAL_IDENTITY_COLOR` / `LOCAL_IDENTITY_NAME_MAX_CHARS` / `LOCAL_IDENTITY_COLOR_RE` / `CHECKOUT_LIMIT_MIN` / `CHECKOUT_LIMIT_MAX` / `DEFAULT_CHECKOUT_LIMIT` | — | U27：闭集/默认/范围各一份（默认 `local` / `#3ec5a8` / `checkoutLimit` 8、范围 1–64） | `Settings`、校验、页面、契约测试 |
 
 ## 符号表（`api/protocol_store.py`）
 
@@ -261,9 +268,9 @@ D04/D04b 的**表面**由 D06 守住，它不重写上面那些按组用例：�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `BOT_PRESET_FIELDS` | 639 | `bot.presets` 单项的字段清单（契约测试按它断言精确集合） | `bot_presets_payload`、conformance |
-| `bot_presets_payload()` | 648 | 预设表 → 帧载荷（`BOT_PRESETS` 的唯一投影） | `BotsService.presets` |
-| `optional_bot_role(params, field="role")` | 668 | 可选 role → `str \ | None`；给了非法值 → `INVALID_PARAMS` | `BotsService.create/update`、`api/bots.py` |
+| `BOT_PRESET_FIELDS` | 667 | `bot.presets` 单项的字段清单（契约测试按它断言精确集合） | `bot_presets_payload`、conformance |
+| `bot_presets_payload()` | 676 | 预设表 → 帧载荷（`BOT_PRESETS` 的唯一投影） | `BotsService.presets` |
+| `optional_bot_role(params, field="role")` | 696 | 可选 role → `str \ | None`；给了非法值 → `INVALID_PARAMS` | `BotsService.create/update`、`api/bots.py` |
 
 ## U28 追加（issue #167）：`approvalRules`
 

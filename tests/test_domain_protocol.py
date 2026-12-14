@@ -153,6 +153,9 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
         # U28: the custom approval rules are always part of the payload (default: none).
         "approvalRules": [],
+        # U27: the local account (settings.json only) and the global checkout cap.
+        "localIdentity": {"name": "local", "color": "#3ec5a8"},
+        "checkoutLimit": 8,
     }
     assert protocol.settings_from_mapping({"theme": "purple"}).theme is None
     assert protocol.settings_from_mapping({"theme": "light"}).theme == "light"

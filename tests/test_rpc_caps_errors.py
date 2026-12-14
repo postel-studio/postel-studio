@@ -155,6 +155,9 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
         # U28: every settings payload carries the (empty) custom approval-rule list.
         "approvalRules": [],
+        # U27: the local identity and the global checkout cap, with their defaults.
+        "localIdentity": {"name": "local", "color": "#3ec5a8"},
+        "checkoutLimit": 8,
     }
     assert service.set({"defaultProvider": "openai_chat", "defaultModel": "m1"}) == {
         "defaultProvider": "openai_chat",
@@ -167,6 +170,8 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "timezone": "Asia/Shanghai",
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
         "approvalRules": [],
+        "localIdentity": {"name": "local", "color": "#3ec5a8"},
+        "checkoutLimit": 8,
     }
     # D04b D11: the one appearance key the kernel owns; `null` clears it, the set is closed.
     assert service.set({"theme": "light"})["theme"] == "light"

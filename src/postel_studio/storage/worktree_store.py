@@ -198,6 +198,18 @@ class WorktreeStore:
             ).fetchall()
         return [_row_to_record(row) for row in rows]
 
+    def list_all(self) -> list[WorktreeRecord]:
+        """**Every** row of the `worktrees` table, across repos and Bots (U27).
+
+        The provider's global checkout cap counts live rows from here; ``ORDER BY`` makes the
+        answer deterministic for tests. No git call, no write.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_COLUMNS} FROM worktrees ORDER BY created_at, worktree_id"
+            ).fetchall()
+        return [_row_to_record(row) for row in rows]
+
     def leased_for_bot(self, bot_id: str) -> WorktreeRecord | None:
         """The Bot's current lease (at most one — D02's partial unique index), or ``None``."""
         with self._lock:
