@@ -47,11 +47,13 @@ from postel_studio.web.assets import (
 #: **U22**（导入智能体的弹窗 + 入口解禁）、**U30**（更新面板：真的「检查更新」按钮、三态结果行、
 #: 升级命令、版本去掉过期的 `· M4`；`UPDATE_SCRIPT` 拼进 `SCRIPT`）、**U28**（审批规则编辑器：
 #: 规则列表 + 内联表单 + 有效/无效提示）、**U27**（通用 pane 的本机身份编辑器 + 工作区 pane 的
-#: checkout 上限数字设置：`settings.py` 的样式/标记/脚本，`boot.py` 的第三个回调参数）。
+#: checkout 上限数字设置：`settings.py` 的样式/标记/脚本，`boot.py` 的第三个回调参数）、
+#: **U25**（连接应用的弹窗 + 页脚解禁）、**U26**（设置 → 通用 → 数据的导出 / 导入：真按钮 +
+#: 路径输入 + 状态行，M5 标签摘掉）。
 #: 哈希随每一刀一起更新；它们守的是「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次
 #: 有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "9e817ca6d5ffdda582688c4f3b89b09a58abe307389690a4d0401954ffbcfe81"
-RENDERED_SHA256 = "b20702cff263e285be409236bcde4d23938ec93224935259e2d2ae8fe849d5f7"
+INDEX_SHA256 = "82e1589343c2ddd17f0a0220766238a7973e9e5eeed76a12e74484e7112141dc"
+RENDERED_SHA256 = "356c68a06e0c8e3245071a419f3478ad9690001febefd51cf6ba4e7b9fb2281a"
 
 EXPECTED = (
     (shell, "HEAD"),

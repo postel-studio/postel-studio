@@ -237,4 +237,70 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "U07s19 #2：`timezone` 不再按 zoneinfo 校验（任意字符串都能存）",
     ),
+    # ---- U26（issue #167）：导出 / 导入的可校验状态包 ----
+    # 四条都是安全 / 数据类硬约束：
+    #   1. 冲突必须显式确认，否则 import 不得写暂存目录；
+    #   2. 归档里清单没声明的条目（哪怕长得像载荷）必须拒绝；
+    #   3. 归档条目名必须过载荷白名单（`..` 不能借 zip 逃出私有临时目录）；
+    #   4. 预检依赖共享的 `_verify_files` sha256 比对
+    #      （拆掉它，被改过的 transcript 会被当成有效包）。
+    (
+        "postel_studio/api/bundle.py",
+        "            if conflicts and not confirm:\n"
+        "                raise BundleError(\n"
+        "                    BUNDLE_CONFLICT,\n"
+        '                    "the state root already has state; '
+        'pass confirm:true to stage this import",\n'
+        "                )",
+        "            if False and conflicts and not confirm:  # U26 #1 注入：冲突不再要求确认\n"
+        "                raise BundleError(\n"
+        "                    BUNDLE_CONFLICT,\n"
+        '                    "the state root already has state; '
+        'pass confirm:true to stage this import",\n'
+        "                )",
+        _target_test(
+            "test_import_requires_confirmation_and_stages_a_restorable_backup",
+            file="test_u26_data_bundle",
+        ),
+        "U26 #1：冲突导入不再要求 confirm（不确认也会写暂存目录）",
+    ),
+    (
+        "postel_studio/api/bundle.py",
+        "        if actual != expected:\n            extra = sorted(actual - expected)",
+        "        if False and actual != expected:  # U26 #2 注入：清单没声明的额外条目不再被拒\n"
+        "            extra = sorted(actual - expected)",
+        _target_test("test_an_extra_undeclared_entry_is_refused", file="test_u26_data_bundle"),
+        "U26 #2：归档可以带清单没声明的额外条目（「恰好是 manifest + files」被拆）",
+    ),
+    (
+        "postel_studio/api/bundle.py",
+        "            else:\n"
+        "                try:\n"
+        "                    backup.safe_payload_path(name)\n"
+        "                except BackupError:\n"
+        "                    raise BundleError(\n"
+        '                        BUNDLE_INVALID, f"the bundle contains an unexpected entry: '
+        '{name!r}"\n'
+        "                    ) from None",
+        "            else:\n"
+        "                pass  # U26 #3 注入：归档条目名不再过白名单（zip-slip 逃出临时目录）",
+        _target_test(
+            "test_archive_attacks_are_refused_before_anything_is_written",
+            file="test_u26_data_bundle",
+        ),
+        "U26 #3：归档条目名不再过载荷白名单（`../` 条目会写出私有临时目录）",
+    ),
+    (
+        "postel_studio/storage/backup.py",
+        "        if _sha256(path) != item.sha256:\n"
+        "            raise BackupError(\n"
+        '                ERR_BACKUP_CORRUPT, f"{item.path} does not match the manifest checksum"\n'
+        "            )",
+        "        if False:  # U26 #4 注入：共享校验不再比 manifest 的 sha256\n"
+        "            raise BackupError(\n"
+        '                ERR_BACKUP_CORRUPT, f"{item.path} does not match the manifest checksum"\n'
+        "            )",
+        _target_test("test_checksum_and_integrity_refusals", file="test_u26_data_bundle"),
+        "U26 #4：共享的 `_verify_files` 不再比 sha256（被改过的 transcript 会被当成有效包）",
+    ),
 )

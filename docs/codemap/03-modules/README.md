@@ -73,15 +73,15 @@
 | L1 | [sync](sync.md) | `src/postel_studio/remote/github/git_credentials.py` | 217 | V06：G02 vault → git 子进程的 HTTP 头（URL scope）+ `connected/needs_auth/not_required` 判定（纯，可脱网测） |
 | L1 | [remote](remote.md) | `src/postel_studio/remote/local.py` | 765 | G06：离线本地 git 适配器（真实 `git` 子进程；`remote/` 里唯一的 IO 例外，只跑本地只读子命令） |
 | L0 | [logging](logging.md) | `src/postel_studio/logging.py` | 147 | S19：日志按大小轮转（1 MiB × 3，新文件仍 0600）+ 凭据脱敏（定长替换 = 长度泛化） |
-| L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1011 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
+| L0 | [storage-backup](storage-backup.md) | `src/postel_studio/storage/backup.py` | 1022 | 状态根的备份/校验/恢复（D05）：SQLite 备份 API 快照 + 逐文件 checksum manifest + 先验后用 + 旧状态搬开不删 + `.vN.bak` 保留报告 |
 | L0 | [storage-db](storage-db.md) | `src/postel_studio/storage/db.py` | 4273 | `state.db`、schema 迁移（v8：会话/运行时表；v9：仓库域 + `candidates → submissions`；v10：`bots` 全局身份重建 + 墓碑 + 远程/身份表；失败回滚 + 写前备份 + 迁移报告）、`RepoStore` / `BotStore`（M3 形状 + D04a 全局身份面）/ `TaskStore` / `LeaseStore` / `CandidateStore` / `RemoteAccountStore` / `ReviewStore` |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/storage/repo_bindings.py` | 306 | V01：`repos` v9 远端/评审八列 + 安全删行（引用方表由 `PRAGMA foreign_key_list` 发现，拒绝而非级联删） |
 | L0 | [sessions](sessions.md) | `src/postel_studio/storage/run_store.py` | 1016 | R06：运行时持久化的唯一 IO 实现（`state.db` 索引：事务内分配 `seq` + 确定 id 幂等；JSONL 追加/撕裂修复/与索引对账） |
 | L1 | [markers](markers.md) | `src/postel_studio/markers/store.py` | 142 | G05：marker 包唯一的存储边界（D03 两张表：读 `remote_comment_refs`/`bots`，写 ref 一行，不碰远端历史） |
 | L2 | [server](server.md) | `src/postel_studio/api/server.py` | 348 | 进程生命周期、信号、日志（S19：轮转文件 handler + 建设期 EINTR 收口；#38：SIGKILL 后同端口可复用；C01：就绪标记只在 `state.db` 迁移之后发布） |
-| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 636 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
+| L3 | [app](app.md) | `src/postel_studio/api/app.py` | 643 | 路由表（3 个 HTTP 路由 + 网关挂载）+ 构造 store/service/编排器并注入（A01 注入 `NativeSessionFactory`/runtime；D04 注入 ProtocolStore/RunsService/remote 服务与 R05 park） |
 | L3 | [native-runs](native-runs.md) | `src/postel_studio/api/native_runs.py` | 338 | U02：D04 `RunFactory` 的生产接线（`RunSpec` → 真 `LoopRuntime` + R04 工具 + R05 门/park + A01 provider；**只装配，不落库、不发布**） |
-| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 708 | WS 认证与帧分派（103 个业务方法 + 2 个系统口；D04 加 42 个；U21a 加 2 个轨迹读帧，U21b 加 1 个导出帧；U25 加 `app.pair`，U30 加 `app.update.check`）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
+| L3 | [gateway](gateway.md) | `src/postel_studio/api/gateway.py` | 722 | WS 认证与帧分派（103 个业务方法 + 2 个系统口；D04 加 42 个；U21a 加 2 个轨迹读帧，U21b 加 1 个导出帧；U25 加 `app.pair`，U30 加 `app.update.check`）+ `subscribe` / `thread.subscribe` 连接级特判与事件泵（S10/D04） |
 | L3 | [update-rpc](update-rpc.md) | `src/postel_studio/api/update_rpc.py` | 320 | U30：`app.update.check` —— 显式一次的 PyPI 读取；SemVer 2.0.0 比较；三态（有新版 / 已是最新 / 查不到 + 闭集 reason）；日志只写 scheme/host/path |
 | L3 | [repository](repository.md) | `src/postel_studio/api/repository.py` | 383 | `repo.bind` / `repo.list` / `repo.branches` / `repo.diff` 的业务编排（**不碰 fastapi**） |
 | L3 | [roles](roles.md) | `src/postel_studio/api/roles.py` | 61 | D09：`require_manager(actor)` 接缝——本地人=manager，Bot actor 的 `role` 决定；拒绝用 `PERMISSION_DENIED`，失败即收紧 |
@@ -98,6 +98,7 @@
 | L0 | [integration](integration.md) | `src/postel_studio/storage/integration_store.py` | 304 | V05：三行集成审计 + 「提交 merged / workstream merged」的**一个**事务（不改 `storage/db.py`，schema 仍 v10） |
 | L3 | [import-agent](import-agent.md) | `src/postel_studio/importer.py` | 228 | U22：导入源读取（charter.md / AGENTS.md、256 KiB 上限、UTF-8 拒绝）+ 名字推导/撞名后缀（**只读**，不写盘） |
 | L3 | [import-agent](import-agent.md) | `src/postel_studio/api/import_rpc.py` | 145 | U22：`bot.import.inspect` / `bot.import` —— 行最后的 all-or-nothing 导入（记忆空间 → charter → 行；失败删树） |
+| L3 | [bundle](bundle.md) | `src/postel_studio/api/bundle.py` | 558 | U26：`bundle.export`（D05 备份装进 `.postelbundle` zip）/ `bundle.import.inspect`（结构化预检，零写入）/ `bundle.import`（预检通过后暂存 D05 目录 + restore 命令；不热替换活的 state.db） |
 | L3 | [submissions](submissions.md) | `src/postel_studio/submission_service.py` | 1035 | V04：提交即 squash、轮次/上限/评论/决策、评审策略四条 gate、提交 diff 与每轮增量（**不碰 api/web**，D04b 才接帧） |
 | L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
 | L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 817 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
@@ -107,7 +108,7 @@
 | L3 | [worktree-service](worktree-service.md) | `src/postel_studio/worktree_service.py` | 870 | V07：**一个**工作区取得路径——V03 的工作流分支 + V02 的行/租约 + S7 的 git 面；含两次就地搬家（占位分支迁移 D4、集成后交给新工作流 D6）（**不碰 api/web**） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1032 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 165 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
-| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 142 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
+| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 148 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets/__init__.py` | 198 | C13：页面包的公开面——`render_index` 填 10 个占位符 + `error_text_json` + 断线预算常量；调用方 import 路径不变 |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets/sections.py` | 69 | C13：**唯一装配点**——`SECTIONS`（24 段，页面字节顺序）+ `INDEX_HTML = "".join(SECTIONS)`；U21b 加 `trace`，U24 加 `chat.STYLE`，U22 加 `importer` 的三段 |
 | L4 | [assets-shell](assets-shell.md) | `src/postel_studio/web/assets/shell.py` | 3267 | C13：壳——`<!doctype>`/`<head>`/CSS/token、左栏、主区网格、内核工作台、左栏渲染脚本 |
@@ -115,7 +116,7 @@
 
 | L4 | [assets-repo](assets-repo.md) | `src/postel_studio/web/assets/repo.py` | 3059 | C13：仓库视图——chrome、八页 + Insights 的 HTML + U04 `u04*` 脚本 |
 | L4 | [assets-inbox](assets-inbox.md) | `src/postel_studio/web/assets/inbox.py` | 1274 | C13：U06 变更收件箱——HTML + `ix*` 脚本（计数只来自服务端） |
-| L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 3952 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
+| L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/assets/settings.py` | 4132 | C13：设置与创建面——四个创建弹窗/派活/设置/提供商弹窗 + U07/U11/U12 脚本 |
 | L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/walltime.py` | 66 | U07-S19：设置面板的日期/时间格式（纯函数，显式 epoch；locale 只选 pattern，不翻译界面） |
 | L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1300 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
 | L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3154 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |

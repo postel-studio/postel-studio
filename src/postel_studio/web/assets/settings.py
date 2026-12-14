@@ -46,6 +46,16 @@ STYLE: Final = """\
   .st-id-color:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
   .st-identity-edit[hidden] { display: none; }
   .st-limit-input { min-width: 84px; width: 84px; flex: none; }
+  /* U26 · 数据段（导出 / 导入）：路径框比 .st-select 宽，状态句单独占卡片底部一行；
+     它按 `data-state` 变色，成功 / 冲突 / 预检失败三种话不是同一个颜色。 */
+  .st-data-path { width: 280px; flex: 0 1 280px; }
+  .st-data-note { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--field);
+    font-size: 11.5px; line-height: 17px; color: var(--muted); white-space: pre-wrap;
+    overflow-wrap: anywhere; }
+  .st-data-note[data-state="error"], .st-data-note[data-state="refused"] {
+    color: var(--danger-text); }
+  .st-data-note[data-state="conflict"] { color: var(--text); }
+  .st-data-note[data-state="exported"], .st-data-note[data-state="staged"] { color: var(--ok); }
 </style>
 """
 
@@ -436,9 +446,38 @@ MODALS: Final = """\
             <div class="st-card">
               <div class="st-row">
                 <div class="st-lab">导出 / 导入
-                  <div class="st-sub">本地数据打包与恢复，M5 落地。</div>
-                </div><span class="st-tag m5">M5</span>
+                  <div class="st-sub">把一个状态根的用户数据打成可校验的包，或从包里恢复。包里有
+                    manifest 与每个文件的 sha256；<b>不含</b> vault、密钥、日志与锁。</div>
+                </div>
               </div>
+              <div class="st-row">
+                <div class="st-lab">导出到
+                  <div class="st-sub">绝对路径；留空 = 状态根旁的 .bundles 目录。
+                    目标已存在时不会覆盖。</div>
+                </div>
+                <input class="st-input st-data-path" id="st-data-export-path" type="text"
+                       maxlength="4096" autocomplete="off" spellcheck="false"
+                       placeholder="留空 = 默认位置" aria-label="导出包保存路径"
+                       data-wired="bundle">
+                <button class="st-btn" type="button" id="st-data-export"
+                        data-wired="bundle">导出数据</button>
+              </div>
+              <div class="st-row">
+                <div class="st-lab">导入包路径
+                  <div class="st-sub">先预检（版本、schema、校验和、冲突）再写；
+                    预检不通过一个字节都不写。
+                    通过后写到状态根旁的 .imports 暂存目录，真正替换由停掉内核后的
+                    postel-studio restore 完成。</div>
+                </div>
+                <input class="st-input st-data-path" id="st-data-import-path" type="text"
+                       maxlength="4096" autocomplete="off" spellcheck="false"
+                       placeholder="状态根旁的 .bundles 目录里的 .postelbundle 文件"
+                       aria-label="导入包路径" data-wired="bundle">
+                <button class="st-btn" type="button" id="st-data-import"
+                        data-wired="bundle">导入数据</button>
+              </div>
+              <p class="st-data-note" id="st-data-note" role="status" aria-live="polite"
+                 data-state="idle">还没有操作过导出或导入。</p>
             </div>
           </div>
         </section>
@@ -3946,6 +3985,147 @@ SCRIPT: Final = (
     }, true);
     mpPaintPanelRows();
   }());
+
+  // =========================================================================
+  // U26（issue #167）· 导出 / 导入：可校验的状态包（设置 → 通用 → 数据）
+  //
+  // 三条纪律（规格 docs/design/issues/U26-data-bundle.md §4 D4/D5/D8）：
+  //   1. **事实只有一套**：导出走 `bundle.export`（D05 的 backup + manifest 装进 zip）；
+  //      导入先 `bundle.import.inspect` 预检，再 `bundle.import` 写状态根旁的暂存目录。
+  //   2. **不热替换运行中的状态根**（D05 D1）：成功只说「已校验并暂存 + restore 命令」，
+  //      用户停掉内核后自己运行它；绝不把「暂存」说成「已经恢复」。
+  //   3. **每种结局都有一句话**（成功 / 预检失败带原因 / 冲突待确认 / 断连 / 失败），写进
+  //      `#st-data-note`（设置模块不 toast，U07 的既有约定）；`data-state` / `data-path`
+  //      是给浏览器验收读的合同。
+  // =========================================================================
+  var stDataExport = document.getElementById("st-data-export");
+  var stDataExportPath = document.getElementById("st-data-export-path");
+  var stDataImport = document.getElementById("st-data-import");
+  var stDataImportPath = document.getElementById("st-data-import-path");
+  var stDataNote = document.getElementById("st-data-note");
+  var dataBusy = false;
+  var dataConfirmPath = null;   // 已经看过冲突提示、等第二次点击确认的那一个路径
+
+  function setDataNote(state, text) {
+    if (!stDataNote) { return; }
+    stDataNote.dataset.state = state;
+    stDataNote.textContent = text;
+  }
+
+  function dataConflictText() {
+    return "本地已有数据；确认后才会继续（恢复时旧状态会被搬开，不删除）";
+  }
+
+  function dataBusySet(on) {
+    dataBusy = on;
+    if (stDataExport) { stDataExport.disabled = on; }
+    if (stDataImport) { stDataImport.disabled = on; }
+  }
+
+  function dataExportClick() {
+    if (dataBusy) { return; }
+    var raw = stDataExportPath ? String(stDataExportPath.value || "").trim() : "";
+    var params = {};
+    if (raw) { params.path = raw; }
+    dataBusySet(true);
+    if (stDataNote) { stDataNote.dataset.path = ""; }
+    setDataNote("busy", "正在导出数据包…");
+    var id = request("bundle.export", params, function (err, data) {
+      dataBusySet(false);
+      if (err) {
+        setDataNote("error", "导出失败：" + settingsErrorText(err) + "。没有生成文件。");
+        return;
+      }
+      var path = data && typeof data.path === "string" ? data.path : "";
+      var count = data && Array.isArray(data.files) ? data.files.length : 0;
+      var digest = data && typeof data.sha256 === "string" ? data.sha256.slice(0, 16) : "";
+      if (stDataNote) { stDataNote.dataset.path = path; }
+      setDataNote("exported", "已导出：" + path + "（" + count + " 个文件，"
+        + String(data && data.bytes) + " 字节，sha256 " + digest
+        + "…）。包里有 manifest 与每个文件的 sha256；不含 vault、密钥、日志与锁。");
+    });
+    if (id === null) {
+      dataBusySet(false);
+      setDataNote("error", "连接未就绪：导出没有发出，没有生成文件。");
+    }
+  }
+
+  function dataImportClick() {
+    if (dataBusy) { return; }
+    var path = stDataImportPath ? String(stDataImportPath.value || "").trim() : "";
+    if (!path) {
+      setDataNote("error", "先填写数据包的绝对路径。");
+      return;
+    }
+    var confirmed = dataConfirmPath === path;
+    dataBusySet(true);
+    setDataNote("busy", "正在预检数据包（版本、schema、校验和、冲突）…");
+    var id = request("bundle.import.inspect", { path: path }, function (err, report) {
+      if (err) {
+        dataBusySet(false);
+        dataConfirmPath = null;
+        setDataNote("refused", "预检未通过：" + settingsErrorText(err)
+          + "。没有写入任何文件。");
+        return;
+      }
+      if (!report || report.valid !== true) {
+        dataBusySet(false);
+        dataConfirmPath = null;
+        var code = report && report.code ? String(report.code) : "INTERNAL";
+        var why = settingsErrorText(code);
+        var detail = report && typeof report.reason === "string" ? report.reason : "";
+        if (detail && detail !== why) { why += "（" + detail + "）"; }
+        setDataNote("refused", "预检未通过：" + why + "。没有写入任何文件。");
+        return;
+      }
+      var conflicts = report && Array.isArray(report.conflicts)
+        ? report.conflicts.map(String) : [];
+      if (conflicts.length && !confirmed) {
+        dataBusySet(false);
+        dataConfirmPath = path;
+        var shown = conflicts.slice(0, 6).join("、");
+        if (conflicts.length > 6) { shown += " 等 " + conflicts.length + " 项"; }
+        setDataNote("conflict", "本地已有数据：" + shown
+          + "。再点一次「导入数据」确认：恢复时这些旧数据会被搬开（不删除）。");
+        return;
+      }
+      setDataNote("busy", "预检通过，正在写入暂存目录…");
+      var written = request("bundle.import", { path: path, confirm: confirmed },
+        function (err2, data) {
+          dataBusySet(false);
+          dataConfirmPath = null;
+          if (err2) {
+            var why2 = err2 === "BUNDLE_CONFLICT" ? dataConflictText() : settingsErrorText(err2);
+            setDataNote("error", "导入没有执行：" + why2 + "。没有写入任何文件。");
+            return;
+          }
+          var staged = data && typeof data.path === "string" ? data.path : "";
+          var files = data && Array.isArray(data.files) ? data.files.length : 0;
+          if (stDataNote) { stDataNote.dataset.path = staged; }
+          setDataNote("staged", "已校验并暂存：" + staged + "（schema v"
+            + String(data && data.schemaVersion) + "，" + files + " 个文件）。停掉内核后运行："
+            + String(data && data.nextCommand)
+            + "。旧数据会被搬开，不删除；vault 与密钥不在包里。");
+        });
+      if (written === null) {
+        dataBusySet(false);
+        setDataNote("error", "连接未就绪：导入没有执行（没有写入任何文件）。");
+      }
+    });
+    if (id === null) {
+      dataBusySet(false);
+      setDataNote("error", "连接未就绪：预检没有发出（没有写入任何文件）。");
+    }
+  }
+
+  if (stDataExport) { stDataExport.addEventListener("click", dataExportClick); }
+  if (stDataImport) { stDataImport.addEventListener("click", dataImportClick); }
+  if (stDataImportPath) {
+    stDataImportPath.addEventListener("input", function () {
+      // 改了路径就作废上一次的冲突确认：确认只对用户看过的那一个路径有效。
+      dataConfirmPath = null;
+    });
+  }
 
 """
     + UPDATE_SCRIPT

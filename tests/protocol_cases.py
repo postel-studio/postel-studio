@@ -341,6 +341,51 @@ APP_PAIR = Payload(("wsPath", "pairingCode", "ttlSeconds"), exact=True)
 APP_UPDATE_CHECK = Payload(
     ("state", "currentVersion", "latestVersion", "upgradeCommand", "reason"), exact=True
 )
+# 07 §4.14.11 (U26): a payload file in a bundle manifest (`files[]`). Same three fields as D05.
+BUNDLE_FILE = Payload(("path", "size", "sha256"), exact=True)
+# U26: `bundle.export` answers the written bundle + the D05 manifest facts (exact field set).
+BUNDLE_EXPORT = Payload(
+    (
+        "path",
+        "bytes",
+        "sha256",
+        "format",
+        "formatVersion",
+        "schemaVersion",
+        "appVersion",
+        "createdAt",
+        "files",
+        "vaultRefs",
+        "omitted",
+    ),
+    exact=True,
+    nested={"files": Array(BUNDLE_FILE)},
+)
+# U26: `bundle.import.inspect` is data even when invalid (`valid:false` + `code` + `reason`).
+BUNDLE_INSPECT = Payload(
+    (
+        "valid",
+        "code",
+        "reason",
+        "schemaVersion",
+        "appVersion",
+        "createdAt",
+        "files",
+        "vaultRefs",
+        "omitted",
+        "conflicts",
+        "kernelRunning",
+        "needsConfirm",
+    ),
+    exact=True,
+    nested={"files": Array(BUNDLE_FILE)},
+)
+# U26: `bundle.import` stages a D05 backup directory and returns the existing restore command.
+BUNDLE_IMPORTED = Payload(
+    ("path", "schemaVersion", "files", "vaultRefs", "conflicts", "kernelRunning", "nextCommand"),
+    exact=True,
+    nested={"files": Array(BUNDLE_FILE)},
+)
 # D08 §4.15: the provider/model payloads. `models` is inline, so the whole list is one frame.
 PROVIDER_MODEL = Payload(
     (
@@ -791,6 +836,41 @@ def _write_conflicting_charter(world: dict[str, object]) -> None:
     (directory / paths.CHARTER_FILE).write_text("# conflicted\n权限: L2\n", encoding="utf-8")
 
 
+def _bundle_tamper(world: dict[str, object]) -> None:
+    """Copy the exported bundle and truncate its state.db payload: a BUNDLE_CORRUPT producer."""
+    import pathlib
+    import zipfile
+
+    source = pathlib.Path(str(world["bundlePath"]))
+    target = source.with_name("corrupt.postelbundle")
+    with zipfile.ZipFile(source) as archive:
+        items = {info.filename: archive.read(info) for info in archive.infolist()}
+    items["state.db"] = items["state.db"][:100]
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+    world["corruptBundlePath"] = str(target)
+
+
+def _bundle_newer_format(world: dict[str, object]) -> None:
+    """Copy the exported bundle and bump manifest.format_version: BUNDLE_INCOMPATIBLE."""
+    import json
+    import pathlib
+    import zipfile
+
+    source = pathlib.Path(str(world["bundlePath"]))
+    target = source.with_name("newer-format.postelbundle")
+    with zipfile.ZipFile(source) as archive:
+        items = {info.filename: archive.read(info) for info in archive.infolist()}
+    manifest = json.loads(items["manifest.json"])
+    manifest["format_version"] = int(manifest["format_version"]) + 1
+    items["manifest.json"] = json.dumps(manifest).encode("utf-8")
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+    world["newerBundlePath"] = str(target)
+
+
 # ---------------------------------------------------------------------------
 # Phase 1: everything that does not involve a model run
 # ---------------------------------------------------------------------------
@@ -1028,6 +1108,25 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     # U30：「检查更新」—— the conformance kernel injects a deterministic fetcher (returning the
     # running version), so no test reaches PyPI. One call, one answer, five fields.
     Case("app.update.check", {}, "§4.14.8", APP_UPDATE_CHECK),
+    # U26：导出 → 预检 → 导入（暂存）。当前状态根一定有 state.db，所以冲突确认是必须的；
+    # 导出应答里的 `path` 捕获给后两个用例用（import 的输入是同一个包文件）。
+    Case(
+        "bundle.export",
+        {},
+        "§4.14.11",
+        BUNDLE_EXPORT,
+        save=(Capture("bundlePath", "path"),),
+    ),
+    Case("bundle.import.inspect", {"path": "$bundlePath"}, "§4.14.11", BUNDLE_INSPECT),
+    Case(
+        "bundle.import",
+        {"path": "$bundlePath", "confirm": True},
+        "§4.14.11",
+        BUNDLE_IMPORTED,
+    ),
+    # U26's other two codes need a bad bundle: real tampered / newer-format copies of the export.
+    Effect("tamper-exported-bundle", _bundle_tamper),
+    Effect("bump-exported-bundle-format", _bundle_newer_format),
     Case("settings.get", {}, "§4.14.3", SETTINGS),
     Case(
         "settings.set",
@@ -1885,6 +1984,32 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         "candidate.open_pr", {"candidateId": "$candidateId"}, "UNKNOWN_METHOD", "§2.5 (未实现)"
     ),
     Refusal("no.such.method", {}, "UNKNOWN_METHOD", "§1.3"),
+    # -- U26 §4.14.11: the bundle's own codes
+    #    (conflict / unreadable / unsafe path / missing param) --
+    Refusal("bundle.import", {"path": "$bundlePath"}, "BUNDLE_CONFLICT", "§4.14.11（冲突未确认）"),
+    Refusal(
+        "bundle.import", {"path": "$unknownBundlePath"}, "BUNDLE_INVALID", "§4.14.11（包不存在）"
+    ),
+    Refusal(
+        "bundle.import",
+        {"path": "$corruptBundlePath", "confirm": True},
+        "BUNDLE_CORRUPT",
+        "§4.14.11（载荷被截断，manifest 的 size/sha256 不符）",
+    ),
+    Refusal(
+        "bundle.import",
+        {"path": "$newerBundlePath", "confirm": True},
+        "BUNDLE_INCOMPATIBLE",
+        "§4.14.11（format_version 比内核新）",
+    ),
+    Refusal("bundle.import.inspect", {"path": 7}, "INVALID_PARAMS", "§4.14.11（path 类型）"),
+    Refusal(
+        "bundle.export",
+        {"path": "relative.postelbundle"},
+        "BUNDLE_INVALID",
+        "§4.14.11（必须绝对路径）",
+    ),
+    Refusal("bundle.export", {"path": "$bundlePath"}, "BUNDLE_CONFLICT", "§4.14.11（目标已存在）"),
 )
 
 #: A provider that raises something the runtime does not recognise: the executor fails the run with

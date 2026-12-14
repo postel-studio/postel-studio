@@ -57,23 +57,33 @@
 | `vault_references(snapshot)` | 394 | 快照里 `remote_accounts.token_ref` 的**条目名**（老库没有这张表 → 空） | `create_backup` |
 | `retention_report(state_root)` | 411 | 列出 `.vN.bak`/`.tmp`（版本、大小、不完整标记）。**只读、不删** | `create_backup`、CLI |
 | `create_backup(state_root, *, out, now, timeout)` | 429 | 备份本体：空库/新 schema/落在状态根内都拒；失败删**本次创建**的目录；manifest 最后写 | CLI、测试 |
-| `_safe_relative(item)` | 533 | manifest 路径的**唯一闸门**：绝对路径/`..`/反斜杠/重复/非三种载荷形状一律 `BACKUP_INVALID` | `_read_manifest` |
-| `_read_manifest(directory)` | 556 | 读并校验信封（format/format_version/schema_version/files 形状) | `verify_backup` |
-| `_verify_files(directory, manifest)` | 617 | 逐文件核 size + sha256（**先验后用**的核心） | `verify_backup` |
-| `_verify_database(path, expected_version)` | 634 | 快照：可打开、`integrity_check=ok`、版本等于 manifest、不超内核、有 `repos` 表 | `verify_backup` |
-| `_verify_raw_snapshot(path)` | 658 | 裸 `.vN.bak`：SQLite 头 + 完整性 + 是 Postel 库 + 版本不超内核 | `verify_backup` |
-| `verify_backup(source)` | 680 | 目录或裸文件 → `Verified`；**只读** | CLI `--check`、`restore_backup` |
-| `kernel_running(state_root)` | 720 | `kernel.lock` 里的 pid 还活着吗（复用 `paths.read_lock_pid` / `pid_alive`） | `restore_backup`、`restore_blockers` |
-| `restore_blockers(source, *, state_root)` | 735 | `--check` 的人话阻断项（与 `restore` 判据同源） | CLI |
-| `_move_aside(path, *, stamp)` | 764 | 把冲突文件 rename 成 `<name>.pre-restore-<stamp>`（`-2` 防撞）。**永不删除** | `restore_backup` |
-| `restore_backup(source, *, state_root, force, now, check)` | 824 | 恢复本体：校验 → 阻断项 → 搬开旧状态 → 原子写 → 复核 sha256/integrity | CLI、测试 |
-| `render_backup(report, *, state_root)` | 917 | `backup` 的人类可读输出（含 checksum 前缀、omitted、保留策略） | CLI |
-| `render_restore(report)` | 948 | `restore` 的输出（含"旧状态搬到哪里"与缺失的 vault 条目） | CLI |
+| `_safe_relative(item)` | 533 | manifest 条目的 `path` 字段 → `safe_payload_path`（同一条判据，不再有第二份） | `_read_manifest` |
+| `safe_payload_path(raw)` | 545 | **唯一**载荷路径闸门（U26 从 `_safe_relative` 提出来的公开函数）：绝对路径/`..`/反斜杠/NUL/非三种载荷形状一律 `BACKUP_INVALID` | `_read_manifest`、`api/bundle.py` 的归档条目白名单 |
+| `_read_manifest(directory)` | 566 | 读并校验信封（format/format_version/schema_version/files 形状) | `verify_backup` |
+| `_verify_files(directory, manifest)` | 627 | 逐文件核 size + sha256（**先验后用**的核心） | `verify_backup` |
+| `_verify_database(path, expected_version)` | 644 | 快照：可打开、`integrity_check=ok`、版本等于 manifest、不超内核、有 `repos` 表 | `verify_backup` |
+| `_verify_raw_snapshot(path)` | 668 | 裸 `.vN.bak`：SQLite 头 + 完整性 + 是 Postel 库 + 版本不超内核 | `verify_backup` |
+| `verify_backup(source)` | 690 | 目录或裸文件 → `Verified`；**只读** | CLI `--check`、`restore_backup` |
+| `kernel_running(state_root)` | 730 | `kernel.lock` 里的 pid 还活着吗（复用 `paths.read_lock_pid` / `pid_alive`） | `restore_backup`、`restore_blockers` |
+| `restore_blockers(source, *, state_root)` | 745 | `--check` 的人话阻断项（与 `restore` 判据同源） | CLI |
+| `_move_aside(path, *, stamp)` | 774 | 把冲突文件 rename 成 `<name>.pre-restore-<stamp>`（`-2` 防撞）。**永不删除** | `restore_backup` |
+| `restore_backup(source, *, state_root, force, now, check)` | 834 | 恢复本体：校验 → 阻断项 → 搬开旧状态 → 原子写 → 复核 sha256/integrity | CLI、测试 |
+| `render_backup(report, *, state_root)` | 927 | `backup` 的人类可读输出（含 checksum 前缀、omitted、保留策略） | CLI |
+| `render_restore(report)` | 958 | `restore` 的输出（含"旧状态搬到哪里"与缺失的 vault 条目） | CLI |
 | `FORMAT` / `FORMAT_VERSION` | 47/49 | manifest 的信封标识与版本；更新的 `format_version` 一律 `BACKUP_INCOMPATIBLE` | `_read_manifest`、测试 |
 | `MANIFEST_NAME` / `DATABASE_PAYLOAD` / `ACCOUNT_PAYLOAD` | 50/51/59 | 三个载荷文件名（`state.db`、`github/account.json`） | 备份/恢复两侧 |
 | `ERR_*`（`BACKUP_EMPTY_STATE` … `RESTORE_VERIFY_FAILED`） | 82-90 | 稳定错误码（07 §1.3 的**非帧**码表） | CLI 的 stderr、测试的断言 |
 
 ## 关键决策与理由
+
+### U26：`.postelbundle` 复用的就是这份清单，不是第二套备份
+
+`api/bundle.py` 的 `bundle.export` 直接调 `create_backup` 再把写出来的目录装进 zip
+（`state.db` 用 `ZIP_STORED`，文本载荷 `ZIP_DEFLATED`）；`bundle.import` 的预检把 zip 白名单解到
+私有临时目录后调**同一个** `verify_backup`，并且要求归档条目集恰好等于
+`{manifest.json} ∪ manifest.files`（`verify_backup` 自己不看多余文件）。暂存目录就是一份普通
+的 D05 备份目录，由未改动的 `restore_backup` 换入。所以加字段/改清单格式时，导出、预检、暂存
+与 CLI restore 四处一起动；`safe_payload_path` 是 restore 与 import 共用的路径判据。
 
 ### 为什么数据库快照走 `Connection.backup`，而不是 `shutil.copy`
 

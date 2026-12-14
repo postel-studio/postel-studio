@@ -19,7 +19,8 @@
  *   S18 每个像控件的要么接线要么真 disabled · S19 刷新后仍在（服务端真值） + 断连=设置未知
  *   S20 遮罩/✕/Escape 关 + 焦点回齿轮 · S21 只有页脚一个入口 · S22 密度 M5
  *   S22 密度真控件（行高变 + 首帧服务端写） · S23 语言/时区真控件（页面按它渲染时间）
- *   S24 导出/导入是 M5 标签 + 逐字文案 · U07-S19 四键：密度/时区/语言真存真用
+ *   S24 导出/导入不再是 M5（U26 接线：真按钮 + 真文案） · U07-S19 四键：密度/时区/语言真存真用
+ *   U26-S01…S05 数据段：真导出 .postelbundle → 预检 / 冲突确认 → 暂存暂存目录 + restore 命令
  *
  * 用法：node tools/acceptance/u07_settings.mjs
  * 退出码：0 = 全过或环境不具备而跳过；1 = 有断言失败（输出 `CHECK ✗`）。
@@ -27,7 +28,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -559,6 +560,8 @@ async function main() {
         m5TagInData: (pane.textContent.match(/M5/g) || []).length,
         loopbackTag: Array.from(pane.querySelectorAll(".st-tag"))
           .some((t) => t.textContent.trim() === "已启用"),
+        hasDataExport: Boolean(document.getElementById("st-data-export")),
+        hasDataImport: Boolean(document.getElementById("st-data-import")),
       };
     });
     check("S08 通用面板五段内容与原型文案逐字（本机账户/偏好/聊天/安全/数据）",
@@ -573,10 +576,118 @@ async function main() {
       { locale: [general.localeTag, general.localeOptions, general.localeM5],
         tz: [general.timezoneTag, general.timezoneValue, general.timezoneOptions],
         preview: general.preview });
-    check("S24 导出/导入是 M5 标签 + 诚实文案，没有假按钮",
-      general.text.includes("本地数据打包与恢复，M5 落地。")
-        && general.text.includes("导出 / 导入"),
-      general.text.match(/导出 \/ 导入[^]{0,80}/)?.[0]);
+    check("S24 导出/导入不再是 M5 标签：U26 把它接成真按钮（旧文案消失）",
+      !general.text.includes("本地数据打包与恢复，M5 落地。")
+        && general.text.includes("导出 / 导入")
+        && general.hasDataExport && general.hasDataImport,
+      general.text.match(/导出 \/ 导入[^]{0,100}/)?.[0]);
+
+    // U26：数据段真接线（导出 → 真 .postelbundle；导入 → 预检 → 冲突确认 → 暂存 + restore 命令）
+    const dataWiring = await page.evaluate(() => {
+      const pane = document.querySelector('[data-stpane="general"]');
+      const sec = Array.from(pane.querySelectorAll(".st-sec")).find(
+        (s) => ((s.querySelector(".st-sec-h") || {}).textContent || "").trim() === "数据");
+      return {
+        hasSection: Boolean(sec),
+        m5InData: Boolean(sec && sec.querySelector(".st-tag.m5")),
+        oldCopy: pane.textContent.includes("本地数据打包与恢复，M5 落地。"),
+        exportBtn: Boolean(sec && document.getElementById("st-data-export")
+          && !document.getElementById("st-data-export").disabled
+          && document.getElementById("st-data-export").dataset.wired === "bundle"),
+        importBtn: Boolean(sec && document.getElementById("st-data-import")
+          && !document.getElementById("st-data-import").disabled
+          && document.getElementById("st-data-import").dataset.wired === "bundle"),
+        exportPath: Boolean(document.getElementById("st-data-export-path")
+          && document.getElementById("st-data-export-path").dataset.wired === "bundle"),
+        importPath: Boolean(document.getElementById("st-data-import-path")
+          && document.getElementById("st-data-import-path").dataset.wired === "bundle"),
+        note: Boolean(document.getElementById("st-data-note")),
+      };
+    });
+    check("U26-S01 数据段的导出/导入是真控件：两个按钮 + 两个路径输入都接线，旧 M5 标签与旧文案消失",
+      dataWiring.hasSection && !dataWiring.m5InData && !dataWiring.oldCopy
+        && dataWiring.exportBtn && dataWiring.importBtn
+        && dataWiring.exportPath && dataWiring.importPath && dataWiring.note,
+      dataWiring);
+
+    await clickIn(page, "#st-data-export");
+    await page.waitForFunction(
+      () => document.getElementById("st-data-note").dataset.state === "exported"
+        && !document.getElementById("st-data-export").disabled,
+      { timeout: 30000 });
+    const exported = await page.evaluate(() => ({
+      state: document.getElementById("st-data-note").dataset.state,
+      path: document.getElementById("st-data-note").dataset.path || "",
+      note: document.getElementById("st-data-note").textContent,
+    }));
+    let exportedBytes = 0;
+    try { exportedBytes = statSync(exported.path).size; } catch { exportedBytes = 0; }
+    check("U26-S02 点「导出数据」→ 磁盘上真的出现非空 .postelbundle；提示带路径、manifest/sha256 与「不含 vault」",
+      exported.state === "exported" && exported.path.endsWith(".postelbundle")
+        && exportedBytes > 0 && exported.note.includes("已导出：")
+        && exported.note.includes("manifest") && exported.note.includes("sha256")
+        && exported.note.includes("不含 vault"),
+      { path: exported.path, bytes: exportedBytes, note: exported.note.slice(0, 120) });
+
+    await page.evaluate((value) => {
+      const el = document.getElementById("st-data-import-path");
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, exported.path);
+    await clickIn(page, "#st-data-import");
+    await page.waitForFunction(
+      () => document.getElementById("st-data-note").dataset.state === "conflict"
+        && !document.getElementById("st-data-import").disabled,
+      { timeout: 30000 });
+    const conflict = await page.evaluate(() => ({
+      state: document.getElementById("st-data-note").dataset.state,
+      note: document.getElementById("st-data-note").textContent,
+    }));
+    check("U26-S03 导入先预检并报冲突：本地已有数据时停下等确认（不写暂存）",
+      conflict.state === "conflict" && conflict.note.includes("本地已有数据：")
+        && conflict.note.includes("再点一次"),
+      conflict.note.slice(0, 140));
+
+    await clickIn(page, "#st-data-import");
+    await page.waitForFunction(
+      () => document.getElementById("st-data-note").dataset.state === "staged"
+        && !document.getElementById("st-data-import").disabled,
+      { timeout: 30000 });
+    const staged = await page.evaluate(() => ({
+      state: document.getElementById("st-data-note").dataset.state,
+      path: document.getElementById("st-data-note").dataset.path || "",
+      note: document.getElementById("st-data-note").textContent,
+    }));
+    let stagedManifest = false;
+    let stagedDb = false;
+    try {
+      stagedManifest = existsSync(join(staged.path, "manifest.json"));
+      stagedDb = existsSync(join(staged.path, "state.db"));
+    } catch { stagedManifest = false; stagedDb = false; }
+    check("U26-S04 再点一次确认 → 预检通过后写入暂存目录并给出 postel-studio restore 命令",
+      staged.state === "staged" && stagedManifest && stagedDb
+        && staged.note.includes("已校验并暂存：") && staged.note.includes("停掉内核后运行：")
+        && staged.note.includes("postel-studio restore"),
+      { path: staged.path, note: staged.note.slice(0, 160) });
+
+    await page.evaluate((value) => {
+      const el = document.getElementById("st-data-import-path");
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, join(work, "no-such-u26-bundle.postelbundle"));
+    await clickIn(page, "#st-data-import");
+    await page.waitForFunction(
+      () => document.getElementById("st-data-note").dataset.state === "refused"
+        && !document.getElementById("st-data-import").disabled,
+      { timeout: 30000 });
+    const refused = await page.evaluate(() => ({
+      state: document.getElementById("st-data-note").dataset.state,
+      note: document.getElementById("st-data-note").textContent,
+    }));
+    check("U26-S05 不存在的包 → 预检失败如实说原因且「没有写入任何文件」",
+      refused.state === "refused" && refused.note.includes("预检未通过：")
+        && refused.note.includes("没有写入任何文件"),
+      refused.note.slice(0, 140));
 
     // =====================================================================
     // U27 · 本机身份：编辑 → 改名换色 → 保存 → settings.json → 刷新后仍是它；

@@ -178,6 +178,11 @@ class Providers:
     app_pair: Callable[[dict[str, object]], object] = _unregistered_provider
     # U30: the one-shot release check (`app.update.check`). No params, no event, no timer.
     app_update_check: Callable[[dict[str, object]], object] = _unregistered_provider
+    # U26 (issue #167): the verifiable state bundle. Export = D05 backup zipped; import = the same
+    # verifier as restore, then a staged backup directory + the existing restore command.
+    bundle_export: Callable[[dict[str, object]], object] = _unregistered_provider
+    bundle_import_inspect: Callable[[dict[str, object]], object] = _unregistered_provider
+    bundle_import: Callable[[dict[str, object]], object] = _unregistered_provider
     # D08 (issue #124): the provider registry. Eight methods, one handler each.
     provider_list: Callable[[dict[str, object]], object] = _unregistered_provider
     provider_create: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -396,6 +401,15 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
     # answer is a state (`update-available` / `up-to-date` / `unknown`), never a guess. ----
     if method == "app.update.check":
         return providers.app_update_check(params)
+    # ---- U26 (issue #167): 导出 / 导入 —— 可校验的状态包（manifest + 每文件 sha256，不含 vault）。
+    # export 只写一个包文件；import 先预检，再写状态根旁的暂存目录
+    # （永不热替换运行中的 state.db）。 ----
+    if method == "bundle.export":
+        return providers.bundle_export(params)
+    if method == "bundle.import.inspect":
+        return providers.bundle_import_inspect(params)
+    if method == "bundle.import":
+        return providers.bundle_import(params)
     # ---- D08 (issue #124): provider/model persistence, vault-backed keys and the model probe.
     # The protocol dropdown is `provider.list`'s `protocols` field (never a page constant). ----
     if method == "provider.list":

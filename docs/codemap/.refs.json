@@ -165,7 +165,7 @@
       "anchor": "def index() -> HTMLResponse:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 476
+      "last_line": 480
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -420,7 +420,7 @@
       "anchor": "if not tickets.consume(ws.query_params.get(\"ticket\", \"\")):",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 561
+      "last_line": 575
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -435,7 +435,7 @@
       "anchor": "def index() -> HTMLResponse:",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 476
+      "last_line": 480
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -780,7 +780,7 @@
       "anchor": "return providers.repo_diff(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 286
+      "last_line": 291
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -930,7 +930,7 @@
       "anchor": "return providers.worktree_list(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 300
+      "last_line": 305
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -945,7 +945,7 @@
       "anchor": "return providers.worktree_release(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 302
+      "last_line": 307
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1035,7 +1035,7 @@
       "anchor": "return providers.repo_bind(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 280
+      "last_line": 285
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1110,7 +1110,7 @@
       "anchor": "var memoryBotId = null;            // 记忆面板作用的 Bot（跟左栏选择走）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 994
+      "last_line": 1033
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1530,7 +1530,7 @@
       "anchor": "# D08：`provider_service` 同时是运行期解析器（Bot → 默认 → 环境，D5），任务路径因此与",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 176
+      "last_line": 177
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2235,7 +2235,7 @@
       "anchor": "if method == \"worktree.release\":  # S7 / 07 §4.9：回收（不删分支、不加 --force）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 301
+      "last_line": 306
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-2-repo-data.md",
@@ -2265,7 +2265,7 @@
       "anchor": "return providers.repo_diff(params)",
       "anchor_shift": 0,
       "span": 4,
-      "last_line": 286
+      "last_line": 291
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-4-sessions.md",
@@ -2295,7 +2295,7 @@
       "anchor": "return providers.group_update(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 354
+      "last_line": 359
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-4-sessions.md",
@@ -2310,7 +2310,7 @@
       "anchor": "return providers.group_update(params)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 354
+      "last_line": 359
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-6-ui.md",
@@ -2355,7 +2355,7 @@
       "anchor": "send_lock = asyncio.Lock()",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 576
+      "last_line": 590
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-7-gates.md",
@@ -2460,7 +2460,7 @@
       "anchor": "send_lock = asyncio.Lock()",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 576
+      "last_line": 590
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2490,7 +2490,7 @@
       "anchor": "# 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 682
+      "last_line": 696
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2505,7 +2505,7 @@
       "anchor": "# 握手（`agent.capabilities` 最坏 30s）。在事件循环里直接跑会冻住**所有**",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 682
+      "last_line": 696
     },
     {
       "doc": "docs/design/issues/C12-doc-generators.md",
@@ -2790,7 +2790,7 @@
       "anchor": "active_task = tasks.active_for_bot(bot_id)",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 278
+      "last_line": 279
     },
     {
       "doc": "docs/design/issues/V09-workspace-plan.md",
