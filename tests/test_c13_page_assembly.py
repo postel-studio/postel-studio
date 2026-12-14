@@ -50,8 +50,8 @@ from postel_studio.web.assets import (
 #: checkout 上限数字设置：`settings.py` 的样式/标记/脚本，`boot.py` 的第三个回调参数）。
 #: 哈希随每一刀一起更新；它们守的是「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次
 #: 有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "388c8bd88a3e5c162ae2370c7ea51eacff0f8d1fbe24dd7a2421527eb1e72189"
-RENDERED_SHA256 = "5df33db12cea8b4e5d128dc24f09dfdd0a8b8a63967d3744d5ad1af81a647e70"
+INDEX_SHA256 = "9e817ca6d5ffdda582688c4f3b89b09a58abe307389690a4d0401954ffbcfe81"
+RENDERED_SHA256 = "b20702cff263e285be409236bcde4d23938ec93224935259e2d2ae8fe849d5f7"
 
 EXPECTED = (
     (shell, "HEAD"),

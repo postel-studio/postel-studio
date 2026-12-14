@@ -23,7 +23,7 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 | （局部）`worktrees = WorktreeService(store, bot_store)` | 72 | S7：`worktree.acquire` / `list` / `release` 的实现（**不落库**，事实源是 git） | `gateway.Providers` |
 | （局部）`worktree_provider = WorktreeProvider(..., checkout_limit=lambda: settings_store.read().checkout_limit)` | — | **U27**：全局 checkout 上限注入的唯一构造点。`worktree_store` 的活行由 provider 数；上限每次新建时从 `settings_store.read()` 现读，`settings.set {checkoutLimit}` 下一次分配生效。`worktree_rpc` / 编排器 / `workspace_runtime` 用的是同一个 provider 实例 | `worktree_rpc`、`workspace_runtime`、`orchestrator` |
 | （局部）`close_stores()` | 86 | **S15/U10**：`app.state.close_stores`——先 `orchestrator.wait_idle()` 再逐个关闭 5 个 store；`server._run` 的 `finally` 调用（lifespan=off，不能用 on_event） | `server._run` |
-| `gateway.Providers(…)`（68 个注入字段；D04 加了 40 个 RPC provider，U22 加了 `bot_import_inspect` / `bot_import`，U25 加了 `app_pair`，U30 加了 `app_update_check`） | 513 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
+| `gateway.Providers(…)`（68 个注入字段；D04 加了 40 个 RPC provider，U22 加了 `bot_import_inspect` / `bot_import`，U25 加了 `app_pair`，U30 加了 `app_update_check`） | 520 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
 
 ### D04 追加的构造（RPC 核心）
 

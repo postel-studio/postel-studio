@@ -59,7 +59,7 @@ gets a checkout (`src/postel_studio/orchestrator.py:426`). Consequences:
 
 **(b) The on-disk layout is one directory per `(repo, bot)`.**
 `WorktreeProvider.layout_path` derives `<worktrees root>/<repo-id>/<bot-token>`
-(`src/postel_studio/gitops/worktree_provider.py:402`), and `_recorded_path` validates a stored row by
+(`src/postel_studio/gitops/worktree_provider.py:413`), and `_recorded_path` validates a stored row by
 re-deriving exactly that path. Dropping the unique index alone would therefore create **N rows that
 all want the same directory**. V09 changes the layout (§2 D7.3), not just the index.
 
