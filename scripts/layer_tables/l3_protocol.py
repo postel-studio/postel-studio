@@ -197,6 +197,26 @@ LAYERS_L3_PROTOCOL: dict[str, tuple[str, ...]] = {
         "starlette",
         "uvicorn",
     ),
+    # U30：`app.update.check` 的帧处理。只读、无参数；唯一的外呼是注入的 fetcher（生产里是
+    # PyPI 的一次 HTTPS GET）。它不碰 app/gateway/server、不碰 web、不碰任何业务 service。
+    "api/update_rpc.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    ),
     # repo.* 的 D04 handler：经 V01 的 service 与 PRP 类型；不碰 SQLite/子进程/框架。
     "api/repo_rpc.py": (
         "postel_studio.api.app",

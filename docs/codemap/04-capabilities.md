@@ -86,7 +86,7 @@
 | 签发 | api/gateway.py:60 `TicketRegistry.issue()`（在 `app.index()` 里调用） |
 | 消费 | `api/gateway.py:69` `consume()` |
 | 页面注入 | `web/assets.py` 的 `<meta name="postel-handshake">` |
-| 拒绝握手 | `api/gateway.py:510` → HTTP 403 |
+| 拒绝握手 | `api/gateway.py:561` → HTTP 403 |
 | 由谁守住 | `test_gateway.py::test_ticket_is_single_use`、`::test_missing_ticket_is_rejected_with_403`、`::test_forged_ticket_is_rejected_with_403` |
 
 ### C9 · 内核告知自己的位置（`/api/where`）
@@ -275,10 +275,22 @@
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:386`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:328`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
 | 主题 | `web/assets/settings.py:697` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
-| `M5` | 编辑（本机账户）/ 添加（备用模型、提供商、规则）/ 检查更新 / 导出导入 / 流式回复 / 自动加载网络图片：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24）。（侧栏密度、语言、时区、四个聊天开关已由 U07-S19 接线；**连接应用**由 **U25** 接线：`app.pair` + 弹窗，不再是 M5 项。） |
+| `M5` | 编辑（本机账户）/ 添加（备用模型、提供商、规则）/ 导出导入 / 流式回复 / 自动加载网络图片：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24）。（侧栏密度、语言、时区、四个聊天开关已由 U07-S19 接线；**连接应用**由 **U25** 接线：`app.pair` + 弹窗，不再是 M5 项；**检查更新**由 **U30** 接线：`app.update.check` + 三态结果，不再是 M5 项。） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14886` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:78`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
 | 由谁守住 | `tests/test_u07_settings.py`（文本契约 + 真帧 round trip + 坏文件退默认）；**真实行为**由 `node tools/acceptance/u07_settings.mjs` 在真 Chrome 里跑（32 项 CHECK：两档视口居中、7 项导航、控件度量、system 跟着 emulatedMediaFeatures 当场变、两套对比度、真 disabled、刷新后仍在、断连=未知、三条关闭路径、纯键盘）；反向注入 U07 #1/#2 |
+
+### C23 · 检查更新：一次显式的 PyPI 读取，三态如实 —— U30
+
+| 项 | 位置 |
+|---|---|
+| 用户路径 | 设置 → 更新 → 点「检查更新」→「有新版 x.y.z」+ `uv tool install --upgrade postel-studio`，或「已是最新」，或「查不到：…（原因）」 |
+| 帧 | `app.update.check`（07 §4.14.8）：无参数；`{state, currentVersion, latestVersion, upgradeCommand, reason}` |
+| 实现 | `api/update_rpc.py::UpdateService.check` / `fetch_latest_release`：一次 GET `UPDATE_RELEASE_URL`（PyPI JSON 的 `info.version`）；`POSTEL_UPDATE_URL` 仅从进程环境覆盖；`gateway.Providers.app_update_check` ← `api/app.py` 注入 |
+| 页面 | `web/assets/settings.py` `UPDATE_SCRIPT`：`#st-update-check`（`data-wired="update"`）只在 click 时发一次帧；结果 `#st-update-result`（`role=status` / `data-state`）；命令 `#st-update-command` 只显示、不执行；没有定时器、没有加载即查；在途按钮禁用 + `updateChecking` 守卫 |
+| 诚实 | 只有 `update-available` / `up-to-date` / `unknown`；`unknown` 的 `reason` 闭集 `offline` / `timeout` / `blocked` / `http-error` / `malformed`。只有确认的 `up-to-date` 才写「已是最新」；其余一律「查不到」 |
+| 日志 | 只写 `scheme://host:port/path`（`safe_target`）：query / fragment / userinfo 不进日志；失败行只带 reason |
+| 由谁守住 | `tests/test_u30_update_check.py`（服务 / 本地 HTTP 桩 / caplog / 真内核 opt-in / node 探针）· `tests/protocol_cases.py`（`app.update.check`）· `tests/test_protocol_conformance.py`（注入 fetcher，不碰真网）· `tools/acceptance/u07_settings.mjs#U30-S01`（本地发布源桩）；反向注入 U30 #1–#4 |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14 / A02 重写）
 

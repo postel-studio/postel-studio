@@ -149,7 +149,9 @@ def test_the_page_carries_the_runtime_version_and_no_literal() -> None:
     )
     assert f'<meta name="postel-version" content="{VERSION}">' in page
     assert f"Postel Studio · {VERSION}</div>" in page
-    assert f'id="st-version">{VERSION} · M4</span>' in page
+    # U30: the update pane's version slot lost its stale `· M4` suffix (the version is the only
+    # fact the kernel injects; the milestone label was never one).
+    assert f'id="st-version">{VERSION}</span>' in page
 
 
 def test_no_version_literal_outside_the_package_root() -> None:

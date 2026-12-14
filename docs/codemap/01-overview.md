@@ -122,6 +122,7 @@ gateway.handler
    │     · worktree.* / workstream.* / submission.* / review.*（D04b）
    │     · remote.*（account / pr / issue / comment）
    │     · task.* / audit.list / candidate.* / memory.* / session.get / agent.*
+   │     · app.pair（本机配对） / app.update.check（U30：一次显式的 PyPI 读取，无事件、无轮询）
    │     · 其它 → raise FrameError(UNKNOWN_METHOD)
    ├─ 未预期异常 → 稳定码 INTERNAL（细节只进本地日志）；带码拒绝按码回
    └─ state.take_seq() → frames.encode_response(id, seq, data)

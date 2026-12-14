@@ -25,6 +25,10 @@ STYLE: Final = """\
   .st-prov-env .st-prov-row { border: 0; background: transparent; padding-left: 0;
     padding-right: 0; }
   .st-prov-env .st-sub { padding: 2px 0 0; }
+  /* U30 · 检查更新：升级命令单独一行，等宽、可换行、可整段选中复制；它不是按钮，也不自动跑。 */
+  .st-update-cmd { margin-top: 4px; font-size: 11.5px; word-break: break-all;
+    user-select: all; color: var(--fg);
+    font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 </style>
 """
 
@@ -548,19 +552,21 @@ MODALS: Final = """\
           <div class="st-sec"><div class="st-sec-h">版本</div>
             <div class="st-card">
               <div class="st-row"><div class="st-lab">当前版本</div>
-                <span class="st-mono" id="st-version">%%VERSION%% · M4</span></div>
-              <div class="st-row"><div class="st-lab">发布通道</div>
-                <span class="st-mono">本地构建</span></div>
+                <span class="st-mono" id="st-version">%%VERSION%%</span></div>
+              <div class="st-row"><div class="st-lab">发布源</div>
+                <span class="st-mono">PyPI · postel-studio</span></div>
             </div>
           </div>
           <div class="st-sec"><div class="st-sec-h">更新</div>
             <div class="st-card">
               <div class="st-row">
                 <div class="st-lab">检查更新
-                  <div class="st-sub">自动更新属于 M5。</div>
+                  <div class="st-sub" id="st-update-result" role="status" aria-live="polite"
+                       data-state="idle">点「检查更新」时才会联网查一次；不后台轮询，也不自动安装。</div>
+                  <div class="st-sub st-update-cmd" id="st-update-command" hidden></div>
                 </div>
-                <button class="st-btn" type="button" disabled aria-disabled="true"
-                        title="自动更新属于 M5">已是最新</button>
+                <button class="st-btn" type="button" id="st-update-check"
+                        data-wired="update">检查更新</button>
               </div>
             </div>
           </div>
@@ -673,7 +679,107 @@ MODALS: Final = """\
 """
 
 
-SCRIPT: Final = """\
+UPDATE_SCRIPT: Final = """\
+  // =========================================================================
+  // U30 · 检查更新（`#st-update-check` → `app.update.check`）
+  //   1. 只在**点击**时发一帧：没有定时器、没有后台轮询、没有打开面板就查。
+  //   2. 一个点击 = 一次请求：在途时按钮禁用，且 `updateChecking` 守卫再挡一次。
+  //   3. 三态说三种话：有新版（版本 + 升级命令）/ 已是最新 / 查不到（原因）。
+  //      「已是最新」只在帧明确回答 up-to-date 时出现；离线、超时、被墙、HTTP 错都不是最新。
+  //   4. 不自动安装：命令只给人抄。
+  // =========================================================================
+  var stUpdateCheck = document.getElementById("st-update-check");
+  var stUpdateResult = document.getElementById("st-update-result");
+  var stUpdateCommand = document.getElementById("st-update-command");
+  var updateChecking = false;
+  var UPDATE_UNKNOWN_TEXT = {
+    offline: "连不上发布源（离线或网络不可达）。",
+    timeout: "发布源在超时前没有回应。",
+    blocked: "请求被网络拦截（被墙或代理拒绝）。",
+    "http-error": "发布源返回了错误状态。",
+    malformed: "发布源返回的内容无法解析成版本号。"
+  };
+
+  function updateShow(state, text, command) {
+    if (stUpdateResult) {
+      stUpdateResult.textContent = String(text);
+      stUpdateResult.dataset.state = String(state);
+    }
+    if (stUpdateCommand) {
+      stUpdateCommand.textContent = command ? String(command) : "";
+      stUpdateCommand.hidden = !command;
+    }
+  }
+
+  function updateShowUnknown(reason) {
+    var why = UPDATE_UNKNOWN_TEXT[String(reason || "")] || "原因不明。";
+    updateShow("unknown", "查不到：" + why, "");
+  }
+
+  function updateShowResult(data) {
+    var payload = data && typeof data === "object" ? data : {};
+    var state = String(payload.state || "");
+    var latest = typeof payload.latestVersion === "string" ? payload.latestVersion : "";
+    if (state === "update-available" && latest) {
+      var command = typeof payload.upgradeCommand === "string" ? payload.upgradeCommand : "";
+      if (command) {
+        updateShow("update-available", "有新版 " + latest + "。", command);
+        return;
+      }
+      updateShow("unknown", "查不到：内核没有给出升级命令。", "");
+      return;
+    }
+    if (state === "up-to-date") {
+      // D4: 「已是最新」 is a claim that needs a well-formed answer — a missing/empty
+      // latestVersion is not confirmation, so it falls back to 「查不到」.
+      if (latest) {
+        updateShow("up-to-date", "已是最新（" + latest + "）。", "");
+      } else {
+        updateShow("unknown", "查不到：内核没有给出发布版本。", "");
+      }
+      return;
+    }
+    if (state === "unknown") {
+      updateShowUnknown(payload.reason);
+      return;
+    }
+    updateShow("unknown", "查不到：内核返回了无法识别的结果。", "");
+  }
+
+  function updateSetBusy(busy) {
+    if (!stUpdateCheck) { return; }
+    stUpdateCheck.disabled = busy === true;
+    if (busy === true) { stUpdateCheck.setAttribute("aria-busy", "true"); }
+    else { stUpdateCheck.removeAttribute("aria-busy"); }
+  }
+
+  function checkForUpdate() {
+    if (updateChecking) { return; }
+    updateChecking = true;
+    updateSetBusy(true);
+    updateShow("checking", "正在检查更新…", "");
+    var id = request("app.update.check", {}, function (err, data) {
+      updateChecking = false;
+      updateSetBusy(false);
+      if (err) {
+        updateShow("unknown", "查不到：内核没有回答（" + settingsErrorText(err) + "）。", "");
+        return;
+      }
+      updateShowResult(data);
+    });
+    if (id === null) {
+      updateChecking = false;
+      updateSetBusy(false);
+      updateShow("unknown", "查不到：内核尚未就绪。", "");
+    }
+  }
+
+  if (stUpdateCheck) { stUpdateCheck.addEventListener("click", checkForUpdate); }
+"""
+
+
+SCRIPT: Final = (
+    """\
   // =========================================================================
   // U07 · 设置弹窗（规格 docs/design/issues/U07-settings.md §2）
   //
@@ -1117,7 +1223,7 @@ SCRIPT: Final = """\
       }
       stApproval.setAttribute("data-mode", mode);
     }
-    if (stVersion) { stVersion.textContent = metaVersion + " · M4"; }
+    if (stVersion) { stVersion.textContent = metaVersion; }
     if (stNavFoot) { stNavFoot.textContent = "Postel Studio · " + metaVersion; }
     setSettingsBusy(settingsSaving);
   }
@@ -3470,3 +3576,5 @@ SCRIPT: Final = """\
   }());
 
 """
+    + UPDATE_SCRIPT
+)

@@ -327,6 +327,12 @@ SETTINGS = Payload(
 # 07 §4.14.7 (U25): `app.pair` answers exactly three fields — a gateway path, a single-use code and
 # its lifetime. No peer name, no token, no URL: the page composes the origin from `location`.
 APP_PAIR = Payload(("wsPath", "pairingCode", "ttlSeconds"), exact=True)
+# 07 §4.14.8 (U30): `app.update.check` answers exactly five fields in every state — the state
+# (`update-available` / `up-to-date` / `unknown`), the running version, the published version,
+# the upgrade command (only when available) and the unknown reason (only when unknown).
+APP_UPDATE_CHECK = Payload(
+    ("state", "currentVersion", "latestVersion", "upgradeCommand", "reason"), exact=True
+)
 # D08 §4.15: the provider/model payloads. `models` is inline, so the whole list is one frame.
 PROVIDER_MODEL = Payload(
     (
@@ -1011,6 +1017,9 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
     # -- settings / models / channels ---------------------------------------
     # U25：「连接应用」——每次调用签一张新票；应答里没有对端、没有密钥。
     Case("app.pair", {}, "§4.14.7", APP_PAIR),
+    # U30：「检查更新」—— the conformance kernel injects a deterministic fetcher (returning the
+    # running version), so no test reaches PyPI. One call, one answer, five fields.
+    Case("app.update.check", {}, "§4.14.8", APP_UPDATE_CHECK),
     Case("settings.get", {}, "§4.14.3", SETTINGS),
     Case(
         "settings.set",

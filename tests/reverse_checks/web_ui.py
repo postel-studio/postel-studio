@@ -304,4 +304,56 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         ),
         "U24 #2：失效率的审批卡不再收成一行（墓碑占着活卡的位置）",
     ),
+    # ---- U30 #1：查不到必须如实说查不到，不能把失败说成「已是最新」----
+    # 注入把唯一能说「已是最新」的状态改成失败分支的答案：离线/超时/被墙/HTTP 错都变成
+    # `up-to-date`。目标用例逐 reason 断言 `unknown`，所以这条注入必须让它红。
+    (
+        "postel_studio/api/update_rpc.py",
+        "            return _payload(current, UNKNOWN, None, None, exc.reason)\n",
+        "            return _payload(current, UP_TO_DATE, None, None, None)  "
+        "# 注入：查不到说成已是最新\n",
+        _target_test(
+            "test_a_fetch_failure_is_unknown_with_its_reason_and_never_claims_to_be_current",
+            file="test_u30_update_check",
+        ),
+        "U30 #1：抓取失败被报成已是最新（离线/被墙被误读为最新）",
+    ),
+    # ---- U30 #2：日志不许写 URL 的查询串 / fragment / userinfo ----
+    # 注入让 safe_target 原样返回 URL：日志行里就带上了 `?token=…`。
+    (
+        "postel_studio/api/update_rpc.py",
+        '    return f"{parts.scheme}://{host}{parts.path}"\n',
+        "    return url  # 注入：日志写原始 URL（带 query）\n",
+        _target_test(
+            "test_the_log_never_contains_a_query_string_fragment_or_userinfo",
+            file="test_u30_update_check",
+        ),
+        "U30 #2：日志把 URL 查询串写了出来（token 进了 kernel.log）",
+    ),
+    # ---- U30 #3：页面把 unknown 画成「已是最新」----
+    # 注入改的是页面脚本里唯一的 unknown 渲染入口；node 探针在真实脚本上读回文案。
+    (
+        "postel_studio/web/assets/settings.py",
+        '    updateShow("unknown", "查不到：" + why, "");\n',
+        '    updateShow("up-to-date", "已是最新（" + why + "）。", "");  '
+        "// 注入：查不到说成已是最新\n",
+        _target_test(
+            "test_the_shipped_update_script_is_opt_in_one_request_per_click_and_truthful",
+            file="test_u30_update_check",
+        ),
+        "U30 #3：页面的查不到被画成已是最新（用户读到假结论）",
+    ),
+    # ---- U30 #4：页面加载就自动查（opt-in 网络被破坏）----
+    # 注入在脚本末尾直接调一次 checkForUpdate()；静态契约用例钉着「脚本加载不调」。
+    (
+        "postel_studio/web/assets/settings.py",
+        '  if (stUpdateCheck) { stUpdateCheck.addEventListener("click", checkForUpdate); }\n',
+        '  if (stUpdateCheck) { stUpdateCheck.addEventListener("click", checkForUpdate); }\n'
+        "  checkForUpdate();  // 注入：页面加载即查\n",
+        _target_test(
+            "test_the_page_has_one_opt_in_call_site_and_no_timer",
+            file="test_u30_update_check",
+        ),
+        "U30 #4：脚本加载时就自动发帧（opt-in 网络变成后台检查）",
+    ),
 )

@@ -41,6 +41,7 @@ from typing import Any, Final, cast
 
 import pytest
 
+from postel_studio import __version__
 from postel_studio.api import errors, frames, gateway
 from postel_studio.api.protocol_store import SettingsStore
 from postel_studio.domain.protocol import Settings
@@ -1134,6 +1135,9 @@ def observation(fixture: Fixture) -> Observation:
         "github_factory": github_factory,
         # U15：真对话框会挂在没有桌面的 CI 里，所以进程内验收注入一个固定答案的选择器。
         "directory_picker": _FixedPicker(),
+        # U30：「检查更新」默认会真的去问 PyPI；协议一致性只验形状，注入一个确定答案即可
+        # （返回运行中的版本 ⇒ up-to-date），这样整套 conformance 从不碰外网。
+        "update_fetcher": lambda: __version__,
     }
     with in_process_kernel("/gateway/d06", app_kwargs=app_kwargs) as kernel:
         ticket, ws_path = kernel.fetch_page()
