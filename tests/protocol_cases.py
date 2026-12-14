@@ -836,6 +836,41 @@ def _write_conflicting_charter(world: dict[str, object]) -> None:
     (directory / paths.CHARTER_FILE).write_text("# conflicted\n权限: L2\n", encoding="utf-8")
 
 
+def _bundle_tamper(world: dict[str, object]) -> None:
+    """Copy the exported bundle and truncate its state.db payload: a BUNDLE_CORRUPT producer."""
+    import pathlib
+    import zipfile
+
+    source = pathlib.Path(str(world["bundlePath"]))
+    target = source.with_name("corrupt.postelbundle")
+    with zipfile.ZipFile(source) as archive:
+        items = {info.filename: archive.read(info) for info in archive.infolist()}
+    items["state.db"] = items["state.db"][:100]
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+    world["corruptBundlePath"] = str(target)
+
+
+def _bundle_newer_format(world: dict[str, object]) -> None:
+    """Copy the exported bundle and bump manifest.format_version: BUNDLE_INCOMPATIBLE."""
+    import json
+    import pathlib
+    import zipfile
+
+    source = pathlib.Path(str(world["bundlePath"]))
+    target = source.with_name("newer-format.postelbundle")
+    with zipfile.ZipFile(source) as archive:
+        items = {info.filename: archive.read(info) for info in archive.infolist()}
+    manifest = json.loads(items["manifest.json"])
+    manifest["format_version"] = int(manifest["format_version"]) + 1
+    items["manifest.json"] = json.dumps(manifest).encode("utf-8")
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in items.items():
+            archive.writestr(name, data)
+    world["newerBundlePath"] = str(target)
+
+
 # ---------------------------------------------------------------------------
 # Phase 1: everything that does not involve a model run
 # ---------------------------------------------------------------------------
@@ -1089,6 +1124,9 @@ BEFORE_RUN: Final[tuple[Case | Effect | Refusal, ...]] = (
         "§4.14.11",
         BUNDLE_IMPORTED,
     ),
+    # U26's other two codes need a bad bundle: real tampered / newer-format copies of the export.
+    Effect("tamper-exported-bundle", _bundle_tamper),
+    Effect("bump-exported-bundle-format", _bundle_newer_format),
     Case("settings.get", {}, "§4.14.3", SETTINGS),
     Case(
         "settings.set",
@@ -1951,6 +1989,18 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     Refusal("bundle.import", {"path": "$bundlePath"}, "BUNDLE_CONFLICT", "§4.14.11（冲突未确认）"),
     Refusal(
         "bundle.import", {"path": "$unknownBundlePath"}, "BUNDLE_INVALID", "§4.14.11（包不存在）"
+    ),
+    Refusal(
+        "bundle.import",
+        {"path": "$corruptBundlePath", "confirm": True},
+        "BUNDLE_CORRUPT",
+        "§4.14.11（载荷被截断，manifest 的 size/sha256 不符）",
+    ),
+    Refusal(
+        "bundle.import",
+        {"path": "$newerBundlePath", "confirm": True},
+        "BUNDLE_INCOMPATIBLE",
+        "§4.14.11（format_version 比内核新）",
     ),
     Refusal("bundle.import.inspect", {"path": 7}, "INVALID_PARAMS", "§4.14.11（path 类型）"),
     Refusal(
