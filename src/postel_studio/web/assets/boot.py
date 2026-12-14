@@ -336,7 +336,14 @@ TRANSPORT: Final = """\
       done(null, result.data);
     } else {
       var code = (frame.error && frame.error.code) || "INTERNAL";
-      done(String(code), null);
+      // U27: the server's static validation sentence is an optional **third** argument. Existing
+      // callbacks ignore it; the settings dialog shows it for a refused save (a clear range
+      // error instead of the generic code text). The code stays the branch key — never branch on
+      // the message. It is kernel-authored and never echoes user input (05 §4.2), rendered with
+      // textContent only.
+      var detail = frame.error && typeof frame.error.message === "string"
+        ? frame.error.message : "";
+      done(String(code), null, detail);
     }
   }
 
