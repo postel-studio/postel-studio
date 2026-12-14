@@ -16,7 +16,7 @@
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `ERROR_TEXT` | 37 | 20 个码（07 §1.3 的协议码 + S18 的 `FRAME_TOO_LARGE` + V05 的 `INTEGRATION_BLOCKED`）→ 一句人话 | `api/app.py`（注入页面）、`test_states.py` |
+| `ERROR_TEXT` | 37 | 07 §1.3 的全部帧码（含 U26 的 `BUNDLE_INVALID` / `BUNDLE_CORRUPT` / `BUNDLE_INCOMPATIBLE` / `BUNDLE_CONFLICT`）→ 一句人话 | `api/app.py`（注入页面）、`test_states.py` |
 | `UNKNOWN_CODE_TEXT` | 84 | 表外码的兜底；**不是**绑定表单的「绑定失败」 | `app.py` 注入 → 页面 `errorText()` |
 | `DOCUMENTED_CODES` | 87 | 码集合（测试对账用，避免再手写一份清单） | `test_states.py` |
 | `message_safe(text)` | 106 | 删堆栈尾巴 → 擦 `~/` / 盘符 / POSIX 绝对路径 → 擦凭据取值 → **`redact_url`（URL 规则）**；幂等 | `frames.encode_error` |
@@ -35,6 +35,16 @@
 （`MAIN_MOVED` / `NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / …）故意**不**登记成错误码：
 V04 已把它们冻结成策略数据（`POLICY_BLOCKER_CODES`），并且 `tests/test_submissions.py` 断言那份
 集合与 `ERROR_TEXT` 不相交。同一条纪律见 [integration](integration.md)。
+
+### U26 追加的四个码
+
+`BUNDLE_INVALID`（400，结构/路径/上限/导出路径不合法）、`BUNDLE_CORRUPT`（422，缺失、大小或
+sha256 不符、CRC/`integrity_check` 失败）、`BUNDLE_INCOMPATIBLE`（422，`format_version` 或 schema
+比内核新）、`BUNDLE_CONFLICT`（409，导入冲突未确认，或导出目标已存在）。四个都在 07 §1.3 的
+帧码表里，与 `api/bundle.py` 的同名常量、`ERROR_TEXT` 一处登记；`test_states.py` 双向对账。
+文案里没有 `/` 或反斜杠（`test_texts_carry_no_path_stack_or_credential` 的约束）；页面按码取文案，
+只有 `bundle.import.inspect` 的成功载荷里带一句内核自己的 `reason`（短句，不含绝对路径）。
+CLI backup/restore 的 `BACKUP_*` / `SCHEMA_TOO_NEW` 仍是**非帧码**，不进这张表。
 
 ## 关键决策与理由
 

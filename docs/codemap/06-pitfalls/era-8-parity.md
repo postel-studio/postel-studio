@@ -696,3 +696,21 @@ trace.STYLE`、`"<body" not in trace.STYLE`）。
 取消是三件不同的事（谁做的决定、有没有执行、下一步是什么都不一样）；共用一句话等于把产品的
 判断藏起来。判据是 `tests/test_u24_denial_visibility.py`（三种 kind + 拒绝行自有原因 + 补行路径
 + 终态接管），真实行为由 `tools/acceptance/u02_chat.mjs#U24-S01/S02` 在真内核、真审批门上证明。
+
+### T138 ⚠️ 「导入」在运行中的内核里不是 restore：先预检 + 暂存，换入仍是 CLI（U26）
+
+**现象**：设置 → 数据 的「导入数据」看起来应该点一下就换掉旧状态。但内核正在跑时 `state.db`
+有活的 WAL 句柄，`restore_backup` 自己也会以 `KERNEL_ALREADY_RUNNING` 拒绝（D05 AC9）。在 RPC
+里直接调 restore，或在页面里说「已恢复」，都是假话。
+
+**正解**：`bundle.import` 先跑与 restore **同一个** verifier（`verify_backup`），通过后只把校验过的
+D05 备份目录写到状态根旁的 `.imports/<stamp>/`，返回
+`postel-studio restore "<staged>" --force`；页面说「已校验并暂存 / 停掉内核后运行：…」，不热替换。
+冲突（包里的载荷路径已在本地 + 存在的 `state.db-wal/-shm`）要 `confirm:true` 才写，否则
+`BUNDLE_CONFLICT` 零字节。预检只写私有临时目录（每个出口都删），状态根与 `.imports/` 在通过前
+一个字节都不写。
+
+**别再踩**：一个「导入」按钮不等于可以在活进程里换 SQLite 文件。先问「这份状态谁持有句柄」，
+再把动作拆成可验证的暂存 + 既有 restore 命令。`tests/test_u26_data_bundle.py` 钉住暂存目录能被
+未改动的 `restore_backup` 直接恢复，`tools/acceptance/u07_settings.mjs#U26-S03/S04` 钉住两次点击
+的冲突确认与「停掉内核后运行」的文案。

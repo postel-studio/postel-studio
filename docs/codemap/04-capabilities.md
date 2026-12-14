@@ -275,7 +275,7 @@
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:386`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:121`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
 | 主题 | `web/assets/settings.py:994` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
-| `M5` | 添加（备用模型、提供商）/ 导出导入 / 流式回复 / 自动加载网络图片：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24）。（侧栏密度、语言、时区、四个聊天开关已由 U07-S19 接线；**连接应用**由 **U25** 接线：`app.pair` + 弹窗，不再是 M5 项；**检查更新**由 **U30** 接线：`app.update.check` + 三态结果，不再是 M5 项；**自定义审批规则**由 **U28** 接线：`approvalRules` + 规则编辑器，不再是 M5 项；**本机身份**与 **checkout 上限**由 **U27** 接线：`settings.set {localIdentity}` / `{checkoutLimit}` + 真编辑器，不再有 `st-tag m5`，见 C83。） |
+| `M5` | 流式回复 / 自动加载网络图片：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24）。（侧栏密度、语言、时区、四个聊天开关已由 U07-S19 接线；**连接应用**由 **U25** 接线：`app.pair` + 弹窗，不再是 M5 项；**检查更新**由 **U30** 接线：`app.update.check` + 三态结果，不再是 M5 项；**自定义审批规则**由 **U28** 接线：`approvalRules` + 规则编辑器，不再是 M5 项；**本机身份**与 **checkout 上限**由 **U27** 接线：`settings.set {localIdentity}` / `{checkoutLimit}` + 真编辑器，不再有 `st-tag m5`，见 C83；**导出 / 导入**由 **U26** 接线：`bundle.export` / `bundle.import.inspect` / `bundle.import` + 数据段的真按钮，不再是 M5 项。） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14886` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:82`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
 | 由谁守住 | `tests/test_u07_settings.py`（文本契约 + 真帧 round trip + 坏文件退默认）；**真实行为**由 `node tools/acceptance/u07_settings.mjs` 在真 Chrome 里跑（32 项 CHECK：两档视口居中、7 项导航、控件度量、system 跟着 emulatedMediaFeatures 当场变、两套对比度、真 disabled、刷新后仍在、断连=未知、三条关闭路径、纯键盘）；反向注入 U07 #1/#2 |
@@ -291,6 +291,17 @@
 | 诚实 | 只有 `update-available` / `up-to-date` / `unknown`；`unknown` 的 `reason` 闭集 `offline` / `timeout` / `blocked` / `http-error` / `malformed`。只有确认的 `up-to-date` 才写「已是最新」；其余一律「查不到」 |
 | 日志 | 只写 `scheme://host:port/path`（`safe_target`）：query / fragment / userinfo 不进日志；失败行只带 reason |
 | 由谁守住 | `tests/test_u30_update_check.py`（服务 / 本地 HTTP 桩 / caplog / 真内核 opt-in / node 探针）· `tests/protocol_cases.py`（`app.update.check`）· `tests/test_protocol_conformance.py`（注入 fetcher，不碰真网）· `tools/acceptance/u07_settings.mjs#U30-S01`（本地发布源桩）；反向注入 U30 #1–#4 |
+
+### C24 · 导出 / 导入：可校验的状态包（`bundle.export` / `bundle.import.inspect` / `bundle.import`）—— U26
+
+| 项 | 位置 |
+|---|---|
+| 用户路径 | 设置 → 通用 → 数据：导出数据把当前状态根打成 `.postelbundle`；导入数据先预检（版本 / schema / 校验和 / 冲突），冲突需二次确认，通过后暂存一份 D05 备份并给出 `postel-studio restore` 命令 |
+| 导出 | `api/bundle.py::BundleService.export` → `storage.backup.create_backup` → zip（`manifest.json` + `manifest.files`）；默认 `<state-root>.bundles/<UTC>.postelbundle`，撞名 `-2`，目标存在 / 在状态根里 / 相对路径都拒 |
+| 预检 | `BundleService.inspect_import`：白名单解包（`storage.backup.safe_payload_path`）→ `verify_backup` → 条目集 == manifest → `_conflicts`；内容问题以 `valid:false` + `code` + `reason` 返回（`BUNDLE_INVALID` / `BUNDLE_CORRUPT` / `BUNDLE_INCOMPATIBLE`） |
+| 导入 | `BundleService.import_bundle`：重跑预检；冲突没 `confirm:true` → `BUNDLE_CONFLICT` 零写入；通过后写 `<state-root>.imports/<stamp>/`（manifest 最后），返回 `nextCommand`；**不热替换活的 state.db**（D05 D1） |
+| 页面 | `web/assets/settings.py` 数据段：`#st-data-export(-path)` / `#st-data-import(-path)` / `#st-data-note`（`data-state`）；旧 M5 标签摘掉 |
+| 由谁守住 | `tests/test_u26_data_bundle.py`（真 SQLite + 真 zip + 攻击 / 上限 / 零字节）、`tests/test_protocol_conformance.py`（三帧形状 + 拒绝）、`tests/reverse_checks/protocol.py` 的 U26 #1–#4、`tools/acceptance/u07_settings.mjs#U26-S01…S05`；规格 `docs/design/issues/U26-data-bundle.md` |
 
 ### M2 收口 · 派活 → 候选 → 批准一条命令验收（S14 / A02 重写）
 

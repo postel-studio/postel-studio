@@ -57,7 +57,8 @@
 | `vault_references(snapshot)` | 394 | 快照里 `remote_accounts.token_ref` 的**条目名**（老库没有这张表 → 空） | `create_backup` |
 | `retention_report(state_root)` | 411 | 列出 `.vN.bak`/`.tmp`（版本、大小、不完整标记）。**只读、不删** | `create_backup`、CLI |
 | `create_backup(state_root, *, out, now, timeout)` | 429 | 备份本体：空库/新 schema/落在状态根内都拒；失败删**本次创建**的目录；manifest 最后写 | CLI、测试 |
-| `_safe_relative(item)` | 533 | manifest 路径的**唯一闸门**：绝对路径/`..`/反斜杠/重复/非三种载荷形状一律 `BACKUP_INVALID` | `_read_manifest` |
+| `safe_payload_path(raw)` | 545 | **唯一**载荷路径闸门（U26 从 `_safe_relative` 提出来的公开函数）：绝对路径/`..`/反斜杠/NUL/非三种载荷形状一律 `BACKUP_INVALID` | `_read_manifest`、`api/bundle.py` 的归档条目白名单 |
+| `_safe_relative(item)` | 533 | manifest 条目的 `path` 字段 → `safe_payload_path`（同一条判据，不再有第二份） | `_read_manifest` |
 | `_read_manifest(directory)` | 556 | 读并校验信封（format/format_version/schema_version/files 形状) | `verify_backup` |
 | `_verify_files(directory, manifest)` | 617 | 逐文件核 size + sha256（**先验后用**的核心） | `verify_backup` |
 | `_verify_database(path, expected_version)` | 634 | 快照：可打开、`integrity_check=ok`、版本等于 manifest、不超内核、有 `repos` 表 | `verify_backup` |
@@ -74,6 +75,15 @@
 | `ERR_*`（`BACKUP_EMPTY_STATE` … `RESTORE_VERIFY_FAILED`） | 82-90 | 稳定错误码（07 §1.3 的**非帧**码表） | CLI 的 stderr、测试的断言 |
 
 ## 关键决策与理由
+
+### U26：`.postelbundle` 复用的就是这份清单，不是第二套备份
+
+`api/bundle.py` 的 `bundle.export` 直接调 `create_backup` 再把写出来的目录装进 zip
+（`state.db` 用 `ZIP_STORED`，文本载荷 `ZIP_DEFLATED`）；`bundle.import` 的预检把 zip 白名单解到
+私有临时目录后调**同一个** `verify_backup`，并且要求归档条目集恰好等于
+`{manifest.json} ∪ manifest.files`（`verify_backup` 自己不看多余文件）。暂存目录就是一份普通
+的 D05 备份目录，由未改动的 `restore_backup` 换入。所以加字段/改清单格式时，导出、预检、暂存
+与 CLI restore 四处一起动；`safe_payload_path` 是 restore 与 import 共用的路径判据。
 
 ### 为什么数据库快照走 `Connection.backup`，而不是 `shutil.copy`
 

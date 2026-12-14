@@ -23,7 +23,7 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 | （局部）`worktrees = WorktreeService(store, bot_store)` | 72 | S7：`worktree.acquire` / `list` / `release` 的实现（**不落库**，事实源是 git） | `gateway.Providers` |
 | （局部）`worktree_provider = WorktreeProvider(..., checkout_limit=lambda: settings_store.read().checkout_limit)` | — | **U27**：全局 checkout 上限注入的唯一构造点。`worktree_store` 的活行由 provider 数；上限每次新建时从 `settings_store.read()` 现读，`settings.set {checkoutLimit}` 下一次分配生效。`worktree_rpc` / 编排器 / `workspace_runtime` 用的是同一个 provider 实例 | `worktree_rpc`、`workspace_runtime`、`orchestrator` |
 | （局部）`close_stores()` | 86 | **S15/U10**：`app.state.close_stores`——先 `orchestrator.wait_idle()` 再逐个关闭 5 个 store；`server._run` 的 `finally` 调用（lifespan=off，不能用 on_event） | `server._run` |
-| `gateway.Providers(…)`（68 个注入字段；D04 加了 40 个 RPC provider，U22 加了 `bot_import_inspect` / `bot_import`，U25 加了 `app_pair`，U30 加了 `app_update_check`） | 520 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
+| `gateway.Providers(…)`（113 个注入字段；D04 加了 40 个 RPC provider，U22 加了 `bot_import_inspect` / `bot_import`，U25 加了 `app_pair`，U30 加了 `app_update_check`，U26 加了 `bundle_export` / `bundle_import_inspect` / `bundle_import`） | 520 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
 
 ### D04 追加的构造（RPC 核心）
 
@@ -41,6 +41,11 @@ UpdateService(update_fetcher)` 把 `update.check` 注入 `gateway.Providers.app_
 默认 fetcher 就是 `fetch_latest_release()` 的一次 PyPI GET —— 只有页面发 `app.update.check`
 才调用；协议一致性测试注入一个返回运行版本的 fetcher，所以测试不碰真网。更新检查不落库、
 不写 settings，也不改变 `close_stores()` 的清单。
+
+**U26**：`create_app()` 里构造一个 `BundleService(state_root())`（`api/bundle.py`），把
+`export` / `inspect_import` / `import_bundle` 三个方法注入 `Providers`。它只拿状态根，不拿任何
+store：导出走 `storage.backup.create_backup`，预检走 `verify_backup`，暂存写到状态根旁的
+`.imports/`——不碰运行中的 `state.db`（换入仍是 `postel-studio restore`）。
 
 **U05-S20**：`RunsService` 多一个 `submission_link`（`(repoId, botId) → 活跃提交 id`），用与
 `workspace_runtime` 同一套**晚绑定闭包**注入（`resolve_submission`）；真正实现

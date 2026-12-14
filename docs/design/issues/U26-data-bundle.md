@@ -317,7 +317,7 @@ before and after both a successful and a refused import.
 | U26 #1 | `bundle.import` stops requiring `confirm: true` for a conflict (the conflict branch is disabled) | `test_import_requires_confirmation_and_stages_a_restorable_backup` |
 | U26 #2 | the archive allows an entry the manifest does not declare (the exact-entry-set check is disabled) | `test_an_extra_undeclared_entry_is_refused` |
 | U26 #3 | archive entry names are no longer validated against the payload allow-list (zip-slip can escape the temp dir) | `test_archive_attacks_are_refused_before_anything_is_written` |
-| U26 #4 | preflight skips `verify_backup`'s checksum/integrity gate (the verified result is built without re-verifying extracted files) | `test_checksum_and_integrity_refusals` |
+| U26 #4 | the shared `_verify_files` stops comparing the manifest's `sha256` with the payload (U26's preflight reuses the D05 verifier, so a tampered transcript would pass as a valid bundle) | `test_checksum_and_integrity_refusals` |
 
 Each injected defect is run in a `PYTHONPATH` copy against exactly its named test node; the test
 must fail on an assertion (or `DID NOT RAISE`), never on an import/type error.

@@ -493,6 +493,15 @@ graph TD
 其它 handler；`runs.py` 是唯一允许 import `runtime/` 的 handler（run 编排就是它）。八个模块全部
 在 `scripts/gate-layers.py` 登记。
 
+**U26 加了一个 L3 handler**：`api/bundle.py`（`BundleService`：`bundle.export` /
+`bundle.import.inspect` / `bundle.import`）。它只向下依赖 `storage.backup`（D05 的
+`create_backup` / `verify_backup` / `safe_payload_path`）、`storage.paths`（权限/原子写）、
+`domain.protocol` 的参数校验与 `api.frames` 的纯错误类型；**不**反向 import
+`api/app` / `gateway` / `server` / 同层 handler / `web` / `orchestrator` / `gitops`，也不起
+子进程或直接开网络（登记在 `scripts/layer_tables/l3_protocol.py` 的 `"api/bundle.py"`）。
+它写包文件与自己选的状态根旁暂存目录，**不碰运行中的 `state.db`**——换入仍只经既有
+`storage.backup.restore_backup` 的 CLI 路径。
+
 ## 3. 同层 import 的唯一例外
 
 `api/app.py` 与 `api/gateway.py` 是同层，但 `app` 必须 import `gateway`（挂载网关）。

@@ -1,6 +1,6 @@
 # 03 · assets-settings — `web/assets/settings.py`
 
-> 层 L4 · 3,082 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[6]`、`[7]`、`[16]`
+> 层 L4 · 4,132 行 · 上游：[assets](assets.md) · 装配位置：`SECTIONS[6]`、`[7]`、`[16]`
 > 规格：[U07](../../design/issues/U07-settings.md) · [U11](../../design/issues/U11-model-panel.md) · [U12](../../design/issues/U12-model-picker.md) · [U30](../../design/issues/U30-check-update.md)
 
 ## 1. 职责
@@ -21,8 +21,8 @@
 | `DIALOGS` | 52 | 四个居中创建弹窗 |
 | `MODALS` | 261 | 派活 / 设置 / 提供商弹窗 |
 | `UPDATE_SCRIPT` | 784 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
-| `SCRIPT` | 883 | U07 + U11 + U12 + U28 脚本（审批规则编辑器在「U28：自定义审批规则」那一段） |
-| `STYLE` | — | U07-S19 / U24 / U30 / U28 / U27 的全局样式块（U27 加了 `.st-id-*` / `.st-limit-input`；U30 的 `.st-update-cmd`；U28 的规则表单隐藏规则） |
+| `SCRIPT` | 883 | U07 + U11 + U12 + U28 + U26 脚本（审批规则编辑器在「U28：自定义审批规则」那一段；导出 / 导入在「U26（issue #167）· 导出 / 导入」那一段） |
+| `STYLE` | — | U07-S19 / U24 / U30 / U28 / U27 的全局样式块（U27 加了 `.st-id-*` / `.st-limit-input`；U30 的 `.st-update-cmd`；U28 的规则表单隐藏规则；U26 的 `.st-data-path` / `.st-data-note`） |
 
 ## 3. 改这里的纪律
 
@@ -39,7 +39,7 @@
   反向注入锚点），第 3 个参数用 `arguments[2]` 取（`boot.py` 的 `onMessage` 传下
   `frame.error.message`）；失败时 `#st-note` 优先显示它，否则回退 `settingsErrorText(err)`。
   分支仍只认码；文案只进 `textContent`（服务端消息是静态句）。
-- **M5 还剩 3 个**：两个聊天开关（U29）、导出/导入（U26）。添加规则由 U28 接线、检查更新由
+- **M5 还剩 2 个**：两个聊天开关（U29）。导出/导入已由 U26 接线；添加规则由 U28 接线、检查更新由
   U30 接线、本机身份的 编辑 与 checkout 上限两行由 U27 接线，都不再有 `st-tag m5`。
 - **主题只有一个出口**：`localStorage["postel.theme"]`（只存 system/light/dark）→
   `html[data-theme]`（解析后的 dark/light）；`system` 挂 `matchMedia` change 监听。
@@ -61,9 +61,16 @@
   （`.st-row` 的 `display:flex` 会盖掉 UA 的 `[hidden]`）。旧的 `添加` disabled + `M5` 按钮已删除；
   「受保护路径」行不再说「永远询问」，改说集成门禁（`集成时人工`）。
 
+- **U26 数据段（`#st-data-export` / `#st-data-import`）复用 D05 的同一套事实**：
+  `bundle.export` / `bundle.import.inspect` / `bundle.import`；导出真的写 `.postelbundle`，导入
+  先预检、冲突要第二次点击确认、成功后只写 `<state-root>.imports/<stamp>/` 并显示
+  `postel-studio restore …` 命令（**不**在页面里说「已经恢复」）。结局只写 `#st-data-note`
+  （`data-state` / `data-path` 是验收合同），设置模块不 toast。旧 `M5` 标签与文案已摘掉。
+
 ## 4. 测试
 
 `tests/test_u07_settings.py` · `tests/test_u11_model_panel.py` · `tests/test_u12_model_picker.py` ·
 `tests/test_u28_approval_rules.py`（审批规则编辑器契约）· `tests/test_bot_create.py` ·
-`tests/test_u30_update_check.py`；真浏览器：`tools/acceptance/u07_settings.mjs` /
+`tests/test_u30_update_check.py` · `tests/test_u26_data_bundle.py`（U26 文本契约与真帧场景）；
+真浏览器：`tools/acceptance/u07_settings.mjs`（含 U26-S01…S05） /
 `u11_model_panel.mjs` / `u12_model_picker.mjs`。

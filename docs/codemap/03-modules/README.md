@@ -98,6 +98,7 @@
 | L0 | [integration](integration.md) | `src/postel_studio/storage/integration_store.py` | 304 | V05：三行集成审计 + 「提交 merged / workstream merged」的**一个**事务（不改 `storage/db.py`，schema 仍 v10） |
 | L3 | [import-agent](import-agent.md) | `src/postel_studio/importer.py` | 228 | U22：导入源读取（charter.md / AGENTS.md、256 KiB 上限、UTF-8 拒绝）+ 名字推导/撞名后缀（**只读**，不写盘） |
 | L3 | [import-agent](import-agent.md) | `src/postel_studio/api/import_rpc.py` | 145 | U22：`bot.import.inspect` / `bot.import` —— 行最后的 all-or-nothing 导入（记忆空间 → charter → 行；失败删树） |
+| L3 | [bundle](bundle.md) | `src/postel_studio/api/bundle.py` | 1 | U26：`bundle.export`（D05 备份装进 `.postelbundle` zip）/ `bundle.import.inspect`（结构化预检，零写入）/ `bundle.import`（预检通过后暂存 D05 目录 + restore 命令；不热替换活的 state.db） |
 | L3 | [submissions](submissions.md) | `src/postel_studio/submission_service.py` | 1035 | V04：提交即 squash、轮次/上限/评论/决策、评审策略四条 gate、提交 diff 与每轮增量（**不碰 api/web**，D04b 才接帧） |
 | L3 | [integration](integration.md) | `src/postel_studio/integration_service.py` | 786 | V05：维护者集成（八条 gate → CAS 前进 main → 失败回滚 → 一次性状态迁移 → V02 释放工作区），事件 `integration.started/succeeded/failed`（**不碰 api/web**） |
 | L3 | [sync](sync.md) | `src/postel_studio/sync_service.py` | 817 | V06：`fetch` / `push`——前置条件 A–L、默认分支双时刻守卫、divergence/remote-gone/auth 一律作**数据**返回、事件只带 id/sha/state（**不碰 api/web**） |
