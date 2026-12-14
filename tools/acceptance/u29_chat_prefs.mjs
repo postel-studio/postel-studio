@@ -468,7 +468,7 @@ async function main() {
         && partials.size >= 1
         && onTexts.length === onBaseline + 1
         && onFinal.length > 100 && onFinal === onSnapshots[onSnapshots.length - 1].last
-        && onFinal.includes("按停止"),
+        && onFinal.includes("故意慢一点") && onFinal.includes("停止"),
       { partialSeen, duringOn: duringOn.last.length, final: onFinal.length,
         partialSnapshots: partials.size, snapshots: onSnapshots.length });
 
