@@ -214,7 +214,10 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
         "仅本地回环",
         "已启用",
         "导出 / 导入",
-        "本地数据打包与恢复，M5 落地。",
+        "导出数据",
+        "导入数据",
+        "不含",
+        "vault",
     ):
         assert text in general, text
     # 外观是**真控件**（三段，无 disabled）
@@ -238,9 +241,9 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
     assert 'id="st-enter-to-send"' in general and 'id="st-show-tool-activity"' in general
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in general
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in general
-    # U27：本机身份的 编辑 已接线（标签摘掉）；通用面板仍有的三个 M5 标签：
-    # 两个聊天开关（U29）与 导出/导入（U26）。
-    assert general.count('class="st-tag m5"') == 3
+    # U27 把本机身份 编辑 接线、U26 把导出 / 导入 接线（标签都摘掉）；通用面板剩下的 M5 标签
+    # 只有两个聊天开关（U29）：2。
+    assert general.count('class="st-tag m5"') == 2
 
 
 def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
@@ -398,9 +401,9 @@ def test_page_m5_controls_are_really_disabled() -> None:
         offenders.append(f"<{tag} {attrs.strip()[:70]}…>")
     assert offenders == [], offenders
     # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签。
-    # U28 把审批段的 添加规则 接线（6→5），U27 把 本机身份 编辑 与 checkout 上限 接线（5→3）；
-    # 设置面板剩 3 个 M5：两个聊天开关（U29）与 导出/导入（U26）。
-    assert markup.count('class="st-tag m5"') == 3
+    # U28 把审批段的 添加规则 接线（6→5），U27 把 本机身份 编辑 与 checkout 上限 接线（5→3），
+    # U26 把 导出 / 导入 接线（3→2）；设置面板只剩 2 个 M5：两个聊天开关（U29）。
+    assert markup.count('class="st-tag m5"') == 2
     assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
     assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
     # U25：连接应用**不再是** M5 项——它有 `app.pair` 帧和弹窗，所以这里改成断言它已接线。
