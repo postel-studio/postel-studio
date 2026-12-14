@@ -785,7 +785,10 @@ def test_page_js_shows_the_server_validation_sentence() -> None:
     assert '? frame.error.message : "";' in js
     assert "done(String(code), null, detail);" in js
     # ...and saveSettings prefers it for the failure note, falling back to the code text.
-    assert 'request("settings.set", patch, function (err, data, message) {' in js
+    # The signature stays `(err, data)` (the U07 #1 reverse-injection anchor); the server's
+    # sentence is the third argument, read through `arguments[2]`.
+    assert 'request("settings.set", patch, function (err, data) {' in js
+    assert "var message = arguments[2];" in js
     assert "var detail = message ? String(message) : settingsErrorText(err);" in js
     assert 'setSettingsNote("保存失败：" + detail, "error");' in js
     # The code is still the branch key; the message is only a displayed string.

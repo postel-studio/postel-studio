@@ -1600,7 +1600,10 @@ SCRIPT: Final = (
     if (!settingsWritable || settingsSaving) { return; }
     setSettingsBusy(true);
     setSettingsNote("设置保存中…");
-    request("settings.set", patch, function (err, data, message) {
+    // U27：回调签名保持 `(err, data)` 不变——`tests/reverse_checks/web_ui.py` 的 U07 #1 注入锚点
+    // 逐字钉着这一行。服务端的静态校验句是 `onMessage` 传的第 3 个参数，用 `arguments[2]` 取。
+    request("settings.set", patch, function (err, data) {
+      var message = arguments[2];
       if (err) {
         setSettingsBusy(false);
         // U27：服务端的静态校验句（例如 checkoutLimit 的范围）优先；没有就退回按码映射的文案。

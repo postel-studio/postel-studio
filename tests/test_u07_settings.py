@@ -496,9 +496,10 @@ def test_page_saves_through_settings_set() -> None:
     """
     js = _js(_page())
     assert "function saveSettings(patch, done) {" in js
-    # U27: the callback takes the optional third `message` argument (the server's static
-    # validation sentence) so a refused range error can say what the allowed range is.
-    assert 'request("settings.set", patch, function (err, data, message) {' in js
+    # U27: the callback signature is unchanged (U07 #1's injection anchor); the server's static
+    # validation sentence is read from the third argument via `arguments[2]`.
+    assert 'request("settings.set", patch, function (err, data) {' in js
+    assert "var message = arguments[2];" in js
     # 应答替换服务端真值 + 保存中禁用 + 失败回滚
     assert 'currentSettings = data && typeof data === "object" ? data : currentSettings;' in js
     assert 'setSettingsNote("设置保存中…");' in js
