@@ -74,7 +74,7 @@ not-found 码**，不是 `ok` + `null`/`false`：
 | `INTEGRATION_BLOCKED` | 409 | 集成被 gate 拒绝（V05 新增）：提交不是 `accepted` / `main` 已动 / 不能 ff / 受保护路径 / 作者即评审。**可行动的原因在 `blockers`**（`MAIN_MOVED` / `NOT_FAST_FORWARD` / `PROTECTED_PATH_TOUCHED` / …），它们是策略数据不是错误码 | rebase + 新轮次 / 人工评审后可 |
 | `WORKTREE_BUSY` | 429 | 该 Bot 的工作区租约被一个 run 持有（D04b 新增；doc 19 §1 的名字）：`worktree.acquire` / `worktree.reset` 在租约未释放时拒绝，什么都不写 | 等 run 结束或先释放后可 |
 | `WORKTREE_DIRTY` | 409 | 工作区有未提交改动而调用方没给 `confirm:true`（D04b 新增；doc 19 §1 的显式 reset）：丢弃前必须明说要丢，盘上的字节不动 | 加 `confirm:true`（先 checkpoint）后可 |
-| `WORKTREE_LIMIT` | 429 | 超过 doc 19 §1 的检出上限（D04b 新增）：一个 workstream 最多 2 个检出（主 + 一个 fix），再要一个就是它 | 先清理 `worktrees_root` 下多余的 fix 检出 |
+| `WORKTREE_LIMIT` | 429 | 检出数到了上限。两个生产者：① doc 19 §1 的每个 workstream 最多 2 个检出（主 + 一个 fix；D04b 新增）；② **U27** 的本机全局 `checkoutLimit`（默认 8，1–64）：状态根里存活的托管 Bot checkout 达到这个数时，`worktree.acquire` / `worktree.create` / fix 检出的**新建**被拒（复用/领租约不算）。帧错误的 `message` 会写出配置的那个上限数字 | 回收/释放一个 checkout，或在 设置 → 工作区 调高 checkout 上限（下一次分配就生效） |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `PROVIDER_AUTH` | 401 | 模型提供方拒绝了密钥（探测 `/models` 收到 401/403，或本地 vault 里的密钥解不开）；**D08 新增** | 到 设置 → 模型 重新填一次密钥 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
@@ -870,8 +870,9 @@ G01 D10/Q2，故不发明该字段）。`account`：`accountId, platform, login,
 scopes, connected, connectedAt, lastUsedAt`（绝不含 `token_ref`）。`model`：`provider, modelId,
 maxContext, tools, parallelToolCalls, reasoning, images, streaming, cost?`。`settings`：
 `defaultProvider, defaultModel, defaultApprovalMode, theme, defaultReasoning, density, locale,
-timezone, chatPreferences, approvalRules`（U28 追加；盘上规则无效时读载荷另带只读的
-`approvalRulesError`，见 §4.14.9）。
+timezone, chatPreferences, approvalRules, localIdentity, checkoutLimit`（`approvalRules` U28 追加；
+`localIdentity` / `checkoutLimit` U27 追加，见 §4.14.9 / §4.14.10；盘上规则无效时读载荷另带
+只读的 `approvalRulesError`）。
 
 `message.bodyModel`（U08 追加，additive）：服务端合成的渲染模型 ——
 `{trusted, bot, parts}`，`bot` 是 `{botId, name, state}`（或 `null`），`parts[]` 是
@@ -1463,6 +1464,46 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
   `PROTECTED_PATH_TOUCHED`），不随审批规则改变。自定义审批规则只决定工具调用是否执行，不能让
   命中受保护路径的提交自动集成。审批面板的「受保护路径」行改写为写明这个真实执行点
   （`集成时人工`），不再声称审批门「永远询问」。
+
+### 4.14.10 U27 追加：本机账户 + checkout 上限（两个 settings 键 + `WORKTREE_LIMIT` 的第二个生产者）
+
+> 本节由 U27 追加；§1–§4 与 §4.14.1–§4.14.7 的既有行语义未变（§1.3 的 `WORKTREE_LIMIT` 行与
+> §4.14.1 的 `settings` 字段表补了本节的字段）。规格：
+> [`U27-local-account-checkout-cap.md`](issues/U27-local-account-checkout-cap.md)。
+
+**没有新方法、没有新错误码。** `settings.get` / `settings.set` 的载荷多两个键：
+
+| 键 | 类型 / 默认 | 写路径（`settings.set`，`INVALID_PARAMS`） | 读路径（手改坏文件） |
+|---|---|---|---|
+| `localIdentity` | `{name, color}`；默认 `{"name":"local","color":"#3ec5a8"}` | 必须是对象且**恰好** `name` + `color` 两键；`name` 为 1–32 字符、非空、无首尾空白、无 Unicode 控制字符（`Cc`）；`color` 匹配 `^#[0-9A-Fa-f]{6}$`（格式白名单，大小写原样保存）。不 trim、不换大小写、不夹紧 | 逐字段回默认：坏 `name` → `local`，坏 `color` → `#3ec5a8` |
+| `checkoutLimit` | JSON 整数，**1–64**，默认 **8** | 只接受真正的 JSON 整数（`bool` / 浮点 / 字符串 / `null` 全部拒），且 `1 ≤ n ≤ 64`；越界报错不夹紧，消息写出 `1 到 64`。失败一次写都不落 | 非法值 → 默认 8 |
+
+`localIdentity` 只存在 `<状态根>/settings.json` 里——没有远端账户、没有新文件、没有 schema 变更
+（`SettingsStore` 的 0600 原子写原样复用）。页面把 `name` 渲染进 `#st-identity`、`color` 渲染成
+色点，并在每次 `settings.get` 后重画（刷新后仍是它）。
+
+**`checkoutLimit` 是什么的界。** 它是**整个状态根**里「存活的托管 Bot checkout」总数的上限：
+`worktrees` 表里每个 checkout 一行（主检出、`<token>-wt-<n>` 追加检出、`<token>-fix-<n>` 修复检出
+都算），行状态不是 `absent` / `released` 且记录目录仍在磁盘上就计入。**不计**用户自己的主工作树 /
+绑定的仓库目录。已解绑仓库或已删除 Bot 留下的活目录**计入**（还占着盘）。它与 `工作区` 面板上面的
+「当前工作区」**不是同一个数**：后者仍是既有 S7 `worktree.list`（已绑定仓库里 git 注册且目录存在
+的条目）；没有行的旧检出被它列出但不被上限计入，已解绑仓库的残留则相反。两个口径各自不变。
+
+**消费点。** 唯一跑 `git worktree add` 的地方是 `WorktreeProvider._add_checkout`（主检出 acquire、
+`create_checkout`、`acquire_fix_checkout`、重建都走它）。它在任何 git 写之前数上面那些活行：
+`live >= limit` 就抛 `WORKTREE_LIMIT`，消息含配置的上限数字（
+`checkout limit <n> reached; release a checkout or raise the checkout limit in Settings`）。
+**只有新建**受检：复用 / 收养已在盘上的目录 / 领租约 / 重定分支不受该设置限制；把上限调到低于当前
+存量是允许的（不删任何现有 checkout，只挡住下一次新建）；用 `settings.set` 调高后**下一次**分配就
+生效（上限是每次新建时读的 settings 值，不走缓存、不需重启）。
+`workstream.allocate` 只登记分支与基线、不创建 checkout，因此**不消费**这个上限；issue 里写的
+`worktree.allocate` 在本树不存在，指的是分配路径 —— 即上面这三个帧。
+
+| 情形 | 码 |
+|---|---|
+| `settings.set`：`localIdentity` 形状/字段非法、`checkoutLimit` 非整数或越界 | `INVALID_PARAMS`（静态消息，不回显用户输入） |
+| `worktree.acquire` / `worktree.create` / fix 检出新建时活 checkout 数 ≥ `checkoutLimit` | `WORKTREE_LIMIT`（消息含上限数字；不写目录、不写 git 注册、不写行） |
+| 复用 / 收养 / `workstream.allocate` / `workspace.use` 在上限处 | 不是错误，照常允许（不新建） |
 
 ---
 

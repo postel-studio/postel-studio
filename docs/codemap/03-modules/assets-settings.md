@@ -9,6 +9,7 @@
 
 | 常量 | 页面上是什么 |
 |---|---|
+| `STYLE` | U07-S19 / U24 / U27 的全局样式（设置面板的两条全局规则 + 本机身份颜色点/编辑器 + checkout 上限输入宽） |
 | `DIALOGS` | 新建 Bot / 群聊 / 分组 / 添加仓库（U01b 的 `.modal` 语言，Q5/Q6） |
 | `MODALS` | `#dispatch-modal`（Q9）、`#settings-modal`（7 项导航 + 7 个 `.st-pane`）、`#provider-modal`（参考图 02） |
 | `SCRIPT` | U07 五个真设置 + 主题、U11 模型面板、U12 模型选择 popover、U30 检查更新 |
@@ -17,6 +18,7 @@
 
 | 符号 | 行 | 内容 |
 |---|---|---|
+| `STYLE` | — | U07-S19 / U24 / U30 / U28 / U27 的全局样式块（U27 加了 `.st-id-*` / `.st-limit-input`；U30 的 `.st-update-cmd`；U28 的规则表单隐藏规则） |
 | `DIALOGS` | 40 | 四个居中创建弹窗 |
 | `MODALS` | 249 | 派活 / 设置 / 提供商弹窗 |
 | `UPDATE_SCRIPT` | 747 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
@@ -27,6 +29,18 @@
 - **五个真设置各走各的帧**：`settings.set` / `repo.update`；记忆、工作区是读；外观只存
   `localStorage`（服务端没有这个键，别编造）。
 - **服务端是唯一真值**：应答整份替换本地副本，失败按码报错并回滚，不做乐观分叉。
+- **U27 · 本机身份与 checkout 上限**：`localIdentity`（`{name,color}`）写 `#st-identity` 文案 +
+  `#st-identity-dot` 色点，`checkoutLimit` 写 `#st-checkout-limit` 输入；两者都只从
+  `renderSettings()`（`settings.get` 应答）来、只经 `saveSettings`（`settings.set`）出去，不进
+  `localStorage`。编辑中的身份草稿不被 `renderSettings` 覆盖（失败时留在输入框里），保存成功
+  才关编辑器；打开设置面板会 `closeIdentityEditor()` 从服务端值重来。新控件全部进
+  `setSettingsBusy` 的同一把闸（断连/保存中 = disabled）。
+- **U27 · 服务端校验句**：`saveSettings(patch, done)` 的回调签名保持 `(err, data)`（U07 #1 的
+  反向注入锚点），第 3 个参数用 `arguments[2]` 取（`boot.py` 的 `onMessage` 传下
+  `frame.error.message`）；失败时 `#st-note` 优先显示它，否则回退 `settingsErrorText(err)`。
+  分支仍只认码；文案只进 `textContent`（服务端消息是静态句）。
+- **M5 还剩 3 个**：两个聊天开关（U29）、导出/导入（U26）。添加规则由 U28 接线、检查更新由
+  U30 接线、本机身份的 编辑 与 checkout 上限两行由 U27 接线，都不再有 `st-tag m5`。
 - **主题只有一个出口**：`localStorage["postel.theme"]`（只存 system/light/dark）→
   `html[data-theme]`（解析后的 dark/light）；`system` 挂 `matchMedia` change 监听。
 - **仍归 M5 的控件一律真 `disabled`**：没有 `data-wired` 的控件都带 `disabled` 与 `M5` 标签，不灰着放；

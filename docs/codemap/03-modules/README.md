@@ -14,9 +14,9 @@
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/repo.py` | 935 | git **只读**探测（子进程，含 S4 分支列表 + S5 diff + V04 的 `diff_paths`/`is_ancestor`） |
 | L0 | [gitops](gitops.md) | `src/postel_studio/gitops/worktrees.py` | 350 | git **写**操作（S7）：`worktree add` / `remove` / `prune` + V04 `squash_branch`（`commit-tree` + CAS `update-ref`）+ V07 `checkout_branch`（占位分支换到工作流分支，见 V07 D4）——写面只有这一处 |
 | L0 | [sync](sync.md) | `src/postel_studio/gitops/sync.py` | 400 | V06：**唯一**网络 git 面（`ls-remote` 探测 / `fetch` / `push --porcelain`），字面 argv + 无 force 旗标 + 凭证只进子进程环境 |
-| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1601 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/gitops/worktree_provider.py` | 1654 | V02：doc-19 工作区生命周期（acquire/release/reset、dirty/WIP、fix checkout 上限）+ 唯一 `reset --hard` 路径 |
 | L0 | [workspace-store](workspace-store.md) | `src/postel_studio/storage/workspace_store.py` | 323 | V09：`workspaces` 指针 / `workspace_moves` 移动史 / `bot_repo_grants` 授权的唯一写边界（指针与移动史一个事务；授权 fail-closed；不改 `storage/db.py`） |
-| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 495 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
+| L0 | [worktree-provider](worktree-provider.md) | `src/postel_studio/storage/worktree_store.py` | 507 | V02：`worktrees` 行的唯一写边界（租约耦合、一个 Bot 一条活跃租约、claim 幂等；不改 `storage/db.py`） |
 | L0 | [workspaces](workspaces.md) | `src/postel_studio/domain/workspaces.py` | 116 | V09：workspace/worktree 拆分的纯词汇——`min(阶梯, 授权)`、移动闭集、`WorkspaceSelection`（**无 IO**） |
 | L0 | [domain](domain.md) | `src/postel_studio/domain/permission.py` | 77 | S16：权限级别 → opencode 工具规则（纯函数，fail-closed）——⚠️ **A01 起无调用方**（原生真值表在 `runner.policy_for`） |
 | L0 | [repo-service](repo-service.md) | `src/postel_studio/domain/repos.py` | 190 | V01：仓库域词汇（`remote_kind` / `review_policy`）+ `BoundRepo` 类型化结果 + 受保护路径默认值（**无 IO**） |
@@ -107,7 +107,7 @@
 | L3 | [worktree-service](worktree-service.md) | `src/postel_studio/worktree_service.py` | 870 | V07：**一个**工作区取得路径——V03 的工作流分支 + V02 的行/租约 + S7 的 git 面；含两次就地搬家（占位分支迁移 D4、集成后交给新工作流 D6）（**不碰 api/web**） |
 | L3 | [repo-service](repo-service.md) | `src/postel_studio/repo_service.py` | 1032 | V01：仓库 bind/list/unbind + 经 PRP 适配器读 refs/tree/README/file/commits（类型化错误投影到 07 §1.3，**不碰 api/web**，D04 才接帧） |
 | L1 | [frames](frames.md) | `src/postel_studio/api/frames.py` | 165 | 帧编解码 + topic 白名单，纯函数（S18：`encode_error` 出口脱敏） |
-| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 136 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
+| L1 | [errors](errors.md) | `src/postel_studio/api/errors.py` | 142 | S18：错误码 → 用户文案的**唯一**来源 + `message` 脱敏（页面靠注入拿表） |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets/__init__.py` | 198 | C13：页面包的公开面——`render_index` 填 10 个占位符 + `error_text_json` + 断线预算常量；调用方 import 路径不变 |
 | L4 | [assets](assets.md) | `src/postel_studio/web/assets/sections.py` | 69 | C13：**唯一装配点**——`SECTIONS`（24 段，页面字节顺序）+ `INDEX_HTML = "".join(SECTIONS)`；U21b 加 `trace`，U24 加 `chat.STYLE`，U22 加 `importer` 的三段 |
 | L4 | [assets-shell](assets-shell.md) | `src/postel_studio/web/assets/shell.py` | 3267 | C13：壳——`<!doctype>`/`<head>`/CSS/token、左栏、主区网格、内核工作台、左栏渲染脚本 |
@@ -119,7 +119,7 @@
 | L4 | [assets-settings](assets-settings.md) | `src/postel_studio/web/walltime.py` | 66 | U07-S19：设置面板的日期/时间格式（纯函数，显式 epoch；locale 只选 pattern，不翻译界面） |
 | L4 | [assets-submission](assets-submission.md) | `src/postel_studio/web/assets/submission.py` | 1300 | C13：U05 提交页脚本（一个提交页 = `submission.get` 的一次投影，写后重读） |
 | L4 | [assets-motion](assets-motion.md) | `src/postel_studio/web/assets/motion.py` | 3154 | C13：U01b 壳动效（拖拽/FLIP/菜单/弹窗/右栏/toast）+ U01c 左栏元数据（状态点/计数/搜索/通知） |
-| L4 | [assets-boot](assets-boot.md) | `src/postel_studio/web/assets/boot.py` | 477 | C13：主脚本引导段 + 传输层（`send`/`request`/`connect`/`fail`）+ 收尾；三段在页面上不相邻 |
+| L4 | [assets-boot](assets-boot.md) | `src/postel_studio/web/assets/boot.py` | 484 | C13：主脚本引导段 + 传输层（`send`/`request`/`connect`/`fail`）+ 收尾；三段在页面上不相邻 |
 | L4 | [assets-trace](assets-trace.md) | `src/postel_studio/web/assets/trace.py` | 798 | U21b：轨迹面板——回合列表 + 逐步骤时间线（`thinking` 第一次可见）+ JSONL 导出（只读帧，不落盘） |
 | L4 | [import-agent](import-agent.md) | `src/postel_studio/web/assets/importer.py` | 253 | U22：导入智能体弹窗（源路径/文件/最终名字/体积/预览/固定 worker·L1 + 取消/导入；`bot.import.inspect` 去抖） |
 

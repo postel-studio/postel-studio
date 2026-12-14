@@ -57,7 +57,7 @@ Not in scope (reported here, not faked):
   "theme": null, "defaultReasoning": null,
   "density": "comfortable", "locale": "zh-CN", "timezone": "Asia/Shanghai",
   "chatPreferences": {"enterToSend": true, "showToolActivity": true},
-  "localIdentity": {"name": "local", "color": "#3EC5A8"},
+  "localIdentity": {"name": "local", "color": "#3ec5a8"},
   "checkoutLimit": 8
 }
 ```
@@ -68,7 +68,11 @@ Not in scope (reported here, not faked):
 - `checkoutLimit` is a JSON integer. It is the global upper bound on live managed Bot checkouts in
   the state root (D4).
 - Defaults: `name = "local"` (the shipped `#st-identity` sentence started with it),
-  `color = "#3EC5A8"` (the first colour of the shipped Bot avatar palette), `checkoutLimit = 8`.
+  `color = "#3ec5a8"` (the first colour of the shipped Bot avatar palette), `checkoutLimit = 8`.
+  *(Amended during implementation: the default colour is lowercase because
+  `<input type="color">` normalises its value to lowercase `#rrggbb` — a name-only save must not
+  change the stored colour string's case. The rule is otherwise unchanged and any `#RRGGBB` is
+  accepted in either case.)*
   The default cap is 8, not the prototype's literal `2`: `2` is the per-workstream cap (main + one
   fix) and stays; the largest existing real flow in the tree (the protocol-conformance run: the
   worker's fix checkout plus three task Bots' checkouts) already holds five live checkouts, so a
@@ -94,7 +98,7 @@ was sent (hex case is preserved). Messages are static and never echo the submitt
 §4.2).
 
 Read path (`settings_from_mapping`) is **fail-soft per field**: an invalid stored name degrades to
-`"local"`, an invalid stored colour to `"#3EC5A8"`, an invalid stored limit to `8`; a hand-edited
+`"local"`, an invalid stored colour to `"#3ec5a8"`, an invalid stored limit to `8`; a hand-edited
 `settings.json` must never brick the kernel (D17).
 
 ### D3 · `checkoutLimit` validation: integer, 1–64, refused not clamped
@@ -197,22 +201,24 @@ key; only the kernel-authored static sentence is displayed (via `textContent`), 
 so the note can say `checkoutLimit 必须是 1 到 64 之间的整数` instead of the generic
 `参数不合法，检查一下再试`.
 
-**M5 count.** `st-tag m5` in `web/assets/settings.py` goes from 6 to 4: the remaining M5 rows are
-流式回复, 自动加载网络图片 (U29), 添加规则 (U28) and 导出 / 导入 (U26). The two rows touched here
-lose their M5 chip and their `disabled` attributes; every control in those rows is either
-`data-wired` or carries `disabled`.
+**M5 count.** U27 removes the two `st-tag m5` chips on its own rows and their `disabled`
+attributes; every control in those rows is either `data-wired` or carries `disabled`. In the
+integrated settings page (U28 wired 添加规则, U30 wired 检查更新, U27 wired 本机身份 / checkout
+上限) the count goes from 6 before #167's slices to **3**: the remaining M5 rows are 流式回复,
+自动加载网络图片 (U29) and 导出 / 导入 (U26).
 
 ### D7 · Contract, docs and gates
 
 - `docs/design/07-api-contract.md`: the `settings` payload list in §4.14.1 gains
-  `localIdentity` / `checkoutLimit`; a new §4.14.8 records the two keys, their validation, the cap
+  `localIdentity` / `checkoutLimit`; a new §4.14.10 records the two keys, their validation, the cap
   semantics and its `WORKTREE_LIMIT` producer; the §1.3 `WORKTREE_LIMIT` row and
   `api/errors.ERROR_TEXT["WORKTREE_LIMIT"]` cover both producers (per-workstream and global).
 - `tests/protocol_cases.py`'s exact `SETTINGS` payload gains the two keys, and a
   `settings.set` refusal for a bad `checkoutLimit` is added to the protocol cases.
 - `docs/design/22-ui-parity-checklist.md`: U07-S08 / U07-S16 / U07-S19 are amended, and two new
   `spec-derived` rows `U27-S01` / `U27-S02` cite `dom:u07_settings.mjs#U27-identity` /
-  `#U27-checkout-cap`; the §1 summary gains the U27 row and the new total.
+  `#U27-checkout-cap` in the U27 appendix (§27 after the U30/U28 appendices); the §1 summary gains
+  the U27 row and the new total.
 - `tests/test_c13_page_assembly.py` hashes are recomputed for this intentional page change (the
   cut is named in the comment).
 - `tools/acceptance/u07_settings.mjs` gains the two real-behaviour checks (`U27-identity`,
@@ -265,8 +271,26 @@ lose their M5 chip and their `disabled` attributes; every control in those rows 
 
 ## 5. Red-before
 
-To be filled from the real pre-implementation failure run (kept verbatim; see the follow-up commit
-that adds the implementation).
+Measured on the baseline tree (`main` at `c0749dc`) before implementation: the two keys do not
+exist, both writes are refused as unknown keys, the three page hooks are absent and the settings
+page still carries 6 `st-tag m5` chips. Real output (run against `c0749dc` with the worktree venv;
+the Chinese refusal sentence is the shipped `settings.set 里有未知的键`):
+
+```text
+SETTINGS_KEYS: ['chatPreferences', 'defaultApprovalMode', 'defaultModel', 'defaultProvider', 'defaultReasoning', 'density', 'locale', 'theme', 'timezone']
+payload keys: ['chatPreferences', 'defaultApprovalMode', 'defaultModel', 'defaultProvider', 'defaultReasoning', 'density', 'locale', 'theme', 'timezone']
+has valid_checkout_limit: False
+has localIdentity key: False
+has checkoutLimit key: False
+merge_settings ['checkoutLimit'] -> INVALID_PARAMS settings.set 里有未知的键
+merge_settings ['localIdentity'] -> INVALID_PARAMS settings.set 里有未知的键
+st-tag m5 count: 6
+identity edit disabled M5: True
+has identity editor input: False
+has checkoutLimit input: False
+checkout M5 tag present: True
+WorktreeProvider has live_checkout_count: False
+```
 
 ## 6. Evidence
 

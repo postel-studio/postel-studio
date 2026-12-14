@@ -9,6 +9,9 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 `dict`/`list[dict]`，码只从 07 §1.3 出**：
 
 1. 纯协议词汇（caps / 参数校验 / payload 形状 / settings 合并）在 `domain/protocol.py`；
+   **U27** 的两个 settings 键（`localIdentity` / `checkoutLimit`）也只在这里写规则：
+   `valid_local_identity_name` / `valid_local_identity_color` / `valid_checkout_limit` 被
+   `merge_settings`（写）与 `settings_from_mapping`（读、逐字段 fail-soft）共用一份；
 2. 只有 D01/D03 建好、但**还没有 store**的那几张表的读写绑定在 `api/protocol_store.py`
    （spec §1.1 U-D04-1：R06 会把它吸收进 `storage/`）；
 3. 载荷构造、错误翻译各一个小文件（`protocol_payload.py` / `protocol_errors.py`）；
@@ -40,6 +43,10 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
 | `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 745/807/937/981 | settings 值 + 读时 fail-soft + 写时严格（U28：`approvalRules` 写时严格校验；坏盘值读成 `approvalRules_error` 而不是空列表） | `protocol_rpc.SettingsService` |
+| `valid_local_identity_name` | — | U27：本机身份名称（1–32 字符、strip 后非空、无首尾空白、无 `Cc` 控制字符） | `merge_settings`、`settings_from_mapping` |
+| `valid_local_identity_color` | — | U27：`#RRGGBB` 格式白名单（大小写原样保留） | `merge_settings`、`settings_from_mapping` |
+| `valid_checkout_limit` | — | U27：真实整数 1–64（显式拒绝 `bool` / 浮点 / 字符串 / `None`） | `merge_settings`、`settings_from_mapping` |
+| `LOCAL_IDENTITY_KEYS` / `DEFAULT_LOCAL_IDENTITY_NAME` / `DEFAULT_LOCAL_IDENTITY_COLOR` / `LOCAL_IDENTITY_NAME_MAX_CHARS` / `LOCAL_IDENTITY_COLOR_RE` / `CHECKOUT_LIMIT_MIN` / `CHECKOUT_LIMIT_MAX` / `DEFAULT_CHECKOUT_LIMIT` | — | U27：闭集/默认/范围各一份（默认 `local` / `#3ec5a8` / `checkoutLimit` 8、范围 1–64） | `Settings`、校验、页面、契约测试 |
 
 ## 符号表（`api/protocol_store.py`）
 
