@@ -229,7 +229,7 @@ async function setSwitch(page, id, attr, wanted) {
   }, id, wanted);
   await page.waitForFunction(([boxId, attrName, want]) => {
     const box = document.getElementById(boxId);
-    return box && !box.disabled && box.checked === want
+    return box && !box.disabled && box.checked === (want === "on")
       && document.documentElement.getAttribute(attrName) === want;
   }, { timeout: 12000 }, [id, attr, wanted ? "on" : "off"]);
   await sleepMs(150);
