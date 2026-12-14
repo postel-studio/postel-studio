@@ -703,11 +703,13 @@ def test_page_identity_and_checkout_limit_are_real_controls() -> None:
     assert save_tag is not None and 'data-wired="settings"' in save_tag.group(0)
     assert "disabled" not in save_tag.group(0)
 
-    # -- M5 count: after U28 wired 添加规则, U30 wired 检查更新 and U26 wired 导出 / 导入, the
-    #    settings modal now carries 2 chips (was 6 at the start of #167): 流式回复, 自动加载网络图片
-    #    (U29). The two rows U27 touched carry none.
-    assert markup.count('class="st-tag m5"') == 2
-    assert page.count('class="st-tag m5"') == 2
+    # -- M5 count: U29 (the last slice of #167) wired the last two switches (流式回复 /
+    #    自动加载网络图片), so after U28/U30/U26/U27/U29 the settings modal carries **zero**
+    #    `st-tag m5` chips (was 6 at the start of the issue). The two rows U27 touched carry none.
+    assert markup.count('class="st-tag m5"') == 0
+    assert page.count('class="st-tag m5"') == 0
+    for control_id in ("st-stream-replies", "st-auto-load-images"):
+        assert f'id="{control_id}"' in markup, control_id
     for text in ("流式回复", "自动加载网络图片"):
         assert text in markup, text
     assert "编辑本机账户属于 M5" not in page

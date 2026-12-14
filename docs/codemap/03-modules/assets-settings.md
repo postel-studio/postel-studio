@@ -12,7 +12,7 @@
 | `STYLE` | U07-S19 / U24 / U27 的全局样式（设置面板的两条全局规则 + 本机身份颜色点/编辑器 + checkout 上限输入宽） |
 | `DIALOGS` | 新建 Bot / 群聊 / 分组 / 添加仓库（U01b 的 `.modal` 语言，Q5/Q6） |
 | `MODALS` | `#dispatch-modal`（Q9）、`#settings-modal`（7 项导航 + 7 个 `.st-pane`）、`#provider-modal`（参考图 02） |
-| `SCRIPT` | U07 五个真设置 + 主题、U11 模型面板、U12 模型选择 popover、U30 检查更新 |
+| `SCRIPT` | U07 五个真设置 + 主题、U11 模型面板、U12 模型选择 popover、U30 检查更新、U29 的四个聊天开关（`streamReplies` / `autoLoadImages` 也写 `<html data-chat-stream|images>`） |
 
 ## 2. 符号表（`web/assets/settings.py`）
 
@@ -20,8 +20,8 @@
 |---|---|---|
 | `DIALOGS` | 62 | 四个居中创建弹窗 |
 | `MODALS` | 271 | 派活 / 设置 / 提供商弹窗 |
-| `UPDATE_SCRIPT` | 823 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
-| `SCRIPT` | 922 | U07 + U11 + U12 + U28 + U26 脚本（审批规则编辑器在「U28：自定义审批规则」那一段；导出 / 导入在「U26（issue #167）· 导出 / 导入」那一段） |
+| `UPDATE_SCRIPT` | 825 | U30：检查更新脚本——点击才发 `app.update.check`；三态结果 + 升级命令（拼进 `SCRIPT` 末尾） |
+| `SCRIPT` | 924 | U07 + U11 + U12 + U28 + U26 + U29 脚本（审批规则编辑器在「U28：自定义审批规则」那一段；导出 / 导入在「U26（issue #167）· 导出 / 导入」那一段；U29 的两个聊天开关 `st-stream-replies` / `st-auto-load-images`、`applyChatPreferences` / `currentChatPreferences` 四键、`setSettingsBusy` 同一把闸） |
 | `STYLE` | — | U07-S19 / U24 / U30 / U28 / U27 的全局样式块（U27 加了 `.st-id-*` / `.st-limit-input`；U30 的 `.st-update-cmd`；U28 的规则表单隐藏规则；U26 的 `.st-data-path` / `.st-data-note`） |
 
 ## 3. 改这里的纪律
@@ -39,12 +39,18 @@
   反向注入锚点），第 3 个参数用 `arguments[2]` 取（`boot.py` 的 `onMessage` 传下
   `frame.error.message`）；失败时 `#st-note` 优先显示它，否则回退 `settingsErrorText(err)`。
   分支仍只认码；文案只进 `textContent`（服务端消息是静态句）。
-- **M5 还剩 2 个**：两个聊天开关（U29）。导出/导入已由 U26 接线；添加规则由 U28 接线、检查更新由
-  U30 接线、本机身份的 编辑 与 checkout 上限两行由 U27 接线，都不再有 `st-tag m5`。
+- **U29 之后不再有 M5**：导出/导入（U26）、添加规则（U28）、检查更新（U30）、本机身份的 编辑 与
+  checkout 上限（U27）、聊天段两个开关（U29）全部接线；设置面板里一个 `st-tag m5` 都没有，
+  控件要么 `data-wired`，要么真 `disabled`。
+- **U29 · `chatPreferences` 四键**（`enterToSend` / `showToolActivity` / `streamReplies` /
+  `autoLoadImages`）：两个新开关与 Enter / 工具活动走同一个
+  `toggleChatPreference → saveSettings({chatPreferences: prefs})`；`applyChatPreferences` 同时写
+  `<html data-chat-stream|images>`（`repo.py` 的 MutationObserver 靠它就地更新 `.rkb-img` 占位符）。
 - **主题只有一个出口**：`localStorage["postel.theme"]`（只存 system/light/dark）→
   `html[data-theme]`（解析后的 dark/light）；`system` 挂 `matchMedia` change 监听。
-- **仍归 M5 的控件一律真 `disabled`**：没有 `data-wired` 的控件都带 `disabled` 与 `M5` 标签，不灰着放；
-  **更新面板由 U30 接线，不再有 M5**。
+- **控件要么接线，要么真 `disabled`**：没有 `data-wired`（或 `data-theme-choice`）的控件都带
+  `disabled` 与同屏原因；U07 #2 的反向注入现在摘掉 `#st-stream-replies` 的 `data-wired` 来证明这条
+  （没有任何 `M5` 标签可摘了）。
 - **U30 检查更新只在点击时查一次**：`#st-update-check` 是活按钮；没有定时器、没有加载即查。
   「已是最新」只在帧明确回答 `up-to-date` 时出现，离线/超时/被墙/HTTP 错/坏响应一律「查不到」；
   升级命令只显示、不执行；在途时按钮禁用 + `updateChecking` 守卫。
@@ -71,6 +77,7 @@
 
 `tests/test_u07_settings.py` · `tests/test_u11_model_panel.py` · `tests/test_u12_model_picker.py` ·
 `tests/test_u28_approval_rules.py`（审批规则编辑器契约）· `tests/test_bot_create.py` ·
-`tests/test_u30_update_check.py` · `tests/test_u26_data_bundle.py`（U26 文本契约与真帧场景）；
-真浏览器：`tools/acceptance/u07_settings.mjs`（含 U26-S01…S05） /
-`u11_model_panel.mjs` / `u12_model_picker.mjs`。
+`tests/test_u30_update_check.py` · `tests/test_u26_data_bundle.py`（U26 文本契约与真帧场景） ·
+`tests/test_u29_chat_prefs.py`（U29 四键契约 + 两个新开关）；
+真浏览器：`tools/acceptance/u07_settings.mjs`（含 U26-S01…S05、U29 的四个聊天开关） /
+`u11_model_panel.mjs` / `u12_model_picker.mjs` / `u29_chat_prefs.mjs`。

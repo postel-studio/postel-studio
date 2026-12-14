@@ -146,7 +146,7 @@ empty bubble until `done`, exactly like the "off" mode this slice adds. That wou
 switch a lie in both positions (and U02-S11's "appends token-by-token" row false). This slice fixes
 it in `onAssistantDelta` — `if (node.__u08Buffer === undefined) { node.__u08Buffer = ""; }` — and
 the on-path test in `tests/test_u29_chat_prefs.py` fails on the baseline for that reason (see §5
-red-before). Recorded as pitfall T138. The original contract ("on = the shipped, working streaming
+red-before). Recorded as pitfall T139. The original contract ("on = the shipped, working streaming
 behaviour") is unchanged; the baseline was wrong, not the contract.
 
 ### D4 · Image syntax: one token, four placeholder states, one `<img>` at the very end
@@ -258,9 +258,9 @@ hook, the same discipline as `window.__u08StreamView`) for acceptance/tests to p
   exactly one request and one `<img>`; a failed load shows the failed placeholder; data:,
   javascript:, localhost, 127.0.0.1, 10.x, `[::1]`, userinfo and mapped-IPv6 URLs stay `<img>`-free
   and request-free even when the switch is on.
-- `docs/design/07-api-contract.md` §4.14.8: the additive settings contract (values, defaults,
+- `docs/design/07-api-contract.md` §4.14.12: the additive settings contract (values, defaults,
   refusal rules) — no new method/topic, so `tests/protocol_cases.py`'s method table is unchanged.
-- `docs/design/22-ui-parity-checklist.md`: a new appended §25 with four `spec-derived` rows
+- `docs/design/22-ui-parity-checklist.md`: a new appended §29 with four `spec-derived` rows
   `U29-S01…S04`; U07-S19's "Streaming / auto-load-images stay disabled" sentence is amended to point
   at them. Summary counts updated.
 - `docs/codemap/` pages for `assets-chat`, `assets-repo`, `assets-settings`, `domain` / `protocol`
@@ -303,7 +303,7 @@ hook, the same discipline as `window.__u08StreamView`) for acceptance/tests to p
 | A9 | Turning the switch changes a live placeholder's state without a reload (off ↔ ready); click re-checks the setting at click time | `test:tests/test_u29_chat_prefs.py`; `dom:u29_chat_prefs.mjs#U29-S02/S03` |
 | A10 | Alt text and URLs are text-only: hostile alt (`<img onerror=…>`) stays literal text; images inside code spans/fences stay literal; image tokens work in paragraphs, list items and headings; links are unchanged | `test:tests/test_u29_chat_prefs.py` |
 | A11 | The page hashes are re-pinned in `tests/test_c13_page_assembly.py` and the comment names this slice | `test:tests/test_c13_page_assembly.py` |
-| A12 | Checklist: new §25 rows `U29-S01…S04` are `done` with resolvable proofs; U07-S19 amended; `u00_coverage.mjs` 8/8; parity gate in CI | `run:u00_coverage.mjs`; `dom:u29_chat_prefs.mjs#U29-S01…S04`; `dom:u07_settings.mjs#U07-S19` |
+| A12 | Checklist: new §29 rows `U29-S01…S04` are `done` with resolvable proofs; U07-S19 amended; `u00_coverage.mjs` 8/8; parity gate in CI | `run:u00_coverage.mjs`; `dom:u29_chat_prefs.mjs#U29-S01…S04`; `dom:u07_settings.mjs#U07-S19` |
 
 ## 4. Boundary matrix
 

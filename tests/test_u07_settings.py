@@ -387,7 +387,7 @@ def test_page_update_pane_is_a_real_opt_in_check() -> None:
 
 
 def test_page_m5_controls_are_really_disabled() -> None:
-    """**U07-S18（反向注入 U07 #2 的靶子；U29 最终修订）**：没有 M5 死控件，控件要么接线要么真 disabled。
+    """**U07-S18（U07 #2 的靶子；U29 最终修订）**：没有 M5 死控件；控件要么接线要么真 disabled。
 
     这条断言的**机制**（不是"页面里有个 disabled"）：设置面板里除 `data-wired`（接线）与
     `data-theme-choice`（外观局部偏好）之外，所有 `<button>` / `<input>` / `<select>` 都必须带

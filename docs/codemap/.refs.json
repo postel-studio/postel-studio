@@ -1110,7 +1110,7 @@
       "anchor": "var memoryBotId = null;            // 记忆面板作用的 Bot（跟左栏选择走）",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1033
+      "last_line": 1038
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1455,7 +1455,7 @@
       "anchor": "\"\"\"How many bytes `json.dumps(text)` would occupy (quotes excluded).\"\"\"",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 601
+      "last_line": 614
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1905,7 +1905,7 @@
       "anchor": "cost = len(json_escaped_char(character))",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 582
+      "last_line": 595
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1935,7 +1935,7 @@
       "anchor": "return \"•\";",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 306
+      "last_line": 323
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1950,7 +1950,7 @@
       "anchor": "function appendRichText(host, body) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1563
+      "last_line": 1580
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1965,7 +1965,7 @@
       "anchor": "subBtn.type = \"button\";",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1834
+      "last_line": 2087
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1980,7 +1980,7 @@
       "anchor": "if (frame.topic === \"run.started\") {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1917
+      "last_line": 1934
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -1995,7 +1995,7 @@
       "anchor": "if (kill[i].parentNode) { kill[i].parentNode.removeChild(kill[i]); }",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1193
+      "last_line": 1210
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2010,7 +2010,7 @@
       "anchor": "function applyRepoTab(tab) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 3142
+      "last_line": 3179
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2025,7 +2025,7 @@
       "anchor": "} else if (data && data.run && data.run.runId) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1132
+      "last_line": 1149
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2040,7 +2040,7 @@
       "anchor": "deny.textContent = \"拒绝\";",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2398
+      "last_line": 2435
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2085,7 +2085,7 @@
       "anchor": "var errNode = document.getElementById(\"code-file-error\");",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1595
+      "last_line": 1848
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2100,7 +2100,7 @@
       "anchor": "var state = u04PullStateLabel(row);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 1874
+      "last_line": 2127
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2115,7 +2115,7 @@
       "anchor": "function u04LoadSecurity() {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2277
+      "last_line": 2530
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2130,7 +2130,7 @@
       "anchor": "row.appendChild(avatar);",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2533
+      "last_line": 2786
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2145,7 +2145,7 @@
       "anchor": "// 平台的「没有 fork」）；`capability: null` = 这个绑定没声明该能力，**没有读**，于是空列表",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 2586
+      "last_line": 2839
     },
     {
       "doc": "docs/codemap/04-capabilities.md",
@@ -2190,7 +2190,7 @@
       "anchor": "function renderBodyModel(host, model, raw, options) {",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 950
+      "last_line": 967
     },
     {
       "doc": "docs/codemap/06-pitfalls/era-1-bootstrap.md",
@@ -2415,7 +2415,7 @@
       "anchor": "sent = frame",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 307
+      "last_line": 317
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",
@@ -2445,7 +2445,7 @@
       "anchor": "sent = frame",
       "anchor_shift": 0,
       "span": 0,
-      "last_line": 307
+      "last_line": 317
     },
     {
       "doc": "docs/design/issues/C09-test-races.md",

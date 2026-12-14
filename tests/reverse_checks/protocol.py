@@ -302,6 +302,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "            )",
         _target_test("test_checksum_and_integrity_refusals", file="test_u26_data_bundle"),
         "U26 #4：共享的 `_verify_files` 不再比 sha256（被改过的 transcript 会被当成有效包）",
+    ),
     # ---- U29：autoLoadImages 的缺省必须是关（issue #167）----
     (
         "postel_studio/domain/protocol.py",

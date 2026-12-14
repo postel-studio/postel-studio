@@ -151,19 +151,16 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         _target_test("test_page_saves_through_settings_set", file="test_u07_settings"),
         "U07 #1：保存不再走 settings.set（本地赋值冒充持久化）",
     ),
-    # ---- U07 #2：M5 项必须**真 disabled**，不是"看着像能点"（spec §6；清单 U07-S18）----
-    # U07-S19 把侧栏密度接成真控件了，所以靶子换成仍禁用的聊天开关「流式回复」；
-    # **U29 把流式回复也接线了**，于是靶子再换成仍禁用的「添加规则」（审批段，M5）：
-    # 注入把它的 `disabled` 摘掉、只留 M5 标签——控件仍然"长得像能开"，但没有任何效果，
-    # 这正是 D29 / Q13 明令禁止的"沉默无效"。
+    # ---- U07 #2：每个像控件的控件要么接线（`data-wired`），要么真 disabled（清单 U07-S18）----
+    # U07-S19 / U28 / U27 / U26 / U30 / U29 之后设置面板里已没有 M5 标签（U29 是最后一片）。
+    # 注入把真控件「流式回复」的 `data-wired="settings"` 摘掉：它仍然可点、却不再有任何
+    # handler——目标用例的 offenders 必须因此变红。这正是 D29 / Q13 禁止的「沉默无效」。
     (
         "postel_studio/web/assets/settings.py",
-        '                <button class="st-btn" type="button" disabled aria-disabled="true"\n'
-        '                        title="自定义审批规则属于 M5">添加<span\n',
-        '                <button class="st-btn" type="button" aria-disabled="true"\n'
-        '                        title="自定义审批规则属于 M5">添加<span\n',
+        '                  <input type="checkbox" id="st-stream-replies" data-wired="settings"\n',
+        '                  <input type="checkbox" id="st-stream-replies"\n',
         _target_test("test_page_m5_controls_are_really_disabled", file="test_u07_settings"),
-        "U07 #2：M5 控件摘掉 disabled（沉默无效，不是禁用）",
+        "U07 #2：真控件摘掉 data-wired（看起来能点却没有 handler）",
     ),
     # ---- U07s19 #1：密度必须**真的改变文档**，不能只是把一个值存起来 ----
     # 注入把写 `data-density` 的那一行删掉：控件仍会写 settings.set，服务端也存了，
@@ -352,6 +349,7 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
             file="test_u30_update_check",
         ),
         "U30 #4：脚本加载时就自动发帧（opt-in 网络变成后台检查）",
+    ),
     # ---- U29：流式回复的关模式守卫 + 网络图片的 https / 公网主机白名单（issue #167）----
     (
         "postel_studio/web/assets/chat.py",

@@ -31,7 +31,7 @@
   `renderMessage` 一次画出（同时推进 `lastSeq`）。首帧由 `render_index` 写属性，
   `web/assets/settings.py::applyChatPreferences` 实时改它——chat 模块不依赖设置模块。
   **Q03 回归已修**：`onAssistantDelta` 现在在首帧把 `node.__u08Buffer` 初始化为 `""`；否则
-  `flushStreamDeltas` 的 `undefined → 跳过` 会让"流式开"在 done 之前什么都不画（见 T138）。
+  `flushStreamDeltas` 的 `undefined → 跳过` 会让"流式开"在 done 之前什么都不画（见 T139）。
 - **U29 的图片占位符不在本文件**：`u29ImageNode` / `u29LoadImage` 在 `assets-repo.md` 的
   `SCRIPT`（唯一的 Markdown 渲染器 `u04RenderMarkdown` 所在处）；这里只有 `.rkb-img*` 的样式。
 - **状态文案来自 run/session 状态**，绝不从 Bot 名字推（Q22/D7）。

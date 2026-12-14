@@ -1752,7 +1752,7 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         "INVALID_PARAMS",
         "§4.14.10",
     ),
-    # U29 §4.14.12: `chatPreferences` is one four-key object; an old two/three-key object is refused.
+    # U29 §4.14.12: `chatPreferences` is one four-key object; an old 2/3-key object is refused.
     Refusal(
         "settings.set",
         {"chatPreferences": {"enterToSend": True, "showToolActivity": True, "streamReplies": True}},
