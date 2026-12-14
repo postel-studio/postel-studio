@@ -356,7 +356,14 @@ def create_app(
                 hub.publish("workspace.moved", dict(payload))
 
     worktree_provider = WorktreeProvider(
-        worktree_store, worktrees_root=worktrees_root(), emit=workspace_event
+        worktree_store,
+        worktrees_root=worktrees_root(),
+        emit=workspace_event,
+        # U27: the global checkout cap is a **settings** value read fresh at every mint, so a
+        # `settings.set {checkoutLimit}` applies to the next allocation with no restart. The
+        # provider is the only place that runs `git worktree add`; see
+        # `WorktreeProvider._add_checkout`.
+        checkout_limit=lambda: settings_store.read().checkout_limit,
     )
     workspace_runtime = WorkspaceLifecycle(
         worktree_provider,

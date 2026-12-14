@@ -86,6 +86,10 @@ REPO_NOT_BOUND: Final = "REPO_NOT_BOUND"
 BAD_BASE_REF: Final = "BAD_BASE_REF"
 PATH_OUTSIDE_ROOT: Final = "PATH_OUTSIDE_ROOT"
 WORKTREE_CONFLICT: Final = "WORKTREE_CONFLICT"
+#: 07 §1.3's 429 name for "the checkout count is at its limit". D04b registered it for the
+#: per-workstream fix cap; U27's global `checkoutLimit` is its second producer. Raised from
+#: :meth:`WorktreeProvider._add_checkout` **before** any git write.
+WORKTREE_LIMIT: Final = "WORKTREE_LIMIT"
 ADAPTER_UNAVAILABLE: Final = "ADAPTER_UNAVAILABLE"
 INTERNAL: Final = "INTERNAL"
 NOT_SUPPORTED: Final = "NOT_SUPPORTED"
@@ -123,6 +127,11 @@ MSG_REBRANCH_DIRTY: Final = "the checkout has uncommitted changes and cannot mov
 MSG_GIT_REFUSED: Final = "git refused the worktree operation"
 MSG_GIT_UNAVAILABLE: Final = "the git executable is not available"
 MSG_GIT_TIMEOUT: Final = "the git command timed out"
+#: U27: the message must name the configured limit (D5). `.format(limit=…)` fills the number; the
+#: sentence itself is static and never echoes user input.
+MSG_CHECKOUT_LIMIT: Final = (
+    "checkout limit {limit} reached; release a checkout or raise the checkout limit in Settings"
+)
 
 # ---------------------------------------------------------------------------
 # Shape validation (ids never reach a path or an argv without one of these)
@@ -317,6 +326,8 @@ class WorktreeStateStore(Protocol):
 
     def list_for_repo(self, repo_id: str) -> list[WorktreeRecord]: ...
 
+    def list_all(self) -> list[WorktreeRecord]: ...
+
     def list_for_bot_repo(self, repo_id: str, bot_id: str) -> list[WorktreeRecord]: ...
 
     def list_for_bot(self, bot_id: str) -> list[WorktreeRecord]: ...
@@ -432,17 +443,53 @@ class WorktreeProvider:
         worktrees_root: Path,
         clock: Callable[[], float] | None = None,
         emit: Callable[[str, Mapping[str, object]], None] | None = None,
+        checkout_limit: Callable[[], int] | None = None,
     ) -> None:
         self._store = store
         self._worktrees_root = worktrees_root
         self._clock = clock if clock is not None else _default_clock
         self._emit_sink = emit
+        self._checkout_limit = checkout_limit
 
     # -- layout ------------------------------------------------------------
     @property
     def worktrees_root(self) -> Path:
         """The configured root (as given; not resolved)."""
         return self._worktrees_root
+
+    # -- U27: the global live-checkout cap ---------------------------------
+    def live_checkout_count(self) -> int:
+        """U27: how many **live managed** checkouts the state root holds right now (D4).
+
+        A row counts when its state is neither ``absent`` nor ``released`` and its recorded
+        directory still exists. That includes primary, additional and fix checkouts alike, and
+        excludes the user's own working tree (never a row). Rows of an unbound repo or a deleted
+        Bot still count while the directory is there; a row-less legacy checkout is not counted.
+        """
+        return sum(1 for record in self._store.list_all() if self._record_is_live(record))
+
+    @staticmethod
+    def _record_is_live(record: WorktreeRecord) -> bool:
+        if record.state in ("absent", "released"):
+            return False
+        try:
+            return Path(record.path).is_dir()
+        except OSError:  # pragma: no cover - an unreadable path is not a live checkout
+            return False
+
+    def _check_checkout_limit(self) -> None:
+        """U27: refuse a new mint at/above the injected limit, before any git write (D5).
+
+        ``checkout_limit`` is read fresh on every call (the composition root passes
+        ``lambda: settings_store.read().checkout_limit``), so a `settings.set` takes effect on the
+        next allocation without a restart. ``None`` means the caller did not inject one (direct
+        unit construction) and no cap applies.
+        """
+        if self._checkout_limit is None:
+            return
+        limit = self._checkout_limit()
+        if self.live_checkout_count() >= limit:
+            raise WorktreeProviderError(WORKTREE_LIMIT, MSG_CHECKOUT_LIMIT.format(limit=limit))
 
     def layout_path(self, repo_id: object, bot_token: object) -> Path:
         """``<root>/<repo_id>/<bot_token>``, validated and symlink-safe. Never creates anything."""
@@ -1237,7 +1284,13 @@ class WorktreeProvider:
         branch: str,
         base_sha: str,
     ) -> None:
-        """Create the linked worktree, refusing a branch another worktree already owns."""
+        """Create the linked worktree, refusing a branch another worktree already owns.
+
+        U27: the global checkout cap is checked **first**, before any git command — every mint
+        (primary acquire, ``create_checkout``, ``acquire_fix_checkout``, recreation) calls this
+        one method, so no allocation frame can bypass the cap. Reuse/adopt/retarget never call it.
+        """
+        self._check_checkout_limit()
         if _branch_checked_out_elsewhere(entries, branch, path):
             raise WorktreeProviderError(WORKTREE_CONFLICT, MSG_TARGET_OCCUPIED)
         try:

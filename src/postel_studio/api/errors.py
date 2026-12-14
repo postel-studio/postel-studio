@@ -70,7 +70,13 @@ ERROR_TEXT: Final[dict[str, str]] = {
     # 所以"别人在用""里面有你的改动""检出数到顶"是三件不同的事，用三个码而不是一个 409。
     "WORKTREE_BUSY": "这个 Bot 的工作区正被一个运行占用，等它结束或先释放再操作",
     "WORKTREE_DIRTY": "工作区里有未提交的改动，丢弃前需要明确确认（先做 WIP checkpoint）",
-    "WORKTREE_LIMIT": "这个工作流已经有主检出和一个额外检出，到了 doc 19 §1 的上限",
+    # U27: the code now has two producers — the frozen per-workstream cap (main + one fix) and the
+    # global `checkoutLimit` setting. The by-code sentence must be true for both; the frame's
+    # `message` names the configured global limit's number.
+    "WORKTREE_LIMIT": (
+        "检出数到了上限：单个工作流最多 2 个检出（主 + 一次修复），或本机 checkout 总数到了设置里"
+        "的上限；先回收一个，或在设置里调高 checkout 上限"
+    ),
     "INTERNAL": "内核处理失败，请查看启动它的终端",
 }
 
