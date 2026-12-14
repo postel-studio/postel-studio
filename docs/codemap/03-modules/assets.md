@@ -52,7 +52,7 @@ print(hashlib.sha256(INDEX_HTML.encode()).hexdigest())"
 | 17 | [boot](assets-boot.md) | `TAIL` | 471 | 18049–18053 | `connect(...)` 调用、`</script></body></html>` |
 | 18 | [import-agent](import-agent.md) | `STYLE` / `DIALOGS` / `SCRIPT` | 253 | —（U22 新增） | 导入智能体弹窗：样式 / `#import-modal` 标记 / 去抖预览与单个写帧 |
 
-`sections.py:16` 是 `SECTIONS`，`sections.py:37` 是 `INDEX_HTML`；`__init__.py` 只保留
+`sections.py:28` 是 `SECTIONS`，`sections.py:69` 是 `INDEX_HTML`；`__init__.py` 只保留
 `render_index` / `error_text_json` / 四个常量与 re-export，调用方一行都不用改：
 
 ```python

@@ -39,14 +39,15 @@ U02 是第一条有用户可见会话的切片，没有这个接线它就无法�
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
-| `ADAPTER_UNAVAILABLE` | 80 | 07 §1.3 已登记的码：这条 run 起不来（与 D04 用同一个） |
-| `MSG_NO_PROVIDER` | 82 | 静态文案，不含路径 / 凭据 / 栈 |
-| `APPROVAL_TIMEOUT_SECONDS` | 86 | `600.0`：一次 `ask` 最多停 10 分钟（人能答完，worker 线程不会被永久占住） |
-| `NativeRunFactory` | 89 | `RunFactory` 的实现；构造参数 `config` / `provider_factory` / `park` / `limits` / `approval_timeout_seconds` / `audit_factory` |
-| `NativeRunFactory.config` | 135 | 解析后的 `ProviderConfig`（不暴露 secret，`repr=False`） |
-| `NativeRunFactory.build(spec)` | 140 | `RunSpec` → `(LoopRuntime, RunRequest)`；真 R04 工具清单、R05 门与 park、A01 的 provider 解析 |
-| `NativeRunFactory._provider(model)` | 270 | 注入缝优先，其次 `runner.build_provider`；失败如实抛 `RunStartError` |
-| `_history(spec)` | 285 | `spec.history` → 运行时消息（丢空正文、只留 user/assistant/system） |
+| `ADAPTER_UNAVAILABLE` | 82 | 07 §1.3 已登记的码：这条 run 起不来（与 D04 用同一个） |
+| `MSG_NO_PROVIDER` | 84 | 静态文案，不含路径 / 凭据 / 栈 |
+| `APPROVAL_TIMEOUT_SECONDS` | 88 | `600.0`：一次 `ask` 最多停 10 分钟（人能答完，worker 线程不会被永久占住） |
+| `NativeRunFactory` | 91 | `RunFactory` 的实现；构造参数 `config` / `provider_factory` / `park` / `limits` / `approval_timeout_seconds` / `audit_factory` / `resolver` / `record_model` / `record_input` / **`approval_rules`**（U28） |
+| `NativeRunFactory.config` | 140 | 解析后的 `ProviderConfig`（不暴露 secret，`repr=False`） |
+| `NativeRunFactory.build(spec)` | 145 | `RunSpec` → `(LoopRuntime, RunRequest)`；真 R04 工具清单、R05 门与 park、A01 的 provider 解析 |
+| `NativeRunFactory._custom_rules` | 207 | U28：每次 `build()` 调一次 `approval_rules` 闭包（当前 settings 里的规则）；坏盘值（`ApprovalRulesInvalidError`）→ `RunStartError("INVALID_PARAMS", MSG_APPROVAL_RULES_INVALID)`，**不缓存、不静默忽略** |
+| `NativeRunFactory._provider(model)` | 284 | 注入缝优先，其次 `runner.build_provider`；失败如实抛 `RunStartError` |
+| `_history(spec)` | 299 | `spec.history` → 运行时消息（丢空正文、只留 user/assistant/system） |
 
 装配出来的对象（都在下游模块里，本模块只负责接线）：
 
@@ -57,7 +58,7 @@ U02 是第一条有用户可见会话的切片，没有这个接线它就无法�
 | `RuleApprovalGate` + `approval_path_resolver` | R05 `runtime/approvals.py` | 路径收敛 + 按 Bot 权限/审批模式求值；`confirm` 在决策后重解一次（TOCTOU） |
 | `InMemoryApprovalPark` | R05，**由 `app.py` 注入** | `run.approve` 与 run 必须共用同一个 park（一条通道两个方向，D9） |
 | `RunAudit` | A01 `runner.py` | 工具调用落 `audit.jsonl`（`audit.list` 读的那份）；失败只记日志、不失败 run |
-| `policy_for(permission, approval_mode)` | A01 `runner.py` | 权限阶梯 + 审批模式 → 有序的 R05 策略；**未知权限 fail-closed**（`never`） |
+| `policy_for(permission, approval_mode, custom_rules)` | A01 `runner.py` | 权限阶梯 + 审批模式 + **U28 自定义规则** → 有序的 R05 策略；自定义 deny/ask 收紧内置放行，allow 不覆盖内置拒绝；**未知权限 fail-closed**（`never`，不应用自定义规则） |
 | `DEFAULT_LIMITS` | D04 `api/runs.py` | 轮次/令牌/墙钟上限（M1 的数字，R08 再按 Bot 覆盖） |
 
 ## 关键决策与理由
@@ -107,6 +108,11 @@ U02 是第一条有用户可见会话的切片，没有这个接线它就无法�
 | `…::test_u02_native_run_factory_fails_honestly_without_a_provider` | 没凭据 → `RunStartError(ADAPTER_UNAVAILABLE)`，不是空答案 |
 | `…::test_u02_shipped_app_streams_text_and_a_tool_card` | **shipped** `create_app()`（不注入 factory）+ 本地真 HTTP/SSE provider → 至少两帧 delta、一条 `thread.message.done`、终态 `done`、答案逐字相等 |
 | `…::test_u02_shipped_app_reports_a_run_without_a_provider` | 没有 provider → `failed`，没有 `thread.message.done` |
+
+U28 起 `build()` 的审批策略多一段：`api/app.py` 注入的 `approval_rules` 闭包在**每次 build** 读
+`SettingsStore.read()`，所以下一个 run 看到新规则、不用重启；盘上 `approvalRules` 无效时 build 抛
+`RunStartError(INVALID_PARAMS)`（`RunsService.execute` 保留这个码与 message，不再压成
+`ADAPTER_UNAVAILABLE`）。测试：`tests/test_u28_approval_rules.py`。
 
 端到端那一层由 `tools/acceptance/u02_chat.mjs` 覆盖：它起**真的** `postel-studio serve`（不注入
 任何 factory）与一个真 SSE provider 子进程，在真 Chrome 里把工具卡、审批卡、停止、刷新、重连

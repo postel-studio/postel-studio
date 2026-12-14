@@ -22,8 +22,15 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `require_permission` | 439 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
-| `bounded_bytes` | 523 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `APPROVAL_RULE_EFFECTS` | 139 | U28：`allow / deny / ask`（引擎 vocabulary 是 `always_allow / require_approval / deny`） | `parse_approval_rules` |
+| `APPROVAL_RULE_CATEGORIES` | 140 | U28：`fs / exec / git` 闭集 | `parse_approval_rules` |
+| `APPROVAL_RULES_MAX` | 141 | U28：最多 50 条规则 | `parse_approval_rules` |
+| `ApprovalRulesInvalidError` | 150 | U28：盘上 `approvalRules` 无效；`approval_rules_for_run` 抛它，run 以 `INVALID_PARAMS` 失败 | `runner`、`api/native_runs` |
+| `ApprovalRuleSpec` | 159 | U28：一条自定义审批规则（`effect` + 四个匹配器，纯 L0 数据） | `parse_approval_rules`、`runner._approval_rule_for` |
+| `require_permission` | 493 | `L3/L4` → `NOT_SUPPORTED`，其它非法 → `INVALID_PARAMS` | bots handler |
+| `bounded_bytes` | 577 | UTF-8 安全截断 + `TRUNCATION_MARKER` | 工具输出事件、README |
+| `parse_approval_rules` | 905 | U28：`approvalRules` 的唯一校验器（读写共用、all-or-nothing） | `settings_from_mapping`、`merge_settings`、测试 |
+| `approval_rules_for_run` | 926 | U28：下一个 run 的自定义规则；带错误时抛错（不静默忽略） | `api/app.py` 的闭包 |
 | `PAGE_SIZE_MAX` / `MESSAGE_MAX_CHARS` / `MENTIONS_MAX` | 42/47/54 | D04 冻结的 caps：页 100、正文 200k 字符、mention 10 | 全部 handler、契约测试 |
 | `TOOL_OUTPUT_MAX_BYTES` / `TREE_MAX_ENTRIES` / `README_MAX_BYTES` | 58/68/69 | 工具输出 1 MiB、tree 1000 项、README 256 KiB | 事件映射、`repo.*` |
 | `THREAD_KINDS` / `RUN_STATES` / `RUN_ACTIVE` / `APPROVAL_MODES` / `SETTINGS_KEYS` | 115/123/126/130/140 | 四个闭集（与 D01/D03 的 CHECK 对齐）+ settings 键 | store、handler |
@@ -32,7 +39,7 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 | `require_ref` / `require_thread_kind` / `thread_target` | 218/229/237 | ref 形状（复用 `domain.models.ref_name_ok`）、线程 kind、三选一目标 | threads/repo handler |
 | `BOT_PAYLOAD_FIELDS` / `bot_payload` | 325/341 | v10 Bot 载荷（恰好 12 字段） | `protocol_rpc` |
 | `REPO_PAYLOAD_FIELDS` / `repo_payload` | 360/380 | D04 repo 载荷（16 字段，含能力位） | `repo_rpc` |
-| `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 409/425/428/446 | settings 值 + 读时 fail-soft + 写时严格 | `protocol_rpc.SettingsService` |
+| `Settings` / `DEFAULT_SETTINGS` / `settings_from_mapping` / `merge_settings` | 745/807/937/981 | settings 值 + 读时 fail-soft + 写时严格（U28：`approvalRules` 写时严格校验；坏盘值读成 `approvalRules_error` 而不是空列表） | `protocol_rpc.SettingsService` |
 
 ## 符号表（`api/protocol_store.py`）
 
@@ -82,19 +89,19 @@ D04 的协议核心：把 doc 18 §5 里**已有服务支撑**的那一半方法
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `SubmissionLink` | 200 | **U05-S20**：组合根注入的 `(repoId, botId) → submissionId` 读；审批卡载荷的提交上下文只从它来（没 wiring = 永远 `null`，不猜） | `RunsService` |
-| `RunsService` | 227 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
-| `RunsService.approve` | 333 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
-| `RunsService._decide` | 396 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
-| `RunsService.session_get` | 436 | 最新 session 行；**未知 `threadId` → `INVALID_PARAMS`**（C11 / 07 §1.2），已知会话无 session 行仍回 `null` | 帧 |
-| `RunsService.send` | 452 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
-| `RunsService.execute` | 609 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
-| `RunsService._drive` | 660 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；`run.started.createdAt` 取**事件行**的时钟（C11：直播与重放同一个值，D06 F4）；恰好一个终态 | `execute` |
-| `RunsService._submission_id_for` | 877 | **U05-S20**：审批时这个 run 已有的活跃提交 id；没有 repo 不查、查失败按 `null`（绝不给卡片造一个 id） | `_drive` |
-| `RunsService._finish` | 894 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
-| `RunsService._fail_run` | 968 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
-| `RunsService._cancel` | 985 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
-| `RunsService._spec_for` | 999 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
+| `SubmissionLink` | 201 | **U05-S20**：组合根注入的 `(repoId, botId) → submissionId` 读；审批卡载荷的提交上下文只从它来（没 wiring = 永远 `null`，不猜） | `RunsService` |
+| `RunsService` | 228 | `run.*` / `session.get` / `thread.send` / `thread.interrupt` / `run.approve` | providers |
+| `RunsService.approve` | 334 | 帧 → R05 park 的决策：校验、跨线程 decide、落 `approvals`、发 `approval.resolved`、`waiting_approval→running` | 帧 |
+| `RunsService._decide` | 397 | 在**迭代中的 loop** 上调度 `park.decide_by_id`，网关线程等结果（future 不跨线程 set） | `approve` |
+| `RunsService.session_get` | 437 | 最新 session 行；**未知 `threadId` → `INVALID_PARAMS`**（C11 / 07 §1.2），已知会话无 session 行仍回 `null` | 帧 |
+| `RunsService.send` | 453 | 落用户消息 + `queued` run，立即应答，后台执行 | 帧 |
+| `RunsService.execute` | 610 | worker：迁移 `running`、建 session、发 `workspace.updated`、建 runtime | 线程 |
+| `RunsService._drive` | 667 | **先落事件行再发布**；`ask` → `waiting_approval` + `approval.requested`；`run.started.createdAt` 取**事件行**的时钟（C11：直播与重放同一个值，D06 F4）；恰好一个终态 | `execute` |
+| `RunsService._submission_id_for` | 884 | **U05-S20**：审批时这个 run 已有的活跃提交 id；没有 repo 不查、查失败按 `null`（绝不给卡片造一个 id） | `_drive` |
+| `RunsService._finish` | 901 | 助手消息 + usage + 终态迁移 + 丢弃本 run 的 pending ask + 幂等 terminal `run.updated` | `_drive` |
+| `RunsService._fail_run` | 975 | 运行时没起来（无 provider / 工厂失败）也留下 `run.error` 事件并诚实失败 | `execute` |
+| `RunsService._cancel` | 992 | `queued` 同步迁移；`running`/parked 通过迭代中的 loop 调 `runtime.abort`（协作式，R05 的 park 随之失败） | cancel / interrupt |
+| `RunsService._spec_for` | 1006 | 解析 Bot、provider/model（D04a 映射）、charter、历史、工作区、R05 的 park | `execute` |
 | `DEFAULT_LIMITS` / `HISTORY_LIMIT` | 92/101 | 一次 run 的硬上限（M1 数字）与回放历史条数 | `_spec_for` |
 | `EventPublisher` / `NullPublisher` | 131/139 | hub 的发布面（`EventHub` 结构满足）+ 无 hub 时静默 | `RunsService` |
 | `RunSpec` / `RunFactory` | 147/182 | 组合根注入的 run 组装接缝（A01 生产实现；测试注入 fake provider）；`RunSpec.park` 把 R05 的 park 交给 loop | `app.create_app` |
@@ -254,6 +261,19 @@ D04/D04b 的**表面**由 D06 守住，它不重写上面那些按组用例：�
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `BOT_PRESET_FIELDS` | 585 | `bot.presets` 单项的字段清单（契约测试按它断言精确集合） | `bot_presets_payload`、conformance |
-| `bot_presets_payload()` | 594 | 预设表 → 帧载荷（`BOT_PRESETS` 的唯一投影） | `BotsService.presets` |
-| `optional_bot_role(params, field="role")` | 614 | 可选 role → `str \| None`；给了非法值 → `INVALID_PARAMS` | `BotsService.create/update`、`api/bots.py` |
+| `BOT_PRESET_FIELDS` | 639 | `bot.presets` 单项的字段清单（契约测试按它断言精确集合） | `bot_presets_payload`、conformance |
+| `bot_presets_payload()` | 648 | 预设表 → 帧载荷（`BOT_PRESETS` 的唯一投影） | `BotsService.presets` |
+| `optional_bot_role(params, field="role")` | 668 | 可选 role → `str \ | None`；给了非法值 → `INVALID_PARAMS` | `BotsService.create/update`、`api/bots.py` |
+
+## U28 追加（issue #167）：`approvalRules`
+
+- `SETTINGS_KEYS` 多了 `approvalRules`；`Settings.approval_rules` / `approval_rules_error` 是它的
+  两个字段。`to_payload()` 把错误作为只读 `approvalRulesError` 发给页面；`to_storage()` 把它去掉
+  （不落盘）。
+- `parse_approval_rules` 是唯一校验器（读写共用）。写路径（`merge_settings`）违规 →
+  `INVALID_PARAMS` 且整组不生效；读路径（`settings_from_mapping`）违规 → 规则为空 **且**
+  `approval_rules_error` 有值（all-or-nothing，不部分应用）。盘上有错误时，不带 `approvalRules`
+  的 `settings.set` 被拒——坏值不能被别的写悄悄抹掉；合法数组（含 `[]`）清错。
+- `approval_rules_for_run` 在错误时抛 `ApprovalRulesInvalidError`；`runner` / `api/native_runs`
+  把它变成 run 的 `INVALID_PARAMS` 失败。消费顺序见 `runner.policy_for` 与 07 §4.14.9。
+- 详见 [U28 规格](../../design/issues/U28-custom-approval-rules.md)。

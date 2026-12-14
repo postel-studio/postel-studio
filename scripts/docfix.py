@@ -972,7 +972,12 @@ def tables(root: Path, *, check: bool) -> int:
             heading = HEADING.match(line)
             if heading is not None:
                 match = HEADING_PY.search(line) or HEADING_PY_TOKEN.search(line)
-                current_file = _resolve_page_file(root, match.group(1)) if match else None
+                # Same rule as gate-docs' `check_module_symbol_tables`: a section heading
+                # without a `.py` keeps the file named by the module page's heading (most
+                # pages say `# runner.py — ...` and `## 2. 符号表`, not a `.py` on every
+                # section). Resetting here made their symbol tables permanently "unresolved".
+                if match is not None:
+                    current_file = _resolve_page_file(root, match.group(1))
                 position += 1
                 continue
             if not line.strip().startswith("|") or not _is_table_start(lines, position):

@@ -23,7 +23,6 @@ S3 起这里还负责**构造并注入**业务能力：`RepoStore` + `Repository
 | （局部）`worktrees = WorktreeService(store, bot_store)` | 72 | S7：`worktree.acquire` / `list` / `release` 的实现（**不落库**，事实源是 git） | `gateway.Providers` |
 | （局部）`close_stores()` | 86 | **S15/U10**：`app.state.close_stores`——先 `orchestrator.wait_idle()` 再逐个关闭 5 个 store；`server._run` 的 `finally` 调用（lifespan=off，不能用 on_event） | `server._run` |
 | `gateway.Providers(…)`（68 个注入字段；D04 加了 40 个 RPC provider，U22 加了 `bot_import_inspect` / `bot_import`，U25 加了 `app_pair`，U30 加了 `app_update_check`） | 500 | 注入给网关（**唯一**构造点；S8 加了 `bot_create` / `bot_set_permission` 两个） | `gateway.install` |
-
 ### D04 追加的构造（RPC 核心）
 
 `create_app` 多了五个可注入参数（组合根接缝）：`run_factory`（A01 生产实现；D04 测试注入真

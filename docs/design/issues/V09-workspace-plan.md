@@ -36,7 +36,7 @@ listed first.
 | 1 | one worktree row per `(repo, bot)` | `src/postel_studio/storage/db.py::_V9_INDEX_DDL` (`worktrees_repo_bot`; **v13 drops it** — §11) |
 | 2 | one active lease per Bot, globally | `src/postel_studio/storage/db.py:692` (`worktrees_active_lease_per_bot`) |
 | 3 | V07's row follows the Bot's current workstream | [19](../19-repo-domain.md) §1; [V07](V07-worktree-wiring.md) D6 |
-| 4 | the workspace is fixed when the run is built | `src/postel_studio/runtime/contract.py:122` (`WorkspaceRef`); built at `src/postel_studio/api/native_runs.py:177` and `src/postel_studio/runner.py:513` |
+| 4 | the workspace is fixed when the run is built | `src/postel_studio/runtime/contract.py:122` (`WorkspaceRef`); built at `src/postel_studio/api/native_runs.py:182` and `src/postel_studio/runner.py:578` |
 | 5 | the tool registry binds one root at construction | `src/postel_studio/runtime/tools/registry.py:224` (`ToolRegistry`), `:241` (`root = Path(workspace).resolve()`) |
 | 6 | one active run per Bot | `src/postel_studio/storage/db.py:356` (`runs_active_per_bot`) — **do not touch it**; it is what makes "one workspace at a time" true |
 
@@ -44,7 +44,7 @@ listed first.
 
 **(a) A chat run's root is not a worktree at all — it is the Bot's memory directory.**
 `RunsService._spec_for` builds the spec with `workspace = ensure_memory_space_for_id(...)` and
-`workspace_branch="memory"` (`src/postel_studio/api/runs.py:973`); only the M3 *task* path
+`workspace_branch="memory"` (`src/postel_studio/api/runs.py:1048`); only the M3 *task* path
 gets a checkout (`src/postel_studio/orchestrator.py:426`). Consequences:
 
 - the user's "avoid `cd`" cannot even be attempted today: tools are confined to the root
@@ -64,7 +64,7 @@ re-deriving exactly that path. Dropping the unique index alone would therefore c
 all want the same directory**. V09 changes the layout (§2 D7.3), not just the index.
 
 **(c) The `workspace.*` lifecycle events have no sink today.**
-`src/postel_studio/api/app.py:250` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
+`src/postel_studio/api/app.py:276` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
 without `emit=`, so `workspace.acquired` / `released` / `reset` / `dirty` are emitted into `None`.
 An audit of moves cannot be built on events that are currently discarded.
 
@@ -191,8 +191,8 @@ registries, swapped behind two facades.**
 |---|---|---|
 | turn/token/wall-clock budgets | `RunRequest.limits` + the session's `self._limits` | never touched by a move |
 | tool output cap | registry constructor state, fed from `limits.max_tool_output_bytes` (`ToolRegistry.from_request`) | re-read from the same `Limits` object |
-| the audit trail | the injected `RunAudit` instance (`runner.py:304`) | the **same** instance is passed to the new registry; `entries` stays one list, `audit.jsonl` one file |
-| the approval park | constructed by the session, not the registry (`runner.py:501`; `native_runs.py` passes `self._park`) | outside the move entirely |
+| the audit trail | the injected `RunAudit` instance (`runner.py:362`) | the **same** instance is passed to the new registry; `entries` stays one list, `audit.jsonl` one file |
+| the approval park | constructed by the session, not the registry (`runner.py:564`; `native_runs.py` passes `self._park`) | outside the move entirely |
 | usage / retry counters / cancellation | the loop (`LoopRuntime`) | the loop is never rebuilt |
 | the model transcript | the loop's accumulated messages | never rebuilt |
 
@@ -236,9 +236,9 @@ and V02 D7 make reset explicit and confirmation-gated; a move is not a licence t
 
 - `bots.permission` is **one ladder per Bot** (`db.py::_V10_BOTS_DDL`); there is no per-repo
   permission column anywhere in the schema.
-- `policy_for(permission, approval_mode)` (`src/postel_studio/runner.py:249`) derives the approval
+- `policy_for(permission, approval_mode)` (`src/postel_studio/runner.py:280`) derives the approval
   policy from that single ladder. Its L2 rule makes any command matching
-  `PUSH_ORIGIN_PATTERN` (`runner.py:246`, `git push origin …`) `always_allow`.
+  `PUSH_ORIGIN_PATTERN` (`runner.py:256`, `git push origin …`) `always_allow`.
 - The per-repo facts that exist — `repos.review_policy`, `repos.protected_paths_json`
   (`db.py::_V9_REPOS_DDL`) — are consumed only by the submission/review gate
   (`submission_service.SubmissionService._policy_for`), never by the tool policy.
@@ -518,12 +518,12 @@ point at.
 | # | Thing to check | Answer in this plan |
 |---|---|---|
 | 1 | every query that filters by `repo_id` assuming one Bot ↔ one repo | Only `BotStore.list_for_repo` (`db.py:2049`) treats `bots.origin_repo_id` as ownership — it is a *roster* (api/bots.py:148), and `origin_repo_id` is documented as a legacy hint. **No query change in V09.** `worktree.list {repoId}` now returns several rows for one Bot, which is correct. U04's repo view will not show a Bot that only *visits* the repo; that is a product follow-up, not a correctness bug (§7). |
-| 2 | the audit trail needs the worktree each tool call ran in | `RunAudit.record` writes `botId`+`permission` and no worktree (`runner.py:304`). V10 adds `worktreeId` to the registry's constructor state and to the audit row; because the registry is rebuilt on every move, the field changes exactly when the root does. V09 already stamps the run's start workspace on `runs.workspace_worktree_id`. |
+| 2 | the audit trail needs the worktree each tool call ran in | `RunAudit.record` writes `botId`+`permission` and no worktree (`runner.py:362`). V10 adds `worktreeId` to the registry's constructor state and to the audit row; because the registry is rebuilt on every move, the field changes exactly when the root does. V09 already stamps the run's start workspace on `runs.workspace_worktree_id`. |
 | 3 | `run` rows recording the workspace they actually used | `runs.workspace_worktree_id` (last checkpoint/start) + `workspace_moves` (the sequence) + `workspace.updated` events (what a subscriber saw). One column cannot express "two checkouts in one run"; that is why the sequence lives in an append-only table. |
 | 4 | `workspace.*` events gaining `worktreeId` | yes — additive on `workspace.updated` (`{threadId, runId, path, branch, worktreeId}`) and on the provider's `workspace.acquired/released/reset/dirty` payloads; plus the new bot-scoped `workspace.moved` (`{botId, fromWorktreeId, toWorktreeId, reason}`). The emit sink must be wired first (§0.2(c)). |
 | 5 | `WORKTREE_LIMIT` (2 per workstream) vs a global disk cap | **Keep the per-workstream cap as written; no global disk cap in V09.** Creation is human/caller-only (the model may move, not mint), and D6 bounds the common path at one main checkout per live workstream. A disk cap is a product decision (§7). |
 | 6 | U04 / U06 repo-scoped views | U06 (inbox) filters submissions, which carry `repo_id` — unaffected. U04's Bot roster is origin-based by design — unaffected, with the documented caveat above. The Workspace panel (U06/U09) gains a repo-less "this Bot's checkouts" mode (U13, §7). |
-| 7 | the charter/memory read must not follow the movable root | `_spec_for` reads `charter.md` from the memory dir (`api/runs.py:1059`) — `RunSpec.memory_path` keeps that fixed while `workspace_path` moves. Without the split, moving the workspace would silently blank every Bot's charter. |
+| 7 | the charter/memory read must not follow the movable root | `_spec_for` reads `charter.md` from the memory dir (`api/runs.py:950`) — `RunSpec.memory_path` keeps that fixed while `workspace_path` moves. Without the split, moving the workspace would silently blank every Bot's charter. |
 | 8 | the two lease namespaces (§0.2(d)) | V09 keeps them and reclaims leaks; a unified lease needs the task path to mint a `runs` row — a separate slice (§7). |
 | 9 | `checkouts()`, `_recorded_path`, `layout_path` assume one leaf per Bot | rewritten in V09 (D7.3). The cross-check test that pins `provider.layout_path` to `storage.paths.worktree_dir_for_bot` must be retargeted to the primary leaf, or it will fail for the second checkout. |
 | 10 | `accept_m1` / `m2` / `m3` and the M3 dispatch path | `worktree.acquire` keeps its meaning (D8), so dispatch keeps working; but every dispatch that lands in a repo **without a grant** now fails `PERMISSION_DENIED` — the v13 backfill covers existing pairs, and the acceptance scripts create their repo/bot pairs through the same gestures, so they must be re-run (they are the proof, not an assumption). |

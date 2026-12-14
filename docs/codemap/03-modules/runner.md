@@ -1,4 +1,4 @@
-# `runner.py` — 原生 runtime 的组合根（A01，L2）
+﻿# `runner.py` — 原生 runtime 的组合根（A01，L2）
 
 > 上游：[03 模块索引](README.md) · 相关：[run-spec](run-spec.md) · [runtime](runtime.md) ·
 > [orchestrator](orchestrator.md) · 设计：[16 §1–§4](../../design/16-runtime-design.md) ·
@@ -26,27 +26,29 @@ R05 的 `RuleApprovalGate`/`InMemoryApprovalPark` 与审计接缝接上，然后
 
 | 符号 | 行 | 做什么 |
 |---|---|---|
+| `API_KEY_FALLBACKS` | 101 | `DEEPSEEK_API_KEY` → `OPENAI_API_KEY`（顺序事实源） |
+| `ENV_KEY_NAMES` | 104 | 能供密钥的变量名（按解析顺序）——U24 把它报给 `provider.list`，页面不写第二份名单 |
+| `SUPPORTED_PROVIDERS` | 112 | 本刀只接了 `openai_chat`（R02 §7 的另外两个是登记缺口） |
+| `DEFAULT_LIMITS` | 115 | 每 run 硬停：12 轮 / 100k token / 600s / 64 KiB 工具输出 |
+| `DEFAULT_APPROVAL_TIMEOUT_SECONDS` | 122 | 120s：没有消费者回答 `ask` 时 run 以 cancelled 收场 |
+| `NATIVE_CAPABILITIES` | 125 | 工具面承诺（tools=True；其余诚实为 False） |
+| `ProviderConfig` | 136 | 冻结配置；`api_key` 是 `repr=False`（秘密不因日志泄漏） |
+| `ProviderConfig.from_env` | 152 | 读环境、空白值回退默认；**从不要求 key** |
+| `ProviderConfig.available` | 176 | 当前适配器所需的条件是否齐（页面 `agent.list` 用它） |
+| `ProviderConfig.model_for_new_run` | 185 | `(provider, model)` 解析：`acp-legacy`/`NULL` → 配置的原生 provider |
+| `build_provider` | 198 | 唯一 wire adapter 的构造；缺 key/非法 base_url/未知 provider → `RunStartError` |
+| `MSG_APPROVAL_RULES_INVALID` | 259 | U28：坏盘上 `approvalRules` 使 run 在发出事件之前失败（码 `INVALID_PARAMS`）的静态文案 | `NativeSession._custom_rules`、`api/native_runs._custom_rules` |
+| `_approval_rule_for` | 262 | U28：一条 `ApprovalRuleSpec` → R05 `ApprovalRule`（allow→always_allow、ask→require_approval、其余 deny） | `policy_for` |
+| `policy_for` | 280 | D3 真值表 + **U28 组合顺序**（first match wins）：L0 梯子拒绝 → 自定义 deny → 自定义 ask → 带 `commandPattern` 的 allow → 内置放行 → 不带 `commandPattern` 的 allow → 网络地板 / 模式默认；未知权限仍 `never` 且不应用自定义规则 |
+| `limits_for` | 343 | 预留 per-Bot override 的签名（本刀用 `DEFAULT_LIMITS`） |
+| `RunAudit` | 362 | R04 `AuditSink`：内存条目 + `audit.jsonl` 行；`record_denial` 覆盖 gate 拒绝 |
+| `NativeSession` | 468 | 一次 run 的适配器：构造 seams、驱动 `LoopRuntime`、折终态、跨线程取消；U28：`approval_rules` 闭包在**每次 run**读当前规则，坏值 → `RunStartError(INVALID_PARAMS)` |
+| `NativeSession.prompt` | 512 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
+| `NativeSession.cancel` | 524 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
+| `NativeSessionFactory` | 638 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝；U28：`approval_rules` 原样传给每个 session（`api/app.py` 注入） |
 | `ENV_PROVIDER` / `ENV_MODEL` / `ENV_BASE_URL` / `ENV_API_KEY` | 88-91 | 配置占位符（settings 表落地前的读法） |
-| `API_KEY_FALLBACKS` | 99 | `DEEPSEEK_API_KEY` → `OPENAI_API_KEY`（顺序事实源） |
-| `ENV_KEY_NAMES` | 102 | 能供密钥的变量名（按解析顺序）——U24 把它报给 `provider.list`，页面不写第二份名单 |
-| `SUPPORTED_PROVIDERS` | 110 | 本刀只接了 `openai_chat`（R02 §7 的另外两个是登记缺口） |
-| `DEFAULT_LIMITS` | 113 | 每 run 硬停：12 轮 / 100k token / 600s / 64 KiB 工具输出 |
-| `DEFAULT_APPROVAL_TIMEOUT_SECONDS` | 120 | 120s：没有消费者回答 `ask` 时 run 以 cancelled 收场 |
-| `NATIVE_CAPABILITIES` | 123 | 工具面承诺（tools=True；其余诚实为 False） |
-| `ProviderConfig` | 134 | 冻结配置；`api_key` 是 `repr=False`（秘密不因日志泄漏） |
-| `ProviderConfig.from_env` | 150 | 读环境、空白值回退默认；**从不要求 key** |
-| `ProviderConfig.available` | 174 | 当前适配器所需的条件是否齐（页面 `agent.list` 用它） |
-| `ProviderConfig.model_for_new_run` | 183 | `(provider, model)` 解析：`acp-legacy`/`NULL` → 配置的原生 provider |
-| `build_provider` | 196 | 唯一 wire adapter 的构造；缺 key/非法 base_url/未知 provider → `RunStartError` |
 | `APPROVAL_MODES` / `PERMISSIONS` | 246/248 | 两个闭集（表外值 fail-closed） |
 | `WRITE_TOOLS` / `PUSH_ORIGIN_PATTERN` | 250/254 | L0 的写面；L2 的「显式 push origin」允许 |
-| `policy_for` | 257 | D3 真值表：L0 地板、`auto` 的写授权、`ask` 的 parking、L2 的网络例外 |
-| `limits_for` | 293 | 预留 per-Bot override 的签名（本刀用 `DEFAULT_LIMITS`） |
-| `RunAudit` | 312 | R04 `AuditSink`：内存条目 + `audit.jsonl` 行；`record_denial` 覆盖 gate 拒绝 |
-| `NativeSession` | 418 | 一次 run 的适配器：构造 seams、驱动 `LoopRuntime`、折终态、跨线程取消 |
-| `NativeSession.prompt` | 458 | 无 `cancel` 时 `asyncio.run(_drive())`；`RunStartError` → error outcome |
-| `NativeSession.cancel` | 470 | 置标志 + `loop.call_soon_threadsafe(runtime.abort(run_id))` |
-| `NativeSessionFactory` | 572 | `SessionFactory` 的生产实现；`provider_factory` 是测试/验收接缝 |
 
 ## 3. 关键决策与理由
 
@@ -64,6 +66,16 @@ DENY），gate 拒绝的工具只有 `tool.done(denied)` 事件可观察，由 `
 是 S16 起就存在的真实持久面；DB 的 `audit_log`/`approvals` 表是 R06/R08 的活，本刀不假装它存在
 （A01 D7 / §7 的 follow-up）。
 
+**U28（自定义审批规则）：`policy_for` 的第三个参数是 settings 里的规则。** 顺序就是优先级
+（详见 [U28](../../design/issues/U28-custom-approval-rules.md) D2 与 `07-api-contract.md` §4.14.9）：
+`builtin_deny`（L0 梯子）→ `custom_deny` → `custom_ask` → `explicit_allow`（带 `commandPattern`
+的自定义 allow）→ `builtin_allow`（L2 push-origin、`auto` 的 fs/exec）→ `blanket_allow`（其余
+自定义 allow）→ 网络地板 / 模式默认。自定义 allow 永远排在内置拒绝之后；自定义 deny / ask 排在
+内置放行之前；只有显式 `commandPattern` 的 allow 能开网络；未知 permission 仍 `never` 且**不加**
+自定义规则。规则来自注入的 `approval_rules: Callable[[], tuple[ApprovalRuleSpec, ...]]`，在
+`NativeSession._drive` 每次 run 调一次（`NativeSessionFactory` 透传，`api/app.py` 用读
+`SettingsStore.read()` 的闭包）；坏盘值转成 `RunStartError("INVALID_PARAMS", MSG_APPROVAL_RULES_INVALID)`。
+
 **4. 会话是线程内的一次 `asyncio.run`。** kernel 是线程模型（一任务一 worker），runtime 是 async；
 适配器在 worker 线程里自建事件循环，因此 `cancel()` 必须经 `call_soon_threadsafe` 把 abort 投递
 回那个循环。取消发生在 `prompt()` 之前时直接返回 cancelled——R03 的 run 还没注册，abort 无处可投。
@@ -76,6 +88,8 @@ DENY），gate 拒绝的工具只有 `tool.done(denied)` 事件可观察，由 `
 
 - 加一类 provider：改 `SUPPORTED_PROVIDERS` + `build_provider`，并把能力位从配置里取，不要写死。
 - 改 `policy_for` = 改安全边界：同步改 `tests/test_runner.py::test_policy_table` 与 A01 spec 的 D3 表。
+- U28 起 `policy_for` 还接收 `custom_rules`：改顺序 = 改安全边界，同步改
+  `tests/test_u28_approval_rules.py::test_custom_rules_precedence_document` 与 U28 反向注入 #1/#3。
 - 本模块不许 import `api.*` / `web` / `orchestrator` / `candidates` / `diagnostics`（`gate-layers.py`
   用 `_RUNNER_FORBIDDEN`）；它被 `api/app.py` 装配，反向 import 会造环。
 - `state_paths.append_audit` 的失败只记 warning、不让 run 失败（审计文件是应用现状面，不是契约面）。
@@ -88,3 +102,4 @@ DENY），gate 拒绝的工具只有 `tool.done(denied)` 事件可观察，由 `
 | `tests/test_a01_no_acp.py` | 运行路径无 ACP import / boot 不加载 ACP / 无凭据可 boot |
 | `tests/test_agents_native.py` | `agent.list` / `agent.capabilities` 的原生答案 |
 | `tests/test_reverse_checks.py` | A01 #1（ACP 被 import 回运行路径）/ #2（`acp-legacy` 被当活路径）两条注入 |
+| `tests/test_u28_approval_rules.py` | U28：`policy_for` 的 6 条优先级后果、`NativeSession` 每次 run 读规则（含坏盘值 `INVALID_PARAMS`） |

@@ -15,7 +15,6 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
-| `OK` / `WARN` / `FAIL` / `SYMBOL` | 40/41/42/43 | 三档状态与对应的符号（`✓` / `⚠` / `✗`） | 全部检查、`render` |
 | `SOCKET_TIMEOUT_SECONDS` | 57 | `port` 拨号超时 0.3 秒 | `_dial` |
 | `GIT_VERSION_TIMEOUT_SECONDS` | 59 | `git --version` 超时 3 秒 | `check_git` |
 | `LOG_NAME` | 60 | `doctor.log` | `_log_run` |
@@ -23,7 +22,6 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | `Check` | 65 | `key / title / status / detail / fix` | 全部检查 |
 | `_is_busy(exc)` | 87 | 判别 `locked` / `busy`（「忙」不是「坏」） | `check_db`、`check_repos` |
 | `_read_only(path)` | 96 | `file:…?mode=ro` 连接；**所有**读库都走它 | `check_db`、`check_repos` |
-| `_log_files(directory)` | 584 | `logs/` 的文件数与字节数（轮转中 `OSError` 跳过） | `check_logs` |
 | `check_state()` | 111 | 状态根：在不在、是不是目录、`0700`（组外可读 / 自己缺位都算 warn） | `CHECKS` |
 | `check_kernel()` | 158 | 锁里的 pid 是否存活，且与 `server.json` 一致 | `CHECKS` |
 | `check_port()` | 203 | `server.json` 的端口能不能连（只连回环） | `CHECKS` |
@@ -32,6 +30,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | `check_repos()` | 334 | 绑定路径还在不在 / `.git` 是不是文件（链接工作区或子模块）/ 有没有孤儿目录；**被锁 → warn** | `CHECKS` |
 | `check_git()` | 403 | `git --version`（字面数组、无 shell、有超时） | `CHECKS` |
 | `check_agent()` | 453 | `runner.ProviderConfig.from_env()` 是否配齐 provider/model/base URL/凭据（A01 起：**不起进程**，也不再探测 `opencode`） | `CHECKS` |
+| `_log_files(directory)` | 584 | `logs/` 的文件数与字节数（轮转中 `OSError` 跳过） | `check_logs` |
 | `check_logs()` | 597 | `logs/` 在不在、写不写得动、多大（状态根不在时不承诺「会建」） | `CHECKS` |
 | `check_env()` | 633 | 当前目录 `.env` 的权限位（05 §4.2 要求报警） | `CHECKS` |
 | `CHECKS` | 652 | 九项**有序**元组：输出顺序就是它 | `collect`、测试 |
@@ -40,6 +39,7 @@ Agent / 日志 / `.env` 权限）+ 渲染 + 一行日志 + 退出码。
 | `_log_run(checks, root)` | 690 | 追加一行到 `logs/doctor.log`；状态根不存在就什么都不做 | `run` |
 | `collect()` | 718 | 跑完九项；单项抛异常时**只**把那一项标 FAIL | `run`、测试 |
 | `run(stream=None)` | 737 | 打印 + 落日志 + 返回退出码（0 / 1） | `__init__.main`、测试 |
+| `OK` / `WARN` / `FAIL` / `SYMBOL` | 40/41/42/43 | 三档状态与对应的符号（`✓` / `⚠` / `✗`） | 全部检查、`render` |
 
 ## 关键决策与理由
 
