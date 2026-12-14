@@ -150,7 +150,12 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
         "density": "comfortable",
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
-        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        "chatPreferences": {
+            "enterToSend": True,
+            "showToolActivity": True,
+            "streamReplies": True,
+            "autoLoadImages": False,
+        },
         # U28: the custom approval rules are always part of the payload (default: none).
         "approvalRules": [],
         # U27: the local account (settings.json only) and the global checkout cap.

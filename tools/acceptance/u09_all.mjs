@@ -78,6 +78,8 @@ export const SLICE_SCRIPTS = [
   ["U11", "u11_model_panel.mjs"],
   ["U12", "u12_model_picker.mjs"],
   ["U15", "u15_repo_picker.mjs"],
+  // U29：流式回复 + 自动加载网络图片（设置页的两个原 M5 开关 + Markdown 图片占位符）。
+  ["U29", "u29_chat_prefs.mjs"],
 ];
 
 /** 浏览器脚本超时：一条脚本最多 15 分钟。 */
@@ -120,6 +122,7 @@ const SHARD_WEIGHTS = {
   "s6_bots.mjs": 3, "s7_worktree.mjs": 4, "s8_create_bot.mjs": 4, "s15_recovery.mjs": 2,
   "s17_context.mjs": 2, "u00_coverage.mjs": 1, "u06_dispatch.mjs": 6,
   "u11_model_panel.mjs": 55, "u15_repo_picker.mjs": 18,
+  "u29_chat_prefs.mjs": 30,
 };
 const MEDIAN_WEIGHT = 6;
 

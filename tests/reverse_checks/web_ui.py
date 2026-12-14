@@ -355,5 +355,32 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
             file="test_u30_update_check",
         ),
         "U30 #4：脚本加载时就自动发帧（opt-in 网络变成后台检查）",
+    # ---- U29：流式回复的关模式守卫 + 网络图片的 https / 公网主机白名单（issue #167）----
+    (
+        "postel_studio/web/assets/chat.py",
+        "    if (!chatStreamRepliesEnabled()) { return; }\n",
+        "    // U29 注入：流式守卫被删（流式关闭时 delta 也会照常上屏）\n",
+        _target_test("test_stream_off_paints_nothing_until_done", file="test_u29_chat_prefs"),
+        "U29 #1：流式关闭不再拦住 delta（半成品逐字上屏）",
+    ),
+    (
+        "postel_studio/web/assets/repo.py",
+        r"    if (!/^https:\\/\\//i.test(text)) { return null; }" + "\n",
+        r"    if (!/^(https?|data|javascript):/i.test(text)) { return null; }" + "\n",
+        _target_test(
+            "test_image_urls_that_are_not_public_https_are_refused",
+            file="test_u29_chat_prefs",
+        ),
+        "U29 #2：scheme 白名单放宽（http 等非 https 的图片地址也能通过校验）",
+    ),
+    (
+        "postel_studio/web/assets/repo.py",
+        "    if (!hostname || !u29ImageHostIsPublic(hostname)) { return null; }\n",
+        "    if (!hostname) { return null; }  // U29 注入：内网主机不再被拒\n",
+        _target_test(
+            "test_image_urls_that_are_not_public_https_are_refused",
+            file="test_u29_chat_prefs",
+        ),
+        "U29 #3：公网主机检查被删（127.0.0.1 / localhost / [::1] 也能通过校验）",
     ),
 )

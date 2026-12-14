@@ -237,13 +237,21 @@ def test_page_general_pane_copy_and_m5_rows() -> None:
     timezone_row = general[general.index('id="st-timezone"') - 200 : general.index("聊天")]
     assert re.search(r'<select[^>]*id="st-timezone"[^>]*data-wired="settings"', timezone_row)
     assert 'id="st-tz-preview"' in timezone_row
-    # 聊天：两个真开关（Enter / 工具活动），两个仍 M5 且 title 说清楚归属
-    assert 'id="st-enter-to-send"' in general and 'id="st-show-tool-activity"' in general
-    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in general
-    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in general
-    # U27 把本机身份 编辑 接线、U26 把导出 / 导入 接线（标签都摘掉）；通用面板剩下的 M5 标签
-    # 只有两个聊天开关（U29）：2。
-    assert general.count('class="st-tag m5"') == 2
+    # 聊天：四个开关全是真控件（U29 wired the last two: streamReplies / autoLoadImages）。
+    for control_id in (
+        "st-enter-to-send",
+        "st-show-tool-activity",
+        "st-stream-replies",
+        "st-auto-load-images",
+    ):
+        assert f'id="{control_id}"' in general
+    chat_card = general[general.index(">聊天<") : general.index(">安全<")]
+    assert "st-tag m5" not in chat_card
+    assert "disabled" not in chat_card
+    assert "流式回复要改会话层的缓冲策略" not in general
+    assert "会话目前不渲染网络图片" not in general
+    # 最后一片 U29 之后：设置面板里一个 M5 标签都不剩（U26/U27/U28/U30 + U29 都接线了）。
+    assert general.count('class="st-tag m5"') == 0
 
 
 def test_page_model_pane_is_owned_by_u11_and_has_no_m5_left() -> None:
@@ -379,13 +387,14 @@ def test_page_update_pane_is_a_real_opt_in_check() -> None:
 
 
 def test_page_m5_controls_are_really_disabled() -> None:
-    """**U07-S18（反向注入 U07 #2 的靶子；U07-S19 修订）**：剩下的 M5 项都是真 `disabled`。
+    """**U07-S18（反向注入 U07 #2 的靶子；U29 最终修订）**：没有 M5 死控件，控件要么接线要么真 disabled。
 
-    这条断言的**机制**（不是"页面里有个 disabled"）：设置面板里除 `data-wired` 之外，
-    所有 `<button>` / `<input>` / `<select>` 都必须带 `disabled`，且它所在的行必须有一个
-    `.st-tag` 的 `M5`（或原型自己的禁用态文案）。把任一 `disabled` 摘掉，这条就红。
-    U07-S19 之后接线的是密度 / 语言 / 时区 / 两个聊天开关；仍禁用的只有
-    流式回复与自动加载网络图片，它们的 title 要说出消费方在哪个文件。
+    这条断言的**机制**（不是"页面里有个 disabled"）：设置面板里除 `data-wired`（接线）与
+    `data-theme-choice`（外观局部偏好）之外，所有 `<button>` / `<input>` / `<select>` 都必须带
+    `disabled`——一个看起来能点、却没有任何 handler 的控件就是 D29 禁止的「沉默无效」。
+    U26/U27/U28/U30/U29 把最后几项都接线之后，整页不再有 `M5` 标签；U07 #2 的注入从
+    「摘掉一个 disabled」换成「摘掉一个真控件的 `data-wired`」（`#st-stream-replies`），
+    于是这条断言重新变红。整页无 `M5`、无旧禁用文案也在这里钉住。
     """
     markup = _settings_markup(_page())
     panes = markup[markup.index('id="st-panes"') : markup.index('id="st-note"')]
@@ -400,17 +409,16 @@ def test_page_m5_controls_are_really_disabled() -> None:
             continue
         offenders.append(f"<{tag} {attrs.strip()[:70]}…>")
     assert offenders == [], offenders
-    # M5 的**文案**维度：每一个禁用的按钮/开关都带 title 说明，或旁边有 M5 标签。
-    # U28 把审批段的 添加规则 接线（6→5），U27 把 本机身份 编辑 与 checkout 上限 接线（5→3），
-    # U26 把 导出 / 导入 接线（3→2）；设置面板只剩 2 个 M5：两个聊天开关（U29）。
-    assert markup.count('class="st-tag m5"') == 2
-    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
-    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
+    # 最后一片 U29 之后：设置面板里一个 M5 标签都不剩——没有「M5 冒充真控件」，也没有旧禁用文案。
+    # 每一个看起来能点的控件要么 data-wired（真的接线），要么真 disabled（带同屏原因）。
+    assert "st-tag m5" not in markup
+    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' not in markup
+    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' not in markup
     # U25：连接应用**不再是** M5 项——它有 `app.pair` 帧和弹窗，所以这里改成断言它已接线。
     assert 'title="连接应用属于 M5"' not in _page()
     assert 'aria-haspopup="dialog"' in _page()
     js = _js(_page())
-    # 没有 handler 的控件不许有 handler：仍 M5 的两项不在接线清单里；四个 U07-S19 真控件在。
+    # 没有 handler 的控件不许有 handler：U29 之后聊天段四个真控件（+ 密度/语言/时区）都在清单里。
     wired_ids = re.findall(r'getElementById\("(st-[a-z-]+)"\)', js)
     for wired in (
         "st-density",
@@ -418,6 +426,8 @@ def test_page_m5_controls_are_really_disabled() -> None:
         "st-timezone",
         "st-enter-to-send",
         "st-show-tool-activity",
+        "st-stream-replies",
+        "st-auto-load-images",
     ):
         assert wired in wired_ids, wired
 
@@ -638,7 +648,12 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
                     "density": "comfortable",
                     "locale": "zh-CN",
                     "timezone": "Asia/Shanghai",
-                    "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+                    "chatPreferences": {
+                        "enterToSend": True,
+                        "showToolActivity": True,
+                        "streamReplies": True,
+                        "autoLoadImages": False,
+                    },
                     # U28: the custom approval rules are an additive settings key.
                     "approvalRules": [],
                     # U27: the local account and the global checkout cap, with their defaults.
@@ -679,7 +694,12 @@ def test_settings_round_trip_over_the_real_frames(clean_settings: Path) -> None:
         "density": "comfortable",
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
-        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        "chatPreferences": {
+            "enterToSend": True,
+            "showToolActivity": True,
+            "streamReplies": True,
+            "autoLoadImages": False,
+        },
         # U28: untouched approval rules keep their default through a partial patch.
         "approvalRules": [],
         # U27: untouched new keys keep their defaults through a partial patch.

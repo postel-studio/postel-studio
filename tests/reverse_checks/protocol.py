@@ -302,5 +302,15 @@ INJECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
         "            )",
         _target_test("test_checksum_and_integrity_refusals", file="test_u26_data_bundle"),
         "U26 #4：共享的 `_verify_files` 不再比 sha256（被改过的 transcript 会被当成有效包）",
+    # ---- U29：autoLoadImages 的缺省必须是关（issue #167）----
+    (
+        "postel_studio/domain/protocol.py",
+        '        "autoLoadImages": False,\n',
+        '        "autoLoadImages": True,  # U29 注入：图片默认改成自动加载\n',
+        _target_test(
+            "test_chat_preference_defaults_are_four_keys_with_images_off",
+            file="test_u29_chat_prefs",
+        ),
+        "U29 #4：autoLoadImages 的缺省被翻成 true（图片默认开）",
     ),
 )
