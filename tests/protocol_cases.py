@@ -312,6 +312,8 @@ SESSION = Payload(
 # nested `chatPreferences` object with its two real switches).
 # U28 adds `approvalRules` (always an array; `[]` by default). `approvalRulesError` is read-only and
 # only present while the stored value is invalid, so it is the one optional field.
+# U27 adds `localIdentity` (one object with exactly `name` and `color`, settings.json only) and
+# `checkoutLimit` (the global live-checkout cap read by worktree allocation, 1–64, default 8).
 SETTINGS = Payload(
     (
         "defaultProvider",
@@ -324,6 +326,8 @@ SETTINGS = Payload(
         "timezone",
         "chatPreferences",
         "approvalRules",
+        "localIdentity",
+        "checkoutLimit",
     ),
     optional=("approvalRulesError",),
     exact=True,
@@ -1640,6 +1644,14 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
     Refusal("group.get", {"groupId": "$unknownGroupId"}, "INVALID_PARAMS", "§4.14.1"),
     Refusal("settings.set", {"unknownKey": 1}, "INVALID_PARAMS", "§4.14.3"),
     Refusal("settings.set", {"theme": "purple"}, "INVALID_PARAMS", "§4.14.3"),
+    # U27 §4.14.10: the two new keys are validated on the write path, never clamped.
+    Refusal("settings.set", {"checkoutLimit": 65}, "INVALID_PARAMS", "§4.14.10"),
+    Refusal(
+        "settings.set",
+        {"localIdentity": {"name": "", "color": "#3ec5a8"}},
+        "INVALID_PARAMS",
+        "§4.14.10",
+    ),
     # D08 §4.15: the provider refusals. `PROVIDER_AUTH` is produced here for real (the fixture's
     # 401 endpoint), so the registered-code coverage check does not need an exemption for it.
     Refusal(
