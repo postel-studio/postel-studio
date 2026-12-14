@@ -1393,7 +1393,9 @@ class SettingsStore:
         return settings_from_mapping(raw)
 
     def write(self, settings: Settings) -> None:
-        payload = json.dumps(settings.to_payload(), ensure_ascii=False, sort_keys=True) + "\n"
+        # `to_storage()` (U28): keep the derived `approvalRulesError` diagnosis out of the file;
+        # `settings.get` still sends it while the stored `approvalRules` value is invalid.
+        payload = json.dumps(settings.to_storage(), ensure_ascii=False, sort_keys=True) + "\n"
         atomic_write(self._path, payload.encode("utf-8"))
         self._path.chmod(FILE_MODE)
 

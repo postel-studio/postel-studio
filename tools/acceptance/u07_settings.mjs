@@ -645,7 +645,7 @@ async function main() {
       };
     });
     check("S18 面板里每个控件要么接线要么真 disabled（0 个静默无效）",
-      wired.offenders.length === 0 && wired.wired >= 5 && wired.disabled >= 5,
+      wired.offenders.length === 0 && wired.wired >= 5,
       wired);
 
     // =====================================================================
@@ -835,6 +835,101 @@ async function main() {
         && afterApproval.note === "已保存。" && afterApproval.pressed === "true",
       { before: beforeApproval, after: afterApproval });
     await snap("05-settings-approval");
+
+    // =====================================================================
+    // U28：自定义审批规则 —— 表单添加 / 坏规则被服务端拒绝 / 删除 → settings.json
+    // （U28 spec §3 A7；审批模式上一段刚设成 never，规则读写与模式无关）
+    // =====================================================================
+    const ruleBefore = await page.evaluate(() => ({
+      rows: document.querySelectorAll("#st-approval-rules .st-rule-row").length,
+      addWired: document.getElementById("st-rule-add")?.dataset.wired || "",
+      formHidden: document.getElementById("st-rule-form").hidden,
+      paneHasPlaceholder: document.querySelector('[data-stpane="approval"]')
+        .textContent.includes("属于 M5"),
+    }));
+    await page.click("#st-rule-add");
+    await sleepMs(100);
+    const ruleFormOpen = await page.evaluate(() => ({
+      hidden: document.getElementById("st-rule-form").hidden,
+      focused: document.activeElement?.id || "",
+    }));
+    await page.select("#st-rule-effect", "allow");
+    await page.select("#st-rule-kind", "pathGlob");
+    await page.type("#st-rule-value", "docs/**");
+    await page.click("#st-rule-save");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#st-approval-rules .st-rule-row").length === 1,
+      { timeout: 10000 });
+    await sleepMs(250);
+    const ruleAfterAdd = await page.evaluate(() => {
+      const row = document.querySelector("#st-approval-rules .st-rule-row");
+      return {
+        rows: document.querySelectorAll("#st-approval-rules .st-rule-row").length,
+        text: row ? row.textContent : "",
+        removeWired: row?.querySelector("[data-rule-remove]")?.dataset.wired || "",
+        formHidden: document.getElementById("st-rule-form").hidden,
+        emptyHidden: document.getElementById("st-approval-rules-empty").hidden,
+        note: document.getElementById("st-note").textContent,
+      };
+    });
+    const rulesFile1 = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("U28-S01 审批规则：表单添加 allow + 路径 docs/** → 行出现、落盘 settings.json、表单收起",
+      ruleBefore.rows === 0 && ruleBefore.addWired === "approval"
+        && ruleBefore.formHidden === true && ruleBefore.paneHasPlaceholder === false
+        && ruleFormOpen.hidden === false && ruleFormOpen.focused === "st-rule-value"
+        && ruleAfterAdd.rows === 1 && ruleAfterAdd.text.includes("允许")
+        && ruleAfterAdd.text.includes("路径 = docs/**")
+        && ruleAfterAdd.removeWired === "approval" && ruleAfterAdd.formHidden === true
+        && ruleAfterAdd.emptyHidden === true && ruleAfterAdd.note === "已保存。"
+        && Array.isArray(rulesFile1.approvalRules) && rulesFile1.approvalRules.length === 1
+        && rulesFile1.approvalRules[0].effect === "allow"
+        && rulesFile1.approvalRules[0].pathGlob === "docs/**",
+      { before: ruleBefore, open: ruleFormOpen, after: ruleAfterAdd,
+        file: rulesFile1.approvalRules });
+
+    // 坏规则：命令正则写一个未闭合的 `(` —— 服务端 INVALID_PARAMS，页面说保存失败，文件不动。
+    await page.click("#st-rule-add");
+    await page.select("#st-rule-effect", "ask");
+    await page.select("#st-rule-kind", "commandPattern");
+    await page.type("#st-rule-value", "(");
+    await page.click("#st-rule-save");
+    await page.waitForFunction(
+      () => String(document.getElementById("st-note").textContent || "").startsWith("保存失败"),
+      { timeout: 10000 });
+    await sleepMs(150);
+    const badRule = await page.evaluate(() => ({
+      rows: document.querySelectorAll("#st-approval-rules .st-rule-row").length,
+      note: document.getElementById("st-note").textContent,
+      formHidden: document.getElementById("st-rule-form").hidden,
+      value: document.getElementById("st-rule-value").value,
+    }));
+    const rulesFile2 = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("U28-S02 坏规则拒绝：commandPattern 写 `(` → 保存失败提示、行不变、文件不变、表单还开着",
+      badRule.rows === 1 && badRule.note.startsWith("保存失败：")
+        && badRule.formHidden === false && badRule.value === "("
+        && Array.isArray(rulesFile2.approvalRules) && rulesFile2.approvalRules.length === 1
+        && rulesFile2.approvalRules[0].pathGlob === "docs/**",
+      { bad: badRule, file: rulesFile2.approvalRules });
+    await page.click("#st-rule-cancel");
+    await sleepMs(80);
+
+    // 删除：点行内「删除」→ 整组下一个数组 [] 写回，行消失、空态回来。
+    await page.click("#st-approval-rules [data-rule-remove]");
+    await page.waitForFunction(
+      () => document.querySelectorAll("#st-approval-rules .st-rule-row").length === 0,
+      { timeout: 10000 });
+    await sleepMs(250);
+    const ruleAfterDelete = await page.evaluate(() => ({
+      rows: document.querySelectorAll("#st-approval-rules .st-rule-row").length,
+      emptyHidden: document.getElementById("st-approval-rules-empty").hidden,
+      note: document.getElementById("st-note").textContent,
+    }));
+    const rulesFile3 = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("U28-S03 删除规则：点行内「删除」→ 行消失、空态回来、settings.json 的 approvalRules 变回 []",
+      ruleAfterDelete.rows === 0 && ruleAfterDelete.emptyHidden === false
+        && ruleAfterDelete.note === "已保存。"
+        && Array.isArray(rulesFile3.approvalRules) && rulesFile3.approvalRules.length === 0,
+      { after: ruleAfterDelete, file: rulesFile3.approvalRules });
 
     // =====================================================================
     // U07-S14：每个仓库的评审策略（repo.list count + repo.update）

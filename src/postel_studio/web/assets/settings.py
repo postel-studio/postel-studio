@@ -29,6 +29,11 @@ STYLE: Final = """\
   .st-update-cmd { margin-top: 4px; font-size: 11.5px; word-break: break-all;
     user-select: all; color: var(--fg);
     font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+  /* U28 · 审批规则：内联表单 / 清除行用 hidden 开关（.st-row 是 display:flex，UA 的 [hidden]
+     会被盖掉）；规则行的匹配值允许任意用户文本，长值要能折行。 */
+  #st-rule-form[hidden], #st-rule-clear-row[hidden] { display: none; }
+  .st-rule-actions { display: flex; gap: 8px; flex: none; }
+  .st-rule-row .st-rule-match { margin-left: 6px; color: var(--text); word-break: break-all; }
 </style>
 """
 
@@ -435,7 +440,7 @@ MODALS: Final = """\
             </div>
           </div>
         </section>
-        <!-- ============ 审批 ============ -->
+        <!-- ============ 审批（U28：审批模式 + 自定义规则） ============ -->
         <section class="st-pane" data-stpane="approval" aria-label="审批">
           <div class="st-sec"><div class="st-sec-h">模式</div>
             <div class="st-card">
@@ -458,13 +463,73 @@ MODALS: Final = """\
             <div class="st-card">
               <div class="st-row">
                 <div class="st-lab">受保护路径
-                  <div class="st-sub">.github/、AGENTS.md、安全与权限模块。</div>
-                </div><span class="st-tag">永远询问</span>
+                  <div class="st-sub">由仓库集成门禁判定（默认 .github/workflows/**、
+                    LICENSE、NOTICE、release/**、migrations/**、.env* 等）：
+                    命中即需人工集成，审批规则改不了它。</div>
+                </div><span class="st-tag">集成时人工</span>
               </div>
-              <div class="st-row"><div class="st-lab">添加规则</div>
-                <button class="st-btn" type="button" disabled aria-disabled="true"
-                        title="自定义审批规则属于 M5">添加<span
-                          class="st-tag m5">M5</span></button></div>
+              <div class="st-row">
+                <div class="st-lab">内置规则
+                  <div class="st-sub">只读 Bot 的写入 / 命令拒绝、危险命令、越界路径与网络出口
+                    先于任何自定义规则。</div>
+                </div><span class="st-tag">不可覆盖</span>
+              </div>
+            </div>
+            <div class="st-card" id="st-approval-rules" data-source="settings.get">
+              <div class="st-empty" id="st-approval-rules-empty">还没有自定义规则。</div>
+            </div>
+            <p class="st-note" id="st-approval-rules-error" role="alert" hidden></p>
+            <div class="st-row" id="st-rule-clear-row" hidden>
+              <div class="st-lab">已保存的规则无效，未生效。
+                <div class="st-sub">修正后保存一条新规则，或先清空。</div>
+              </div>
+              <button class="st-btn" type="button" id="st-rule-clear"
+                      data-wired="approval">清空无效规则</button>
+            </div>
+            <div class="st-row">
+              <div class="st-lab">添加规则
+                <div class="st-sub">「拒绝 / 询问」先于内置放行生效；
+                  「允许」只在没有内置规则决定时生效。危险命令、越界路径与网络出口
+                  不会被「允许」放开。保存后对下一个 run 生效。</div>
+              </div>
+              <button class="st-btn" type="button" id="st-rule-add"
+                      data-wired="approval">添加</button>
+            </div>
+            <div class="st-card" id="st-rule-form" hidden>
+              <div class="st-row">
+                <div class="st-lab">效果</div>
+                <select class="st-select" id="st-rule-effect" data-wired="approval"
+                        aria-label="规则效果">
+                  <option value="deny">拒绝</option>
+                  <option value="ask">询问</option>
+                  <option value="allow">允许</option>
+                </select>
+              </div>
+              <div class="st-row">
+                <div class="st-lab">匹配器</div>
+                <select class="st-select" id="st-rule-kind" data-wired="approval"
+                        aria-label="匹配器类型">
+                  <option value="tool">工具名（如 fs.write）</option>
+                  <option value="category">工具类别（fs / exec / git）</option>
+                  <option value="pathGlob">路径通配（如 docs/**）</option>
+                  <option value="commandPattern">命令正则（如 ^git status）</option>
+                </select>
+              </div>
+              <div class="st-row">
+                <div class="st-lab">匹配值</div>
+                <input class="st-input" id="st-rule-value" type="text" data-wired="approval"
+                       aria-label="匹配值" autocomplete="off" spellcheck="false"
+                       placeholder="fs.write / fs / docs/** / ^git status">
+              </div>
+              <div class="st-row">
+                <div class="st-lab">规则要一个效果和一个匹配器；保存后写到 settings.json。</div>
+                <div class="st-rule-actions">
+                  <button class="st-btn" type="button" id="st-rule-cancel"
+                          data-wired="approval">取消</button>
+                  <button class="st-btn" type="button" id="st-rule-save"
+                          data-wired="approval">保存规则</button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -807,6 +872,22 @@ SCRIPT: Final = (
   var stNote = document.getElementById("st-note");
   var stTheme = document.getElementById("st-theme");
   var stApproval = document.getElementById("st-approval");
+  // U28：自定义审批规则（审批段的规则列表 + 内联添加表单 + 无效规则提示）。
+  var stApprovalRules = document.getElementById("st-approval-rules");
+  var stApprovalRulesEmpty = document.getElementById("st-approval-rules-empty");
+  var stApprovalRulesError = document.getElementById("st-approval-rules-error");
+  var stRuleAdd = document.getElementById("st-rule-add");
+  var stRuleForm = document.getElementById("st-rule-form");
+  var stRuleEffect = document.getElementById("st-rule-effect");
+  var stRuleKind = document.getElementById("st-rule-kind");
+  var stRuleValue = document.getElementById("st-rule-value");
+  var stRuleSave = document.getElementById("st-rule-save");
+  var stRuleCancel = document.getElementById("st-rule-cancel");
+  var stRuleClear = document.getElementById("st-rule-clear");
+  var stRuleClearRow = document.getElementById("st-rule-clear-row");
+  var RULE_EFFECT_TEXT = { allow: "允许", deny: "拒绝", ask: "询问" };
+  var RULE_KIND_TEXT = { tool: "工具", category: "类别", pathGlob: "路径",
+    commandPattern: "命令正则" };
   // U07-S19：四个偏好键的控件。属性名（data-density / data-locale / data-timezone /
   // data-chat-enter / data-tool-activity）是页面与设置面板之间的唯一接口，
   // 首帧的值由服务端写（render_index 的 %%UI_PREFS%%），这里只负责改。
@@ -1148,6 +1229,18 @@ SCRIPT: Final = (
       var segs = stApproval.querySelectorAll("button");
       for (var i = 0; i < segs.length; i++) { segs[i].disabled = !ok; }
     }
+    // U28：规则段的控件（添加表单 / 清除行 / 每行的删除按钮）跟其余真控件同一把闸。
+    if (stRuleAdd) { stRuleAdd.disabled = !ok; }
+    if (stRuleSave) { stRuleSave.disabled = !ok; }
+    if (stRuleCancel) { stRuleCancel.disabled = !ok; }
+    if (stRuleClear) { stRuleClear.disabled = !ok; }
+    if (stRuleEffect) { stRuleEffect.disabled = !ok; }
+    if (stRuleKind) { stRuleKind.disabled = !ok; }
+    if (stRuleValue) { stRuleValue.disabled = !ok; }
+    if (stApprovalRules) {
+      var ruleButtons = stApprovalRules.querySelectorAll("[data-rule-remove]");
+      for (var rb = 0; rb < ruleButtons.length; rb++) { ruleButtons[rb].disabled = !ok; }
+    }
     // U07-S19：密度 / 语言 / 时区 / 两个聊天开关与其余真控件同一把闸。
     if (stDensity) {
       var densityButtons = stDensity.querySelectorAll("button");
@@ -1175,6 +1268,125 @@ SCRIPT: Final = (
       }
     }
     if (stCharterOpen) { stCharterOpen.disabled = !(ok && memoryBotId); }
+  }
+
+  // ---- U28：自定义审批规则（设置 → 审批）----
+  //
+  // 服务端是唯一事实：`currentSettings.approvalRules` 是数组，每次 settings.get / set 的应答都
+  // 重画这里的行。添加 / 删除都把**整个下一个数组**交给 saveSettings（settings.set
+  // {approvalRules: next}），失败时 #st-note 报错、列表回到服务端值——不做乐观行。
+  // 规则里的用户文本只进 textContent；匹配器文本是「工具 = fs.write · 路径 = docs/**」。
+  function currentApprovalRules() {
+    var list = currentSettings && currentSettings.approvalRules;
+    return Array.isArray(list) ? list : [];
+  }
+
+  function ruleMatcherText(rule) {
+    var kinds = ["tool", "category", "pathGlob", "commandPattern"];
+    var parts = [];
+    for (var i = 0; i < kinds.length; i++) {
+      var kind = kinds[i];
+      var value = rule && typeof rule[kind] === "string" ? rule[kind] : "";
+      if (value) { parts.push(RULE_KIND_TEXT[kind] + " = " + value); }
+    }
+    return parts.join(" · ") || "（没有匹配器）";
+  }
+
+  function renderApprovalRules() {
+    if (!stApprovalRules) { return; }
+    var rules = currentApprovalRules();
+    var old = stApprovalRules.querySelectorAll(".st-rule-row");
+    for (var r = 0; r < old.length; r++) {
+      if (old[r].parentNode) { old[r].parentNode.removeChild(old[r]); }
+    }
+    if (stApprovalRulesEmpty) { stApprovalRulesEmpty.hidden = rules.length > 0; }
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i] && typeof rules[i] === "object" ? rules[i] : {};
+      var row = document.createElement("div");
+      row.className = "st-row st-rule-row";
+      row.setAttribute("data-rule-index", String(i));
+      var lab = document.createElement("div");
+      lab.className = "st-lab";
+      var tag = document.createElement("span");
+      tag.className = "st-tag";
+      tag.textContent = RULE_EFFECT_TEXT[rule.effect] || "拒绝";
+      var match = document.createElement("span");
+      match.className = "st-rule-match";
+      match.textContent = ruleMatcherText(rule);
+      lab.appendChild(tag);
+      lab.appendChild(match);
+      var remove = document.createElement("button");
+      remove.className = "st-btn";
+      remove.type = "button";
+      remove.setAttribute("data-wired", "approval");
+      remove.setAttribute("data-rule-remove", String(i));
+      remove.setAttribute("aria-label", "删除第 " + (i + 1) + " 条规则");
+      remove.textContent = "删除";
+      row.appendChild(lab);
+      row.appendChild(remove);
+      stApprovalRules.appendChild(row);
+    }
+    var problem = currentSettings && typeof currentSettings.approvalRulesError === "string"
+      ? currentSettings.approvalRulesError : "";
+    if (stApprovalRulesError) {
+      stApprovalRulesError.textContent = problem ? "已保存的规则无效，未生效：" + problem : "";
+      stApprovalRulesError.hidden = !problem;
+    }
+    if (stRuleClearRow) { stRuleClearRow.hidden = !problem; }
+  }
+
+  function hideRuleForm() {
+    if (stRuleForm) { stRuleForm.hidden = true; }
+    if (stRuleValue) { stRuleValue.value = ""; }
+  }
+
+  function saveApprovalRules(next, done) {
+    if (!settingsWritable || settingsSaving) { return; }
+    saveSettings({ approvalRules: next }, done);
+  }
+
+  if (stRuleAdd) {
+    stRuleAdd.addEventListener("click", function () {
+      if (!settingsWritable || settingsSaving || !stRuleForm) { return; }
+      stRuleForm.hidden = !stRuleForm.hidden;
+      if (!stRuleForm.hidden && stRuleValue) { stRuleValue.focus(); }
+    });
+  }
+
+  if (stRuleCancel) { stRuleCancel.addEventListener("click", hideRuleForm); }
+
+  if (stRuleSave) {
+    stRuleSave.addEventListener("click", function () {
+      if (!settingsWritable || settingsSaving) { return; }
+      var effect = stRuleEffect ? String(stRuleEffect.value || "") : "";
+      var kind = stRuleKind ? String(stRuleKind.value || "") : "";
+      var value = stRuleValue ? String(stRuleValue.value || "").trim() : "";
+      if (!effect || !kind || !value) {
+        setSettingsNote("规则需要效果和一个非空的匹配值。", "error");
+        return;
+      }
+      if (["tool", "category", "pathGlob", "commandPattern"].indexOf(kind) < 0) { return; }
+      var rule = { effect: effect };
+      rule[kind] = value;
+      var next = currentApprovalRules().concat([rule]);
+      saveApprovalRules(next, function (ok) { if (ok) { hideRuleForm(); } });
+    });
+  }
+
+  if (stRuleClear) {
+    stRuleClear.addEventListener("click", function () { saveApprovalRules([]); });
+  }
+
+  if (stApprovalRules) {
+    stApprovalRules.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest("[data-rule-remove]") : null;
+      if (!btn || btn.disabled) { return; }
+      if (!settingsWritable || settingsSaving) { return; }
+      var at = Number(btn.getAttribute("data-rule-remove"));
+      var rules = currentApprovalRules();
+      if (!(at >= 0 && at < rules.length)) { return; }
+      saveApprovalRules(rules.slice(0, at).concat(rules.slice(at + 1)));
+    });
   }
 
   // ---- 把服务端值摊到控件上（每次 settings.get / settings.set 的应答都走这一条）----
@@ -1223,6 +1435,7 @@ SCRIPT: Final = (
       }
       stApproval.setAttribute("data-mode", mode);
     }
+    renderApprovalRules();
     if (stVersion) { stVersion.textContent = metaVersion; }
     if (stNavFoot) { stNavFoot.textContent = "Postel Studio · " + metaVersion; }
     setSettingsBusy(settingsSaving);

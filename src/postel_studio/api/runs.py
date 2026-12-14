@@ -50,6 +50,7 @@ from postel_studio.domain.protocol import RUN_ACTIVE
 from postel_studio.domain.state import BotIdentity, provider_for_new_run
 from postel_studio.domain.workspaces import WorkspaceSelection
 from postel_studio.markers import view as markers_view
+from postel_studio.run_spec import RunStartError
 from postel_studio.runner import ProviderConfig
 from postel_studio.runtime.approvals import (
     APPROVAL_DECISIONS,
@@ -645,6 +646,12 @@ class RunsService:
                 raise _RunFailureError(ADAPTER_UNAVAILABLE, MSG_NO_PROVIDER)
             runtime, request = self._factory.build(spec)
         except _RunFailureError as exc:
+            self._fail_run(running, exc.code, exc.message)
+            return
+        except RunStartError as exc:
+            # U28: a `RunStartError` raised by the composition root carries its own registered
+            # code (e.g. a malformed persisted approval rule -> INVALID_PARAMS). Keep it instead of
+            # flattening every factory failure into the old "no provider" message.
             self._fail_run(running, exc.code, exc.message)
             return
         except Exception:

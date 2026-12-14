@@ -151,6 +151,8 @@ def test_settings_parse_fails_soft_and_merge_is_strict() -> None:
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
         "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        # U28: the custom approval rules are always part of the payload (default: none).
+        "approvalRules": [],
     }
     assert protocol.settings_from_mapping({"theme": "purple"}).theme is None
     assert protocol.settings_from_mapping({"theme": "light"}).theme == "light"

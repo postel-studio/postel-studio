@@ -50,10 +50,12 @@ from pathlib import Path
 from typing import Final
 
 from postel_studio.api.runs import DEFAULT_LIMITS, RunSpec
+from postel_studio.domain.protocol import ApprovalRulesInvalidError, ApprovalRuleSpec
 from postel_studio.domain.providers import ProviderUnavailableError
 from postel_studio.domain.trajectory import build_run_snapshot, encode_run_snapshot
 from postel_studio.run_spec import RunStartError
 from postel_studio.runner import (
+    MSG_APPROVAL_RULES_INVALID,
     ProviderConfig,
     ProviderResolver,
     RunAudit,
@@ -108,6 +110,7 @@ class NativeRunFactory:
         resolver: ProviderResolver | None = None,
         record_model: Callable[[str, str, str], None] | None = None,
         record_input: Callable[[str, str], object] | None = None,
+        approval_rules: Callable[[], tuple[ApprovalRuleSpec, ...]] | None = None,
     ) -> None:
         self._config = config if config is not None else ProviderConfig.from_env()
         self._provider_factory = provider_factory
@@ -127,6 +130,8 @@ class NativeRunFactory:
         # `record_model` for the same reason: `build` is the only place that holds every resolved
         # value at once. `None` keeps embedded/test use free of the store.
         self._record_input = record_input
+        # U28 D3: called once per `build()` (the next run reads the current settings, no cache).
+        self._approval_rules = approval_rules
         self._audit_factory = audit_factory or (
             lambda spec: RunAudit(bot_id=spec.bot_id, permission=spec.permission)
         )
@@ -173,7 +178,7 @@ class NativeRunFactory:
         runtime = LoopRuntime(provider, executor=registry, gate=gate, park=self._park)
         messages = _history(spec)
         tools = registry.descriptors()
-        approval_policy = policy_for(spec.permission, spec.approval_mode)
+        approval_policy = policy_for(spec.permission, spec.approval_mode, self._custom_rules())
         workspace = WorkspaceRef(path=spec.workspace_path, branch=spec.workspace_branch or "")
         request = RunRequest(
             run_id=spec.run_id,
@@ -198,6 +203,15 @@ class NativeRunFactory:
             reasoning_effort=resolved.reasoning_effort if resolved is not None else None,
         )
         return runtime, request
+
+    def _custom_rules(self) -> tuple[ApprovalRuleSpec, ...]:
+        """Read the current custom rules for this run (U28 D3); a bad stored value fails closed."""
+        if self._approval_rules is None:
+            return ()
+        try:
+            return tuple(self._approval_rules())
+        except ApprovalRulesInvalidError:
+            raise RunStartError("INVALID_PARAMS", MSG_APPROVAL_RULES_INVALID) from None
 
     # -- internals ----------------------------------------------------------------------------
     def _record_snapshot(
