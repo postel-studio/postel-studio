@@ -217,6 +217,39 @@ LAYERS_L3_PROTOCOL: dict[str, tuple[str, ...]] = {
         "starlette",
         "uvicorn",
     ),
+    # U26（issue #167）：`bundle.export` / `bundle.import.inspect` / `bundle.import` 的帧处理。与
+    # app_rpc 同一档的薄 handler：只向下依赖 `storage.backup`（D05 的 manifest/校验/快照事实）、
+    # `storage.paths` 与 `domain.protocol` 的参数校验；不碰 api/app/gateway/server/同层 handler/
+    # web/orchestrator/gitops，也不起子进程或直接开网络。它只写包文件与自己选的暂存目录，
+    # 不碰运行中的 state.db（换入仍是既有 restore 的命令行路径）。
+    "api/bundle.py": (
+        "postel_studio.api.app",
+        "postel_studio.api.gateway",
+        "postel_studio.api.server",
+        "postel_studio.api.repository",
+        "postel_studio.api.bots",
+        "postel_studio.api.worktrees",
+        "postel_studio.api.agents",
+        "postel_studio.api.runs",
+        "postel_studio.api.protocol_rpc",
+        "postel_studio.api.repo_rpc",
+        "postel_studio.api.remote_rpc",
+        "postel_studio.web",
+        "postel_studio.orchestrator",
+        "postel_studio.candidates",
+        "postel_studio.gitops",
+        "postel_studio.remote",
+        "postel_studio.runtime",
+        "postel_studio.diagnostics",
+        "postel_studio.security",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "subprocess",
+        "socket",
+        "urllib",
+        "http",
+    ),
     # repo.* 的 D04 handler：经 V01 的 service 与 PRP 类型；不碰 SQLite/子进程/框架。
     "api/repo_rpc.py": (
         "postel_studio.api.app",

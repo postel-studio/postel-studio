@@ -22,6 +22,7 @@ from postel_studio.api.agents import AgentsService
 from postel_studio.api.app_rpc import AppService
 from postel_studio.api.audit_rpc import AuditService
 from postel_studio.api.bots import BotService
+from postel_studio.api.bundle import BundleService
 from postel_studio.api.import_rpc import ImportRpc
 from postel_studio.api.native_runs import NativeRunFactory
 from postel_studio.api.protocol_rpc import (
@@ -303,6 +304,9 @@ def create_app(
     app_pair = AppService(tickets, ws_path)
     # U30：「检查更新」—— 一次调用只读一次 PyPI 的发布版本；fetcher 是测试接缝（生产不传）。
     update = UpdateService(update_fetcher)
+    # U26 (issue #167): 导出 / 导入 —— 复用 D05 的 manifest / 校验（storage.backup），只多一个 zip
+    # 容器与状态根旁的暂存目录；运行中的 state.db 永不在这里被替换（restore 仍是唯一换入路径）。
+    bundle_service = BundleService(state_root())
     # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
     provider_rpc = ProviderRpc(provider_service)
     # U15 D1：文件夹选择器由内核这一侧提供（页面拿不到绝对路径）。注入而不是内建，
@@ -586,6 +590,9 @@ def create_app(
             settings_set=settings.set,
             app_pair=app_pair.pair,
             app_update_check=update.check,
+            bundle_export=bundle_service.export,
+            bundle_import_inspect=bundle_service.inspect_import,
+            bundle_import=bundle_service.import_bundle,
             provider_list=provider_rpc.list,
             provider_create=provider_rpc.create,
             provider_update=provider_rpc.update,

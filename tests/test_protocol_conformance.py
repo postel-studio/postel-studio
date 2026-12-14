@@ -1041,6 +1041,9 @@ def fixture(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixture]:
                 "plainDirPath": str(plain_dir),
                 "importPath": str(import_src),
                 "unknownImportPath": str(root / "work" / "no-such-import"),
+                # U26: a bundle path that does not exist
+                # (inspect reports it as data; import refuses).
+                "unknownBundlePath": str(root / "work" / "no-such-bundle.postelbundle"),
                 "githubToken": TEST_TOKEN,
                 "allTopics": list(frames.KNOWN_TOPICS),
                 "oversizeBody": "x" * 200_001,

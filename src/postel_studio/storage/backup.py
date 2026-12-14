@@ -539,6 +539,16 @@ def _safe_relative(item: object) -> str:
     raw = item.get("path") if isinstance(item, dict) else None
     if not isinstance(raw, str) or not raw:
         raise BackupError(ERR_BACKUP_INVALID, "a manifest entry has no path")
+    return safe_payload_path(raw)
+
+
+def safe_payload_path(raw: str) -> str:
+    """校验一条载荷相对路径，返回原样。manifest 与 `.postelbundle` 的归档条目共用这一条规则。
+
+    只接受本工具写得出的三种形状（`state.db` / `github/account.json` /
+    `transcripts/<一个名字>.jsonl`）；绝对路径、反斜杠、NUL、`..`/`.` 与任何别的路径都是
+    `BACKUP_INVALID`。U26 的 zip 导入在**解压之前**也调它，所以「路径穿越」只有一条判据。
+    """
     if raw.startswith("/") or "\\" in raw or "\x00" in raw:
         raise BackupError(ERR_BACKUP_INVALID, f"manifest path must be relative: {raw!r}")
     parts = PurePosixPath(raw).parts
@@ -1006,6 +1016,7 @@ __all__ = [
     "restore_backup",
     "restore_blockers",
     "retention_report",
+    "safe_payload_path",
     "vault_references",
     "verify_backup",
 ]

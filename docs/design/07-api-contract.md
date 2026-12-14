@@ -77,6 +77,10 @@ not-found 码**，不是 `ok` + `null`/`false`：
 | `WORKTREE_LIMIT` | 429 | 检出数到了上限。两个生产者：① doc 19 §1 的每个 workstream 最多 2 个检出（主 + 一个 fix；D04b 新增）；② **U27** 的本机全局 `checkoutLimit`（默认 8，1–64）：状态根里存活的托管 Bot checkout 达到这个数时，`worktree.acquire` / `worktree.create` / fix 检出的**新建**被拒（复用/领租约不算）。帧错误的 `message` 会写出配置的那个上限数字 | 回收/释放一个 checkout，或在 设置 → 工作区 调高 checkout 上限（下一次分配就生效） |
 | `REMOTE_AUTH` | 401 | 远程账号缺失/过期/无效（连接失败，或远程操作需要重新授权）；D04 新增 | 重新连接账号后 |
 | `PROVIDER_AUTH` | 401 | 模型提供方拒绝了密钥（探测 `/models` 收到 401/403，或本地 vault 里的密钥解不开）；**D08 新增** | 到 设置 → 模型 重新填一次密钥 |
+| `BUNDLE_INVALID` | 400 | 数据包不可读 / 清单不合法 / 归档路径或条目不在白名单 / 大小上限 / 导出路径是相对路径或落在状态根里；**U26 新增** | 换一份本工具导出的包，或修好路径 |
+| `BUNDLE_CORRUPT` | 422 | 数据包的声明的载荷缺失、大小或 sha256 不符、CRC 失败、数据库 `integrity_check` 失败；**U26 新增** | 换一份没被改过的包 |
+| `BUNDLE_INCOMPATIBLE` | 422 | 数据包的 `format_version` 或数据库 `user_version` 比这个内核认识的新；**U26 新增**（旧的 schema 仍接受，下一次启动迁移） | 升级 postel-studio 后 |
+| `BUNDLE_CONFLICT` | 409 | 导入时状态根已有会被替换的数据而没给 `confirm:true`；或导出目标已存在；**U26 新增**（前者确认后可，后者换路径） | 确认 / 换路径后可 |
 | `INTERNAL` | 500 | 未预期错误 | 可，需报障 |
 
 #### 进程启动错误码（非协议帧，由 CLI 输出到 stderr）
@@ -1504,6 +1508,65 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
 | `settings.set`：`localIdentity` 形状/字段非法、`checkoutLimit` 非整数或越界 | `INVALID_PARAMS`（静态消息，不回显用户输入） |
 | `worktree.acquire` / `worktree.create` / fix 检出新建时活 checkout 数 ≥ `checkoutLimit` | `WORKTREE_LIMIT`（消息含上限数字；不写目录、不写 git 注册、不写行） |
 | 复用 / 收养 / `workstream.allocate` / `workspace.use` 在上限处 | 不是错误，照常允许（不新建） |
+### 4.14.11 U26 追加：导出 / 导入（可校验数据包，三行新增方法）
+
+> 本节由 U26 追加（issue #167）；§1–§4 与 §4.14.1–§4.14.7 的原文未改动。规格：
+> [`U26-data-bundle.md`](issues/U26-data-bundle.md)。
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| data | `bundle.export` | `path?`（绝对文件路径；缺省 = 状态根旁 `.bundles/<UTC>`） | `{path, bytes, sha256, format, formatVersion, schemaVersion, appVersion, createdAt, files, vaultRefs, omitted}` |
+| | `bundle.import.inspect` | `path` | `{valid, code, reason, schemaVersion, appVersion, createdAt, files, vaultRefs, omitted, conflicts, kernelRunning, needsConfirm}` |
+| | `bundle.import` | `path`, `confirm?`（默认 `false`） | `{path, schemaVersion, files, vaultRefs, conflicts, kernelRunning, nextCommand}` |
+
+`files` 是 `[{path,size,sha256}]`（D05 manifest 的 `files` 原样）；`vaultRefs` 只有条目名，
+`omitted` 是 D05 的固定清单。`.postelbundle` 是一个 ZIP：`manifest.json`（**就是** D05 的
+`postel-state-backup` v1，不是第二份清单）+ `state.db` + 存在的 `transcripts/*.jsonl` +
+存在的 `github/account.json`，**没有别的条目**。导出 = `storage.backup.create_backup` 的快照/
+清单/校验和原样装进 zip；导入预检的最后一步 = `storage.backup.verify_backup`（同一套
+manifest / 大小 / sha256 / SQLite `integrity_check` / schema ≤ `SCHEMA_VERSION` 判定）。
+
+**导出**：`path` 缺省时写 `<state-root>.bundles/<UTC stamp>.postelbundle`（撞名 `-2`/`-3`…，
+永不覆盖）；显式目标必须绝对、不在状态根里、不存在（存在/悬空符号链接 → `BUNDLE_CONFLICT`）。
+先写同目录私有临时文件再 `os.replace`。`sha256`/`bytes` 是**包文件**的；`format` 是清单的
+`format`（`postel-state-backup`），`formatVersion` 是清单的 `format_version`。包**不含**
+vault、master.key、token、lock、server.json、logs、audit.jsonl、`.vN.bak`、`state.db-wal/-shm`。
+
+**预检**（`inspect` 与 `import` 同一条路）：路径必须绝对且是存在的普通文件；ZIP 可读；
+条目数 ≤ 4096、无重名、无目录、无符号链接/非普通文件、无加密；条目名只能是 `manifest.json`
+或 `backup.safe_payload_path` 接受的三种载荷形状（无 `..`/绝对路径/反斜杠/NUL）；单条声明
+≤ 256 MiB、总和 ≤ 512 MiB、包文件 ≤ 512 MiB、清单 ≤ 1 MiB、声明 ≥ 8 MiB 的条目压缩比
+≤ 50×；用流式读核实际字节与清单（CRC 坏 = `BUNDLE_CORRUPT`）；解到私有临时目录后
+`verify_backup`；归档条目集恰好等于 `{manifest.json} ∪ manifest.files`。提前把校验与解包
+分开：任何失败都只碰私有临时目录（随即删除），**状态根与 `.imports/` 零写入**。
+
+`inspect` 对内容问题返回 `ok:true` 的数据：`valid:false` + `code` ∈
+{`BUNDLE_INVALID`, `BUNDLE_CORRUPT`, `BUNDLE_INCOMPATIBLE`} + `reason`（短句；有效时为 `""`），
+其余列表为空、`needsConfirm:false`。`path` 缺失/为空/非字符串/超长是 `INVALID_PARAMS`。
+`conflicts` 是排序后的：包里会在本地已存在的载荷路径 + 存在的 `state.db-wal`/`-shm`
+（正是既有 restore 会搬开的文件）；`needsConfirm = valid && conflicts.length > 0`；
+`kernelRunning` 来自 `backup.kernel_running(state_root)`。
+
+**导入**：先重跑完整预检（不信任之前的 `inspect`）。`confirm` 是严格布尔（`0`/`1` 是
+`INVALID_PARAMS`）。预检失败 → `FrameError(code, reason)`，零写入；有效但 `conflicts` 非空且
+`confirm` 不是 `true` → `BUNDLE_CONFLICT`，零写入；否则把校验过的备份目录写到
+`<state-root>.imports/<UTC stamp>/`（撞名 `-2`/`-3`…；载荷先写、`manifest.json` 最后写；
+失败删本次目录）并返回上面的载荷。`nextCommand` 是
+`postel-studio restore "<staged>"`，**仅当** `conflicts` 非空时追加 ` --force`。
+**导入不替换运行中的状态根**（D05 D1：活内核有 WAL 句柄，`restore_backup` 也拒绝
+`KERNEL_ALREADY_RUNNING`）；用户在停掉内核后运行该命令，既有 restore 把旧载荷搬到
+`.pre-restore-*`（永不删除）。`path` 参数缺失/非字符串/超长是 `INVALID_PARAMS`。
+
+| 情形 | 码 |
+|---|---|
+| `bundle.export`：`path` 相对 / 在状态根里 / 状态根没有 `state.db` / 清单或包不合法 | `BUNDLE_INVALID` |
+| `bundle.export`：目标已存在（含悬空符号链接）；`bundle.import`：冲突且没确认 | `BUNDLE_CONFLICT` |
+| `bundle.export`：当前 `state.db` 的 schema 比内核新 | `BUNDLE_INCOMPATIBLE` |
+| `bundle.export` / `bundle.import`：`path` 不是字符串/为空/超长，`confirm` 不是布尔 | `INVALID_PARAMS` |
+| 预检：不是 ZIP / 条目或清单不合法 / 额外或未知条目 / 超过大小上限 / 相对路径 | `BUNDLE_INVALID` |
+| 预检：载荷缺失、大小或 sha256 不符、CRC 坏、数据库读不了或 `integrity_check` 失败 | `BUNDLE_CORRUPT` |
+| 预检：`format_version` 或数据库 `user_version` 比 `SCHEMA_VERSION` 新 | `BUNDLE_INCOMPATIBLE` |
+| 导出快照/写盘等未预期失败 | `INTERNAL` |
 
 ---
 
