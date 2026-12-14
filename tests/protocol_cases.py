@@ -310,6 +310,8 @@ SESSION = Payload(
 # D08 adds `defaultReasoning`: the fifth settings key, consumed as `reasoning_effort`.
 # U07-S19 adds the four keys the M4 dialog hard-disabled (`density`, `locale`, `timezone`, and the
 # nested `chatPreferences` object with its two real switches).
+# U28 adds `approvalRules` (always an array; `[]` by default). `approvalRulesError` is read-only and
+# only present while the stored value is invalid, so it is the one optional field.
 SETTINGS = Payload(
     (
         "defaultProvider",
@@ -321,7 +323,9 @@ SETTINGS = Payload(
         "locale",
         "timezone",
         "chatPreferences",
+        "approvalRules",
     ),
+    optional=("approvalRulesError",),
     exact=True,
 )
 # 07 §4.14.7 (U25): `app.pair` answers exactly three fields — a gateway path, a single-use code and
