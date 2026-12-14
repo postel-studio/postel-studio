@@ -17,10 +17,10 @@
 | 符号 | 行 | 做什么 | 谁在用 |
 |---|---|---|---|
 | `ERROR_TEXT` | 37 | 07 §1.3 的全部帧码（含 U26 的 `BUNDLE_INVALID` / `BUNDLE_CORRUPT` / `BUNDLE_INCOMPATIBLE` / `BUNDLE_CONFLICT`）→ 一句人话 | `api/app.py`（注入页面）、`test_states.py` |
-| `UNKNOWN_CODE_TEXT` | 84 | 表外码的兜底；**不是**绑定表单的「绑定失败」 | `app.py` 注入 → 页面 `errorText()` |
-| `DOCUMENTED_CODES` | 87 | 码集合（测试对账用，避免再手写一份清单） | `test_states.py` |
-| `message_safe(text)` | 106 | 删堆栈尾巴 → 擦 `~/` / 盘符 / POSIX 绝对路径 → 擦凭据取值 → **`redact_url`（URL 规则）**；幂等 | `frames.encode_error` |
-| `user_text(code)` | 140 | 码 → 文案（表外回兜底）；服务端若要在日志里写人话可用 | 目前只有测试 |
+| `UNKNOWN_CODE_TEXT` | 90 | 表外码的兜底；**不是**绑定表单的「绑定失败」 | `app.py` 注入 → 页面 `errorText()` |
+| `DOCUMENTED_CODES` | 93 | 码集合（测试对账用，避免再手写一份清单） | `test_states.py` |
+| `message_safe(text)` | 112 | 删堆栈尾巴 → 擦 `~/` / 盘符 / POSIX 绝对路径 → 擦凭据取值 → **`redact_url`（URL 规则）**；幂等 | `frames.encode_error` |
+| `user_text(code)` | 146 | 码 → 文案（表外回兜底）；服务端若要在日志里写人话可用 | 目前只有测试 |
 
 ### D04 追加的两个码
 

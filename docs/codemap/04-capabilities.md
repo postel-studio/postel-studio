@@ -16,7 +16,7 @@
 | 打印地址 | `api/server.py:308`（`_run` 里那几行 `print`；**只在就绪之后**打印） |
 | 就绪信号 | `server.json` 只在 `create_app()`（内含 `state.db` 迁移）**返回之后**才写（C01；06 T60）：看见文件 = 库已是当前 schema + 正在听 |
 | 渲染页面 | web/assets/inbox.py:1222 `render_index()` |
-| 路由 | `api/app.py:476` `GET /` |
+| 路由 | `api/app.py:480` `GET /` |
 | 由谁守住 | `test_server_boot.py::test_stdout_prints_clickable_loopback_url`、`::test_page_shows_version_and_state_root`、`::test_readiness_marker_waits_for_schema_migration`、`::test_readiness_marker_is_published_after_create_app` |
 
 ### C2 · 单实例保护（不重复启动）
@@ -86,14 +86,14 @@
 | 签发 | api/gateway.py:60 `TicketRegistry.issue()`（在 `app.index()` 里调用） |
 | 消费 | `api/gateway.py:69` `consume()` |
 | 页面注入 | `web/assets.py` 的 `<meta name="postel-handshake">` |
-| 拒绝握手 | `api/gateway.py:561` → HTTP 403 |
+| 拒绝握手 | `api/gateway.py:575` → HTTP 403 |
 | 由谁守住 | `test_gateway.py::test_ticket_is_single_use`、`::test_missing_ticket_is_rejected_with_403`、`::test_forged_ticket_is_rejected_with_403` |
 
 ### C9 · 内核告知自己的位置（`/api/where`）
 
 | 项 | 位置 |
 |---|---|
-| 路由 | `api/app.py:476` |
+| 路由 | `api/app.py:480` |
 | 数据来源 | `create_app(ws_path, host=, port=)` 注入的**本进程真实绑定** |
 | 由谁守住 | `test_gateway_inprocess.py::test_where_reports_this_kernels_real_binding`（删掉 server.json 后仍答同样值） |
 
@@ -199,7 +199,7 @@
 | 用户路径 | 选中仓库 → 在基础分支输入框（预填默认分支）点「分配工作区」→ 页面显示**路径 / 分支 / Bot**，磁盘上真有那个 worktree → 点「回收工作区」→ 目录消失、`git worktree list` 里不再出现（分支保留） |
 | 前端入口 | `web/assets.py` 的 `#workspace` 卡片：`loadWorkspace()` / `submitWorkspace()` / `releaseWorkspace()`；断连 / 切仓库的收口是 `resetWorkspace()` |
 | DOM 契约 | `#workspace[data-state]` + `#workspace-form` / `#workspace-base` / `#workspace-acquire` / `#workspace-bot` / `#workspace-path` / `#workspace-branch` / `#workspace-release` / `#workspace-empty` / `#workspace-error`（S7 D9） |
-| 方法表 | `api/gateway.py:286` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
+| 方法表 | `api/gateway.py:291` 的 `worktree.acquire` / `worktree.list` / `worktree.release` 三个分支 |
 | 业务编排 | `api/worktrees.py:77` `WorktreeService`：复用/修复/创建状态机（D7）、Bot 归属校验、错误码（D6）——**不落库**（D4） |
 | 写面（L0） | `gitops/worktrees.py:141` `add_worktree` / `:168` `remove_worktree` / `:177` `prune_worktrees`——**S7 起内核唯一会写用户仓库的地方**，允许清单见 S7 D5；V04 在同一允许清单上加 `:256` `squash_branch`（`commit-tree` + CAS `update-ref`，提交压成一个 commit） |
 | 路径 | `storage/paths.py:352` `worktree_dir()` / `:360` `ensure_worktree_parent()`：`<状态根>/worktrees/<repo_id>/<bot>/`，白名单 + resolve 越界断言（D2） |
@@ -231,7 +231,7 @@
 | 用户路径 | 主区顶部点「检测 Agent」→ 显示 `通道：native`、`Agent：Postel native runtime <版本>`、`protocolVersion：native/1`、实测耗时、以及能力 flag；没配模型凭据时显示可重试的错误（`ADAPTER_UNAVAILABLE`）。**不再有 30 秒握手等待**：A01 删掉了 ACP 子进程 |
 | 前端入口 | `web/assets.py` 的 `#agent` 卡片：`detectAgent()`（:2600）/ `renderAgent()`（:2563）/ `resetAgent()`（:2553）/ `agentErrorText()`（:2543）——A01 不改页面（帧名/字段名保持） |
 | DOM 契约 | `#agent[data-state]`（idle/loading/ready/error）+ `#agent-state` / `#agent-detect` / `#agent-error` / `#agent-detail` / `#agent-kind` / `#agent-version` / `#agent-protocol` / `#agent-elapsed` / `#agent-flags`（S9 D9）；卡片在 `#branches` **之前** |
-| 方法表 | `api/gateway.py:300` `agent.list` / `api/gateway.py:302` `agent.capabilities`（**帧名未变**） |
+| 方法表 | `api/gateway.py:305` `agent.list` / `api/gateway.py:307` `agent.capabilities`（**帧名未变**） |
 | 业务编排 | `api/agents.py:60` `AgentsService`：`list`（:66，一条 `native` 通道 + 配置事实）/ `capabilities`（:76，不握手、不联网） |
 | 组合根（L2） | `runner.py:136` `ProviderConfig`（环境变量读法，缺凭据不失败）/ `runner.py:198` `build_provider`（run 时才构造） |
 | 能力从哪来 | **配置 + 注册表**：`NATIVE_CAPABILITIES`（tools/streaming）与 `ProviderConfig`；不再解析外部应答，因此不存在「空对象当不支持」的摊平陷阱（T42 的历史） |
@@ -249,7 +249,7 @@
 | 前端 | `web/assets/motion.py:1293` `loadRail()` → `:4783` `setRailState()` → `:4962` `renderRailBots()` / `:4995` `renderRailGroups()` / `:4683` `renderRailRepos()` |
 | 折叠 | `.bot-folder.closed` 类开关 + `web/assets/shell.py:2822` `setRailFolderCollapsed()` → `localStorage["postel.rail.folders"]`；顺序由 `folder.list` 的 `position` 决定 |
 | 四态 | 每段 `data-state ∈ loading/ready/empty/error/disconnected`；显隐由 `.rail-sec[data-state=…]` 的 CSS 决定（T8）；断连走 `:1797` `resetRail()` |
-| 方法表 | `api/gateway.py:280` `repo.list` / `:284` `bot.list` / `:336` `folder.list` / `:344` `group.list`；U22 的 `bot.import*` 紧随 `bot.delete` |
+| 方法表 | `api/gateway.py:285` `repo.list` / `:284` `bot.list` / `:336` `folder.list` / `:344` `group.list`；U22 的 `bot.import*` 紧随 `bot.delete` |
 | 由谁守住 | `tests/test_rail_shell.py`（文本契约）；**真实行为**由 `node tools/acceptance/u01a_shell.mjs` 在真 Chrome 里跑（50 项 CHECK，含真 SIGKILL 断连与刷新后折叠状态） |
 | 过渡区 | M3 的 12 个面板原样留在 `<section id="workbench">`；U02–U07 吸收、U09 删除（规格 D9） |
 
@@ -274,7 +274,7 @@
 | 入口 | `web/assets/shell.py:1899` `#open-settings`（**唯一**入口，U07-S21）；面板 `:2032` `#settings-modal` |
 | 服务端持久化 | 提供商/模型/审批 → `settings.set{defaultProvider, defaultModel, defaultApprovalMode}`（`api/protocol_rpc.py:386`，落 `<状态根>/settings.json`，D17）；评审策略 → `repo.update{repoId, reviewPolicy}`（`api/repo_rpc.py:121`，`repos` 列） |
 | 只读事实 | 记忆 = `bot.list` + `memory.charter.get`（`:7615` `openCharter()`，只进 `textContent`）+ `memory.context.preview` 预算（分母 64 KiB，`memory/inject.py`）；工作区 = `worktree.list` 计数 + 注入的真实状态根 |
-| 主题 | `web/assets/settings.py:994` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
+| 主题 | `web/assets/settings.py:1033` `applyTheme()`（存模式 → 写 `html[data-theme]`）+ `:7264` `bindSystemTheme()`（Q14：`matchMedia` change 监听，OS 一翻当场重画）+ `<head>` 引导（`:91-101`，首帧不闪错） |
 | `M5` | 流式回复 / 自动加载网络图片：**真 `disabled` + `M5` 标签**，无 handler、Tab 跳过（U07-S18/S22/S23/S24）。（侧栏密度、语言、时区、四个聊天开关已由 U07-S19 接线；**连接应用**由 **U25** 接线：`app.pair` + 弹窗，不再是 M5 项；**检查更新**由 **U30** 接线：`app.update.check` + 三态结果，不再是 M5 项；**自定义审批规则**由 **U28** 接线：`approvalRules` + 规则编辑器，不再是 M5 项；**本机身份**与 **checkout 上限**由 **U27** 接线：`settings.set {localIdentity}` / `{checkoutLimit}` + 真编辑器，不再有 `st-tag m5`，见 C83；**导出 / 导入**由 **U26** 接线：`bundle.export` / `bundle.import.inspect` / `bundle.import` + 数据段的真按钮，不再是 M5 项。） |
 | 会话纪律 | `settingsWritable` 只在连上且拿到 `settings.get` 后为真；断连 → 「已断开：设置未知」+ 全禁用（不静默保留）；写帧一次一个，失败按码回滚（`:14886` `saveSettings()`） |
 | 缺的键 | `SETTINGS_KEYS` 只有三个（`domain/protocol.py:82`）：外观/密度/语言/时区/聊天偏好**没有服务端键** → 外观走 `localStorage["postel.theme"]`（原型同款），其余 M5；Q24 记录缺口 |
@@ -486,7 +486,7 @@ deferred 组（`worktree.get/reset`、`workstream.*`、`submission.*`、`review.
 | C50 | 订阅会话事件（连接级 `thread.subscribe`） | `api/gateway.py:52`、`api/protocol_rpc.py:521` | `tests/test_rpc_caps_errors.py::test_thread_subscribe_replaces_the_connection_topics` |
 | C51 | caps 强制执行：页/正文/mention/tool 输出/tree/README 上限；不支持的操作回已登记码 | `domain/protocol.py:43`、`domain/protocol.py:601` | 反向注入 D04 #1 + `tests/test_rpc_caps_errors.py::test_caps_are_enforced_not_advertised` |
 | C52 | 事件「先落库后发布」+ 恰好一个终态 | `api/runs.py:525`、`api/protocol_store.py:935` | 反向注入 D04 #2 + 顺序用例 |
-| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:334`、`api/runs.py:607`、`api/app.py:176` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
+| C53 | 审批：收到 `ask` → 选择 allow/deny → 工具恰好执行一次（或继续）→ 迟/错/二次决策被拒 | `api/runs.py:334`、`api/runs.py:607`、`api/app.py:177` | `tests/test_rpc_threads_runs.py` 的 park 四例（真 R05 `RuleApprovalGate` + `InMemoryApprovalPark`） |
 
 ### D07 读帧能力（仓库视图缺的那几帧）
 

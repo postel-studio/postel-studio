@@ -985,7 +985,7 @@ def test_frames_are_registered_and_documented() -> None:
     text = contract.read_text(encoding="utf-8")
     for method in routed:
         assert f"`{method}`" in text, method
-    assert "### 4.14.8 U26" in text
+    assert "### 4.14.11 U26" in text
     for code in (BUNDLE_INVALID, BUNDLE_CORRUPT, BUNDLE_INCOMPATIBLE, BUNDLE_CONFLICT):
         assert f"| `{code}` |" in text, code
         assert code in errors.ERROR_TEXT, code

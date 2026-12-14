@@ -64,7 +64,7 @@ re-deriving exactly that path. Dropping the unique index alone would therefore c
 all want the same directory**. V09 changes the layout (§2 D7.3), not just the index.
 
 **(c) The `workspace.*` lifecycle events have no sink today.**
-`src/postel_studio/api/app.py:278` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
+`src/postel_studio/api/app.py:279` constructs `WorktreeProvider(worktree_store, worktrees_root=…)`
 without `emit=`, so `workspace.acquired` / `released` / `reset` / `dirty` are emitted into `None`.
 An audit of moves cannot be built on events that are currently discarded.
 

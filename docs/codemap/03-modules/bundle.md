@@ -5,7 +5,7 @@
 > [gateway](gateway.md)（`bundle.*` 的三行分派）、[app](app.md)（`BundleService` 的构造与注入）、
 > [assets-settings](assets-settings.md)（设置 → 通用 → 数据段）、
 > [errors](errors.md)（四个新码）、
-> [07 §4.14.8](../../design/07-api-contract.md)、[U26 spec](../../design/issues/U26-data-bundle.md)
+> [07 §4.14.11](../../design/07-api-contract.md)、[U26 spec](../../design/issues/U26-data-bundle.md)
 
 ## 1. 这是什么
 
@@ -72,7 +72,7 @@
   暂存与 CLI restore。
 - **`api/gateway.py` / `api/app.py`**：三个 provider 字段（`bundle_export` /
   `bundle_import_inspect` / `bundle_import`）与分派行；`tests/protocol_cases.py` 的
-  `BUNDLE_EXPORT` / `BUNDLE_INSPECT` / `BUNDLE_IMPORTED` 是精确键集（07 §4.14.8）。
+  `BUNDLE_EXPORT` / `BUNDLE_INSPECT` / `BUNDLE_IMPORTED` 是精确键集（07 §4.14.11）。
 - **`api/errors.py` + 07 §1.3**：四个码两处一起改；`test_states.py` 双向对账。
 - **`web/assets/settings.py`** 数据段：`#st-data-export` / `#st-data-export-path` /
   `#st-data-import` / `#st-data-import-path` / `#st-data-note`，`data-wired="bundle"`；

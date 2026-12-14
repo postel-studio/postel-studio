@@ -52,8 +52,8 @@ from postel_studio.web.assets import (
 #: 路径输入 + 状态行，M5 标签摘掉）。
 #: 哈希随每一刀一起更新；它们守的是「页面 = 这些段，且今天渲染出来的就是这份字节」，所以每次
 #: 有意改页面都**必须**同时改这里。
-INDEX_SHA256 = "TBD"
-RENDERED_SHA256 = "TBD"
+INDEX_SHA256 = "82e1589343c2ddd17f0a0220766238a7973e9e5eeed76a12e74484e7112141dc"
+RENDERED_SHA256 = "356c68a06e0c8e3245071a419f3478ad9690001febefd51cf6ba4e7b9fb2281a"
 
 EXPECTED = (
     (shell, "HEAD"),

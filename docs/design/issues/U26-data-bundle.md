@@ -49,7 +49,7 @@ Two constraints decide the shape of the slice:
   the service (same `Providers` injection pattern as every other frame).
 - `src/postel_studio/web/assets/settings.py`: the 数据 section gets two path inputs, two real
   buttons (`data-wired="bundle"`), an inline status line, and the JS for all outcomes.
-- `docs/design/07-api-contract.md` §1.3 (four frame codes) and §4.14.8 (three methods).
+- `docs/design/07-api-contract.md` §1.3 (four frame codes) and §4.14.11 (three methods).
 - `docs/design/22-ui-parity-checklist.md`: amended `U07-S08` / `U07-S24`, a new U26 section.
 - Tests, reverse injections, codemap pages, layer registration.
 
@@ -201,7 +201,7 @@ compute a path or invent flags. The kernel checks `backup.kernel_running(state_r
 report rather than assuming it is running (a test can call the service directly), and never
 claims that a running kernel can be restored.
 
-## 5. Frames (07 §4.14.8)
+## 5. Frames (07 §4.14.11)
 
 ### 5.1 `bundle.export {path?}`
 
@@ -307,7 +307,7 @@ before and after both a successful and a refused import.
 | AC8 | size caps: declared entry over per-entry cap, total over cap, too many entries, compression-ratio bomb → `BUNDLE_INVALID` without decompressing past the cap (a cap-bomb zip is not extracted) | `tests/test_u26_data_bundle.py::test_zip_bomb_and_size_caps_are_refused` |
 | AC9 | import without confirm over existing state → `BUNDLE_CONFLICT` with state root and `.imports` unchanged; with confirm stages a byte-identical backup directory, returns `nextCommand` with `--force`, state root still byte-identical; the unchanged `restore_backup` applies the staged dir and moves old files aside | `tests/test_u26_data_bundle.py::test_import_requires_confirmation_and_stages_a_restorable_backup`; `::test_a_staged_import_restores_through_the_unchanged_cli_path` |
 | AC10 | every preflight failure writes zero bytes (state root snapshot identical, `.imports` absent); staging collisions get `-2`; `import` re-runs preflight | `tests/test_u26_data_bundle.py::test_a_refused_import_writes_zero_bytes`; `::test_staging_collisions_get_a_suffix` |
-| AC11 | the three frames are routed through `Providers`, documented in 07 §4.14.8, have protocol cases and refusals; new codes are in 07 §1.3 + `ERROR_TEXT`; reverse injections turn the named tests red | `tests/test_protocol_conformance.py`; `tests/test_u26_data_bundle.py::test_frames_are_registered_and_documented`; `tests/test_reverse_checks.py` U26 entries |
+| AC11 | the three frames are routed through `Providers`, documented in 07 §4.14.11, have protocol cases and refusals; new codes are in 07 §1.3 + `ERROR_TEXT`; reverse injections turn the named tests red | `tests/test_protocol_conformance.py`; `tests/test_u26_data_bundle.py::test_frames_are_registered_and_documented`; `tests/test_reverse_checks.py` U26 entries |
 | AC12 | the settings page's 数据 section has real controls wired to the three frames (no `M5` tag, old copy gone), every outcome has a sentence, no toast; checklist rows + page hashes updated; `u00_coverage.mjs` 8/8; `bash scripts/check.sh all` green | `tests/test_u26_data_bundle.py::test_the_settings_data_section_is_wired_to_the_frames`; `tests/test_u26_data_bundle.py::test_every_ui_outcome_has_a_sentence`; `tools/acceptance/u07_settings.mjs#U26-S01…S05` |
 
 ## 8. Reverse injections (appended to `tests/reverse_checks/protocol.py`)
