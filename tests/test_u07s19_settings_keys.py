@@ -86,11 +86,20 @@ def test_four_keys_are_in_the_closed_set() -> None:
     assert DEFAULT_DENSITY == "comfortable"
     assert DEFAULT_LOCALE == "zh-CN"
     assert DEFAULT_TIMEZONE == "Asia/Shanghai"
-    assert tuple(CHAT_PREFERENCE_KEYS) == ("enterToSend", "showToolActivity")
-    assert dict(DEFAULT_CHAT_PREFERENCES) == {"enterToSend": True, "showToolActivity": True}
-    # 两个禁用的聊天开关**不**在对象里：没有消费方的值不许占一个键（spec D5）。
-    assert "streaming" not in CHAT_PREFERENCE_KEYS
-    assert "autoLoadImages" not in CHAT_PREFERENCE_KEYS
+    # U07-S19 shipped two keys; U29 (issue #167) added the other two chat switches now that both
+    # have a consumer (`docs/design/issues/U29-chat-prefs.md` D1). Same object, four keys.
+    assert tuple(CHAT_PREFERENCE_KEYS) == (
+        "enterToSend",
+        "showToolActivity",
+        "streamReplies",
+        "autoLoadImages",
+    )
+    assert dict(DEFAULT_CHAT_PREFERENCES) == {
+        "enterToSend": True,
+        "showToolActivity": True,
+        "streamReplies": True,
+        "autoLoadImages": False,
+    }
 
 
 def test_four_keys_round_trip_and_survive_a_restart(tmp_path: Path) -> None:
@@ -103,7 +112,12 @@ def test_four_keys_round_trip_and_survive_a_restart(tmp_path: Path) -> None:
             "density": "compact",
             "locale": "en",
             "timezone": "Europe/Berlin",
-            "chatPreferences": {"enterToSend": False, "showToolActivity": False},
+            "chatPreferences": {
+                "enterToSend": False,
+                "showToolActivity": False,
+                "streamReplies": False,
+                "autoLoadImages": True,
+            },
         },
     )
     store.write(merged)
@@ -114,9 +128,16 @@ def test_four_keys_round_trip_and_survive_a_restart(tmp_path: Path) -> None:
     assert restarted.timezone == "Europe/Berlin"
     assert restarted.chat_enter_to_send is False
     assert restarted.chat_show_tool_activity is False
+    assert restarted.chat_stream_replies is False
+    assert restarted.chat_auto_load_images is True
     # 落盘的形状就是一个嵌套对象，不是四个平铺键、也不是被编码过的字符串。
     payload = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["chatPreferences"] == {"enterToSend": False, "showToolActivity": False}
+    assert payload["chatPreferences"] == {
+        "enterToSend": False,
+        "showToolActivity": False,
+        "streamReplies": False,
+        "autoLoadImages": True,
+    }
     assert isinstance(payload["chatPreferences"], dict)
 
 
@@ -134,11 +155,26 @@ def test_four_keys_round_trip_and_survive_a_restart(tmp_path: Path) -> None:
         ({"chatPreferences": True}, "对象"),
         ({"chatPreferences": {"enterToSend": True}}, "enterToSend"),
         (
-            {"chatPreferences": {"enterToSend": True, "showToolActivity": True, "extra": 1}},
+            {
+                "chatPreferences": {
+                    "enterToSend": True,
+                    "showToolActivity": True,
+                    "streamReplies": True,
+                    "autoLoadImages": False,
+                    "extra": 1,
+                }
+            },
             "enterToSend",
         ),
         (
-            {"chatPreferences": {"enterToSend": "yes", "showToolActivity": True}},
+            {
+                "chatPreferences": {
+                    "enterToSend": "yes",
+                    "showToolActivity": True,
+                    "streamReplies": True,
+                    "autoLoadImages": False,
+                }
+            },
             "布尔",
         ),
     ],
@@ -187,10 +223,14 @@ def test_read_path_is_fail_soft_per_field() -> None:
     assert parsed.timezone == DEFAULT_TIMEZONE
     assert parsed.chat_enter_to_send is True  # 坏类型 → 默认
     assert parsed.chat_show_tool_activity is False  # 好值保留
+    assert parsed.chat_stream_replies is True  # U29: missing key → its default (on)
+    assert parsed.chat_auto_load_images is False  # U29: missing key → its default (off)
     # 半个对象也要能读：缺的键逐字回默认。
     partial = settings_from_mapping({"chatPreferences": {"enterToSend": False}})
     assert partial.chat_enter_to_send is False
     assert partial.chat_show_tool_activity is True
+    assert partial.chat_stream_replies is True
+    assert partial.chat_auto_load_images is False
 
 
 def test_bad_value_is_invalid_params_over_the_real_frame(tmp_path: Path) -> None:
@@ -319,15 +359,34 @@ def test_page_timezone_and_locale_are_real_and_the_preview_uses_them() -> None:
     assert "window.location.reload()" not in js
 
 
-def test_page_chat_switches_are_only_the_two_real_ones() -> None:
-    """**U07-S19 D5**：两个开关真接线，另外两个仍 `disabled` 且 title 说出归属。"""
+def test_page_chat_switches_are_four_real_ones() -> None:
+    """**U07-S19 D5, amended by U29**：四个聊天开关全部真接线；没有 M5 / disabled 的聊天开关了。"""
     page = _page()
     markup = page[page.index('data-stpane="general"') : page.index('data-stpane="model"')]
-    for control_id in ("st-enter-to-send", "st-show-tool-activity"):
+    for control_id in (
+        "st-enter-to-send",
+        "st-show-tool-activity",
+        "st-stream-replies",
+        "st-auto-load-images",
+    ):
         assert re.search(rf'<input[^>]*id="{control_id}"[^>]*data-wired="settings"', markup)
-    assert 'class="st-tag m5"' in markup and "流式回复" in markup
-    assert 'title="流式回复要改会话层的缓冲策略（web/assets/chat.py，U02）"' in markup
-    assert 'title="会话目前不渲染网络图片，没有可切换的行为（U02）"' in markup
+    chat_card = markup[markup.index(">聊天<") : markup.index(">安全<")]
+    assert "st-tag m5" not in chat_card
+    assert "disabled" not in chat_card
+    assert "流式回复要改会话层的缓冲策略" not in page
+    assert "会话目前不渲染网络图片" not in page
+    # U29: the two new switches carry the server-rendered/updated chat attributes.
+    js = _js(page)
+    assert (
+        'document.documentElement.setAttribute("data-chat-stream", streamReplies ? "on" : "off");'
+        in js
+    )
+    assert (
+        'document.documentElement.setAttribute("data-chat-images", autoLoadImages ? "on" : "off");'
+        in js
+    )
+    assert 'toggleChatPreference("streamReplies", stStreamReplies.checked);' in js
+    assert 'toggleChatPreference("autoLoadImages", stAutoLoadImages.checked);' in js
     # 关掉工具活动只隐藏工具卡（`.rkb-act`），不删节点。
     assert 'html[data-tool-activity="off"] .rkb-act { display: none; }' in page
     # Enter 偏好的 seam：捕获阶段截住，只针对两个 composer 输入框。
@@ -339,7 +398,12 @@ def test_page_chat_switches_are_only_the_two_real_ones() -> None:
 
 
 def test_page_does_not_claim_a_key_without_a_consumer() -> None:
-    """**U07-S19 #4**：`chatPreferences` 的对象里只有两个真开关；禁用的两个不进键。"""
+    """**U07-S19 #4, amended by U29**：`chatPreferences` 的对象里恰好四个键，每一个都有消费方。"""
     payload = Settings().to_payload()
-    assert payload["chatPreferences"] == {"enterToSend": True, "showToolActivity": True}
+    assert payload["chatPreferences"] == {
+        "enterToSend": True,
+        "showToolActivity": True,
+        "streamReplies": True,
+        "autoLoadImages": False,
+    }
     assert set(payload["chatPreferences"]) == set(CHAT_PREFERENCE_KEYS)

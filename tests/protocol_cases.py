@@ -309,7 +309,8 @@ SESSION = Payload(
 )
 # D08 adds `defaultReasoning`: the fifth settings key, consumed as `reasoning_effort`.
 # U07-S19 adds the four keys the M4 dialog hard-disabled (`density`, `locale`, `timezone`, and the
-# nested `chatPreferences` object with its two real switches).
+# nested `chatPreferences` object with its two real switches). U29 (issue #167) grows the nested
+# object to four switches (`streamReplies`, `autoLoadImages`) — the top-level key set is unchanged.
 # U28 adds `approvalRules` (always an array; `[]` by default). `approvalRulesError` is read-only and
 # only present while the stored value is invalid, so it is the one optional field.
 # U27 adds `localIdentity` (one object with exactly `name` and `color`, settings.json only) and
@@ -1750,6 +1751,13 @@ REFUSALS: Final[tuple[Refusal, ...]] = (
         {"localIdentity": {"name": "", "color": "#3ec5a8"}},
         "INVALID_PARAMS",
         "§4.14.10",
+    ),
+    # U29 §4.14.12: `chatPreferences` is one four-key object; an old 2/3-key object is refused.
+    Refusal(
+        "settings.set",
+        {"chatPreferences": {"enterToSend": True, "showToolActivity": True, "streamReplies": True}},
+        "INVALID_PARAMS",
+        "§4.14.12",
     ),
     # D08 §4.15: the provider refusals. `PROVIDER_AUTH` is produced here for real (the fixture's
     # 401 endpoint), so the registered-code coverage check does not need an exemption for it.

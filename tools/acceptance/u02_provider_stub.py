@@ -29,6 +29,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Final
 
 TEXT_ANSWER: Final = "收到。这条回复由本地假 provider 流式发出，用来验会话渲染。"
+# U29：Markdown 网络图片的验收答案。前两张是 https 公网地址（应显示域名占位符、点击才加载，
+# 由 u29_chat_prefs.mjs 用请求拦截在本地应答）；fail 那张故意 404；其余每一张都必须被拒。
+IMAGE_ANSWER: Final = (
+    "图片验收：\n\n"
+    "![公开图](https://img.example.com/u29.png)\n\n"
+    "![开关图](https://cdn.example.com/u29.png)\n\n"
+    "![失败图](https://fail.example.com/u29.png)\n\n"
+    "![数据](data:image/png;base64,AAAA)\n\n"
+    "![脚本](javascript:alert)\n\n"
+    "![明文](http://example.com/u29.png)\n\n"
+    "![相对](//example.com/u29.png)\n\n"
+    "![用户信息](https://user:pass@img.example.com/u29.png)\n\n"
+    "![本机名](https://localhost/u29.png)\n\n"
+    "![内网名](https://intranet/u29.png)\n\n"
+    "![本地域](https://nas.local/u29.png)\n\n"
+    "![回环](https://127.0.0.1/u29.png)\n\n"
+    "![十进制](https://2130706433/u29.png)\n\n"
+    "![私网](https://10.0.0.1/u29.png)\n\n"
+    "![私网二](https://192.168.1.1/u29.png)\n\n"
+    "![IPv6 回环](https://[::1]/u29.png)\n\n"
+    "![IPv4 映射](https://[::ffff:127.0.0.1]/u29.png)\n\n"
+    "图片结束。"
+)
 SLOW_ANSWER: Final = (
     "这一条故意慢一点，好让验收在流式途中看状态、按停止。"
     "每 40 毫秒才来一小段，验收有足够的时间先看清「停止」这颗钮，再把它按下去。"
@@ -167,7 +190,10 @@ class Handler(BaseHTTPRequestHandler):
         # （高风险 + 不询问），所以这一支只产生"一次被拒绝的调用 + 一句说明"，**不产生** diff——
         # 否则同一线程里会多出第二张差异卡，把 U02-S08 的"刷新后差异卡还在"搅浑。
         # 分支放在 `wrote` 之前：历史里有更早的 fs.write，不能让那一支抢走这一跑。
-        if "拒绝" in text:
+        # U29：Markdown 网络图片的答案（u29_chat_prefs.mjs）。放在最前面，关键词与其它分支不重叠。
+        if "网络图片" in text:
+            chunks = _stream_text(IMAGE_ANSWER)
+        elif "拒绝" in text:
             if _called(body, "exec.run"):
                 chunks = _stream_text("这条命令被审批策略拒绝了，我没有执行它。")
             else:
@@ -179,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_big = True
         if "拒绝" in text:
             pass  # 上面那一支说了算（历史里更早的 fs.write 不许抢走这一跑）
+        elif "网络图片" in text:
+            pass  # U29：上面那一支已经选好了 IMAGE_ANSWER
         elif wrote and not diffed:
             # 第二次模型轮次：工具执行完了，再看一眼真实工作区差异（`git.diff` 是只读工具，
             # R05 的 low-risk 默认放行，所以这一次不会再弹审批）

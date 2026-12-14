@@ -1719,7 +1719,8 @@ async function main() {
 
     // =====================================================================
     // U07-S19：两个聊天开关是**真行为**（关掉后 Enter 不再走 composer 的发送处理器；
-    // 关掉工具活动后 `.rkb-act` 工具卡不再显示）。另外两个开关仍是 M5，没有 handler。
+    // 关掉工具活动后 `.rkb-act` 工具卡不再显示）。U29 把另外两个开关（流式回复 / 自动加载
+    // 网络图片）也接线了：下面接着验证四个开关都是真控件、写盘、恢复默认。
     // =====================================================================
     await page.evaluate(() => {
       const box = document.getElementById("st-enter-to-send");
@@ -1766,28 +1767,78 @@ async function main() {
       toolDisplay === "none" && toolFile.chatPreferences.showToolActivity === false,
       { display: toolDisplay, file: toolFile.chatPreferences });
 
-    // 两个仍 M5 的开关没有 handler：点了也不会发帧、不会改变任何属性。
-    const m5Chat = await page.evaluate(() => {
+    // U29：原先的两个 M5 开关现在也是真控件——有 id、data-wired="settings"、可点、进同一份
+    // chatPreferences；点一下属性立刻变，落盘的也是四个键的整份对象。
+    const chatSwitches = await page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll(
         '[data-stpane="general"] .st-switch input'));
       return rows.map((input) => ({
         id: input.id || "", disabled: input.disabled,
+        wired: input.dataset.wired || "", checked: input.checked,
       }));
     });
-    check("S19 流式回复 / 自动加载网络图片仍是真 disabled（消费方在 chat.py，不在本切片）",
-      m5Chat.filter((row) => row.disabled).length === 2
-        && m5Chat.filter((row) => !row.disabled).map((row) => row.id).sort().join(",")
-          === "st-enter-to-send,st-show-tool-activity",
-      m5Chat);
+    check("S19 聊天段四个开关都是真控件（U29 接线流式回复 / 自动加载网络图片，无 M5、无 disabled）",
+      chatSwitches.length === 4
+        && chatSwitches.every((row) => row.wired === "settings" && row.disabled === false)
+        && ["st-enter-to-send", "st-show-tool-activity", "st-stream-replies",
+          "st-auto-load-images"].every((id) => chatSwitches.some((row) => row.id === id)),
+      chatSwitches);
 
-    // 收尾：把两个开关恢复成开启（默认值），页面行为回到出厂。
     await page.evaluate(() => {
-      const enter = document.getElementById("st-enter-to-send");
-      const tool = document.getElementById("st-show-tool-activity");
-      if (!enter.checked) { enter.click(); }
-      if (!tool.checked) { tool.click(); }
+      const box = document.getElementById("st-stream-replies");
+      if (box.checked) { box.click(); }
     });
-    await sleepMs(500);
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-chat-stream") === "off",
+      { timeout: 8000 });
+    await page.waitForFunction(
+      () => !document.getElementById("st-auto-load-images").disabled, { timeout: 8000 });
+    await sleepMs(120);
+    const streamFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    await page.evaluate(() => {
+      const box = document.getElementById("st-auto-load-images");
+      if (!box.checked) { box.click(); }
+    });
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-chat-images") === "on",
+      { timeout: 8000 });
+    await page.waitForFunction(
+      () => !document.getElementById("st-stream-replies").disabled, { timeout: 8000 });
+    await sleepMs(120);
+    const imageFile = JSON.parse(await readFile(join(stateHome, "settings.json"), "utf8"));
+    check("S19 U29：关流式 / 开图片 → html 属性与 settings.json 的四个键一起变（真接线）",
+      streamFile.chatPreferences.streamReplies === false
+        && imageFile.chatPreferences.streamReplies === false
+        && imageFile.chatPreferences.autoLoadImages === true
+        && imageFile.chatPreferences.enterToSend === false
+        && imageFile.chatPreferences.showToolActivity === false,
+      { stream: streamFile.chatPreferences, images: imageFile.chatPreferences });
+
+    // 收尾：把四个开关恢复成默认（Enter / 工具活动 / 流式 开，自动加载图片 关）。
+    // 一次只发一个 settings.set（面板的写闸）：逐个点、等它落盘（输入重新可用）再点下一个。
+    for (const [id, want] of [
+      ["st-enter-to-send", true], ["st-show-tool-activity", true],
+      ["st-stream-replies", true], ["st-auto-load-images", false],
+    ]) {
+      await page.waitForFunction(
+        (boxId) => {
+          const box = document.getElementById(boxId);
+          return box && !box.disabled;
+        }, { timeout: 8000 }, id);
+      await page.evaluate((boxId, wanted) => {
+        const box = document.getElementById(boxId);
+        if (box.checked !== wanted) { box.click(); }
+      }, id, want);
+      await sleepMs(250);
+    }
+    await page.waitForFunction(
+      () => document.documentElement.getAttribute("data-chat-enter") === "send"
+        && document.documentElement.getAttribute("data-tool-activity") === "on"
+        && document.documentElement.getAttribute("data-chat-stream") === "on"
+        && document.documentElement.getAttribute("data-chat-images") === "off"
+        && !document.getElementById("st-stream-replies").disabled,
+      { timeout: 15000 });
+    await sleepMs(350);
 
     // =====================================================================
     // 收尾：没有 console 错误 / 未捕获异常
@@ -1829,7 +1880,7 @@ async function main() {
   }
     process.stdout.write(
       `\n✅ U07 浏览器验收全部通过（${checks} 项 CHECK：居中/几何两档视口 / 7 项导航与切换 / `
-      + "控件度量 / 真设置（外观·审批·评审策略·记忆工作区·密度·语言·时区·两个聊天开关）"
+      + "控件度量 / 真设置（外观·审批·评审策略·记忆工作区·密度·语言·时区·四个聊天开关）"
       + "+ 归 U11 的模型面板 / "
       + "system 跟着 OS 当场变 / 两套对比度 / M5 真 disabled / "
       + "刷新后仍在 / 断连=设置未知 / 三条关闭路径 / 纯键盘）\n",

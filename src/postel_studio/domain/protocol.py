@@ -230,12 +230,25 @@ DEFAULT_TIMEZONE: Final = "Asia/Shanghai"
 #: The cap keeps a frame from carrying a novel and the read path from keeping one.
 TIMEZONE_MAX_CHARS: Final = 64
 
-#: `chatPreferences` is **one object** (U07-S19 D1) with exactly the two switches that have a
+#: `chatPreferences` is **one object** (U07-S19 D1) with exactly the four switches that have a
 #: consumer. Misspelling or adding a key on the write path is a client bug (`INVALID_PARAMS`), never
-#: a silently dropped preference.
-CHAT_PREFERENCE_KEYS: Final[tuple[str, ...]] = ("enterToSend", "showToolActivity")
+#: a silently dropped preference. U29 (issue #167) adds the last two: `streamReplies` (off ⇒ the
+#: answer is painted once on `thread.message.done`, see `docs/design/issues/U29-chat-prefs.md`) and
+#: `autoLoadImages` (off by default; on ⇒ https public Markdown images become click-to-load
+#: placeholders). Both are consumed by the page, not by the kernel.
+CHAT_PREFERENCE_KEYS: Final[tuple[str, ...]] = (
+    "enterToSend",
+    "showToolActivity",
+    "streamReplies",
+    "autoLoadImages",
+)
 DEFAULT_CHAT_PREFERENCES: Final[Mapping[str, bool]] = MappingProxyType(
-    {"enterToSend": True, "showToolActivity": True}
+    {
+        "enterToSend": True,
+        "showToolActivity": True,
+        "streamReplies": True,
+        "autoLoadImages": False,
+    }
 )
 
 #: U27: the local account's display identity. It lives only in `settings.json` — there is no remote
@@ -794,9 +807,13 @@ class Settings:
     locale: str = DEFAULT_LOCALE
     #: U07-S19: IANA zone name, validated against the kernel's `zoneinfo` database.
     timezone: str = DEFAULT_TIMEZONE
-    #: U07-S19: the two chat switches that have a consumer (see `CHAT_PREFERENCE_KEYS`).
+    #: U07-S19 / U29: the four chat switches that have a consumer (see `CHAT_PREFERENCE_KEYS`).
     chat_enter_to_send: bool = True
     chat_show_tool_activity: bool = True
+    #: U29: on = the shipped delta-by-delta rendering; off = one complete message on `done`.
+    chat_stream_replies: bool = True
+    #: U29: off by default. On only enables click-to-load for https public Markdown images.
+    chat_auto_load_images: bool = False
     #: U28: the custom approval rules, already parsed. An empty tuple is also what an invalid
     #: stored value parses to — `approval_rules_error` then says why (never silently "no rules").
     approval_rules: tuple[ApprovalRuleSpec, ...] = ()
@@ -823,6 +840,8 @@ class Settings:
             "chatPreferences": {
                 "enterToSend": self.chat_enter_to_send,
                 "showToolActivity": self.chat_show_tool_activity,
+                "streamReplies": self.chat_stream_replies,
+                "autoLoadImages": self.chat_auto_load_images,
             },
             "approvalRules": [rule.to_payload() for rule in self.approval_rules],
             "localIdentity": {
@@ -1065,6 +1084,8 @@ def settings_from_mapping(raw: Mapping[str, object]) -> Settings:
             else DEFAULT_LOCAL_IDENTITY_COLOR
         ),
         checkout_limit=_read_checkout_limit(raw.get("checkoutLimit")),
+        chat_stream_replies=_chat_preference(chat_map, "streamReplies"),
+        chat_auto_load_images=_chat_preference(chat_map, "autoLoadImages"),
     )
 
 
@@ -1105,6 +1126,8 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
     identity_name = current.local_identity_name
     identity_color = current.local_identity_color
     checkout_limit = current.checkout_limit
+    stream_replies = current.chat_stream_replies
+    auto_load_images = current.chat_auto_load_images
     if "defaultProvider" in patch:
         raw = patch["defaultProvider"]
         if raw is None:
@@ -1162,11 +1185,16 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
         if not isinstance(raw, Mapping):
             raise invalid("chatPreferences 必须是一个对象")
         if set(raw) != set(CHAT_PREFERENCE_KEYS):
-            raise invalid("chatPreferences 必须恰好包含 enterToSend 与 showToolActivity 两个键")
+            raise invalid(
+                "chatPreferences 必须恰好包含 enterToSend、showToolActivity、streamReplies 与"
+                " autoLoadImages 四个键"
+            )
         if not all(isinstance(raw[key], bool) for key in CHAT_PREFERENCE_KEYS):
             raise invalid("chatPreferences 的每个值都必须是布尔值")
         enter_to_send = cast(bool, raw["enterToSend"])
         show_tool_activity = cast(bool, raw["showToolActivity"])
+        stream_replies = cast(bool, raw["streamReplies"])
+        auto_load_images = cast(bool, raw["autoLoadImages"])
     if "localIdentity" in patch:
         raw = patch["localIdentity"]
         if not isinstance(raw, Mapping):
@@ -1204,6 +1232,8 @@ def merge_settings(current: Settings, patch: Mapping[str, object]) -> Settings:
         local_identity_name=identity_name,
         local_identity_color=identity_color,
         checkout_limit=checkout_limit,
+        chat_stream_replies=stream_replies,
+        chat_auto_load_images=auto_load_images,
     )
 
 

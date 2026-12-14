@@ -178,8 +178,8 @@ def test_rail_collapse_has_the_prototype_token_a_toggle_and_persisted_state() ->
     assert "applyRailCollapsed(readRailCollapsed());" in js
 
 
-def test_settings_theme_is_server_persisted_and_m5_stays_m5() -> None:
-    """U07-S19（拆行）：主题走 `settings.set {theme}`；密度/语言/时区仍是 M5。"""
+def test_settings_theme_is_server_persisted_and_m5_is_gone() -> None:
+    """U07-S19（拆行）到 U29 收尾：主题走 `settings.set {theme}`；整页不再有 M5 死控件。"""
     page = _page()
     js = _js(page)
     assert "saveSettings({ theme: chosen }, function (ok) {" in js
@@ -187,10 +187,12 @@ def test_settings_theme_is_server_persisted_and_m5_stays_m5() -> None:
     assert "THEME_MODES.indexOf(serverTheme) >= 0" in js
     # 写失败回滚成服务端值（外观也不做乐观分叉）
     assert "if (!ok) { applyTheme(previous); }" in js
-    # 拆行后的行文本：外观 done，其余 M5（控件仍 disabled + M5 标签）
+    # 拆行时还是 M5 的行文本，现在全部是服务端真设置。
     assert "侧栏密度" in page and "语言" in page and "时区" in page
-    # 仍是 M5 的控件必须带标签——但**不再包括**页脚的「连接应用」（U25 把它接线了，标签一起摘掉）。
-    assert "st-tag m5" in page
+    # 最后一片 U29 合并后：页脚的连接应用（U25）、本机身份与 checkout 上限（U27）、添加规则（U28）、
+    # 检查更新（U30）、导出/导入（U26）、聊天段两个开关（U29）全部接线 —— 整页一个 `M5` 都没有了。
+    assert "st-tag m5" not in page
+    assert 'class="m5">M5</span>' not in page
     assert 'class="m5">M5</span></button>' not in page
 
 

@@ -152,7 +152,12 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "density": "comfortable",
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
-        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        "chatPreferences": {
+            "enterToSend": True,
+            "showToolActivity": True,
+            "streamReplies": True,
+            "autoLoadImages": False,
+        },
         # U28: every settings payload carries the (empty) custom approval-rule list.
         "approvalRules": [],
         # U27: the local identity and the global checkout cap, with their defaults.
@@ -168,7 +173,12 @@ def test_settings_get_defaults_set_and_validation(state_home: Path) -> None:
         "density": "comfortable",
         "locale": "zh-CN",
         "timezone": "Asia/Shanghai",
-        "chatPreferences": {"enterToSend": True, "showToolActivity": True},
+        "chatPreferences": {
+            "enterToSend": True,
+            "showToolActivity": True,
+            "streamReplies": True,
+            "autoLoadImages": False,
+        },
         "approvalRules": [],
         "localIdentity": {"name": "local", "color": "#3ec5a8"},
         "checkoutLimit": 8,

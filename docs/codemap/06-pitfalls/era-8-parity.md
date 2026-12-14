@@ -714,3 +714,24 @@ D05 备份目录写到状态根旁的 `.imports/<stamp>/`，返回
 再把动作拆成可验证的暂存 + 既有 restore 命令。`tests/test_u26_data_bundle.py` 钉住暂存目录能被
 未改动的 `restore_backup` 直接恢复，`tools/acceptance/u07_settings.mjs#U26-S03/S04` 钉住两次点击
 的冲突确认与「停掉内核后运行」的文案。
+
+### T139 ❌ 改成「每帧攒着写」之后 `__u08Buffer` 再没被初始化：流式开也在 done 前一个字不画（U29 已修）
+
+**症状**：U29 给「流式回复」写验收时才看到：`onAssistantDelta` 把 delta 入队 `__u08Chunks`，
+`flushStreamDeltas` 却以 `node.__u08Buffer === undefined → continue` 开头——而 `__u08Buffer` 在
+Q03 之前是由 `node.__u08Buffer = buffer` 首次赋值的；Q03 改成「只入队、每帧拼接」时删了那一行，
+没有别处再初始化。于是「流式开」的气泡在 done 之前一直是空的，done 时由 `finishAssistant` 整段
+重画——**看起来像**在流式（状态在跑、气泡在），实际上和关掉流式没区别。
+
+**为什么测试没红**：U02 的流式断言看的是「done 之后文本落到一条助手消息」；Q03 的断言是
+「每帧只写一次 / 长任务为 0」。两者都没有断「done 之前有非空的半成品」。性能优化的测量把注意力
+拉到了「写了多少次」，而「到底写没写」掉出了视野。
+
+**正解**：`onAssistantDelta` 在首次拿到节点时 `if (node.__u08Buffer === undefined) { node.__u08Buffer = ""; }`
+（U29）。判据是 `tests/test_u29_chat_prefs.py` 用真 `onAssistantDelta` / `flushStreamDeltas` /
+`finishAssistant` 跑出的「流入中文字非空」；`tools/acceptance/u29_chat_prefs.mjs#U29-S01` 在真
+Chrome 里用 MutationObserver 看到多段不同的半成品。
+
+**别再踩**：性能测试和功能测试守的是两件事。给一个「每帧才写」的缓冲加守卫（`undefined`/`null`
+跳过）时，要同时问「谁负责把它从 undefined 变成 `''`」——以及功能测试里有没有一条断言真的在看
+**done 之前**的屏幕。
