@@ -1386,6 +1386,42 @@ run：**绝不编造**）。`steps` 是有序数组，每项 `{seq, at, type, pa
 |---|---|
 | 内核没有握手票登记表（构造错误，非用户输入） | `INTERNAL` |
 
+### 4.14.8 U30 追加：检查更新（一行新增方法，一次显式的 PyPI 读取）
+
+> 本节由 U30 追加；§1–§4 与 §4.14.1–§4.14.7 的原文未改动。规格：[`U30-check-update.md`](issues/U30-check-update.md)。
+
+| 组 | 方法 | 参数 | 返回 |
+|---|---|---|---|
+| app | `app.update.check` | —（**不接受任何参数**；多余键忽略） | `{state, currentVersion, latestVersion, upgradeCommand, reason}` |
+
+**它回答什么**：用户在设置 → 更新点一次「检查更新」时，内核向 PyPI 的 JSON 投影
+（`https://pypi.org/pypi/postel-studio/json`，取 `info.name == "postel-studio"` 的
+`info.version`）发**一次** HTTPS GET，再把发布版本与运行版本（`postel_studio.__version__`）
+按 SemVer 2.0.0 比较（含 prerelease 优先级；build metadata 忽略）。
+
+| `state` | 何时 | 其余字段 |
+|---|---|---|
+| `update-available` | `latest > current` | `latestVersion` 是规范化后的 SemVer；`upgradeCommand` = `uv tool install --upgrade postel-studio`；`reason` = null |
+| `up-to-date` | `latest <= current`；或没有可比较的新版本 | `latestVersion` 是确认到的发布版本；`upgradeCommand` = null；`reason` = null |
+| `unknown` | 查不到（**不是**「已是最新」） | `latestVersion` = null；`upgradeCommand` = null；`reason` 是下表闭集之一 |
+
+| `reason` | 情形 |
+|---|---|
+| `offline` | DNS 失败 / 连接被拒 / 其它传输层失败 |
+| `timeout` | 超时内没有应答（`UPDATE_TIMEOUT_SECONDS` = 8 s） |
+| `blocked` | HTTP 403 / 407 / 429 / 451；连接 reset / aborted；TLS 错误；HTTP 协议错误 |
+| `http-error` | 其它非 2xx 状态 |
+| `malformed` | 不是 JSON、不是对象、`info` 的 `name` 字段不是 `postel-studio`、版本缺失/不是字符串/不是 SemVer、响应超过 2 MiB |
+
+**它不做什么**：没有参数、没有事件 topic、没有定时器/轮询/打开页面就查；一次调用只发一次
+请求，不重试；不下载、不安装、不落盘（没有 settings 写）；不把 URL 或 query 写进日志（只写
+`scheme://host:port/path`）。**查不到是 `ok: true` + `state: "unknown"`**，不是错误码；意外的
+内部失败照常是 `INTERNAL`。
+
+**测试 / 镜像接缝**：内核进程环境变量 `POSTEL_UPDATE_URL` 可覆盖来源 URL（缺省是上面的 PyPI
+地址）；它只从进程环境读，**从不从帧参数或页面读**。日志只记录脱敏后的目标
+（scheme / host / path），不含 query、fragment 或 userinfo。
+
 ---
 
 ## 5. 兼容与演进

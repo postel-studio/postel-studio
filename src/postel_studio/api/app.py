@@ -45,6 +45,7 @@ from postel_studio.api.submission_rpc import (
 )
 from postel_studio.api.task_rpc import TaskListService
 from postel_studio.api.trajectory_rpc import TrajectoryService
+from postel_studio.api.update_rpc import UpdateService
 from postel_studio.api.workspace_rpc import WorkspaceRpc
 from postel_studio.api.worktree_rpc import WorkstreamRpc, WorktreeRpc
 from postel_studio.api.worktrees import WorktreeService
@@ -112,6 +113,7 @@ def create_app(
     github_factory: Callable[[str, str], GitHubService] | None = None,
     provider_registry: ProviderRegistry | None = None,
     directory_picker: DirectoryPickerLike | None = None,
+    update_fetcher: Callable[[], str] | None = None,
 ) -> FastAPI:
     """构造内核的 HTTP 应用。
 
@@ -286,6 +288,8 @@ def create_app(
     settings = SettingsService(settings_store)
     # U25：「连接应用」只重复用这一次握手票登记表（一次性、60 秒），不另建一套授权。
     app_pair = AppService(tickets, ws_path)
+    # U30：「检查更新」—— 一次调用只读一次 PyPI 的发布版本；fetcher 是测试接缝（生产不传）。
+    update = UpdateService(update_fetcher)
     # D08: the eight provider frames (list/create/update/delete, model.create/update/delete, probe).
     provider_rpc = ProviderRpc(provider_service)
     # U15 D1：文件夹选择器由内核这一侧提供（页面拿不到绝对路径）。注入而不是内建，
@@ -561,6 +565,7 @@ def create_app(
             settings_get=settings.get,
             settings_set=settings.set,
             app_pair=app_pair.pair,
+            app_update_check=update.check,
             provider_list=provider_rpc.list,
             provider_create=provider_rpc.create,
             provider_update=provider_rpc.update,

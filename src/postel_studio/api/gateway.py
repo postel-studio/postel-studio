@@ -176,6 +176,8 @@ class Providers:
     settings_get: Callable[[dict[str, object]], object] = _unregistered_provider
     settings_set: Callable[[dict[str, object]], object] = _unregistered_provider
     app_pair: Callable[[dict[str, object]], object] = _unregistered_provider
+    # U30: the one-shot release check (`app.update.check`). No params, no event, no timer.
+    app_update_check: Callable[[dict[str, object]], object] = _unregistered_provider
     # D08 (issue #124): the provider registry. Eight methods, one handler each.
     provider_list: Callable[[dict[str, object]], object] = _unregistered_provider
     provider_create: Callable[[dict[str, object]], object] = _unregistered_provider
@@ -390,6 +392,10 @@ def dispatch(method: str, params: dict[str, object], providers: Providers) -> ob
     # 只读、无参数、只在本机回环上有效；票不进日志、不进事件。 ----
     if method == "app.pair":
         return providers.app_pair(params)
+    # ---- U30:「检查更新」—— only when the page asks; one call = one HTTPS GET to PyPI, and the
+    # answer is a state (`update-available` / `up-to-date` / `unknown`), never a guess. ----
+    if method == "app.update.check":
+        return providers.app_update_check(params)
     # ---- D08 (issue #124): provider/model persistence, vault-backed keys and the model probe.
     # The protocol dropdown is `provider.list`'s `protocols` field (never a page constant). ----
     if method == "provider.list":
