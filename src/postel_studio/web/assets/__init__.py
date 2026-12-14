@@ -113,12 +113,17 @@ def ui_prefs_attrs(
     *,
     enter_to_send: bool = True,
     show_tool_activity: bool = True,
+    stream_replies: bool = True,
+    auto_load_images: bool = False,
 ) -> str:
-    """The `<html>` attributes for the four U07-S19 keys (server-rendered, so first paint is right).
+    """The `<html>` attributes for the U07-S19 keys + the two U29 chat preferences.
 
     Escaped even though every value is a closed-set/enum name: "external input is escaped" is a
     habit, and the defaults keep a hand-edited `settings.json` from ever putting an unknown value on
     the document element (the read path already degrades; this is the second belt).
+
+    U29: `data-chat-stream` / `data-chat-images` are read by `chat.py::chatStreamRepliesEnabled` and
+    `repo.py::u29ImagesEnabled`; the live copy is kept in sync by `settings.applyChatPreferences`.
     """
     chosen_density = density if density in DENSITIES else DEFAULT_DENSITY
     chosen_locale = locale if locale in LOCALES else DEFAULT_LOCALE
@@ -129,6 +134,8 @@ def ui_prefs_attrs(
         f' data-locale="{html.escape(chosen_locale)}"'
         f' data-chat-enter="{"send" if enter_to_send else "newline"}"'
         f' data-tool-activity="{"on" if show_tool_activity else "off"}"'
+        f' data-chat-stream="{"on" if stream_replies else "off"}"'
+        f' data-chat-images="{"on" if auto_load_images else "off"}"'
     )
 
 
@@ -146,6 +153,8 @@ def render_index(
     locale: str = DEFAULT_LOCALE,
     enter_to_send: bool = True,
     show_tool_activity: bool = True,
+    stream_replies: bool = True,
+    auto_load_images: bool = False,
     now: float | None = None,
 ) -> str:
     """填占位符。除两个数值外都 `html.escape`，避免路径里的 `&` / `<>` 破坏页面。
@@ -179,6 +188,8 @@ def render_index(
             chosen_locale,
             enter_to_send=enter_to_send,
             show_tool_activity=show_tool_activity,
+            stream_replies=stream_replies,
+            auto_load_images=auto_load_images,
         ),
         "%%WALL_CLOCK_PREVIEW%%": html.escape(
             f"现在：{walltime.format_wall_time(instant, chosen_timezone, chosen_locale)}"

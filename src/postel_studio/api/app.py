@@ -495,6 +495,8 @@ def create_app(
             locale=stored.locale,
             enter_to_send=stored.chat_enter_to_send,
             show_tool_activity=stored.chat_show_tool_activity,
+            stream_replies=stored.chat_stream_replies,
+            auto_load_images=stored.chat_auto_load_images,
         )
         return HTMLResponse(
             page, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
